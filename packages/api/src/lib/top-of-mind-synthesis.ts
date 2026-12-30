@@ -346,6 +346,10 @@ export interface CarriedEntry {
   supportChanged?: boolean;
   /** The saves the sentence was written from, when code chose them (migration 0127). */
   groundSaveIds?: string[] | null;
+  /** What the sentence does, in its writer's word. */
+  does?: string | null;
+  /** What the saves under it share, in one short line. */
+  common?: string | null;
 }
 
 interface LiveArtifactSnapshot {
@@ -1099,6 +1103,8 @@ async function loadLiveArtifact(
       citedSignalIds: citationsByEntry.get(row.id) ?? [],
       supportChanged: row.supportChanged,
       groundSaveIds: Array.isArray(row.groundSaveIds) ? row.groundSaveIds : null,
+      does: row.does,
+      common: row.common,
   });
   const projected = await projectPersonalEntries(db, profileId, entryRows);
   return {
@@ -1203,6 +1209,10 @@ export interface PersistedEntry {
   citedSignalIds: string[];
   /** The saves the sentence was written from; null when no choice was made. */
   groundSaveIds?: string[] | null;
+  /** What the sentence does, in its writer's word; null once the person has rewritten it. */
+  does?: string | null;
+  /** What the saves under it share, in one short line. */
+  common?: string | null;
 }
 
 const entryWordingKey = (body: string) => body.normalize('NFKC').toLowerCase().trim().replace(/\s+/gu, ' ').replace(/[.!?。！？]+$/u, '');
@@ -1249,6 +1259,8 @@ export function assembleEntries(input: {
     lockedAt: entry.lockedAt,
     pinnedAt: entry.pinnedAt,
     dismissedAt: entry.dismissedAt,
+    does: entry.does ?? null,
+    common: entry.common ?? null,
     // Reground exact kept words only when this pass supplied fresh valid
     // citations. Never rewrite them to fit a new machine interpretation.
     citedSignalIds: entry.supportChanged
@@ -1286,6 +1298,7 @@ export function assembleEntries(input: {
       pinnedAt: null,
       dismissedAt: null,
       citedSignalIds: entry.citedSignalIds,
+      does: entry.does ?? null,
     }));
 
   const held = [...heldMachine].sort(bySortOrder).map(toPersisted);
@@ -1337,6 +1350,8 @@ function carryEverything(previous: LiveArtifactSnapshot, generated: TopOfMindSyn
       lockedAt: entry.lockedAt,
       pinnedAt: entry.pinnedAt,
       dismissedAt: entry.dismissedAt,
+      does: entry.does ?? null,
+      common: entry.common ?? null,
       citedSignalIds: entry.supportChanged
         ? generated.find((candidate) => candidate.body === entry.body && candidate.type === entry.type && candidate.citedSignalIds.length > 0)?.citedSignalIds ?? entry.citedSignalIds
         : entry.citedSignalIds,
@@ -1397,6 +1412,8 @@ async function writeVersion(
         dismissedAt: entry.dismissedAt,
         sortOrder: index,
         groundSaveIds: entry.groundSaveIds?.length ? entry.groundSaveIds : null,
+        does: entry.does ?? null,
+        common: entry.common ?? null,
       })
       .returning({ id: topOfMindEntries.id, bodyRevision: topOfMindEntries.bodyRevision });
     if (!insertedEntry) throw new Error("Failed to insert top of mind entry");

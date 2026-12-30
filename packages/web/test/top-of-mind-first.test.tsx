@@ -99,7 +99,8 @@ describe.each<Locale>(['en-US', 'ko-KR'])('the first dot is named, and states (%
   it('with only questions, it is the pattern the first was written from, and each question is a dot behind it', async () => {
     await open(locale, questions(states(locale)));
     first(locale, S.pattern); expect(dots()).toHaveLength(3);
-    await press(1); expect([label(), words()]).toEqual([SAYS_KIND[locale].ask, S.ask]);
+    /* The Korean one holds something out ("…면 어때요?"), and is called that (2026-12-30). */
+    await press(1); expect([label(), words()]).toEqual([locale === 'ko-KR' ? SAYS_KIND[locale].offer : SAYS_KIND[locale].ask, S.ask]);
     await press(2); expect([label(), words()]).toEqual([SAYS_KIND[locale].offer, S.offer]);
   });
   it('with only questions and no pattern that can be said, it says so plainly, and leads nowhere', async () => {

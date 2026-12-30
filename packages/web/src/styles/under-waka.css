@@ -18,18 +18,19 @@
 .waka-feel-one > small { font-size: inherit; color: color-mix(in srgb, var(--ink) 66%, transparent); }
 :is(.waka-feel-one, .waka-felt):focus-visible { outline: 2px solid currentColor !important; outline-offset: -2px; }
 
-/* The smile: five from one side of it to the other, the middle lowest. */
-.waka-feel-one { --x: 0; --y: 128px; left: calc(var(--x) * var(--smile) - 26px); top: calc(var(--y) - 22px - var(--lift)); width: 52px; white-space: nowrap; transition: opacity 240ms var(--ease-settle), color 240ms var(--ease-settle); }
-.waka-feel-one:nth-child(1) { --x: -2; --y: 100px; }
-.waka-feel-one:nth-child(2) { --x: -1; --y: 121px; }
-.waka-feel-one:nth-child(4) { --x: 1; --y: 121px; }
-.waka-feel-one:nth-child(5) { --x: 2; --y: 100px; }
+/* The smile: two or three, the middle lowest. `data-at`: how far from the middle, in halves of a step. */
+.waka-feel-one { --x: 0; --y: 114px; left: calc(var(--x) * var(--smile) - 34px); top: calc(var(--y) - 22px - var(--lift)); width: 68px; white-space: nowrap; transition: opacity 240ms var(--ease-settle), color 240ms var(--ease-settle); }
+.waka-feel-one:is([data-at="-2"], [data-at="2"]) { --y: 106px; }
+.waka-feel-one:is([data-at="-1"], [data-at="1"]) { --y: 114px; }
+.waka-feel-one[data-at="-2"] { --x: -1.5; }
+.waka-feel-one[data-at="-1"] { --x: -0.8; }
+.waka-feel-one[data-at="1"] { --x: 0.8; }
+.waka-feel-one[data-at="2"] { --x: 1.5; }
 .waka-feel-one > .waka-face { transition: filter 240ms var(--ease-settle), scale 160ms var(--ease-settle); }
 .waka-feel-one:active > .waka-face { scale: 0.9; }
 /* Out of WAKA and back into it. `--ox`, `--oy`: from where one stands to WAKA's middle. */
 .waka-feel-one { --ox: calc(var(--x) * var(--smile) * -0.7); --oy: calc((var(--y) - var(--lift)) * -0.7); animation: waka-feel-out 460ms var(--ease-float) calc(260ms + var(--late, 0) * 45ms) backwards; }
-.waka-feel-one:is(:nth-child(2), :nth-child(4)) { --late: 1; }
-.waka-feel-one:is(:nth-child(1), :nth-child(5)) { --late: 2; }
+.waka-feel-one:not([data-at="0"]) { --late: 1; }
 .waka-feel[data-in] > .waka-feel-one { animation: waka-feel-in 260ms var(--ease-settle) forwards; }
 /* The one they pressed does not go back: it is on its way to the bubble. */
 .waka-feel[data-in] > .waka-feel-one[data-pressed] { animation: none; opacity: 0; transition: none; }
@@ -51,7 +52,7 @@
 .waka-feel-says > span { display: block; animation: waka-feel-said 420ms var(--ease-settle) 260ms backwards; }
 .waka-feel-says[data-gone] { opacity: 0; }
 .waka-under-acts > .jar-char-bubble-acts { position: absolute; left: 0; top: 96px; width: min(340px, 100vw - var(--sp-32)); transform: translateX(-50%); }
-.waka-under:has(> .waka-feel:not([data-felt])) > .waka-under-acts > .jar-char-bubble-acts { top: calc(148px - var(--lift)); flex-wrap: nowrap; }
+.waka-under:has(> .waka-feel:not([data-felt])) > .waka-under-acts > .jar-char-bubble-acts { top: calc(156px - var(--lift)); flex-wrap: nowrap; }
 .waka-under:has(> .waka-under-acts > .jar-char-bubble-acts) > .waka-feel-says { clip-path: inset(50%); }
 
 /* MEASURED at 320x568 and 375x600: WAKA's middle is 160px from the bar, and the smile with its line needs 174. What
@@ -62,9 +63,7 @@
    stands on its far side and the smile, nearly flat, under the bubble. */
 @media (max-height: 500px) and (min-width: 600px) {
   .waka-under.waka-under { --lift: 0px; --smile: 54px; --at: 230px; left: calc(50% + var(--jar-char-x, 0px)); }
-  .waka-feel-one { --y: 73px; left: calc(var(--at) + var(--x) * var(--smile) - 26px); }
-  .waka-feel-one:is(:nth-child(1), :nth-child(5)) { --y: 66px; }
-  .waka-feel-one:is(:nth-child(2), :nth-child(4)) { --y: 71px; }
+  .waka-feel-one[data-at] { --y: 71px; left: calc(var(--at) + var(--x) * var(--smile) - 34px); }
   .waka-under .waka-feel-says { left: var(--at); top: 62px; }
   .waka-under-acts > .jar-char-bubble-acts { left: var(--at); top: 58px; }
   /* MEASURED at 844x390 and 667x375: under the faces it stood half behind the bar. It stands at their end. */
@@ -105,6 +104,9 @@
   .waka-face[data-face="moved"][data-play] .wf-body { animation: wf-beat 620ms var(--ease-settle); }
   .waka-face[data-face="me"][data-play] .wf-hand { animation: wf-up 560ms var(--ease-settle); }
   .waka-face[data-face="me"][data-play] .wf-eyes { animation: wf-glance 560ms var(--ease-settle); }
+  .waka-face[data-face="oh"][data-play] .wf-rays { animation: wf-beat 620ms var(--ease-settle); }
+  .waka-face[data-face="oh"][data-play] .wf-body { animation: wf-leap 560ms var(--ease-settle); }
+  .waka-face[data-face="later"][data-play] .wf-body { animation: wf-sway 700ms var(--ease-settle); }
   .waka-face[data-face="try"][data-play] .wf-body { animation: wf-leap 560ms var(--ease-settle); }
   .waka-face[data-face="think"][data-play] .wf-body { animation: wf-sway 700ms var(--ease-settle); }
   .waka-face[data-face="think"][data-play] .wf-eyes { animation: wf-aside 700ms var(--ease-settle); }

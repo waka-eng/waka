@@ -47,7 +47,8 @@ import { withoutRefused } from '../lib/just-refused';
 import { bodyAnswers } from '../lib/body-answer';
 import { useFeltHere, useReactionDay } from '../lib/felt-here';
 import type { LineReaction, LineReactionKind } from '../lib/line-reactions';
-import { FeelFive, FELT, FeltSays } from '../components/LineReactions';
+import { FeelFaces, FeltSays } from '../components/LineReactions';
+import { answeredBy, saidAs } from '../lib/line-answers';
 import { feltKept, feltSays as saysOf, useHeldFelt, usePrinciplesAsFelt, type ApiFelt, type ApiNear, type Feelable } from '../lib/felt-near';
 import { feltSave } from '../lib/line-reactions';
 import { notPutOff, putOff } from '../lib/put-off';
@@ -7574,10 +7575,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
      mind, still label this ... and still let them react to it"). Not what asks (its answers are
      the press), nor their own words over a line, nor what somebody else sent. A line that was
      pressed on another day says so on whichever dot it comes back. */
-  const canFeel = (row: Entry | null): Feelable | null => !row || row.old ? null : row.from === 'principle' ? { id: row.id, body: row.body, reaction: row.reaction, of: 'principle' } : row;
+  const canFeel = (row: Entry | null): Feelable | null => !row || row.old ? null : row.from === 'principle' ? { id: row.id, body: row.body, reaction: row.reaction, of: 'principle' }
+    : { id: row.id, body: row.body, reaction: row.reaction, does: row.does, of: row.from === 'signal' ? 'pattern' : 'line' };
   const speaksFree = !(offeredShare && !standingAsAgent) && !mouthOpen && !turning && !reviewing;
-  const keptFelt = savedUp && speaksFree && keptReaction && visibleInspiration ? keptMoment?.kind === 'thought' ? feltKept({ id: visibleInspiration.id, line: keptMoment.line })
-    : keptLink ? feltKept({ id: visibleInspiration.id, line: keptLink.why, save: keptLink.save }) : null : null;
+  const keptFelt = savedUp && speaksFree && keptReaction && visibleInspiration ? keptMoment?.kind === 'thought' ? feltKept({ id: visibleInspiration.id, line: keptMoment.line, does: keptMoment.does })
+    : keptLink ? feltKept({ id: visibleInspiration.id, line: keptLink.why, does: keptLink.does, save: keptLink.save }) : null : null;
   const feelable: Feelable | null = standingAsAgent || atWall.kind !== 'self' || stillDays || notQuite !== null ? null
     : savedUp ? keptFelt : readingPlaceFree ? lead ? canFeel(leadSaid) : guessSaid ?? (lineBack ? feltKept({ id: lineBack.id, line: null, save: lineBack }) : null)
     : !bubbleFree ? null : lineBehind ? canFeel(lineBehind) : nearSaid ? { id: nearSaid.id, body: nearSaid.text, reaction: nearSaid.reaction, of: nearSaid.near }
@@ -7587,12 +7589,14 @@ const RETRY_READ_LIMIT_MS = 20_000;
     : companionPrompt === 'pair' && pairGame?.picked ? feltKept({ id: pairGame.pair.own.id, line: pairGame.pair.pair.why }) : null;
   const feltOf = (row: { body: string; reaction?: LineReaction | null }) => feltHere.of(row.body, row.reaction);
   const feltNow = feelable ? feltOf(feelable) : null;
+  /* What this sentence does, and so what can be said back to it (founder, 2026-12-30: "the reactions should change depending on the thing"). */
+  const answers = feelable ? answeredBy(feelable.body, feelable.of, feelable.does) : 'any';
   feltStays.current = Boolean(feelable && feltNow && feltPressed === feelable.body);
   const feelableWords = feelable?.body ?? null;
   useEffect(() => { setFeltPressed(held => held === feelableWords ? held : null); }, [feelableWords]);
   useReactionDay(!leadAway && atNowView ? feelable?.id ?? null : null, feltNow);
   const [underWaka, setUnderWaka] = useState<HTMLElement | null>(null);
-  /** The five are named until they have pressed one on two different days. */
+  /** The faces are named until they have pressed one on two different days. */
   const [feltDays, setFeltDays] = useState<readonly string[]>([]);
   const feltOnceKey = storageScope?.profileId ? `waka:felt-once:${storageScope.profileId}` : null;
   useEffect(() => { if (feltOnceKey) try { setFeltDays((localStorage.getItem(feltOnceKey) ?? '').split(',').filter(Boolean)); } catch { /* they are named again */ } }, [feltOnceKey]);
@@ -7615,11 +7619,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
       () => { principleLeft.current.delete(key); }); } }, [undone, feltHere]);
   useEffect(() => { if (leadAway && principlesChanged.current) { principlesChanged.current = false; void reloadPrinciplesRef.current?.().catch(() => undefined); } }, [leadAway]);
   const giveFeeling = (kind: LineReactionKind | null) => {
-    /* What is on the screen now, and never while it is on its way out (`FeelFive`). */
+    /* What is on the screen now, and never while it is on its way out (`FeelFaces`). */
     if (!feelable || dissolveTimer.current !== null) return;
-    feltHere.give(feelable, kind);
+    feltHere.give(feelable, kind, kind ? answers : undefined);
     setFeltPressed(kind ? feelable.body : null);
-    setFeltSays(kind ? { body: feelable.body, key: saysOf(kind, feelable.of) ?? FELT[kind].says } : null);
+    setFeltSays(kind ? { body: feelable.body, key: saysOf(kind, feelable.of) ?? saidAs(kind, answers).says } : null);
     feel('light');
     if (kind) {
       pressFlareRef.current?.(); bodyAnswers(kind);
@@ -7724,7 +7728,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     void fetchUnsaidReaction({ profile: memoryScope.profileId, today: new Date(new Date().setHours(0, 0, 0, 0)).toISOString() }).then(late => {
       if (!live) return;
       lateAsked.current = true;
-      const moment = late && savedMoment({ phase: 'ready', link: late.link, thought: late.thought, asks: late.asks, ask: late.ask });
+      const moment = late && savedMoment({ phase: 'ready', link: late.link, thought: late.thought, asks: late.asks, ask: late.ask, does: late.does });
       /* Its report may still be on its way: what was just read is not said again. */
       setOvernight({ of: nightOf, id: late?.before && moment && saidReactions.current.get(late.inspirationId) !== momentSays(moment) ? late.inspirationId : null });
       if (!late || !moment || saidReactions.current.get(late.inspirationId) === momentSays(moment)) return;
@@ -9641,7 +9645,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /** The way to what was on their mind before; none while there is nothing to go back to, or where they came from it. */
   const openPast = () => viewNavigation.write({ ...EMPTY_VIEW, open: 'past' });
   const toPast = past.thoughts.length > 1 && !viewNavigation.overPast ? { label: say('pastOpens'), run: openPast } : undefined;
-  const feltAt = (one: ApiPastThought) => one.theirs ? null : feltHere.of(one.text, one.reaction ? { kind: one.reaction, at: one.at, days: [] } : null)?.kind ?? null;
+  const feltAt = (one: ApiPastThought) => one.theirs ? null : feltHere.of(one.text, one.reaction ? { kind: one.reaction, at: one.at, days: [], ...(one.reactionTo ? { to: one.reactionTo } : {}) } : null);
   /** A thought of before, as the page every line has: what it came from, and a chat on it.
       No share yet: a picture is of home (`HomePicture`), and home says today's line. */
   const pastLine = (one: ApiPastThought): LineContent => {
@@ -9842,7 +9846,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
     /* They want to do something about it: the row is the way, and nothing is asked of a model until it is pressed. */
     const today = tryRow(entry, saying => chatOnEntry(entry, saying, true));
     if (today) return today;
-    return asksOrOffers(entry.body) && page.ask ? { at: 'talk', chat: true, disabled: talking, ...page.ask } : pageRow(page); };
+    /* Something to do is answered by its faces, and only a question by a chat: never two ways side by side. */
+    return lineKind(entry.body) === 'asks' && page.ask ? { at: 'talk', chat: true, disabled: talking, ...page.ask } : pageRow(page); };
   /* A principle's address holds nothing else (`view-location`), so its save
      opens as its own place, and its one way back is the principle, open as it was. */
   const openPrincipleSave = (id: string) => { const nav = viewNavigationRef.current;
@@ -12574,7 +12579,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
             <div ref={setUnderWaka} className="waka-under-acts" />
             {saysHere && !hereAlone && bubbleFree && atNowView && !backgroundHidden && homeChromeShown ? <p className="waka-feel-says">{say('stillHere')}</p> : null}
             {/* Held out for one thought at a time; between two of them they go back into WAKA. */}
-            <FeelFive of={feltHeld?.body ?? null} going={dissolving} felt={feltNow?.kind ?? null} unheard={unheard} locale={locale} words={!feltKnown} onFeel={giveFeeling} />
+            <FeelFaces of={feltHeld?.body ?? null} to={answers} going={dissolving} felt={feltNow?.kind ?? null} feltTo={feltNow?.to} unheard={unheard} locale={locale} words={!feltKnown} onFeel={giveFeeling} />
             {feltHeld ? <FeltSays key={feltHeld.body} text={feltSays && feltSays.body === feltHeld.body ? say(feltSays.key) : null} stays={feltSays?.key === 'feelFailed'} going={dissolving} locale={locale} /> : null}
           </div>
           <div ref={measured.charSay} className="jar-char-say" data-jar-chrome="1" data-jar-interactive="1">

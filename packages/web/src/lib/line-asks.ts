@@ -13,12 +13,14 @@ const OFFER = /(?:면|건|게|는 거|는 것) ?(?:어때|어떨까)요?$|(?:을
    "영화 봐요" and "거기에서 봐요" say what someone does. */
 /* "…을 (먼저) 보세요" says what someone looks at; "해 보세요" offers. "Try as you might" tries nothing. */
 const LOOKS = /[을를] (?:(?:먼저|늘|항상|자주|오래|더|꼭) )*보세요$/u;
+/* "…라서인가 봐요" wonders. */
+const WONDERS = /(?:인|은|는|던)가 봐요$/u;
 const OFFER_EN = /^(?:what if|how about|why not|try(?! as (?:i|you|we|he|she|they)\b)|could you|want to|let'?s)\b/iu;
 export function asksOrOffers(line: string): boolean {
   const last = line.normalize('NFC').replace(/["”’'」』)\s]+$/gu, '').split(/(?<=[.!?？。…])\s+/u).at(-1)?.trim() ?? '';
   if (/[?？]$/u.test(last)) return true;
   const bare = last.replace(/[.!…。]+$/u, '');
-  return (OFFER.test(bare) && !LOOKS.test(bare)) || OFFER_EN.test(bare);
+  return (OFFER.test(bare) && !LOOKS.test(bare) && !WONDERS.test(bare)) || OFFER_EN.test(bare);
 }
 
 /** AN EARLY GUESS MAY END IN A CHECK ("…. Am I close?", "…, 맞아요?"). What it
@@ -32,8 +34,11 @@ export function guessAsks(line: string): boolean {
 
 /** What a line behind the first is called: only what its own ending proves. "해 보세요" offers; what ends in a question asks. */
 const ASKS = /[?？]$|(?:까|나|가|어때)요?$/u;
+/** "그 노래를 먼저 들려주면 어때요?" holds something out to do; there is nothing in it to answer. */
+const HELD_OUT = /(?:면|건|게|는 거|는 것) ?(?:어때|어떨까)요?\s*[?？]?$|^(?:how about|why not|want to|let['’]?s)\b/iu;
 export const lineKind = (line: string): 'says' | 'asks' | 'offers' => {
   if (!asksOrOffers(line)) return 'says';
+  if (HELD_OUT.test(line.normalize('NFC').replace(/["”’'」』)\s.!…。]+$/gu, '').split(/(?<=[.!?？。…])\s+/u).at(-1) ?? '')) return 'offers';
   return ASKS.test(line.normalize('NFC').replace(/["”’'」』)\s.!…。]+$/gu, '')) ? 'asks' : 'offers';
 };
 /** WHETHER A LINE GIVES THEM SOMETHING TO DO ("오늘 저녁 8시에 알람 하나만 맞춰요."). Korean says it as it says what
