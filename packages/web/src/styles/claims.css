@@ -1659,8 +1659,8 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
    under the bar. One gap between them (`--sp-8`); the page's foot keeps
    the bar's height and its offset clear, so the last one ends above it. */
 .waka-over--note .waka-note-picture { width: 100%; max-width: var(--bar-width); margin: 0 auto var(--sp-8); }
-/* What was read off it, in the same column (declared here, before the
-   phone's column rule, for the same reason as the picture). */
+/* What was heard in a recording, in the same column (declared here, before
+   the phone's column rule, for the same reason as the picture). */
 .waka-over--note .waka-note-read { width: 100%; max-width: var(--bar-width); margin-inline: auto; box-sizing: border-box; scroll-margin-bottom: calc(var(--sp-72) + var(--sp-40) + env(safe-area-inset-bottom)); }
 /* Under a recording it is in that column already. */
 .waka-over--note .jar-saved-attachments .waka-note-read.waka-note-read { width: 100%; }
