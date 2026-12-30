@@ -2329,7 +2329,8 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
 .waka-week-says > .waka-ask > .jar-char-bubble-acts:first-child::before { content: none; }
 /* And it is as wide as its words: one short press in a bubble the width of
    the page read as a sentence with nothing to do (2026-12-28). */
-.waka-week-says:has(> .waka-ask > .jar-char-bubble-acts:first-child) { width: auto; }
+.waka-week-says:has(> .waka-ask > .jar-char-bubble-acts:first-child), .waka-week-says:has(> .jar-char-bubble-thinking) { width: auto; }
+.waka-week-says > .jar-char-bubble-thinking { margin-top: 0; }
 /* Two lines to say: the dots home steps its lines with, under the creature. */
 .waka-week-lines { position: relative; z-index: 1; display: flex; justify-content: center; margin-top: calc(-1 * var(--sp-56)); }
 /* MEASURED at 390x664 (390x844 upright is untouched): the line, WAKA and the

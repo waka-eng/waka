@@ -5449,6 +5449,19 @@ looks at the clipboard only when it is pressed. **The mark is a sheet coming off
 board with two lines read as a page once it stood without its word. More keeps 붙여 넣기 too, where the mark has its
 word. **Look next** at an iPhone, which shows its own 붙여넣기 over it once before it gives the copy.
 
+### Every press is answered, again: ten pictures, and not a word (2026-12-30)
+
+January 10 walked line by line by five made-up people. "오늘 찍은 것 열 개를 한 번에 넣어 보세요": the three
+lights for pictures coming in had one place, the bubble, and only when nothing else stood in it. By the
+second save WAKA's own thought always does, so ten pictures were answered by nothing, for over a minute on a
+slow phone. **The class: a state with one place to be said, and that place taken.** The line stays, and the
+bar says "가져오는 중이에요…", then "저장했어요". Held by `day-one-import`. The same walk found the bubble of a
+week being written drawn as a foot with no sentence over it: the lights are what is said there, in a bubble
+their own size.
+
+Found and left to the founder: since 2026-12-29 nothing in WAKA leads to a program's page, where last night's
+line, the week, taking a 공개 line back and leaving all are. **Look next** at anything else said only in the bubble.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

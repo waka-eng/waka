@@ -47,12 +47,17 @@ Until they are there no deploy can turn it on. The change is two lines:
 ...(process.env.WAKA_COHORT_ORGANIZERS ? { WAKA_COHORT_ORGANIZERS: process.env.WAKA_COHORT_ORGANIZERS } : {}),
 ```
 
+**And the console needs a third thing** (walked 2026-12-30): since 2026-12-29
+`/cohort-console` opens only for an address on the stage's admin list
+(`WAKA_ADMIN_EMAILS`, a deploy secret already passed). With the two lines alone an
+organizer is sent home without a word. `WAKA_ADMIN_HUB` is not needed for it.
+
 | Who | What changes the moment it is on |
 | --- | --- |
 | Someone in no cohort | Nothing they can see. |
 | A listed organizer | `/cohort-console` works: make a cohort, set its talks, read the roster (names, never words), suggest meetings, propose and approve pods, read counts. |
 | Anyone with the join link | Reads the notice and says yes or no. Nothing is shared by joining. |
-| A student who joined | `/week` works. A save *they* put in the cohort is seen by classmates under its talk, by name. Who else saved the same, meetings, their own week read back, tonight's line, a pod if they say yes, the talk's note, and the iPhone shortcut. |
+| A student who joined | `/week` works, but no button in WAKA leads there since 2026-12-29: they need the address. A save *they* put in the cohort is seen by classmates under its talk, by name. Who else saved the same, meetings, their own week read back, tonight's line, a pod if they say yes, the talk's note, and the iPhone shortcut. |
 | Everyone's bill | Each member's account stops answering at US$1 a month, the cohort at US$35. Every save is still kept. |
 
 **What stays off.** Sharing a principle needs `WAKA_SHARED_PRINCIPLES` as well,
