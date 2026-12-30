@@ -12,7 +12,7 @@
  * instead of beside the others makes it larger and fails here. */
 import net from 'node:net';
 import {randomUUID} from 'node:crypto';
-import {afterAll,beforeAll,expect,it,vi} from 'vitest';
+import {afterAll,afterEach,beforeAll,expect,it,vi} from 'vitest';
 import {createTestDatabase,type TestDatabase} from '../../test/helpers/index.js';
 import {enableFixtureEmbedding2} from '../../test/helpers/embedding2.js';
 import {createFakeModelProvider} from '../../../../tools/eval/fake-model.js';
@@ -75,8 +75,25 @@ async function usual(run:()=>Promise<{status:number}>){
   return [seen.sort((a,b)=>a-b)[7]!,questions];
 }
 
-it('every page asks together what does not depend on the answer before',async()=>{
-  const p=await person(),of=`profile=${p.profileId}`;
+/** WHO IS LOOKING. Programs are switched off, or on for a person in none, or on for a person in one.
+    Every number below is one number for all three: what a program adds is asked beside the rest. */
+type Seat='programs off'|'in no program'|'in one program';
+const SEATS:Seat[]=['programs off','in no program','in one program'];
+afterEach(()=>{vi.stubEnv('WAKA_COHORTS',undefined);});
+async function seated(seat:Seat,p:{profileId:string}){
+  vi.stubEnv('WAKA_COHORTS',seat==='programs off'?undefined:'1');
+  if(seat!=='in one program')return null;
+  const by=await person();
+  const [g]=await t.sql`INSERT INTO groups(name,join_code,created_by_profile_id,kind,timezone) VALUES('Winter',${randomUUID().slice(0,8)},${by.profileId},'cohort','Asia/Seoul') RETURNING id`;
+  await t.sql`INSERT INTO group_members(group_id,profile_id,role) VALUES(${g.id},${by.profileId},'owner'),(${g.id},${p.profileId},'member')`;
+  const [m]=await t.sql`INSERT INTO group_moments(group_id,title,starts_at,ends_at) VALUES(${g.id},'Opening',now()-interval '2 hours',now()-interval '1 hour') RETURNING id`;
+  const [l]=await t.sql`INSERT INTO broadcast_lists(audience,group_id,created_by_profile_id,title,status,published_at,group_moment_id) VALUES('cohort',${g.id},${by.profileId},'Said on the first day','published',now(),${m.id}) RETURNING id`;
+  await t.sql`INSERT INTO broadcast_items(list_id,position,kind,body) VALUES(${l.id},0,'text','Ask before you build.'),(${l.id},1,'text','Say the small thing first.')`;
+  return {program:g.id as string,talk:m.id as string,list:l.id as string};
+}
+
+it.each(SEATS)('every page asks together what does not depend on the answer before (%s)',async(seat)=>{
+  const p=await person();await seated(seat,p);const of=`profile=${p.profileId}`;
   for(const text of ['A foghorn answered the lighthouse.','Kelp ropes drying on a rail.'])expect((await p.send('/inspirations','POST',{kind:'note',text})).status).toBe(201);
   const [save]=await t.sql`SELECT id FROM inspirations WHERE profile_id=${p.profileId} ORDER BY created_at DESC LIMIT 1`;
   await t.sql`INSERT INTO save_reactions(profile_id,inspiration_id,line) VALUES(${p.profileId},${save.id},'A rope can wait too.') ON CONFLICT DO NOTHING`.catch(()=>undefined);
@@ -89,6 +106,28 @@ it('every page asks together what does not depend on the answer before',async()=
   found['a save']=await cost(most['a save'],()=>p.send('/inspirations?'+of,'POST',{kind:'note',text:'Crab pots stacked '+randomUUID()}));
   for(const [name,limit] of Object.entries(most))expect(found[name],`${name}, in ${JSON.stringify(found)}`).toBeLessThanOrEqual(limit);
 });
+
+/* The seat is asked for beside what the page shows, and nothing is shown without it (the next test). */
+it('the pages of a program ask together too',async()=>{
+  const p=await person(),{program,talk,list}=(await seated('in one program',p))!,G='/groups/'+program;
+  const {body}=await p.send('/inspirations','POST',{kind:'note',text:'Kelp ropes drying on a rail.'}),id=body.inspiration.id as string;
+  /* Asked one after another, these were 2, 3, 5, 4, 3, 4, 4, 5, 3, 5, 3, 3, 3, 3, 5, 3, 2 and 2. Where the answer names somebody
+     else, the line saying it was read is written before it leaves, and that is one more. */
+  const pages:Array<[string,string,number]>=[['which programs','/groups',2],['its talks',G+'/moments',2],['what was brought back','/brought-back?today='+new Date().toISOString(),3],['its lists','/lists',3],['what a list added','/lists/items',2],
+    ['a list opened','/lists/'+list,2],['its people',G+'/people',3],['its pod',G+'/pod',2],['the week read',G+'/week-reading',2],['whether the week can be read',G+'/week-reading/offer',4],['tonight',G+'/tonight',2],['whom to meet',G+'/meetings',2],
+    ['how it is grouped',G+'/groupings',2],['the field of a talk',`${G}/field?moment=${talk}`,2],['after a talk',`${G}/moments/${talk}/after`,2],['where an inspiration stands',`/inspirations/${id}/groups/${program}`,2],['who else',`/inspirations/${id}/who-else`,2],['conversations','/conversations',2]];
+  const found:Record<string,number>={};
+  for(const [name,path,limit] of pages)found[name]=await cost(limit,()=>p.send(path));
+  for(const [name,,limit] of pages)expect(found[name],`${name}, in ${JSON.stringify(found)}`).toBeLessThanOrEqual(limit);
+},60_000);
+it('and tell somebody outside it nothing, asked together or not',async()=>{
+  const p=await person(),{program,talk,list}=(await seated('in one program',p))!,G='/groups/'+program,other=await person();
+  const {body}=await p.send('/inspirations','POST',{kind:'note',text:'A tidepool full of periwinkles.'});
+  await t.sql`INSERT INTO group_inspirations(group_id,profile_id,inspiration_id,group_moment_id) VALUES(${program},${p.profileId},${body.inspiration.id},${talk})`;
+  for(const path of ['/moments','/people','/pod','/week-reading','/week-reading/offer','/tonight','/meetings','/groupings','/field',`/field?moment=${talk}`,`/moments/${talk}/after`])expect((await other.send(G+path)).status,path).toBe(404);
+  expect((await other.send('/lists/'+list)).status).toBe(404);
+  for(const path of ['/lists','/lists/items','/groups','/brought-back?today='+new Date().toISOString(),`/inspirations/${body.inspiration.id}/groups/${program}`])expect(JSON.stringify((await other.send(path)).body),path).not.toMatch(/tidepool|Opening|Ask before|first day|Winter/);
+},60_000);
 
 /* A line that may say something untrue of an inspiration is held to its words when it is read (`untrue-lines.ts`),
    on a question asked anyway. Both of these do show the fear, so the line stands and every read behind it is made. */
@@ -113,8 +152,8 @@ it('home and the earlier thoughts cost the same with a line that has to be check
   expect(seen[CLAIMS]).toEqual(seen[PLAIN]);
 },120_000);
 
-it('the queue takes its lock before it chooses a job, and what WAKA says of a save is written behind the locks it always was',async()=>{
-  const p=await person(),counts:number[]=[];
+it.each(SEATS)('the queue takes its lock before it chooses a job, and what WAKA says of a save is written behind the locks it always was (%s)',async(seat)=>{
+  const p=await person(),counts:number[]=[];await seated(seat,p);
   await t.sql`UPDATE background_jobs SET status='succeeded'`;
   for(const text of ['A beacon turned all night.','Crushed ice on the fishmarket floor.','Driftwood against the breakwater.']){
     expect((await p.send('/inspirations','POST',{kind:'note',text})).status).toBe(201);

@@ -17,6 +17,7 @@ import { groupMembers, groupMoments, inspirationNoteOrigins, inspirations, notes
 import { readCohortField, type CohortFieldSave } from './cohorts.js';
 import type { getDb } from './db.js';
 import { hueOf, readWhoElseEach, type WhoElsePerson } from './who-else.js';
+import { together } from './together.js';
 
 type Db = ReturnType<typeof getDb>;
 
@@ -43,19 +44,19 @@ export interface CohortAfter {
 }
 
 export async function readCohortAfter(db: Db, input: { groupId: string; momentId: string; profileId: string; now?: Date }): Promise<CohortAfter | null> {
-  const [moment] = await db.select({ endsAt: groupMoments.endsAt }).from(groupMoments)
-    .where(and(eq(groupMoments.groupId, input.groupId), eq(groupMoments.id, input.momentId)));
-  if (!moment) return null;
-  if (moment.endsAt.getTime() > (input.now ?? new Date()).getTime()) return { ended: false, mine: [], others: [] };
-  const marks = await db.select({ inspirationId: inspirations.id, text: inspirations.text, quote: inspirationNoteOrigins.quote, quoteKo: inspirationNoteOrigins.quoteKo })
+  const [[moment], marks, field] = await together(() => db.select({ endsAt: groupMoments.endsAt }).from(groupMoments)
+    .where(and(eq(groupMoments.groupId, input.groupId), eq(groupMoments.id, input.momentId))),
+  () => db.select({ inspirationId: inspirations.id, text: inspirations.text, quote: inspirationNoteOrigins.quote, quoteKo: inspirationNoteOrigins.quoteKo })
     .from(inspirationNoteOrigins)
     .innerJoin(notes, and(eq(notes.profileId, inspirationNoteOrigins.profileId), eq(notes.id, inspirationNoteOrigins.noteId)))
     .innerJoin(inspirations, and(eq(inspirations.profileId, inspirationNoteOrigins.profileId), eq(inspirations.id, inspirationNoteOrigins.inspirationId)))
     .where(and(eq(inspirationNoteOrigins.profileId, input.profileId), eq(notes.groupMomentId, input.momentId)))
     .orderBy(asc(inspirationNoteOrigins.markedAt))
-    .limit(AFTER_MARKS_LIMIT);
+    .limit(AFTER_MARKS_LIMIT),
+  () => readCohortField(db, { groupId: input.groupId, viewerProfileId: input.profileId, momentId: input.momentId }));
+  if (!moment) return null;
+  if (moment.endsAt.getTime() > (input.now ?? new Date()).getTime()) return { ended: false, mine: [], others: [] };
   const alsoBy = await readWhoElseEach(db, { inspirationIds: marks.map((mark) => mark.inspirationId), profileId: input.profileId, groupId: input.groupId });
   const mine = marks.map((mark) => ({ ...mark, alsoBy: alsoBy.get(mark.inspirationId) ?? [] }));
-  const field = await readCohortField(db, { groupId: input.groupId, viewerProfileId: input.profileId, momentId: input.momentId });
   return { ended: true, mine, others: field.filter((save) => !save.mine) };
 }
