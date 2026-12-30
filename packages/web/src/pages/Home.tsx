@@ -1947,7 +1947,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      world: they lift and fade from wherever they are, then a blink). */
   /** They put a question off: none is asked first again on this visit (2026-12-30). "Later" had brought the next one up at once. */
   const [putOffHere, setPutOffHere] = useState(false);
-  const leaveReview = useCallback(() => { setPutOffHere(true); setReviewing(false); }, []);
+  const leaveReview = useCallback(() => { setReviewing(false); }, []);
   /* THE SITTING ENDS WHEN THERE IS NOTHING LEFT TO ASK — after the last
      card's own goodbye (`worldSittingYes`, `worldSittingNo`), not on top of a "why not" the
      person is still answering. */
@@ -3349,7 +3349,10 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     const id = (harvestQueue[0] ?? claimQueueRef.current[0])?.id;
     if (id) { putOff(storageScope?.profileId, id);
       setHarvestQueue(rows => rows.filter(row => row.id !== id)); setClaimQueue(rows => rows.filter(row => row.id !== id)); }
-    setPutOffHere(true); if (reviewing) leaveReview(); else creatureSpeaks('reading'); } }), [locale, leaveReview, reviewing, creatureSpeaks, harvestQueue, storageScope?.profileId]);
+    setPutOffHere(true);
+    /* It was the first line, so there was none of WAKA's to go back to. Now there is. */
+    if (asksFirst && !reviewing) { setPromptChoice({ scope: promptScope, kind: 'reading' }); return; }
+    if (reviewing) leaveReview(); else creatureSpeaks('reading'); } }), [asksFirst, promptScope, locale, leaveReview, reviewing, creatureSpeaks, harvestQueue, storageScope?.profileId]);
   /* ═══ THE ACTIVITY LINE IS SAID ONCE, IN ITS FINAL WORDS (founder law:
      "the world never moves unless the user moved it"; 2026-12-26) ═══ Its
      words come from a request. Until it answers nothing is drawn; the line wells
