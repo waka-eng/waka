@@ -48,9 +48,9 @@ const type = (selector: string, value: string) => act(async () => {
   const field = $<HTMLInputElement>(selector), of = field instanceof HTMLTextAreaElement ? HTMLTextAreaElement : HTMLInputElement;
   Object.getOwnPropertyDescriptor(of.prototype, "value")!.set!.call(field, value); field.dispatchEvent(new Event("input", { bubbles: true }));
 });
-const show = async (talk: string | null = "m1") => {
+const show = async (talk: string | null = "m1", moments = [{ id: "m1", title: "첫 강연" }, { id: "m2", title: "둘째 강연" }]) => {
   await act(async () => root.render(<MemoryRouter><BroadcastComposer locale="ko-KR" api={api} targetLabel="겨울학교" peopleCount={9} canOpen={false} storageId="cohort:g"
-    moments={[{ id: "m1", title: "첫 강연" }, { id: "m2", title: "둘째 강연" }]} startWithTalk={talk} copyTargets={[{ id: "g2", name: "봄학교" }]} onCopyToCohort={async () => undefined} /></MemoryRouter>));
+    moments={moments} startWithTalk={talk} copyTargets={[{ id: "g2", name: "봄학교" }]} onCopyToCohort={async () => undefined} /></MemoryRouter>));
   await settle();
 };
 const piece = (at: number) => `.waka-said-piece:nth-child(${at + 1})`;
@@ -201,6 +201,14 @@ it("a yes given before does not cover a line rewritten since", async () => {
   await press('[data-act="speaker-yes-lines"]'); expect(save().disabled).toBe(false);
 });
 
+it("another name on a published line of the speaker's asks for the yes", async () => {
+  stored = [listOf({ status: "published", speakerYes: true, items: made([{ kind: "text", body: "그래도 노를 저었어요.", attribution: "노을강", fromTalk: true, said: "그래도 노를 저었어요.", bySpeaker: true }]) })];
+  await show(null); await press('[data-act="edit-list"]'); await press('[data-act="edit-line"]');
+  const save = () => $<HTMLButtonElement>('[data-act="save-draft"]');
+  expect(save().disabled).toBe(false); await type(`[aria-label="${ko.broadcastItemAttribution}"]`, "다른 이름"); expect(save().disabled).toBe(true);
+  await press('[data-act="speaker-yes-lines"]'); expect(save().disabled).toBe(false);
+});
+
 it("what somebody else said can be read and not pressed; where nobody is named, the organizer says it was the speaker", async () => {
   by = [false, null]; await show();
   expect([...host.querySelectorAll(".waka-said-another")].map((one) => one.textContent)).toEqual([`${ko.talkWordsAnother}${ko.talkWordsSpeakers}작은 배로 시작했어요.`, "물이 새는 줄도 몰랐어요."]);
@@ -214,7 +222,8 @@ it("what somebody else said can be read and not pressed; where nobody is named, 
 });
 
 it("arriving from a talk, its words are the page and its title is the list's; a line is pressed to be changed", async () => {
-  await show();
+  /* the program's talks come after its words */
+  await show("m1", []); await show();
   expect($("[data-choosing] h2").textContent).toBe("첫 강연"); expect(host.querySelector(title)).toBeNull();
   await press(piece(0)); expect($('[data-act="add-words"]').textContent).toBe(ko.talkWordsAdd.replace("{count}", "1")); await press('[data-act="add-words"]');
   expect($<HTMLInputElement>(title).value).toBe("첫 강연"); expect(host.querySelector("textarea")).toBeNull();
@@ -241,7 +250,7 @@ it("asks for the yes when the server knows a typed line for the speaker's, and s
   await type('[data-draft-item="0"] textarea', "내가 적은 줄"); expect(host.querySelector("[data-speaker-yes]")).toBeNull();
 });
 
-it.each([["not_said", ko.talkWordsNotSaid], ["another_voice", ko.talkWordsAnotherIn]])("says why a line was refused: %s", async (code, why) => {
+it.each([["said_in_title", ko.talkWordsInTitle], ["not_said", ko.talkWordsNotSaid], ["another_voice", ko.talkWordsAnotherIn]])("says why a line was refused: %s", async (code, why) => {
   calls.create.mockImplementationOnce(() => { throw new ApiError({ status: 400, message: "no", code }); });
   await show(); await press(piece(0)); await press('[data-act="add-words"]'); await type(title, "배 이야기"); await press('[data-act="save-draft"]');
   expect($('[role="alert"]').textContent).toBe(why);

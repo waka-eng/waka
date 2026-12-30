@@ -37,7 +37,8 @@ interface DraftItemRow {
   phrases?: string[];
 }
 
-const wordsOf = (row: { body: string; secondaryText?: string | null }) => `${row.body.trim()}\n${row.secondaryText?.trim() ?? ""}`;
+/** What the speaker said yes to: the words, and the name on them. */
+const wordsOf = (row: { body: string; secondaryText?: string | null; attribution?: string | null }) => [row.body, row.secondaryText, row.attribution].map((one) => one?.trim() ?? "").join("\n");
 
 export interface BroadcastEditorState {
   id: string | null;

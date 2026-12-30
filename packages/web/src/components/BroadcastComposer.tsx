@@ -192,10 +192,11 @@ export function BroadcastComposer({
   const unknown = (rows: ReadonlyArray<{ bySpeaker?: boolean | null }>) => askedFor === "speaker_self" || rows.some((row) => row.bySpeaker !== true);
   const answered = (asksSelf: boolean) => speakerAgreed.yes && (!asksSelf || speakerAgreed.self);
   const answer = (): [string?, true?] => (!speakerAgreed.yes ? [] : speakerAgreed.self ? [SPEAKER_YES_VERSION, true] : [SPEAKER_YES_VERSION]);
-  const whyNot = (code: string | undefined) => (code === "not_said" ? "talkWordsNotSaid" : code === "another_voice" ? "talkWordsAnotherIn" : "broadcastError");
+  const whyNot = (code: string | undefined) => (code === "not_said" ? "talkWordsNotSaid" : code === "another_voice" ? "talkWordsAnotherIn" : code === "said_in_title" ? "talkWordsInTitle" : "broadcastError");
 
   const addWords = (quotes: string[], bySpeaker: boolean) => {
-    setEditor((prev) => prev ? { ...prev, items: [...prev.items.filter((row) => !isBroadcastRowBlank(row)), ...quotes.map((body) => (
+    setEditor((prev) => prev ? { ...prev, /* the talk's own name, until they give it another */ title: prev.title.trim() ? prev.title : (moments?.find((moment) => moment.id === prev.groupMomentId)?.title ?? "").slice(0, 160),
+      items: [...prev.items.filter((row) => !isBroadcastRowBlank(row)), ...quotes.map((body) => (
       { key: nextDraftRowKey(), kind: "text" as const, body, secondaryText: "", attribution: "", url: "", fromTalk: true, said: body, bySpeaker }))] } : prev);
     setConfirmPublishEditor(false);
     setBulkOpen(false);
@@ -253,7 +254,7 @@ export function BroadcastComposer({
     openNewEditor();
     setBulkOpen(false);
     setWordsOpen(true);
-    setEditor((prev) => (prev && !prev.groupMomentId ? { ...prev, groupMomentId: startWithTalk, title: prev.title || (moments?.find((moment) => moment.id === startWithTalk)?.title ?? "").slice(0, 160) } : prev));
+    setEditor((prev) => (prev && !prev.groupMomentId ? { ...prev, groupMomentId: startWithTalk } : prev));
   });
 
   const openExistingEditor = (list: ApiAuthoredBroadcastList) => {
@@ -362,7 +363,7 @@ export function BroadcastComposer({
         /* The sentence changed while this page was open, or somebody else took the list down. */
         setErrorText(say(!speakerSentence.settled ? "speakerYesOpen" : error.code === "speaker_self" ? "talkWordsUnknown" : "speakerYesAsk"));
         await load();
-      } else if (error instanceof ApiError && error.status === 409 && error.code !== "another_voice") {
+      } else if (error instanceof ApiError && error.status === 409 && error.code !== "another_voice" && error.code !== "said_in_title") {
         const fresh = await load();
         const latest = activeId && fresh ? fresh.find((row) => row.id === activeId) ?? null : null;
         if (latest) {
@@ -413,7 +414,7 @@ export function BroadcastComposer({
         setErrorText(say(!speakerSentence.settled ? "speakerYesOpen" : error.code === "speaker_self" ? "talkWordsUnknown" : "speakerYesAsk"));
         await load();
       } else if (error instanceof ApiError && error.status === 409) {
-        setErrorText(say(error.code === "another_voice" ? "talkWordsAnotherIn" : "broadcastConflict"));
+        setErrorText(say(whyNot(error.code) === "broadcastError" ? "broadcastConflict" : whyNot(error.code)));
         await load();
       } else if (error instanceof ApiError && error.status === 403) {
         onAuthError?.(error.status);
@@ -518,7 +519,7 @@ export function BroadcastComposer({
       ) : null}
 
       {choosing ? <div data-choosing>
-        <h2 className="waka-became-what" lang={textLang(editor?.title ?? "")}>{moments?.find((moment) => moment.id === talkId)?.title}</h2>
+        <h2 className="waka-became-what" lang={textLang(moments?.find((moment) => moment.id === talkId)?.title ?? "")}>{moments?.find((moment) => moment.id === talkId)?.title}</h2>
         {picker}
       </div> : editor ? (
         <div className="waka-bc-editor" data-broadcast-editor ref={editorRef}>

@@ -237,7 +237,7 @@ it('a take back waits for a line being saved, and takes it too', async () => {
   const list = await draft(owner, at, [{ kind: 'text', body: '내가 적은 줄' }]);
   let back: Promise<Response> | undefined, done = false;
   await onAnother((other) => other.transaction(async (tx) => {
-    expect(await holdTranscript(tx as never, at)).toHaveLength(3);
+    expect((await holdTranscript(tx as never, at))?.talk).toBe('첫 강연');
     back = Promise.resolve(send(owner, 'DELETE', recording(at))).then((answer) => { done = true; return answer; });
     await new Promise((later) => setTimeout(later, 500));
     expect(done, 'the recording went while a line was being saved from it').toBe(false);
@@ -322,4 +322,50 @@ it('a line the file put under another name is shared once the organizer says it 
   expect((await share()).status).toBe(201);
   await t.sql`UPDATE talk_transcript_lines SET by_speaker = false WHERE position = 1`; await t.sql`UPDATE talk_recordings SET expires_at = now() - interval '1 minute'`;
   expect((await theirs(owner)).status).toBe(404); expect(await kept()).toEqual([true, false, true]);
+});
+
+const lists = (who: Who, at: At, body: object) => send(who, 'POST', `/groups/${at.groupId}/lists`, { title: 'x', groupMomentId: at.momentId, ...body });
+const codeOf = async (answer: Response) => [answer.status, (await answer.json() as { code?: string }).code];
+it('keeps the transcript\'s own words beside a line, and a changed number is not what was said', async () => {
+  const owner = await person(), at = await talk(owner); await give(owner, at, ['물이 1.5배로 늘었어요, 정말로.', 'We lost -20 percent that year.']);
+  const [typed, picked] = (await listOf(await lists(owner, at, { items: [{ kind: 'text', body: '물이 1.5배로 늘었어요 정말로' }, line('물이 늘었어요', { said: '물이 1.5배로 늘었어요' })] }))).items;
+  expect([typed!.said, picked!.said]).toEqual(['물이 1.5배로 늘었어요, 정말로.', '물이 1.5배로 늘었어요,']);
+  for (const body of ['물이 15배로 늘었어요 정말로', 'We lost 20 percent that year']) expect(await codeOf(await lists(owner, at, { items: [line(body)] })), body).toEqual([400, 'not_said']);
+});
+
+it('another\'s sentence goes out on no line of the speaker\'s, new or edited, alone or among other words', async () => {
+  const owner = await person(), at = await talk(owner); await give(owner, at, [SAID[0]!, '그런데 혼자 시작해도 될까요?', SAID[2]!, '이 말은 누가 했을까요.'], [true, false, true, null]);
+  const theirs = '그런데 혼자 시작해도 될까요?';
+  for (const item of [line(theirs, { said: SAID[0] }), line(`질문: ${theirs}`, { said: SAID[0] }), line(SAID[0]!, { attribution: theirs }), { kind: 'text', body: `질문: ${theirs}` }, { kind: 'link', body: theirs, url: 'https://example.test/' }]) expect(await codeOf(await lists(owner, at, { items: [item] })), JSON.stringify(item)).toEqual([400, 'another_voice']);
+  const list = await draft(owner, at, [line(SAID[0]!)]), put = (body: string) => send(owner, 'PUT', `/groups/${at.groupId}/lists/${list.id}`, { expectedRevision: list.revision, title: 'x', items: [{ ...line(body), id: list.items[0]!.id }] });
+  for (const body of [theirs, `질문: ${theirs}`]) expect(await codeOf(await put(body))).toEqual([400, 'another_voice']);
+  /* put into words nobody is named for, it is those, and the organizer is asked who said them */
+  expect((await listOf(await put('이 말은 누가 했을까요.'))).items[0]).toMatchObject({ said: '이 말은 누가 했을까요.', bySpeaker: false });
+});
+
+it('another name on a published line needs a yes said with that save', async () => {
+  const owner = await person(), at = await talk(owner); await give(owner, at);
+  const list = await listOf(await publish(owner, at, await draft(owner, at, [line(SAID[0]!, { attribution: '노을강' })]), SPEAKER_YES_VERSION));
+  const put = (attribution: string | null, more: object = {}) => send(owner, 'PUT', `/groups/${at.groupId}/lists/${list.id}`, { expectedRevision: list.revision, title: list.id, items: [{ ...line(SAID[0]!), id: list.items[0]!.id, attribution }], ...more });
+  for (const name of ['다른 이름', null]) expect(await codeOf(await put(name))).toEqual([409, 'speaker_yes']);
+  expect((await put('다른 이름', { speakerYes: SPEAKER_YES_VERSION })).status).toBe(200);
+});
+
+it('the talk\'s words count as said inside a line, on a link, and are refused in a title or an intro', async () => {
+  const owner = await person(), at = await talk(owner), url = 'https://example.test/';
+  const early = await listOf(await lists(owner, at, { title: `들은 말: ${SAID[1]}`, items: [{ kind: 'text', body: '내가 적은 줄' }] }));
+  const plain = await listOf(await lists(owner, at, { items: [{ kind: 'text', body: '내가 적은 줄' }] }));
+  await give(owner, at);
+  const list = await listOf(await lists(owner, at, { title: '첫 강연', items: [{ kind: 'text', body: `기억할 말: ${SAID[0]} 그렇죠.` }, { kind: 'link', body: SAID[1]!, url }, { kind: 'text', body: '작은 배 이야기' }] }));
+  expect(list.items).toMatchObject([{ fromTalk: true, said: SAID[0] }, { fromTalk: true, said: SAID[1] }, { fromTalk: false }]);
+  expect(await codeOf(await publish(owner, at, list))).toEqual([409, 'speaker_yes']);
+  const up = await listOf(await publish(owner, at, list, SPEAKER_YES_VERSION)); expect(up.status).toBe('published');
+  for (const more of [{ title: `들은 말: ${SAID[1]}` }, { intro: SAID[1] }]) {
+    expect(await codeOf(await lists(owner, at, more))).toEqual([400, 'said_in_title']);
+    expect(await codeOf(await send(owner, 'PUT', `/groups/${at.groupId}/lists/${plain.id}`, { expectedRevision: plain.revision, title: 'x', items: [], ...more }))).toEqual([400, 'said_in_title']);
+  }
+  expect(await codeOf(await publish(owner, at, early, SPEAKER_YES_VERSION)), 'the title was typed before the transcript came').toEqual([409, 'said_in_title']);
+  /* taken back, the link goes with the rest */
+  expect((await send(owner, 'DELETE', recording(at))).status).toBeLessThan(300);
+  expect(((await (await send(owner, 'GET', `/groups/${at.groupId}/lists`)).json()) as { lists: List[] }).lists.find((one) => one.id === list.id)!.items.map((item) => item.body)).toEqual(['작은 배 이야기']);
 });

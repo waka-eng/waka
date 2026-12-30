@@ -43,7 +43,7 @@ export const isTranscript = (file: File) => /\.(md|markdown|txt|json|srt|vtt)$/i
 /* The server's own limits (`lib/talk-transcript.ts` there). */
 const MAX_FILE_BYTES = 8 * 1024 * 1024, MAX_SECONDS = 3 * 60 * 60, MAX_LINES = 12_000, LINE_MAX_CHARS = 5_000;
 
-interface Part { voice: string | null; text: string }
+interface Part { voice: string | null; text: string; /** opens after an empty line, or with a dash: not the words before it going on */ apart?: boolean }
 interface Said { from: number; to: number | null; parts: Part[] }
 
 const TIME = String.raw`(?:(\d{1,2}):)?(\d{1,3}):([0-5]\d)(?:[.,]\d{1,3})?`;
@@ -60,23 +60,31 @@ function wordsOf(line: string): Part {
   const plain = text.replaceAll("**", ""), colon = /：|:(?!\d|\/\/)/.exec(plain.slice(0, 42));
   return colon && isLabel(plain.slice(0, colon.index).trim()) ? { voice: nameOf(plain.slice(0, colon.index)), text: plain.slice(colon.index + 1).trim() } : { voice: null, text: plain.trim() };
 }
-/** A row with no name on it is the voice before it, unless it opens with the dash of another. */
-function add(to: Part[], row: string, voice: string | null = null): void {
-  const part = wordsOf(row), last = to.at(-1), named = part.voice ?? voice;
-  if (last && ((named === null && !/^\s*[-–—]\s/.test(row)) || (named !== null && named === last.voice))) last.text += ` ${part.text}`;
-  else to.push({ voice: named, text: part.text });
+/** A row with no name on it is nobody's: the one named above may have stopped. In a caption it is that caption going on (`readCues`). Rows with no name go on with each other, up to an empty
+ * line, and never past the dash of another. */
+function add(to: Part[], row: string, voice: string | null = null, apart = false): void {
+  const part = wordsOf(row), last = to.at(-1), named = part.voice ?? voice, opens = apart || /^\s*[-–—]\s/.test(row);
+  if (last && named === last.voice && (named !== null || !opens)) last.text += ` ${part.text}`;
+  else to.push({ voice: named, text: part.text, ...(opens ? { apart: true } : {}) });
 }
 
 /* ---- SRT and WebVTT ---- */
 function readCues(rows: string[]): Said[] {
   const cue = new RegExp(String.raw`^\s*${TIME}\s*-->\s*${TIME}(?:\s|$)`), said: Said[] = [];
-  let now: Said | null = null;
+  let now: Said | null = null, over: string | null = null, closed = false;
   for (const [at, row] of rows.entries()) {
     const times = cue.exec(row);
+    if (times) { over = null; closed = false; }
     if (times) said.push(now = { from: seconds(times[1], times[2]!, times[3]!), to: seconds(times[4], times[5]!, times[6]!), parts: [] });
     else if (!row.trim()) now = null;
     /* a cue's own number, when no empty line stands before it */
-    else if (now && !(/^\s*\d+\s*$/.test(row) && cue.test(rows[at + 1] ?? ""))) for (const one of row.split(/(?=<v[\s.])/)) add(now.parts, one.replace(/<[^<>]*>/g, ""), nameOf(/^<v[^\s<>]*\s([^<>]{1,80})>/.exec(one)?.[1] ?? ""));
+    else if (now && !(/^\s*\d+\s*$/.test(row) && cue.test(rows[at + 1] ?? ""))) for (const one of row.split(/(?=<v[\s.])/)) {
+      /* a <v Name> holds until it is closed, over as many rows as it takes */
+      const spoken = now.parts.at(-1)?.voice ?? null;
+      over = nameOf(/^<v[^\s<>]*\s([^<>]{1,80})>/.exec(one)?.[1] ?? "") ?? over;
+      add(now.parts, one.replace(/<[^<>]*>/g, ""), over ?? (closed || /^\s*[-–—]\s/.test(one) ? null : spoken));
+      if (one.includes("</v>")) { over = null; closed = true; }
+    }
   }
   return said;
 }
@@ -94,19 +102,21 @@ function readHeads(rows: string[]): Said[] {
     ?? rows.map((row) => HEADS.find((form) => form.test(row))).find(Boolean);
   if (!head) return [];
   const said: Array<Said & { beside: string; voice: string | null }> = [];
+  let empty = false;
   for (const row of rows) {
     const times = head.exec(row), from = times ? seconds(times[1], times[2]!, times[3]!) : 0, now = said.at(-1);
     /* a time that runs backwards is words ("00:12 is when it broke"), not a new line */
     if (times && from >= (now?.from ?? 0)) said.push({ from, to: null, parts: [], voice: head === HEADS[1] ? nameOf(/\[([^\[\]]{1,80}),/.exec(times[0])?.[1] ?? "") : null, beside: row.slice(times[0].length).replace(/^\s*:\s/, " ").trim() });
-    else if (now && row.trim() && !/^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/.test(row)) add(now.parts, row);
+    else if (now && row.trim() && !/^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/.test(row)) add(now.parts, row, null, empty);
+    empty = !row.trim();
   }
   /* `00:12 Name` with the words on the rows under it, when that is how most of the file is written */
   const named = (one: (typeof said)[number]) => Boolean(one.parts.length && one.beside && isLabel(one.beside)), names = said.filter(named).length * 2 >= said.length;
   return said.map((one) => {
     const over = names && named(one) ? nameOf(one.beside) : one.voice, parts: Part[] = [];
     if (one.beside && !(names && named(one))) add(parts, one.beside);
-    /* the first row under a time goes on with what stood beside it */
-    for (const part of one.parts) if (part.voice === null && parts.length) parts.at(-1)!.text += ` ${part.text}`; else parts.push(part);
+    /* the first row under a time goes on with what stood beside it, when no name and no empty line stand between */
+    for (const part of one.parts) if (part.voice === null && !part.apart && parts.length && parts.at(-1)!.voice === null) parts.at(-1)!.text += ` ${part.text}`; else parts.push(part);
     return { from: one.from, to: null, parts: parts.map((part, at) => (at === 0 && !part.voice ? { ...part, voice: over } : part)) };
   });
 }
@@ -156,16 +166,18 @@ export function readTranscript(file: string): TalkTranscript {
   if (!lines.length || lines.some((line) => line.text.length > LINE_MAX_CHARS)) throw new TranscriptTimesError();
   if (lines.length > MAX_LINES || lines.some((line) => line.from > MAX_SECONDS)) throw new Error("talk_length");
   /* A colon here and there is a way of speaking. Names are over most of what is said, or the file has none. */
-  const named = lines.filter((line) => line.voice).length * 2 >= lines.length, chars = new Map<string, number>();
+  const told = order.filter((one) => one.parts.length), named = told.filter((one) => one.parts.some((part) => part.voice)).length * 2 >= told.length, chars = new Map<string, number>();
   if (named) for (const line of lines) if (line.voice) chars.set(line.voice, (chars.get(line.voice) ?? 0) + line.text.length);
   return { firstSaidAt, lines: lines.map(({ voice, ...line }) => ({ ...line, to: Math.min(line.to, MAX_SECONDS + 60), ...(named && voice ? { voice } : {}) })),
     voices: [...chars].sort((a, b) => b[1] - a[1]).map(([name]) => ({ name, first: lines.find((line) => line.voice === name)!.text })) };
 }
 
-/** The one voice whose name is the talk's speaker's, or null when none is, or more than one could be. */
+/** What is said with a name and is not in it. */
+const TITLES = /(?:^|\s)(?:대표|교수|박사|이사|작가|감독|기자|변호사|선생|원장|사장|팀장|소장|의원|총장|학장|센터장|본부장|부사장|창업자|dr|prof|professor|ceo|cto|coo|founder|mr|ms|mrs)(?:님)?(?=\s|$)|님(?=\s|$)/gu;
+/** The one voice with the whole name of the talk's speaker, or null: "Kim" can be anybody beside "Kim Park". */
 export function voiceOf(voices: readonly Voice[], speaker: string): string | null {
-  const plain = (name: string) => ` ${name.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `, wanted = plain(speaker);
-  const same = voices.filter(({ name }) => plain(name).trim().length > 1 && wanted.trim().length > 1 && (wanted.includes(plain(name)) || plain(name).includes(wanted)));
+  const whole = (name: string) => name.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").replace(TITLES, " ").replace(/\s+/g, " ").trim(), wanted = whole(speaker);
+  const same = voices.filter(({ name }) => wanted.length > 1 && whole(name) === wanted);
   return same.length === 1 ? same[0]!.name : null;
 }
 

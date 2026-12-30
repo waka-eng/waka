@@ -15,7 +15,7 @@
  * - Never returns `createdByProfileId` or any reader/saver profile id.
  */
 import { createHash } from 'node:crypto';
-import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
 import {
@@ -42,7 +42,7 @@ import { getAdminEmailAllowlist } from './admin-auth.js';
 import type { getDb } from './db.js';
 import { heldBack } from './outcomes-report.js';
 import { squeezed } from './pressed-phrase.js';
-import { holdTranscript, isSentence, whoSaid, wordsStand, type HeardLine } from './said-in-talk.js';
+import { holdTranscript, wordsStand, type Hearing } from './said-in-talk.js';
 import { SPEAKER_YES_VERSION, speakerSentence } from './speaker-yes.js';
 import { readWhoElseEach, type WhoElsePerson } from './who-else.js';
 
@@ -748,8 +748,8 @@ export async function readBroadcastFeedForProfile(
         eq(broadcastLists.audience, 'cohort'),
         inArray(broadcastLists.groupId, cohortIds),
         isNull(broadcastItems.removedAt),
-        /* What was said in a talk is brought in the evening (`program-evening.ts`), and is never offered here as well. */
-        isNull(broadcastItems.saidIn),
+        /* A line said in a talk is brought in the evening (`program-evening.ts`), and is never offered here as well. A link is not. */
+        or(isNull(broadcastItems.saidIn), eq(broadcastItems.kind, 'link')),
       ),
     )
     .orderBy(desc(broadcastLists.publishedAt), asc(broadcastLists.id), asc(broadcastItems.position), asc(broadcastItems.id));
@@ -1400,34 +1400,35 @@ export async function listAuthoredLists(db: Db, target: AuthorTarget): Promise<A
 
 /** What a line says of the talk it is under. */
 interface Said { saidWords: string; saidBySpeaker: boolean }
-type NotTheirs = 'not_said' | 'another_voice';
+type NotTheirs = 'not_said' | 'another_voice' | 'said_in_title';
 
 const runsIt = async (tx: Pick<Db, 'execute'>, target: AuthorTarget) => !target.adminProfileId
   || Boolean((await tx.execute<{ runs: boolean }>(sql`SELECT ${runsProgram(target.groupId, target.adminProfileId)} AS runs`))[0]?.runs);
 
 /**
  * What was said, for one line that is new, or was typed. Marked as said, its
- * words have to stand in the transcript. Typed by the organizer, a sentence
- * that stands there counts as said too; another's sentence is refused either
- * way. A line nobody said is their own (null).
+ * words have to stand in the transcript. Typed by the organizer, a line with a
+ * sentence of the talk in it counts as said too, a link's as well; another's
+ * sentence is refused either way, wherever on the line it is. A line nobody
+ * said is their own (null). What is kept is how the transcript has the words.
  */
-function saidOf(item: Pick<BroadcastItemInput, 'kind' | 'body' | 'secondaryText' | 'fromTalk' | 'said'>, voiceOf: ReturnType<typeof whoSaid> | null): Said | NotTheirs | null {
+type Shown = Pick<BroadcastItemInput, 'body' | 'secondaryText' | 'attribution'>;
+const heardOn = (item: Shown, heard: Hearing) => [item.body, item.secondaryText, item.attribution].flatMap((words) => (words && heard.heardIn(words)) || []);
+/** A title is no line: it could not be taken back when its speaker asks. The talk's own name is nobody's words. */
+const saidAbove = (list: { title: string; intro?: string | null }, heard: (Hearing & { talk: string }) | null) => Boolean(heard
+  && [list.title.trim() === heard.talk.trim() ? null : list.title, list.intro].some((words) => words && heard.within(words)));
+function saidOf(item: Shown & Pick<BroadcastItemInput, 'fromTalk' | 'said'>, heard: Hearing | null): Said | NotTheirs | null {
+  const shown = heard ? heardOn(item, heard) : [];
   if (item.fromTalk) {
-    const words = item.said ?? item.secondaryText ?? item.body, voice = voiceOf?.(words);
+    const said = heard?.said(item.said ?? item.secondaryText ?? item.body);
     /* a student reads the second line as the words that were said */
-    if (!voice || (item.secondaryText && !wordsStand(item.secondaryText, words))) return 'not_said';
-    return voice === 'another' ? 'another_voice' : { saidWords: words, saidBySpeaker: voice === 'speaker' };
+    if (!said || (item.secondaryText && !wordsStand(item.secondaryText, said.words))) return 'not_said';
+    shown.unshift(said);
+    return shown.some((one) => one.voice === 'another') ? 'another_voice' : { saidWords: said.words, saidBySpeaker: shown.every((one) => one.voice === 'speaker') };
   }
-  if (item.kind !== 'text' || !voiceOf) return null;
-  const typed = [item.body, item.secondaryText].flatMap((words) => {
-    const voice = words && isSentence(words) ? voiceOf(words) : null;
-    return words && voice ? [{ words, voice }] : [];
-  });
-  if (typed.some((one) => one.voice === 'another')) return 'another_voice';
-  return typed[0] ? { saidWords: typed[0].words, saidBySpeaker: typed[0].voice === 'speaker' } : null;
+  if (shown.some((one) => one.voice === 'another')) return 'another_voice';
+  return shown.length ? { saidWords: [...new Set(shown.map((one) => one.words))].join(' … '), saidBySpeaker: shown.every((one) => one.voice === 'speaker') } : null;
 }
-
-const voicesFor = (heard: HeardLine[] | null) => (heard ? whoSaid(heard) : null);
 
 async function insertBroadcastItemsForList(
   tx: Pick<Db, 'insert'>,
@@ -1473,8 +1474,9 @@ export async function createBroadcastList(
     if (!(await checkMomentForTarget(tx, input.target, momentId))) return 'invalid_moment' as const;
     const marked = input.items?.some((item) => item.fromTalk), runs = await runsIt(tx, input.target);
     if (marked && (!momentId || (!runs && !speakerSentence.settled))) return 'invalid_moment' as const;
-    const voiceOf = voicesFor(await holdTranscript(tx, { groupId: input.target.groupId, momentId }));
-    const said = (input.items ?? []).map((item) => (item.fromTalk || runs ? saidOf(item, voiceOf) : null));
+    const heard = await holdTranscript(tx, { groupId: input.target.groupId, momentId });
+    if (runs && saidAbove(input, heard)) return 'said_in_title' as const;
+    const said = (input.items ?? []).map((item) => (item.fromTalk || runs ? saidOf(item, heard) : null));
     const refused = said.find((one) => typeof one === 'string');
     if (refused) return refused as NotTheirs;
     const now = new Date();
@@ -1780,7 +1782,7 @@ export async function updateBroadcastList(
 > {
   const outcome = await db.transaction(async (tx) => {
     const under = input.groupMomentId === undefined ? await talkOfList(tx, input) : input.groupMomentId;
-    const voiceOf = voicesFor(await holdTranscript(tx, { groupId: input.target.groupId, momentId: under }));
+    const heard = await holdTranscript(tx, { groupId: input.target.groupId, momentId: under });
     const [current] = await tx
       .select()
       .from(broadcastLists)
@@ -1815,18 +1817,24 @@ export async function updateBroadcastList(
     if (said[0] === 'nowhere') return 'invalid_moment' as const;
     const runs = await runsIt(tx, input.target);
     if (said.length && !runs && !speakerSentence.settled) return 'invalid_moment' as const;
-    /* What each line says of the talk: what was said once stays with it, and a new or rewritten one is asked. */
+    if (runs && (input.title !== current.title || (input.intro !== undefined && input.intro !== current.intro) || momentId !== current.groupMomentId) && saidAbove(input, heard)) return 'said_in_title' as const;
+    /* What each line says of the talk: what was said once stays with it, and a new or rewritten one is asked. A name put on it, or changed, is new. */
     const spoken: Array<Said | null> = [], unseen: Said[] = [];
     for (const item of input.items) {
-      const prev = item.id ? existingById.get(item.id)! : null, changed = !prev || prev.body !== item.body || prev.secondaryText !== (item.secondaryText ?? null);
+      const prev = item.id ? existingById.get(item.id)! : null, changed = !prev || prev.body !== item.body || prev.secondaryText !== (item.secondaryText ?? null) || prev.attribution !== (item.attribution ?? null);
       if (prev?.saidIn) {
         const before = { saidWords: prev.saidWords ?? prev.body, saidBySpeaker: prev.saidBySpeaker ?? false };
         if (item.secondaryText && item.secondaryText !== prev.secondaryText && !wordsStand(item.secondaryText, before.saidWords)) return 'not_said' as const;
+        /* put into other words of the talk, it is those that were said */
+        const shown = changed && heard ? heardOn(item, heard) : [], other = shown.find((one) => !wordsStand(one.words, before.saidWords));
+        if (shown.some((one) => one.voice === 'another')) return 'another_voice' as const;
+        if (other) before.saidWords = other.words;
+        if (shown.some((one) => one.voice !== 'speaker')) before.saidBySpeaker = false;
         spoken.push(before);
         if (changed) unseen.push(before);
         continue;
       }
-      const found = item.fromTalk || (runs && (changed || momentId !== current.groupMomentId)) ? saidOf(item, voiceOf) : null;
+      const found = item.fromTalk || (runs && (changed || momentId !== current.groupMomentId)) ? saidOf(item, heard) : null;
       if (typeof found === 'string') return found;
       spoken.push(found);
       if (found) unseen.push(found);
@@ -1868,7 +1876,8 @@ export async function updateBroadcastList(
           prev.attribution !== nextAttribution ||
           prev.url !== nextUrl;
         /* Where a line breaks is not what it says: no new revision, so a save of it stays the one save. */
-        const marked = spoken[position] && !prev.saidIn ? { saidIn: momentId, ...spoken[position] } : {};
+        const said = spoken[position];
+        const marked = said && (!prev.saidIn || said.saidWords !== prev.saidWords || said.saidBySpeaker !== prev.saidBySpeaker) ? { saidIn: prev.saidIn ?? momentId, ...said } : {};
         const phrases = item.phrases === undefined ? (prev.body === item.body ? prev.phrases : null) : breaksOf(item.phrases);
         const broken = JSON.stringify(phrases) !== JSON.stringify(prev.phrases);
         if (contentChanged) {
@@ -1942,10 +1951,10 @@ export async function publishBroadcastList(
   input: { target: AuthorTarget; listId: string; expectedRevision: number; speakerYes?: string; speakerSelf?: boolean },
 ): Promise<
   | { ok: true; list: AuthoredBroadcastList }
-  | { ok: false; reason: 'not_found' | 'conflict' | 'not_draft' | 'empty_list' | 'speaker_yes' | 'speaker_self' | 'another_voice' }
+  | { ok: false; reason: 'not_found' | 'conflict' | 'not_draft' | 'empty_list' | 'speaker_yes' | 'speaker_self' | 'another_voice' | 'said_in_title' }
 > {
   const outcome = await db.transaction(async (tx) => {
-    const momentId = await talkOfList(tx, input), voiceOf = voicesFor(await holdTranscript(tx, { groupId: input.target.groupId, momentId }));
+    const momentId = await talkOfList(tx, input), heard = await holdTranscript(tx, { groupId: input.target.groupId, momentId });
     const [current] = await tx
       .select()
       .from(broadcastLists)
@@ -1960,9 +1969,10 @@ export async function publishBroadcastList(
     if (!items.length) return 'empty_list' as const;
     /* Typed before the transcript came, a line can be the speaker's all the same. It is marked whether or not this
        press goes through, so the page reads the list again and asks. */
-    if (voiceOf && momentId === current.groupMomentId && await runsIt(tx, input.target)) {
+    if (heard && momentId === current.groupMomentId && await runsIt(tx, input.target)) {
+      if (saidAbove(current, heard)) return 'said_in_title' as const;
       for (const item of items) {
-        const found = item.saidIn ? null : saidOf({ ...item, fromTalk: false, said: null }, voiceOf);
+        const found = item.saidIn ? null : saidOf({ ...item, fromTalk: false, said: null }, heard);
         if (typeof found === 'string') return 'another_voice' as const;
         if (found) await tx.update(broadcastItems).set(Object.assign(item, { saidIn: momentId, ...found })).where(eq(broadcastItems.id, item.id));
       }

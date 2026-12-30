@@ -53,7 +53,7 @@ const NO_OTHER_PERSON = [
   'GET /console',
   'POST /join', 'POST /:groupId/leave',
   'GET /:groupId/moments', 'PUT /:groupId/moments',
-  'POST /:groupId/moments/:momentId/recording', 'POST /:groupId/moments/:momentId/recording/arrived', 'POST /:groupId/moments/:momentId/recording/transcript', 'DELETE /:groupId/moments/:momentId/recording',
+  'POST /:groupId/moments/:momentId/recording', 'POST /:groupId/moments/:momentId/recording/arrived', 'POST /:groupId/moments/:momentId/recording/transcript', 'DELETE /:groupId/moments/:momentId/recording', 'PUT /:groupId/moments/:momentId/recording/lines/:position/speaker',
   'GET /:groupId/week-reading', 'GET /:groupId/week-reading/offer', 'POST /:groupId/week-reading', 'PUT /:groupId/week-reading/:readingId/answer',
   'GET /:groupId/tonight', 'PUT /:groupId/tonight/:lineId/answer',
   'POST /:groupId/pod-steps', 'GET /:groupId/reading-totals', 'GET /:groupId/meeting-totals', 'GET /:groupId/outcomes', 'GET /:groupId/month-on', 'POST /:groupId/meetings',

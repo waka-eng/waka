@@ -46,8 +46,16 @@ transcript's seven days.
   taken for a name, so they are not sent and not in the line.
 - **What was said stays beside a line** (`said_words`) that was trimmed, put right or written in Korean, and stands there when
   the yes is asked.
-- **Typed by the organizer, it counts the same.** A sentence on the list whose words stand in its talk's transcript is the
-  speaker's: found when it is saved, and again when the list is published.
+- **Typed by the organizer, it counts the same.** A line whose words stand in its talk's transcript is the speaker's, and so is
+  one with a whole sentence of the talk in it, or eight of its words in a row, on a link's text too: found when it is saved, and
+  again when the list is published. In a title or an intro such words are refused, because a title is no line and could not be
+  taken back. The talk's own name is allowed there.
+- **The words kept are the transcript's.** `said_words` never holds a typed form. A number is compared with its point, its minus
+  and its unit: "1.5배" is not "15배".
+- **Another's sentence goes on no line**, new or edited, alone or among other words, whatever was given as the original.
+- **A name is part of what was agreed to.** Changed on a published line, or taken off, it needs a yes with that save.
+- **Who said it, in the file.** Words with no name after a named one are nobody's, and the organizer is asked. Only the second row
+  of one caption goes on under its name. A voice is chosen beforehand only when it has the speaker's whole name.
 - **The speaker's yes** (`lib/speaker-yes.ts`). A yes to being recorded is not one to being quoted, so publishing a picked
   line asks again, each time, and stores the version of the sentence that was agreed to. New or rewritten
   words in a list already published need one said with that very save. Without it the server does not publish. **While `speakerSentence.settled` is false it publishes no picked line at all**, and its organizer alone sees it.
@@ -58,6 +66,9 @@ transcript's seven days.
 - **English talks.** The organizer writes the Korean line, and what was said stands beside it (`secondary_text`).
 - **Phrases.** Code breaks a picked line in two or three where a clause ends (`lib/talk-words.ts`); the organizer moves a
   break by pressing a word. One phrase is the whole line. Moving one is no new revision: a save of the line stays the one save.
+  **A press and its key.** The save's key sent again changes nothing about the press: it is the first request, late. Under a new key the
+  light moves. A second phone that asks with the first one's key is answered 200, the save stood, and then sends its press by itself
+  (`PUT /api/lists/items/:itemId/pressed`), once, for a press just made. The students' screen has to do that; it is not built.
 - **The evening** (`lib/program-evening.ts`, `GET /api/lists/evening`). After a student's last session of the day, two or
   three picked lines from their own sessions, once. It takes the place of the one-at-a-time line for everything picked
   from a talk. Its screen is not built: the drawing waits for the founder to try it.
@@ -71,7 +82,8 @@ transcript's seven days.
   `routes/pressed-phrase.test.ts` names every file that may touch it.
 - **Taken off the schedule, a talk takes its lines with it**, as when the speaker takes them back. What students saved stays.
 - **Not covered.** A speaker's words typed by hand pass without the yes when their talk has no transcript, when its week is
-  over, when the list is under no talk, or when they were put in other words. **An admin's door asks nobody**: `POST
+  over, when the list is under no talk, or when they were put in other words, or cut to a part of a
+  sentence under eight words with other words around it. **An admin's door asks nobody**: `POST
   /admin/broadcast` sends a card with a speaker's name on it to any program, and an admin who does not run the program is not
   told that a line they type was said in it. That belongs with the studio's work and the founder's answer. A student may later share their own saved copy with somebody outside the program, as with any save.
 

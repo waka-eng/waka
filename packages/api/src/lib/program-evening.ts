@@ -97,7 +97,7 @@ export async function readProgramEvening(db: Db, input: { profileId: string; coh
       .from(broadcastItems).innerJoin(broadcastLists, eq(broadcastLists.id, broadcastItems.listId)).innerJoin(groupMoments, eq(groupMoments.id, broadcastItems.saidIn))
       .leftJoin(broadcastItemSaves, and(eq(broadcastItemSaves.itemId, broadcastItems.id), eq(broadcastItemSaves.profileId, profileId)))
       .leftJoin(broadcastItemDismissals, and(eq(broadcastItemDismissals.itemId, broadcastItems.id), eq(broadcastItemDismissals.profileId, profileId)))
-      .where(and(inArray(broadcastItems.saidIn, moments), isNull(broadcastItems.removedAt), eq(broadcastLists.groupId, day.groupId), eq(broadcastLists.audience, 'cohort'),
+      .where(and(inArray(broadcastItems.saidIn, moments), eq(broadcastItems.kind, 'text'), isNull(broadcastItems.removedAt), eq(broadcastLists.groupId, day.groupId), eq(broadcastLists.audience, 'cohort'),
         eq(broadcastLists.status, 'published'), isNotNull(broadcastLists.publishedAt), isNotNull(broadcastLists.speakerYesAt), isNull(broadcastItemSaves.itemId), isNull(broadcastItemDismissals.itemId)))
       .orderBy(asc(broadcastLists.publishedAt), asc(broadcastLists.id), asc(broadcastItems.position), asc(broadcastItems.id)),
     () => homeIsStill(db, profileId, now),

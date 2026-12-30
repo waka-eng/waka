@@ -197,7 +197,7 @@ export function registerCaptureRoutes(
     const { pressed, ...listed } = parsed.data.fromList ?? {} as Partial<NonNullable<typeof parsed.data.fromList>>;
     const reached = pressed && phraseStands(pressed, parsed.data.text) ? squeezed(pressed) : null;
 
-    let madeNow = false;
+    let stood = false;
     const persistInspiration = () =>
       runInspirationSave(db, {
         profileId: target.profileId, requestId: parseInspirationSaveRequestId(c.req.header('Idempotency-Key')), operation: 'inspiration',
@@ -214,6 +214,7 @@ export function registerCaptureRoutes(
       await mayEnter?.(tx);
       /* They hold it already: another phone added it before a word of the line was changed, so this one asks under a new key. It is that save, and no second. */
       const standing = parsed.data.fromList && cohortsAvailable() ? await standingListSave(tx, target.profileId, parsed.data.fromList.itemId) : null;
+      stood = standing !== null;
       if (standing) return { ...standing, response: await readSavedInspiration(tx, target.profileId, standing) };
       /* A FIRST VISIT SAVES A FEW THINGS, and hears back about fewer
          (`lib/first-visit.ts`): counted here, in the save's own commit. */
@@ -261,7 +262,6 @@ export function registerCaptureRoutes(
         .returning(inspirationSelection);
 
       if (!inserted) throw new Error("Failed to create inspiration");
-      madeNow = true;
       if(origin)await tx.insert(inspirationConversationOrigins).values({...origin,inspirationId:inserted.id});
       if (parsed.data.fromList) {
         await recordBroadcastItemSaveInTx(tx, {
@@ -357,8 +357,10 @@ export function registerCaptureRoutes(
     let persisted: Awaited<ReturnType<typeof persistInspiration>>;
     try {
       persisted = await persistInspiration();
-      /* Pressed on another phone, on a line they hold already: the save is the one they had, and the light moves to what was pressed last. */
-      if (!madeNow && reached && parsed.data.fromList && cohortsAvailable()) await pressPhrase(db, { profileId: target.profileId, itemId: parsed.data.fromList.itemId, phrase: reached });
+      /* Pressed on another phone, on a line they hold already, and asked under a new key: the save is the one they had, and the light
+         moves. The same key again is the same request, late: a press made since stands. Answered 200, a phone whose press it was
+         sends that press by itself (`PUT /lists/items/:itemId/pressed`). */
+      if (stood && reached && parsed.data.fromList && cohortsAvailable()) await pressPhrase(db, { profileId: target.profileId, itemId: parsed.data.fromList.itemId, phrase: reached });
     } catch (err) {
       if (err instanceof InspirationAttachmentError) return c.json({ error: err.message, code: err.code }, err.status);
       if (err instanceof GuestSaveLimitError) return c.json({ error: "Keep what you saved to save more.", code: "guest_save_limit" }, 429);

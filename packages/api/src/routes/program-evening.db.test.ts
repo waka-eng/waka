@@ -179,9 +179,13 @@ it('a press adds one save with the words that reached them, moves to others, and
   expect((await send(kim, 'PUT', door, { phrase: PHRASES[0] })).status, 'pressed before it is theirs').toBe(404);
   const saved = (await (await add(kim, item, PHRASES[1])).json() as { inspiration: { id: string } }).inspiration;
   expect(await pressedOf(kim)).toEqual([PHRASES[1]]);
-  /* sent again with other words, from a phone that had not heard of the save: the same save, and the press that came last */
-  expect((await send(kim, 'PUT', door, { phrase: PHRASES[0] })).status).toBe(204);
-  expect((await add(kim, item, PHRASES[2])).status).toBe(200);
+  /* the same key again, late: the same save, and what they pressed since stands, or stays out */
+  for (const since of [PHRASES[0]!, null]) {
+    expect((await send(kim, 'PUT', door, { phrase: since })).status).toBe(204);
+    expect((await add(kim, item, PHRASES[1])).status).toBe(200); expect(await pressedOf(kim)).toEqual([since]);
+  }
+  /* a second phone, told the save stood, sends its press by itself */
+  expect((await add(kim, item, PHRASES[2])).status).toBe(200); expect((await send(kim, 'PUT', door, { phrase: PHRASES[2] })).status).toBe(204);
   expect(await pressedOf(kim)).toEqual([PHRASES[2]]);
   expect((await t.sql`SELECT count(*)::int AS n FROM inspirations`)[0]!.n).toBe(1);
   expect((await send(kim, 'PUT', door, { phrase: '하지 않은 말' })).status).toBe(404);
@@ -255,12 +259,13 @@ it('added on one phone, then again on another that had read the line as the orga
   expect((await add(kim, { ...item, revision: 2 }, undefined, 2)).status).toBe(201);
 });
 
-it('pressed on a second phone, on a line held already, the light is what was pressed last, whichever way that phone asks', async () => {
+it('pressed on a second phone, on a line held already: a new key moves the light, and the same key moves nothing until that phone sends its press', async () => {
   const [owner, kim, lee] = [await person(), await person(), await person()]; const of = await program(owner, kim, lee);
   const item = (await said(of, 0, [{ body: BOAT, phrases: PHRASES }])).items[0]!;
   await add(kim, item, PHRASES[0]); await add(lee, item, PHRASES[0]);
-  /* it had not heard of the save: the same key */
-  expect((await add(kim, item, PHRASES[1])).status).toBeLessThan(300); expect(await pressedOf(kim)).toEqual([PHRASES[1]]);
+  /* it had not heard of the save: the same key, answered 200 since the save stood, and then its press by itself */
+  expect((await add(kim, item, PHRASES[1])).status).toBe(200); expect(await pressedOf(kim)).toEqual([PHRASES[0]]);
+  expect((await send(kim, 'PUT', `/lists/items/${item.id}/pressed`, { phrase: PHRASES[1] })).status).toBe(204); expect(await pressedOf(kim)).toEqual([PHRASES[1]]);
   /* it had read the line as rewritten: a new key */
   await t.sql`UPDATE broadcast_items SET revision = 2`;
   expect((await add(kim, { ...item, revision: 2 }, PHRASES[2])).status).toBeLessThan(300); expect(await pressedOf(kim)).toEqual([PHRASES[2]]);

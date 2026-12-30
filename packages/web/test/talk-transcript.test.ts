@@ -66,7 +66,7 @@ it('tells people apart in every form that names them, and sends only whether it 
     JSON.stringify({ paragraphs: [{ timeFrom: '2027-01-24T01:00:00Z', segments: [{ content: 'Start small.', speaker: { label: 'A', name: 'Rowan' } }, { content: '왜 그런가요?', speaker: '하늘봄' }] }, { timeFrom: '2027-01-24T01:00:40Z', diarizedSegments: [{ content: 'It is cheap.', speaker: { personName: 'Rowan' } }] }] }),
   ]) {
     expect(said(file), file.slice(0, 30)).toEqual(both);
-    const read = readTranscript(file), sent = linesToSend(read, voiceOf(read.voices, 'Rowan Vale'));
+    const read = readTranscript(file), sent = linesToSend(read, voiceOf(read.voices, 'Rowan'));
     expect(sent.map((line) => line.bySpeaker)).toEqual([true, false, true]); expect(JSON.stringify(sent)).not.toMatch(/Rowan|하늘봄|voice/);
   }
   /* the dash of a second person, with no name: nobody knows whose */
@@ -74,9 +74,29 @@ it('tells people apart in every form that names them, and sends only whether it 
   /* a colon here and there is a way of speaking */
   expect(readTranscript('00:01 우리는 시작했어요.\n00:09 하나: 작게 해요.\n00:12 그게 다예요.').voices).toEqual([]);
 });
+it('words with no name after a named one are nobody\'s, and nobody who is named loses theirs', () => {
+  for (const file of [
+    '[00:01] Rowan: Start small.\n\n왜 그런가요?\n[00:09] Rowan: It is cheap.',
+    '[00:01] Rowan: Start small.\n왜 그런가요?\n[00:09] Rowan: It is cheap.',
+    '**[Rowan, 00:00]** Start small.\n\n왜 그런가요?\n\n**[Rowan, 00:09]** It is cheap.',
+    '### 00:01\n**Rowan**: Start small.\n\n왜 그런가요?\n### 00:09\n**Rowan**: It is cheap.',
+    '00:01 Rowan\nStart small.\n\n왜 그런가요?\n00:09 Rowan\nIt is cheap.',
+    '1\n00:00:01,000 --> 00:00:04,000\nRowan: Start small.\n- 왜 그런가요?\n\n2\n00:00:09,000 --> 00:00:12,000\nRowan: It is cheap.',
+  ]) {
+    expect(said(file), file.slice(0, 40)).toEqual([['Rowan', 'Start small.'], [null, '왜 그런가요?'], ['Rowan', 'It is cheap.']]);
+    expect(linesToSend(readTranscript(file), 'Rowan').map((line) => (line as { bySpeaker?: boolean }).bySpeaker)).toEqual([true, undefined, true]);
+  }
+  /* one paragraph goes on under the name over it, and so does a named cue in WebVTT */
+  expect(said('**[Rowan, 00:00]** Start here.\nStay small.')).toEqual([['Rowan', 'Start here. Stay small.']]);
+  expect(said('00:01 Rowan\n\nStart small.\nStay small.\n00:09 하늘봄\n\n네.')).toEqual([['Rowan', 'Start small. Stay small.'], ['하늘봄', '네.']]);
+  expect(said('WEBVTT\n\n00:01.000 --> 00:08.000\n<v Rowan>Start\nsmall.</v>\n왜요?')).toEqual([['Rowan', 'Start small.'], [null, '왜요?']]);
+});
 it('takes a name for the speaker only when it can be nobody else', () => {
   const voices = ['Rowan', '하늘봄', 'Rowan Kim'].map((name) => ({ name, first: '' }));
-  expect(voiceOf(voices, '하늘봄 대표')).toBe('하늘봄'); expect(voiceOf(voices, 'Rowan')).toBeNull(); expect(voiceOf(voices, '')).toBeNull(); expect(voiceOf(voices, 'Row')).toBeNull();
+  expect(voiceOf(voices, '하늘봄 대표')).toBe('하늘봄'); expect(voiceOf(voices, 'Dr. Rowan Kim')).toBe('Rowan Kim'); expect(voiceOf(voices, '')).toBeNull(); expect(voiceOf(voices, 'Row')).toBeNull();
+  /* somebody in the room with half of the speaker's name, while the speaker is only "Speaker 1" */
+  expect(voiceOf(['Speaker 1', 'Kim'].map((name) => ({ name, first: '' })), 'Kim Park')).toBeNull();
+  expect(voiceOf([...voices, { name: '하늘봄 교수', first: '' }], '하늘봄')).toBeNull();
 });
 it('a line with no end does not last through a break', () => {
   expect(lines('00:00 짧은 말\n30:00 다시 시작해요')[0]!.to).toBeLessThan(40);
