@@ -6245,6 +6245,34 @@ stored, stays in 그동안 든 생각, and is left alone when they pinned, kept,
 else says a line asks the same**: the public page, their agents, a chat, the questions written ahead, a line for others.
 **Held by** `old-form`, `unshown-lines`. **Look next** at the first line itself: an old one that hedges keeps its place until the new writer.
 
+### Law 1 and Law 5: walked once more, by nobody new (2026-12-30)
+
+Found by walking the whole of it at 320, 390 and 1728, in both languages and at twice the text size.
+
+- **One thing, two names.** The person's own principle stood under "요즘 드는 생각" on a quiet day, and one sentence about
+  one save was "저장한 걸 보고 든 생각" today and "아직은 짐작" tomorrow, with other faces and another button. **The class: a
+  name given by the place it stands in.** **The rule: the name, the faces and the way on belong to the sentence.** What a
+  line does travels with it from every read (`does`, `asks`).
+- **Asked about something that could not be read.** At twice the size a question lost its third row through the letters,
+  and an old 메모 ended in "…" on the widest desk. **The rule: what is asked, and what it is asked about, are there whole.**
+  WAKA steps down first; then the letters give, never below the size everybody has (`fitWords`).
+- **"그 주를"**: which one, and what of it. The question names the program and says "저장한 것들".
+- **Correcting a line** was two small words afloat on an empty page, and what the line came from was gone after it. The
+  sentence is the field, in its own bubble; 저장 is the one outlined press; the saves stay beside it, during and after,
+  because a line in somebody's own words came from the same saves. Beside it were tried 저장 over 취소 (it pushed a save off
+  the page) and 저장 in the foot, which the keys cover.
+- **A mark with no word**, again (*"이모콘만 있으니깐 뭐가 뭔지 모르겠음"*): share and ⋯ on a line's page say theirs. Tried: the word alone
+  (then nothing says it is a menu) and the word under the mark (11px).
+- **Light cut square.** A lit word's glow was clipped by its own row, which drew a box behind it.
+- **WAKA's line cut through its letters** after a message was sent, over an empty page. A short one stays whole over theirs.
+- **A bar with one side.** Somebody invited to a program had 내 영감 and nothing across from it until the first save. Three
+  places from the start. Tried: the two of them centred, and then the pill moved with the first save.
+- **English**: "Inspirations" lay on the ends of its button, and "New" said new of nothing. It is "Save".
+
+**Held by** `hunch-bubble`, `top-of-mind-first`, `heard-and-large`, `brought-back`, `line-page`, `answer-comes`,
+`empty-home-asks`, `ground-saves.db`, `hunches.db`. **Look next** at the marks that still have no word: link, paste, open as
+a page and ⋯ in the notepad; search over the lists; ⋯ on a past chat; the gear; download on a picture and a talk's 메모.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
