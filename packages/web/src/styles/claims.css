@@ -6872,8 +6872,8 @@ button.waka-card-line { cursor: pointer; }
 .waka-home-bar[data-dropping] .waka-home-bar-pill { box-shadow: var(--mat-raised-shadow), var(--act-ring); }
 .waka-home-bar-pill { transition: box-shadow var(--bar-handoff) var(--ease-settle); }
 .jar[data-dropping] :is(.jar-creature, .waka-ground-being) { filter: brightness(1.35); }
-/* over the list (2026-12-29) the days' own lights answer, on whichever days are on screen */
-.jar[data-dropping] .waka-days-knot { box-shadow: 0 0 0 3px color-mix(in srgb, var(--moon-warm) 34%, transparent), 0 0 26px 4px color-mix(in srgb, var(--mat-warm) 90%, transparent); }
+/* over the list (2026-12-29) the names of the days answer, on whichever are on screen */
+.jar[data-dropping] .waka-days-date { filter: brightness(1.6); }
 .jar .jar-creature { transition: filter var(--bar-handoff) var(--ease-settle); }
 @media (prefers-reduced-motion: reduce) { .waka-home-bar-pill, .jar .jar-creature { transition: none; } }
 
@@ -7749,9 +7749,10 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
 .waka-over.waka-days-card {
   /* THE COLUMN, centred in the window: the gutter is whatever the window
      leaves either side of it, and never less than 40px. */
-  /* `--wide`, 1040 (decision 1, 2026-12-27; it was 920, founder 2026-11-30).
-     Trash and every one-column page stay on the bar's 560 (below). */
-  --days-column: var(--wide);
+  /* THE BAR'S WIDTH, AS THE PAST CHATS (2026-12-30): one column of one-line
+     cards on 1040 was a card mostly empty beside its picture. REPLACES `--wide`
+     here (decision 1, 2026-12-27), which stays with pages of more than one column. */
+  --days-column: var(--bar-width);
   --days-gutter: max(var(--sp-40), calc((100% - var(--days-column)) / 2));
   /* THE VEIL: the night, barely warmed, over the dimmed world. What is
      held while the thread scrolls (the top, a month's name and lights, the
@@ -7827,83 +7828,47 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   /* The soft fade under the held top: the thread goes into the night
      beneath it rather than under a hard edge. */
   padding-bottom: var(--sp-16);
-  --veil-fade: linear-gradient(180deg, black calc(100% - var(--sp-28)), transparent);
+  --veil-fade: linear-gradient(180deg, black calc(100% - var(--sp-18)), transparent);
 }
 /* WAITING: the app's three lights where the list will be. */
 .waka-days-card > .waka-over-wait { display: flex; }
 .waka-days-month-head {
   display: flex; align-items: baseline; gap: var(--sp-16);
-  padding: var(--page-top) var(--days-gutter) var(--sp-8);
+  padding: var(--page-top) var(--days-gutter) var(--sp-12);
 }
 .waka-days-month-name {
   flex: 1; margin: 0; outline: none;
   font-size: clamp(1.125rem, 1.5vw, 1.25rem); font-weight: 400; letter-spacing: -0.01em; color: var(--ink);
 }
 
-/* THE DAY'S LIGHT ON THE THREAD (`.waka-days-knot`): a dot whose size and
-   glow step with how much was saved that day. The strip of thirty such
-   dots above each month is gone (founder, 2026-12-26: "Every single text
-   and design component must earn its place"); the thread says it once. */
-.waka-days-light--0 { --dot: 6px; --dot-ink: color-mix(in srgb, var(--ink) 12%, transparent); --dot-glow: none; }
-.waka-days-light--1 { --dot: 8px; --dot-ink: color-mix(in srgb, var(--ink) 86%, transparent); --dot-glow: 0 0 8px color-mix(in srgb, var(--mat-warm) 45%, transparent); }
-.waka-days-light--2 { --dot: 10px; --dot-ink: var(--ink); --dot-glow: 0 0 11px color-mix(in srgb, var(--mat-warm) 60%, transparent); }
-.waka-days-light--3 { --dot: 12px; --dot-ink: color-mix(in srgb, var(--ink) 70%, white); --dot-glow: 0 0 15px color-mix(in srgb, var(--mat-warm) 78%, transparent); }
-/* Today is the largest. */
-.waka-days-light--today { --dot: 14px; }
-.waka-days-light--today:not(.waka-days-light--0) { --dot-ink: color-mix(in srgb, var(--ink) 60%, white); --dot-glow: 0 0 18px color-mix(in srgb, var(--mat-warm) 82%, transparent); }
-.waka-days-knot {
-  content: ""; display: block; flex: none;
-  width: var(--dot); height: var(--dot); border-radius: 50%;
-  background: var(--dot-ink); box-shadow: var(--dot-glow);
-}
-
-/* THE THREAD. Date, a light on a fading line, then the day's saves. */
+/* ═══ A DAY STANDS OVER WHAT IT HOLDS (founder, 2026-12-30: "못생겼고 헷갈림") ═══
+   The date, a light and a line between the lights took the left third of a
+   phone; every card was squeezed beside them and a picture was a stamp in its
+   corner. The date is one small line over its day, on every list of days (the
+   saves, the past chats), and the cards take the column. REPLACES the light
+   that stepped with how much a day held, the line from one light to the next
+   (2026-12-27) and the date held at the left while its day passed (2026-11-30:
+   it was for a day of two tall screenshots, and a picture is low now). */
 .waka-days-thread { position: relative; padding: 0 var(--days-gutter) var(--sp-8); }
-/* ═══ THE LINE RUNS FROM ONE DAY'S LIGHT TO THE NEXT (2026-12-27) ═══ It
-   was one line the height of the whole thread, so under the last day it ran
-   on past the last row and stopped in mid-air (38px of it under three
-   chats at 1440). It is drawn by each day that has a day after it, from its
-   own light down to the next one's, so a thread ends at its last light and
-   a thread of one day is a light alone. */
-.waka-days-day:not(:last-child)::before {
-  content: ""; position: absolute; top: var(--thread-light, var(--sp-14)); bottom: calc(-1 * var(--thread-light, var(--sp-14)));
-  left: calc(var(--days-date) + var(--sp-12)); width: 1px; pointer-events: none;
-  background: color-mix(in srgb, var(--mat-warm) 24%, transparent);
-}
 .waka-days-day {
-  /* A day gone to lands under its month's held name and lights; the
-     scroller's padding is the held top above them. */
+  /* A day gone to lands under its month's held name; the scroller's padding is
+     the held top above it. */
   scroll-margin-top: var(--days-month-h, 0px);
-  position: relative;
-  display: grid; --days-date: min(5.25rem, 140px); grid-template-columns: var(--days-date) 24px minmax(0, 1fr);
-  padding-bottom: var(--sp-30);
+  padding-bottom: var(--sp-18);
 }
 .waka-days-date {
-  margin: 0; padding-top: var(--sp-6); outline: none;
-  /* A pressed day lands under the held top (the scroller's padding) and
-     under its own month's held name and lights (`--days-month-h`, measured
-     on each month), not the first month's. */
+  margin: 0; padding: 0 var(--sp-2) var(--sp-8); outline: none;
   scroll-margin-top: var(--days-month-h, 0px);
-  font-size: var(--t-ui); font-weight: 400; color: color-mix(in srgb, var(--ink) 60%, transparent);
-  /* A DAY KEEPS ITS DATE WHILE ANY OF IT IS ON SCREEN (founder, 2026-11-30:
-     an October day of two tall screenshots showed no date). The date went
-     under the month held above it while the pictures were still in view, so
-     it is held too, just under that month, until its own day has passed. */
-  position: sticky; top: calc(env(safe-area-inset-top) + var(--days-top-h, 0px) + var(--days-month-h, 0px));
-  align-self: start;
+  font-size: var(--t-ui); font-weight: 400; line-height: 1.4; color: var(--ink-label);
 }
 /* So does a row given focus back after its note. */
 .waka-days-month .waka-list-row.waka-days-save { scroll-margin-top: var(--days-month-h, 0px); }
 .waka-days-date:focus-visible { color: var(--ink); text-shadow: var(--glow-quiet); }
-.waka-days-knot {
-  position: sticky; top: calc(env(safe-area-inset-top) + var(--days-top-h, 0px) + var(--days-month-h, 0px) + var(--sp-10));
-  align-self: start; justify-self: center; margin-top: var(--sp-10);
-}
 .waka-days-saves {
-  display: flex; flex-direction: column; gap: var(--sp-14);
-  min-width: 0; margin: 0; padding: 0 0 0 var(--sp-24); list-style: none;
+  display: flex; flex-flow: row wrap; gap: var(--sp-8);
+  min-width: 0; margin: 0; padding: 0; list-style: none;
 }
-.waka-days-saves > li { display: flex; }
+.waka-days-saves > li { display: flex; flex: 1 0 100%; min-width: 0; }
 /* ═══ ONE ROW (founder, 2026-12-26) ═══════════════════════════════════════
    "Every single text and design component must earn its place so we strip
    out anything not absolutely necessary. Placement should also optimize for
@@ -7917,7 +7882,7 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
    row given to an unseen Delete. Both are this row now, in the thread
    `ThreadDay` draws:
 
-     when         at the left of the thread, once for the day; what tells
+     when         over the day's rows, once for the day; what tells
                   two rows of one day apart (a chat's hour) is the row's own
                   quiet second line
      the card     `--save-card-*`: its padding, corners and fill, 44px at
@@ -7948,74 +7913,68 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   color: color-mix(in srgb, var(--ink) 88%, transparent);
   transition: color 280ms var(--ease-settle), text-shadow 280ms var(--ease-settle);
 }
-/* THE SAVES' ROW USES THE COLUMN (founder, 2026-11-30): its pictures are a
-   row that wraps, the words beside them while there is room and under them
-   when there is not, up to a reading measure. The whole width of the day,
-   so whether the words fit beside the pictures is decided by the column,
-   not by the words' own length. */
-.waka-days-card .waka-list-row.waka-days-save {
-  flex-direction: row; flex-wrap: wrap; align-items: flex-start; gap: var(--sp-12) var(--sp-20);
-}
-/* ═══ A PICTURE'S BOX IS THERE BEFORE THE PICTURE, AND STAYS (audit SAV-02,
-   2026-12-27: "it grows from 226 to 376px when the picture loads") ═══ One
-   frame for every picture (`--frame-*`, larger as the window is), drawn
-   from the first paint. A tall one (a phone screenshot) is read from its
-   top, where its words start, in that same frame: nothing under it moves
-   when it lands. Replaces the taller frame a tall picture grew into once
-   loaded (`--frame-tall-*`, 2026-11-30).
-   AND THE CARD IS AS WIDE AS WHAT IT HOLDS ("a 788px card that is 80%
-   empty"; founder, 2026-11-30: "Aren't we wasting so much space on the
-   right?"): on a desk a picture's card hugs its pictures and its words, up
-   to the column. A card of words alone keeps the column. */
-/* ═══ ONE ROW, ONE WIDTH; A PICTURE IS A THUMBNAIL IN IT (2026-12-27, on
-   the 1040 measure; founder, of this list: "this design is ugly", "simple
-   design is best design… apple style") ═══ On the wide column a picture
-   with one line of words was a 210px card that was mostly empty, and since
-   a picture's card hugged what it held, a picture-only card was 190 wide
-   and the next 580: ragged right edges all down the day. Three treatments
-   were drawn (board: thumbnail beside the words; words left and thumbnail
-   right; pictures as bare tiles in a grid) and the first is built: every
-   row takes the column, and a picture stands at the row's start as a
-   thumbnail the height of two lines, the words beside it. A save of several
-   pictures shows its first three. One frame from the first paint, as
-   before. Replaces "the card is as wide as what it holds" and the 130 /
-   160 / 190px frames (audit SAV-02 and 2026-11-30); a phone keeps its own
-   frames (below). */
-.waka-days-card {
-  --frame-w: var(--sp-48); --frame-h: var(--sp-48);
-}
-.waka-days-saves > li > .waka-list-row.waka-days-save--picture { flex: 1 1 auto; width: auto; flex-wrap: nowrap; align-items: center; gap: var(--sp-16); }
-/* A photo nobody wrote on is the whole row, so it stands at the size a phone
-   gives it: a 48px picture alone in a wide card read as an empty row (the
-   desktop look, 2026-12-28, at 1000x700). */
-.waka-days-card .waka-days-save--picture:not(:has(.waka-days-words)) { --frame-w: 88px; --frame-h: 112px; }
-.waka-days-card .waka-days-frame:nth-child(n + 4) { display: none; }
-.waka-days-frame {
-  flex: none; display: block; width: var(--frame-w); height: var(--frame-h);
-  border-radius: var(--r-thumb); overflow: hidden;
-  background: color-mix(in srgb, var(--ink) 5%, transparent);
-}
-.waka-days-card .waka-days-frame > .waka-days-photo {
-  display: block; width: 100%; height: 100%; border-radius: 0; box-shadow: none; background: none;
-}
-.waka-days-frame[data-tall] > .waka-days-photo > img { object-position: top; }
+/* ═══ A PICTURE IS AS WIDE AS IT CAN BE (founder, 2026-12-30: "못생겼고 헷갈림") ═══
+   It was an 88px stamp (48 on a desk) in a card that was mostly empty. By what
+   the row holds (`data-shape`, ArchiveDays):
+
+     words     a card, the column's width
+     beside    one picture and words: the picture fills the card's side, edge
+               to edge, and the words stand beside it
+     several   its pictures in a row, sharing the width; the words under them
+     alone     the picture is the row, no card round it (Law 5, 2026-12-29);
+               ones that follow each other share a line
+
+   EVERY FRAME IS RESERVED FROM THE FIRST PAINT AND NEVER CHANGES (audit SAV-02,
+   2026-12-27): the heights are these, whatever the picture turns out to be.
+   IT IS CUT AT THE FOOT, never at the top, where a heading or a face is.
+   REPLACES "one row, one width; a picture is a thumbnail in it" (2026-12-27)
+   and the phone's own 88 and 70px frames. */
+.waka-days-card { --pic-side: 124px; --pic-side-h: 148px; --pic-h: 164px; --pic-row-h: 148px; --pic-upright: 140px; }
+.waka-days-card .waka-list-row.waka-days-save { display: flex; flex-flow: column; align-items: stretch; gap: var(--sp-10); overflow: hidden; }
+.waka-days-said { display: flex; flex-direction: column; gap: var(--sp-10); min-width: 0; }
+.waka-days-pictures { display: flex; min-width: 0; }
+.waka-days-frame { display: block; flex: 1 1 0; min-width: 0; overflow: hidden; background: color-mix(in srgb, var(--ink) 5%, transparent); }
+.waka-days-card .waka-days-frame > .waka-days-photo { display: block; width: 100%; height: 100%; border-radius: 0; box-shadow: none; background: none; }
+.waka-days-card .waka-days-frame > .waka-days-photo > img { object-position: top; }
+/* A page or a phone's screen (it has words read off it, or a phone's shape) is
+   mostly white, the brightest thing on the night: it stands a step back. A
+   photo taken for one only stands a little quieter. */
+.waka-days-frame:is([data-tall], [data-read]) > .waka-days-photo > img { filter: brightness(0.86); }
+[data-shape="beside"] > .waka-list-row.waka-thread-row.waka-days-save { flex-flow: row nowrap; align-items: center; gap: 0; padding: 0; }
+[data-shape="beside"] .waka-days-pictures { flex: none; width: var(--pic-side); height: var(--pic-side-h); }
+[data-shape="beside"] .waka-days-said { flex: 1 1 0; padding: var(--save-card-pad); }
+[data-shape="several"] > .waka-list-row.waka-thread-row.waka-days-save { padding: 0; }
+[data-shape="several"] .waka-days-pictures { gap: var(--sp-4); height: var(--pic-row-h); overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none; }
+[data-shape="several"] .waka-days-pictures::-webkit-scrollbar { display: none; }
+/* three share the width; with more the row scrolls sideways and the fourth is seen to be there */
+[data-shape="several"] .waka-days-frame { flex: 1 0 28%; scroll-snap-align: start; }
+[data-shape="several"] .waka-days-said { padding: 0 var(--save-card-pad-x) var(--save-card-pad-y); }
+.waka-days-saves > li[data-shape="alone"] { flex: 1 1 28%; }
+[data-shape="alone"] > .waka-list-row.waka-thread-row.waka-days-save { padding: 0; background: none; }
+[data-shape="alone"] .waka-days-pictures { width: 100%; height: var(--pic-h); }
+/* An upright photo keeps its shape: narrower, the row as high as it was. */
+[data-upright] > .waka-list-row.waka-thread-row.waka-days-save { flex: 0 1 var(--pic-upright); }
+[data-shape="alone"] > .waka-days-save:is(:hover, :focus-visible) { box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 40%, transparent), 0 0 14px color-mix(in srgb, var(--mat-warm) 14%, transparent); }
 /* ═══ A SAVE WITH NO WORDS SAYS WHAT IT IS (audit SAV-01, 2026-12-27: "a
    blank card in the saves list") ═══ A link, a recording, a file: its mark
    (the notepad's own, `HomeActionIcon`) and one line true of it, in the
    row's reading voice; a link's host is the row's quiet second line. */
-.waka-days-kept { display: flex; flex: 1 1 100%; align-items: flex-start; gap: var(--sp-10); min-width: 0; }
+.waka-days-kept { display: flex; align-items: flex-start; gap: var(--sp-10); min-width: 0; }
 .waka-days-kept-mark {
   flex: none; width: var(--sp-20); height: var(--sp-20); margin-top: var(--sp-2);
   color: color-mix(in srgb, var(--ink) 60%, transparent);
 }
 .waka-days-kept-words { display: flex; flex: 1 1 auto; flex-direction: column; gap: var(--sp-2); min-width: 0; }
 .waka-days-kept .waka-list-lead.waka-thread-words { -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: anywhere; }
-.waka-days-card .waka-list-lead.waka-days-words { flex: 1 1 320px; max-width: 720px; }
+.waka-days-card .waka-list-lead.waka-days-words { max-width: 720px; }
 /* What stands beside a picture that has no words of the person's (the line
    read off it, or its file's name) is quiet: it is not something they wrote. */
 .waka-days-card .waka-days-words[data-of-picture] { color: var(--ink-soft); }
-/* Beside a thumbnail the words have its height: two lines. */
-.waka-days-card .waka-days-save--picture .waka-days-words { flex: 1 1 auto; -webkit-line-clamp: 2; line-clamp: 2; }
+/* Beside a picture the words have its height. */
+[data-shape="beside"] .waka-days-said .waka-days-words { -webkit-line-clamp: 4; line-clamp: 4; }
+/* THE PAGE'S NAME, as every page says its own (`.waka-line-title`): small, grey, in the middle. */
+.waka-days-title { margin: 0; color: var(--ink-label); font-family: var(--waka-face); font-size: var(--t-ui); font-weight: 400; line-height: 1.4; text-align: center; white-space: nowrap; }
+.waka-days-top--held > .waka-days-title { position: absolute; inset: calc(var(--page-top) + var(--sp-2)) 0 auto; pointer-events: none; }
 .waka-days-end { height: 1px; }
 /* The past chats wear the same thread on their own page, which has its own
    gutter; a step of air between the search and the first day. */
@@ -8054,9 +8013,6 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
    softly. */
 :is(.waka-days-month-top, .waka-days-top.waka-days-pin, .waka-days-top--held)::before { opacity: 0; transition: opacity 160ms var(--ease-settle); }
 :is(.waka-days-month-top, .waka-days-top.waka-days-pin, .waka-days-top--held)[data-held]::before { opacity: 1; transition: none; }
-
-/* Pictures: on a desk the first three, as thumbnails at the row's start. */
-.waka-days-pictures { display: flex; flex: none; flex-wrap: nowrap; gap: var(--sp-6); max-width: 100%; }
 
 /* The pinned top and its search glyph are a phone's (below). */
 .waka-days-month-mark { display: none; }
@@ -8106,19 +8062,21 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
      the rows and the search glyph 6px inside the edges every other phone
      page keeps (Settings, a chat, the bar itself: `--bar-width`, 16px).
      MEASURED at 390x844: month x 22 before, 16 after. */
-  .waka-over.waka-days-card { --days-gutter: var(--sp-16); }
+  .waka-over.waka-days-card { --days-gutter: max(var(--sp-16), calc((100% - var(--days-column)) / 2)); }
   .waka-days-month-mark { display: block; }
   /* The month and the search glyph share the first row; the field, once
      open, takes the whole of it. */
   .waka-days-top.waka-days-pin {
     position: sticky; top: env(safe-area-inset-top); z-index: 3;
-    display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
+    display: grid; grid-template-columns: 1fr auto 1fr; align-items: center;
     gap: var(--sp-14) var(--sp-12);
     padding: calc(var(--page-top) - var(--sp-10)) var(--days-gutter) var(--sp-14);
     --veil-fade: linear-gradient(180deg, black 82%, transparent);
   }
   .waka-days-pin > .waka-days-month-name { grid-area: 1 / 1; display: flex; align-items: center; min-height: 44px; }
-  .waka-days-pin > .waka-days-tools { grid-area: 1 / 2; }
+  .waka-days-pin > .waka-days-title { grid-area: 1 / 2; }
+  /* its words end on the column's edge (the glyph that stood past it is at the foot since 2026-12-29) */
+  .waka-days-pin > .waka-days-tools { grid-area: 1 / 3; justify-self: end; margin-inline-end: 0; white-space: nowrap; }
   .waka-days-pin > .waka-over-find { grid-area: 1 / 1 / 2 / -1; min-width: 0; min-height: 44px; margin: 0; border-radius: var(--sp-14); }
   .waka-days-pin > .waka-tabs { grid-column: 1 / -1; min-width: 0; }
   .waka-days-pin .waka-tabs { margin: 0; gap: var(--sp-6); }
@@ -8134,33 +8092,11 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
     font-size: var(--t-ui); font-weight: 400; letter-spacing: 0.02em;
     color: color-mix(in srgb, var(--ink) 52%, transparent);
   }
-  /* A pressed day lands just under the pin (the scroller's padding); its
-     date is held under the pin while its day is on screen, as on a desk. */
-  /* A DAY IS ONE LINE (2026-12-26): MEASURED at 390, "25일 (금)" is 55px and
-     broke in two in the 52px column while "17일 (목)" beside it did not. "Yesterday" is 57px and ran into its
-     dot (2026-12-28), so the column is one step wider. */
-  /* and it grows with the date in it (2026-12-29): 62px is 3.875rem */
-  .waka-days-day { --days-date: min(3.875rem, 104px); grid-template-columns: var(--days-date) 18px minmax(0, 1fr); padding-bottom: var(--sp-26); scroll-margin-top: var(--sp-8); }
-  .waka-days-date { padding-top: var(--sp-2); font-size: var(--t-ui); white-space: nowrap; }
-  .waka-days-knot { top: calc(env(safe-area-inset-top) + var(--days-top-h, 0px) + var(--sp-6)); margin-top: var(--sp-6); }
-  .waka-days-day:not(:last-child)::before { left: calc(var(--days-date) + 9px); --thread-light: var(--sp-10); }
-  .waka-days-saves { gap: var(--sp-18); padding-left: var(--sp-14); }
-  .waka-days-card .waka-list-row.waka-days-save, .waka-days-saves > li > .waka-list-row.waka-days-save--picture { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: var(--sp-10); width: auto; }
-  /* a phone's row of pictures scrolls sideways, so it holds them all */
-  .waka-days-card .waka-days-frame:nth-child(n + 4) { display: block; }
-  .waka-days-pictures {
-    flex-wrap: nowrap; gap: var(--sp-8); max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain;
-    scroll-snap-type: x proximity; scrollbar-width: none;
-  }
-  .waka-days-pictures::-webkit-scrollbar { display: none; }
-  /* The phone's frames as they were: one size, the rest a little narrower. */
-  .waka-days-frame { flex: none; width: 88px; height: 112px; border-radius: var(--sp-12); scroll-snap-align: start; }
-  .waka-days-frame + .waka-days-frame { width: 70px; }
-  .waka-days-frame[data-tall] > .waka-days-photo > img { object-position: center; }
+  /* A pressed day lands just under the pin (the scroller's padding). */
+  .waka-days-day { scroll-margin-top: var(--sp-8); }
   /* On a phone a card is the column's width, whatever it holds. */
   .waka-list-lead.waka-thread-words { font-size: var(--t-body); }
-  .waka-days-card .waka-list-lead.waka-days-words,
-  .waka-days-card .waka-days-save--picture .waka-days-words { flex: none; max-width: none; -webkit-line-clamp: 3; line-clamp: 3; }
+  .waka-days-card .waka-list-lead.waka-days-words { max-width: none; }
   /* The chats' thread, its months and its title stand where the saves' do,
      on the bar's edges (2026-12-28): the page's own 16 and nothing more.
      They were 22 in, the gutter the saves had. */
@@ -9709,13 +9645,6 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 }
 }
 
-@layer chrome {
-/* A phone on its side keeps the foot, on the list's own left edge. MEASURED (Playwright, 2026-12-28, at 844x390): it
-   stood 142px in, over a card; upright, at 390, nothing moves. */
-@media (max-width: 899px) {
-  .waka-days-card .waka-surface-foot > .waka-bar-line { width: calc(100% - 2 * var(--sp-16)); }
-}
-}
 
 @layer chrome {
 /* ═══ SEARCH IS WHERE THE THUMB IS (2026-12-29) ═══ On a phone the "<" stands at
@@ -9728,9 +9657,9 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
    REPLACES, on a phone, "the month and the search glyph share the first row"
    (2026-11-30). */
 @media (max-width: 899px) {
-  .waka-over:is(.waka-days-card, .waka-over--chats) { --find-foot: var(--bar-bottom); --find-side: var(--sp-16); --find-end: var(--find-side); }
+  .waka-over:is(.waka-days-card, .waka-over--chats) { --find-foot: var(--bar-bottom); --find-side: calc((100% - var(--bar-width)) / 2); --find-end: var(--find-side); }
   /* a new chat keeps the line's end, and the line is the bar's own width */
-  .waka-over.waka-over--chats.waka-over--chats { --find-side: calc((100% - var(--bar-width)) / 2); --find-end: calc(var(--find-side) + var(--bar-height) + var(--sp-8)); }
+  .waka-over.waka-over--chats.waka-over--chats { --find-end: calc(var(--find-side) + var(--bar-height) + var(--sp-8)); }
   .waka-over:is(.waka-days-card, .waka-over--chats)[data-keyboard] { --find-foot: calc(100% - var(--dialog-visible-top) - var(--dialog-visible-height) + var(--bar-bottom-keyboard)); }
   /* the list ends at the keys too, or its last rows were under them */
   .waka-over.waka-days-card[data-keyboard] { margin-block: 0 auto; top: var(--dialog-visible-top); height: var(--dialog-visible-height); }
@@ -9769,28 +9698,16 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 .jar-char-press:focus-visible, .waka-companion > .waka-companion-press:focus-visible {
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--moon-warm) 45%, transparent), 0 0 22px color-mix(in srgb, var(--moon-warm) 26%, transparent);
 }
-/* A PHOTO WITH NO WORDS IS ITS OWN CARD (2026-12-29; Law 5). It stood at the
-   start of a card as wide as a sentence's: MEASURED at 1000x800, 88px of
-   picture in 668px, 908 at 1440, and 676 at 800. The picture is the thing, so
-   it has no second box round it, and pictures that follow each other share a
-   line. A phone's window (640 and under) is as it was. */
+/* ON A WIDER WINDOW a photo alone keeps its own width and pictures that follow
+   each other share a line (2026-12-29; Law 5: MEASURED at 1000x800, 88px of
+   picture in a card of 668). Stretched over a desk's column it would be a strip. */
 @media (min-width: 641px) {
-  .waka-days-saves { flex-flow: row wrap; }
-  .waka-days-saves > li { flex: 1 0 100%; }
-  .waka-days-saves > li:has(> .waka-days-save--picture):not(:has(.waka-days-words)) { flex: 0 0 auto; }
-  .waka-days-saves > li:not(:has(.waka-days-words)) > .waka-list-row.waka-thread-row.waka-days-save--picture { padding: 0; background: none; filter: none; }
-  .waka-days-saves > li:not(:has(.waka-days-words)) > .waka-days-save--picture:is(:hover, :focus-visible) .waka-days-frame { box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 40%, transparent), 0 0 14px color-mix(in srgb, var(--mat-warm) 14%, transparent); }
-}
-/* A LIST AT TWICE THE SIZE (2026-12-29). MEASURED at 195 wide (390 zoomed to 200
-   percent): the date, the light and their pads left the words 7px, a letter a
-   line. Narrower than any phone the date stands over its day, and the thread,
-   which only ties one to the other, is not drawn. */
-@media (max-width: 319px) {
-  .waka-days-day, .waka-days-day:is(.waka-days-day) { grid-template-columns: minmax(0, 1fr); row-gap: var(--sp-8); }
-  .waka-days-day > .waka-days-date { position: static; }
-  .waka-days-day > .waka-days-knot { display: none; }
-  .waka-days-day:not(:last-child)::before { content: none; }
-  .waka-days-day > .waka-days-saves { padding-left: 0; }
+  .waka-days-card { --pic-side: 104px; --pic-side-h: 124px; }
+  .waka-days-saves > li[data-shape="alone"] { flex: 0 0 auto; }
+  [data-shape="alone"] > .waka-list-row.waka-thread-row.waka-days-save { width: 240px; }
+  [data-shape="alone"][data-upright] > .waka-list-row.waka-thread-row.waka-days-save { width: var(--pic-upright); }
+  .waka-days-saves > li[data-shape="several"]:not(:has(.waka-days-said)) { flex: 0 1 auto; }
+  [data-shape="several"] .waka-days-frame { flex: 0 0 124px; }
 }
 /* HOME AT TWICE THE SIZE. MEASURED at 195x332: 68px stood between the top of
    the page and WAKA, which holds a label and a row and no sentence. There the

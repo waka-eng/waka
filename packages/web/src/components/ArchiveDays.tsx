@@ -17,10 +17,14 @@
  * a busier day's light still burns a step brighter. Replaces the strip of
  * "C · Days" (2026-11-30).
  *
- * THE THREAD. Each day with saves is one row: its date at the left, its light
- * on a thin fading line, then what was kept that day, pictures whole as soft
- * thumbnails and words in the reading voice. Several saves on one day sit
- * together in that day's row, which is what makes "how often" visible.
+ * THE DAY STANDS OVER WHAT IT HOLDS (founder, 2026-12-30, of an opened save and
+ * the page it came from: "못생겼고 헷갈림"). The date, a light and a line took the
+ * left third of a phone, so every card was squeezed and a picture was a stamp in
+ * the corner of one. The date is a small line over its day now, the cards take
+ * the whole column, and a picture fills the side or the width of its card. The
+ * light and the line are gone: they said again what the order already says.
+ * REPLACES "THE THREAD" of "C · Days" (2026-11-30); the days, their order and
+ * the month in view, which were what was chosen there, stay.
  *
  * Every row keeps the archive's own classes (`waka-list-row`,
  * `waka-list-lead`, `waka-list-photo`) so a press opens the same note page
@@ -32,17 +36,14 @@ import { HomeActionIcon } from "./HomeActionIcon";
 import { onlyLinks } from "../lib/inspiration-input";
 import { leadPicture, onlyAttachments, SavedPhoto } from "./SavedPhoto";
 import { shownPreview } from "../lib/inspiration-preview";
-import { archiveMonths, dayKey, lightLevel, monthKey, type ArchiveMonth } from "../lib/archive-days";
+import { archiveMonths, dayKey, monthKey, type ArchiveMonth } from "../lib/archive-days";
 import { dateWords, dayWords, monthWords } from "../lib/words";
 import type { ApiAttachmentSummary } from "../lib/api";
 import { attachmentLabel } from "../lib/attachment-label";
 import { photoSpoken } from "./GroundSaves";
 import type { Inspiration } from "../lib/data";
-import type { SupportedLocale } from "../lib/locales";
+import { t, type SupportedLocale } from "../lib/locales";
 import { textLang } from "../lib/text-lang";
-
-/** A light's brightness step, as the class that draws it. */
-const LEVEL = ["waka-days-light--0", "waka-days-light--1", "waka-days-light--2", "waka-days-light--3"] as const;
 
 /**
  * ═══ ONE DAY OF A THREAD, FOR EVERY LIST THAT IS ONE (2026-12-26) ═══
@@ -50,17 +51,14 @@ const LEVEL = ["waka-days-light--0", "waka-days-light--1", "waka-days-light--2",
  * consistent across entire experience." A row of the saves sheet and a row
  * of the past-chats list were two components under two sets of rules (a
  * soft card beside its date here, a ruled line under a heading there). A
- * day is now drawn once: when it was at the left, its light on the line,
- * and its rows as the one card (`.waka-thread-row`, claims.css). What goes
+ * day is now drawn once: when it was, over its rows, and its rows as the one
+ * card (`.waka-thread-row`, claims.css). What goes
  * IN a row stays each list's own: a save's pictures and words, a chat's
  * first words, its hour and its Delete.
  */
-export function ThreadDay({ label, count, today = false, day, level = 4, children }: {
+export function ThreadDay({ label, day, level = 4, children }: {
   /** When, in the list's own words ("Fri 25", "Yesterday"). */
   label: string;
-  /** How many rows the day holds: a busier day's light burns a step brighter. */
-  count: number;
-  today?: boolean;
   /** The day's key, where a list can send focus to a day. */
   day?: string;
   /** The heading's level under whatever names the list above it. */
@@ -71,7 +69,6 @@ export function ThreadDay({ label, count, today = false, day, level = 4, childre
   return (
     <div className="waka-days-day">
       <Heading className="waka-days-date" {...(day ? { "data-day": day, tabIndex: -1 } : {})}>{label}</Heading>
-      <span className={`waka-days-knot ${LEVEL[lightLevel(count)]}${today ? " waka-days-light--today" : ""}`} aria-hidden="true" />
       <ul className="waka-days-saves">{children}</ul>
     </div>
   );
@@ -148,7 +145,11 @@ function SaveRow({ row, locale, onOpen }: { row: Inspiration; locale: SupportedL
      phone screenshot) is only read from its top, where its words start,
      which moves nothing. Replaces "A TALL PICTURE ... gets a taller frame"
      (2026-11-30). */
+  /* AND ITS SHAPE, ONCE KNOWN, CHANGES ONLY ITS WIDTH (2026-12-30): an upright photo alone
+     in the row's low frame was a strip of whatever is above its middle (a cat was a green
+     wall), so it stands narrower there, whole at the top. The row's height never moves. */
   const [tall, setTall] = useState<ReadonlySet<string>>(() => new Set());
+  const [upright, setUpright] = useState(false);
   const [frames, setFrames] = useState<HTMLSpanElement | null>(null);
   useEffect(() => {
     if (!frames) return undefined;
@@ -156,25 +157,33 @@ function SaveRow({ row, locale, onOpen }: { row: Inspiration; locale: SupportedL
       const image = event.target;
       if (!(image instanceof HTMLImageElement) || !image.naturalWidth || !image.naturalHeight) return;
       const id = image.closest<HTMLElement>("[data-picture]")?.dataset.picture;
-      if (!id || image.naturalWidth / image.naturalHeight >= 0.6) return;
+      const shape = image.naturalWidth / image.naturalHeight;
+      if (shape < 1.15) setUpright(true);
+      if (!id || shape >= 0.6) return;
       setTall((was) => was.has(id) ? was : new Set([...was, id]));
     };
     /* `load` does not bubble; it is caught on the way down. */
     frames.addEventListener("load", measure, true);
     return () => frames.removeEventListener("load", measure, true);
   }, [frames]);
+  /* WHAT SHAPE THE ROW IS (2026-12-30): a picture alone takes the width, or shares it with
+     the ones beside it; one picture with words fills its card's side; several stand in a
+     row over the words. The day's own list lays them out by it. */
+  const said = Boolean(shown) || kept.length > 0;
+  const shape = !pictures.length ? "words" : pictures.length > 1 ? "several" : said ? "beside" : "alone";
   return (
-    <li>
-      <button type="button" className={`waka-list-row waka-thread-row waka-days-save${picture ? " waka-days-save--picture" : ""}`} data-save={row.id} onClick={() => onOpen(row)}>
+    <li data-shape={shape} data-upright={shape === "alone" && upright ? "" : undefined}>
+      <button type="button" className="waka-list-row waka-thread-row waka-days-save" data-save={row.id} onClick={() => onOpen(row)}>
         {pictures.length ? (
           <span className="waka-days-pictures" ref={setFrames}>
             {pictures.map((id, at) => (
-              <span key={id} className="waka-days-frame" data-picture={id} data-tall={tall.has(id) ? "" : undefined}>
+              <span key={id} className="waka-days-frame" data-picture={id} data-tall={tall.has(id) ? "" : undefined} data-read={id === picture?.id && picture.line ? "" : undefined}>
                 <SavedPhoto small id={id} className={at === 0 ? "waka-list-photo waka-days-photo" : "waka-days-photo waka-days-photo--more"} />
               </span>
             ))}
           </span>
         ) : null}
+        {said ? <span className="waka-days-said">
         {shown ? <span className="waka-list-lead waka-thread-words waka-days-words" data-of-picture={beside ? "" : undefined} lang={textLang(shown)}>{shown}</span> : null}
         {kept.map((item) => (
           <span key={item.id} className="waka-days-kept" data-kept={item.kind}>
@@ -185,6 +194,7 @@ function SaveRow({ row, locale, onOpen }: { row: Inspiration; locale: SupportedL
             </span>
           </span>
         ))}
+        </span> : null}
         {!shown && !kept.length ? <span className="sr-only">{photoSpoken(locale, row.capturedMs)}</span> : null}
       </button>
     </li>
@@ -306,9 +316,8 @@ function HeldMonth({ children, refresh }: { children: ReactNode; refresh: string
  * stand last. Their order is the answer; the day beside each says when.
  */
 export function NearRows({ rows, now, locale, onOpen }: { rows: readonly Inspiration[]; now: number; locale: SupportedLocale; onOpen: (row: Inspiration) => void }): JSX.Element {
-  const today = dayKey(now);
   return <div className="waka-days-months"><div className="waka-days-thread waka-days-near">
-    {rows.map((row) => <ThreadDay key={row.id} label={dateWords(row.capturedMs, now, locale)} count={1} today={dayKey(row.capturedMs) === today}>
+    {rows.map((row) => <ThreadDay key={row.id} label={dateWords(row.capturedMs, now, locale)}>
       <SaveRow row={row} locale={locale} onOpen={onOpen} />
     </ThreadDay>)}
   </div></div>;
@@ -330,6 +339,10 @@ export function ArchiveDays({ rows, now, locale, onOpen, pinned = false, found =
 }): JSX.Element {
   const months = useMemo<ArchiveMonth<Inspiration>[]>(() => archiveMonths(rows, now), [rows, now]);
   const today = dayKey(now);
+  /* Today and yesterday are said as the past chats say them. */
+  const was = new Date(now); was.setDate(was.getDate() - 1);
+  const yesterday = dayKey(was.getTime());
+  const named = (day: { key: string; ms: number }) => day.key === today ? t(locale, "worldChatsToday") : day.key === yesterday ? t(locale, "worldChatsYesterday") : dayWords(day.ms, locale);
   const root = useRef<HTMLDivElement>(null);
   /* WHICH MONTH THE THREAD IS SHOWING, for the pinned top: the first month
      still reaching below the pin. Read on every scroll and resize,
@@ -374,7 +387,7 @@ export function ArchiveDays({ rows, now, locale, onOpen, pinned = false, found =
             {month.days.length ? (
               <div className="waka-days-thread">
                 {month.days.map((day) => (
-                  <ThreadDay key={day.key} label={dayWords(day.ms, locale)} count={day.rows.length} today={day.key === today} day={day.key}>
+                  <ThreadDay key={day.key} label={named(day)} day={day.key}>
                     {day.rows.map((row) => <SaveRow key={row.id} row={row} locale={locale} onOpen={onOpen} />)}
                   </ThreadDay>
                 ))}

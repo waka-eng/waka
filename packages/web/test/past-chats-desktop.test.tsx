@@ -173,9 +173,8 @@ it("search is a glyph at the end of the title's line until it is asked for, and 
   expect(read("components/SavesOverlay.tsx")).toMatch(/const findOpen = finding \|\| Boolean\(query\);/);
 });
 
-it("the thread's line runs from one day's light to the next, so it ends at the last light", () => {
-  expect(claims, "one line the height of the thread, running on past its last row").not.toMatch(/\.waka-days-thread::before/);
-  expect(claims).toMatch(/\.waka-days-day:not\(:last-child\)::before \{[^}]*bottom: calc\(-1 \* var\(--thread-light, var\(--sp-14\)\)\);/);
+it("draws no line and no light beside the days (2026-12-30)", () => {
+  expect(claims).not.toMatch(/waka-days-knot|waka-days-light|\.waka-days-(?:thread|day)[^{,]*::before/);
 });
 
 /* 2026-12-28, the second look: "오후 11:54 ght". The lead was eighty characters
