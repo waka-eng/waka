@@ -61,6 +61,7 @@ function client(who: { accountId: string; profileId: string; sessionId: string }
   const send = (method: string, id: string, body: unknown, more = '') => app.request(`/top-of-mind/entries/${id}/reaction${more}`, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   return { give: async (id: string, line: string, kind: string) => (await send('PUT', id, { kind, line })).status, take: async (id: string, line: string) => (await send('DELETE', id, { line })).status,
     stood: (id: string) => send('POST', id, { day: today() }, '/day'), left: async (id: string) => { const answer = await send('POST', id, {}, '/left'); return answer.ok ? (await answer.json() as { left: boolean }).left : answer.status; },
+    ask: async (path: string, method = 'GET') => await (await app.request(path, { method })).json() as Record<string, unknown>,
     felt: async (at: 'top-of-mind' | 'hunch' = 'top-of-mind') => { const body = await (await app.request(`/${at}`)).json() as Record<string, { felt?: ApiFelt }> & { felt?: ApiFelt }; return at === 'hunch' ? body.felt : body.topOfMind?.felt; } };
 }
 const near = (felt: ApiFelt | undefined) => (felt?.near ?? []).map(row => `${row.near} ${row.text}`);
@@ -209,6 +210,14 @@ describe('whose it is', () => {
       expect(await door.give(me.memo, THOUGHT, 'no')).toBe(404); expect(await door.left(me.principle)).toBe(404);
     }
     expect(await other.left(me.principle)).toBe(false);
+  });
+  it('is still there when home checks the reading on its screen, and that is told to nobody else', async () => {
+    const me = await person();
+    const [live] = await t.sql`SELECT e.id, e.top_of_mind_id FROM top_of_mind_entries e JOIN top_of_minds v ON v.id=e.top_of_mind_id WHERE v.profile_id=${me.profileId} AND v.status='live'`;
+    expect(await me.give(live!.id as string, LINE, 'moved')).toBe(200); expect(await me.give(me.memo, THOUGHT, 'moved')).toBe(200);
+    const check = async (who: { ask: typeof me.ask }) => (await who.ask(`/top-of-mind/versions/${live!.top_of_mind_id}`)).topOfMind as { felt?: ApiFelt; entries: Array<{ body: string; reaction?: { kind: string } }> };
+    const mine = await check(me); expect(mine.entries.map(row => [row.body, row.reaction?.kind])).toEqual([[LINE, 'moved']]); expect(near(mine.felt)).toEqual([`thought ${THOUGHT}`]);
+    for (const door of [client(me, { keyScoped: true }), client(me, { guest: true }), client(me, {}, 'agent')]) { const theirs = await check(door); expect(theirs.entries).toHaveLength(1); expect(JSON.stringify(theirs)).not.toMatch(/reaction|"felt"/); }
   });
   it('goes with the person', async () => {
     const me = await person();

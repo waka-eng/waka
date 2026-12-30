@@ -224,6 +224,8 @@ async function loadEntries(
   stands?: string,
   /** Read by somebody else they let in (an agent of theirs, a key): how they felt is not told. */
   forOthers = false,
+  /** Home checks the reading on its screen every half minute: how they felt goes with it, or their face goes from the page. */
+  felts = forHome && !forOthers,
 ): Promise<{ entries: TopOfMindEntryView[]; supportChanged: boolean; felt?: FeltElsewhere }> {
   const entryRows = rows ?? await entriesOf(db, topOfMindId);
 
@@ -240,7 +242,7 @@ async function loadEntries(
     () => standingChatFor(db, profileId, subjects),
     () => theirWordsFor(db, profileId, selected),
     () => includeWithheld ? [] : saidNo(db, profileId),
-    () => forHome && !forOthers ? readLineReactions(db, profileId) : new Map() as Awaited<ReturnType<typeof readLineReactions>>);
+    () => felts ? readLineReactions(db, profileId) : new Map() as Awaited<ReturnType<typeof readLineReactions>>);
   const reactionTo = (body: string) => { const one = felt.get(body); return one ? { reaction: asFelt(one) } : {}; };
   /* A line WAKA wrote under the old rule, or with an English word left in
      its Korean, is not said (`hidden-lines.ts`, founder 2026-12-28); the next
@@ -384,11 +386,11 @@ export async function getLiveTopOfMind(
   return readProfileArtifact(db, input);
 }
 
-export async function getTopOfMindVersion(db: WakaDb, input: { profileId: string; artifactId: string }): Promise<TopOfMindView | null> {
+export async function getTopOfMindVersion(db: WakaDb, input: { profileId: string; artifactId: string; /** Asked by the person themselves. */ own?: boolean }): Promise<TopOfMindView | null> {
   return readProfileArtifact(db, input);
 }
 
-async function readProfileArtifact(db: WakaDb, input: { profileId: string; artifactId?: string; includeDismissed?: boolean; stands?: string; forOthers?: boolean }): Promise<TopOfMindView | null> {
+async function readProfileArtifact(db: WakaDb, input: { profileId: string; artifactId?: string; includeDismissed?: boolean; stands?: string; forOthers?: boolean; own?: boolean }): Promise<TopOfMindView | null> {
   // The token and its projected data must come from one snapshot. Stamping
   // an old projection with a newer token would defeat client stale-read guards.
   return db.transaction(async (tx) => {
@@ -419,7 +421,7 @@ async function readProfileArtifact(db: WakaDb, input: { profileId: string; artif
     contentUpdatedAt: new Date(artifact.contentUpdatedAt ?? artifact.createdAt).toISOString(),
     profileId: input.profileId,
     generationRevision: revision.revision.toString(),
-    ...await loadEntries(tx, input.profileId, artifact.id, input.includeDismissed === true, false, entryRows, !input.artifactId, input.stands, input.forOthers === true),
+    ...await loadEntries(tx, input.profileId, artifact.id, input.includeDismissed === true, false, entryRows, !input.artifactId, input.stands, input.forOthers === true, input.own),
   };
   });
 }
@@ -716,7 +718,8 @@ export function createTopOfMindRoutes(
     const db = getDatabase();
     const scope = await resolveProfileScope(db, c.get("session"), query.data.profile, "read", loadProfile);
     if (!scope.ok) return c.json(scope.body, scope.status);
-    const topOfMind = await (deps.getVersion ?? getTopOfMindVersion)(db, { profileId: scope.profileId, artifactId: id.data });
+    const session = c.get("session"), own = session.profile.type === "human" && !session.keyScoped && !session.guest && scope.profileId === session.profile.id;
+    const topOfMind = await (deps.getVersion ?? getTopOfMindVersion)(db, { profileId: scope.profileId, artifactId: id.data, ...(own ? { own } : {}) });
     if (!topOfMind) return c.json({ error: "Reading version not found" }, 404);
     return c.json({ topOfMind });
   });
