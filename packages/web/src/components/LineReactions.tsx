@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 
 import { formatMessage, t, type MessageKey, type SupportedLocale } from '../lib/locales';
 import { LINE_REACTIONS, type LineReactionKind } from '../lib/line-reactions';
-import { prefersStillness, scriptEasing } from '../lib/motion';
+import { DUR, prefersStillness, scriptEasing } from '../lib/motion';
 import { Face } from './Face';
 
 /**
@@ -20,6 +20,10 @@ import { Face } from './Face';
  * bubble's corner and the others go back into WAKA. Pressed there it is taken back, and the
  * five are held out again. REPLACES, of that morning, the lit face among four quiet ones.
  *
+ * A FACE BELONGS TO THE WORDS ON THE SCREEN (2026-12-30). A quick thumb pressed "no" while one
+ * thought was leaving, and the wrong one was never said again. So from the moment a thought starts
+ * to leave until the next has come in, no face takes a press, on the corner or under WAKA.
+ *
  * WAKA'S OWN FACES (`Face`). The name is what is kept and what is read aloud (`lib/line-reactions`).
  */
 export const FELT: Record<LineReactionKind, { word: MessageKey; says: MessageKey }> = {
@@ -32,27 +36,73 @@ export const FELT: Record<LineReactionKind, { word: MessageKey; says: MessageKey
 
 /** The faces' way back into WAKA (`waka-feel-in`), in ms. */
 const IN_MS = 260;
+/** From the next thought's first frame until it is there to be answered: its words are in, and the faces nearly out. */
+const READY_MS = DUR.spring;
 
 interface Feel { felt?: LineReactionKind | null; onFeel: (kind: LineReactionKind | null) => void; locale: SupportedLocale;
   /** Named under each, until they have pressed one on two different days. */ words?: boolean;
   /** A press would not arrive. */ unheard?: boolean }
 
 /** `of`: the words they are held out for; null while nothing said can be felt. The last ones go back in before these come out. */
-export function FeelFive({ of, ...now }: Feel & { of: string | null }) {
-  const [shown, setShown] = useState(of), leaving = shown !== of;
+export function FeelFive({ of, going = false, ...now }: Feel & { of: string | null; /** The words are leaving, and what comes next is not there yet. */ going?: boolean }) {
+  const [shown, setShown] = useState(of), leaving = shown !== of, since = useRef<number | null>(null);
+  /* Sent in with the words, they are in by the time the next are said. */
+  useEffect(() => { since.current = leaving || going ? since.current ?? performance.now() : null; }, [leaving, going]);
   useEffect(() => {
     if (!leaving) return undefined;
-    if (shown === null || prefersStillness()) { setShown(of); return undefined; }
-    const timer = window.setTimeout(() => setShown(of), IN_MS);
+    const left = since.current === null ? IN_MS : IN_MS - (performance.now() - since.current);
+    if (shown === null || left <= 0 || prefersStillness()) { setShown(of); return undefined; }
+    const timer = window.setTimeout(() => setShown(of), left);
     return () => window.clearTimeout(timer);
   }, [leaving, of, shown]);
   /* What is going keeps the look it had: the next thought's answer is not its own. */
   const stood = useRef(now);
   if (!leaving) stood.current = now;
-  return shown === null ? null : <Five key={shown} {...(leaving ? stood.current : now)} leaving={leaving} />;
+  return shown === null ? null : <Five key={shown} {...(leaving ? stood.current : now)} leaving={leaving || going} gone={leaving} />;
 }
 
-function Five({ felt = null, onFeel, locale, words, unheard, leaving }: Feel & { leaving: boolean }) {
+const within = (box: DOMRect | null, x: number, y: number) => box !== null && x > box.left && x < box.right && y > box.top && y < box.bottom;
+/** Where a face stands, however far its motion has carried it. */
+function standsAt(face: HTMLElement, x: number, y: number) {
+  const box = face.offsetParent?.getBoundingClientRect(); if (!box) return false;
+  const left = x - box.left - face.offsetLeft, top = y - box.top - face.offsetTop;
+  return left > 0 && left < face.offsetWidth && top > 0 && top < face.offsetHeight;
+}
+/**
+ * A PRESS THERE IS NOBODY'S. A button that is off lets a press through to what is behind it: it called the
+ * old thought back, or met another button on its way out of WAKA (both seen in a browser, 2026-12-30). WAKA
+ * and its dots are still pressed: a second tap goes one further.
+ */
+function useNoPress(waits: boolean) {
+  const now = useRef(waits), corner = useRef<DOMRect | null>(null); now.current = waits;
+  /* The bubble goes small as it leaves: its corner is where it was when they pressed. */
+  useLayoutEffect(() => { corner.current = waits ? document.querySelector('.waka-felt')?.getBoundingClientRect() ?? null : null; }, [waits]);
+  useEffect(() => {
+    let began = false;
+    const hold = (event: Event) => {
+      const { clientX: x, clientY: y, detail } = event as MouseEvent, click = event.type === 'click';
+      const free = event.target instanceof Element && event.target.closest('.jar-char-press, .jar-char-lines');
+      const there = now.current && !free && (within(corner.current, x, y) || [...document.querySelectorAll<HTMLElement>('.waka-feel-one')].some(face => standsAt(face, x, y)));
+      if (event.type === 'pointerdown') began = there;
+      /* One that began in the change is not a press when it ends after it. */
+      if (!there && !(click && detail > 0 && began)) return;
+      event.stopImmediatePropagation(); if (click) { began = false; event.preventDefault(); }
+    };
+    const kinds = ['pointerdown', 'mousedown', 'click'];
+    kinds.forEach(kind => window.addEventListener(kind, hold, true));
+    return () => kinds.forEach(kind => window.removeEventListener(kind, hold, true));
+  }, []);
+}
+
+/** `gone`: the bubble is already another's. */
+function Five({ felt = null, onFeel, locale, words, unheard, leaving, gone }: Feel & { leaving: boolean; gone: boolean }) {
+  const [ready, setReady] = useState(false), waits = leaving || !ready;
+  useEffect(() => {
+    if (leaving) { setReady(false); return undefined; }
+    const timer = window.setTimeout(() => setReady(true), READY_MS);
+    return () => window.clearTimeout(timer);
+  }, [leaving]);
+  useNoPress(waits);
   const [group, setGroup] = useState<HTMLElement | null>(null), from = useRef<DOMRect | null>(null), back = useRef<LineReactionKind | null>(null);
   /* One that was felt before today's visit has none to put away. */
   const [away, setAway] = useState(felt !== null);
@@ -65,17 +115,17 @@ function Five({ felt = null, onFeel, locale, words, unheard, leaving }: Feel & {
   useEffect(() => { if (felt || away || !back.current) return; group?.querySelector<HTMLElement>(`[data-feel="${back.current}"]`)?.focus({ preventScroll: true }); back.current = null; }, [felt, away, group]);
   return <span ref={setGroup} className="waka-feel" role="group" aria-label={t(locale, 'feelGroup')} data-felt={felt ?? undefined} data-in={felt || leaving ? '' : undefined}>
     {felt && away ? null : LINE_REACTIONS.map(kind => { const word = t(locale, FELT[kind].word);
-      return <button key={kind} type="button" className="waka-feel-one" data-feel={kind} data-pressed={felt === kind ? '' : undefined} aria-label={word} title={word} disabled={unheard || leaving || felt !== null}
+      return <button key={kind} type="button" className="waka-feel-one" data-feel={kind} data-pressed={felt === kind ? '' : undefined} aria-label={word} title={word} disabled={unheard || waits || felt !== null}
         onClick={event => { from.current = event.currentTarget.querySelector('.waka-face')!.getBoundingClientRect(); onFeel(kind); }}>
         <Face of={kind} play={0} />{words ? <small aria-hidden="true">{word}</small> : null}
       </button>; })}
-    {felt && !leaving && group ? <FeltMark key={felt} kind={felt} locale={locale} from={from} beside={group} unheard={unheard} onTakeBack={() => { back.current = felt; onFeel(null); }} /> : null}
+    {felt && !gone && group ? <FeltMark key={felt} kind={felt} locale={locale} from={from} beside={group} unheard={unheard} waits={waits} onTakeBack={() => { back.current = felt; onFeel(null); }} /> : null}
   </span>;
 }
 
 /** What they felt, on the corner of the bubble that says it. It is drawn into whichever bubble stands
     over WAKA, so no kind of bubble has to know of it. `from`: where they pressed it, once. */
-function FeltMark({ kind, locale, from, beside, unheard, onTakeBack }: { kind: LineReactionKind; locale: SupportedLocale; from: { current: DOMRect | null }; beside: HTMLElement; unheard?: boolean; onTakeBack: () => void }) {
+function FeltMark({ kind, locale, from, beside, unheard, waits, onTakeBack }: { waits: boolean; kind: LineReactionKind; locale: SupportedLocale; from: { current: DOMRect | null }; beside: HTMLElement; unheard?: boolean; onTakeBack: () => void }) {
   const at = useRef<HTMLButtonElement>(null), [place, setPlace] = useState<Element | null>(null), [flew] = useState(() => from.current !== null);
   /* Every time: a bubble is drawn anew when its words change. */
   useLayoutEffect(() => {
@@ -96,7 +146,7 @@ function FeltMark({ kind, locale, from, beside, unheard, onTakeBack }: { kind: L
     face.animate([{ translate: `0 ${y}px`, scale }, { translate: '0 0', scale: 1 }], { duration: 600, easing: scriptEasing('settle') });
   }, [place, from]);
   const word = t(locale, FELT[kind].word), says = formatMessage(locale, unheard ? 'feelYours' : 'feelTakeBack', { word });
-  return place ? createPortal(<button ref={at} type="button" className="waka-felt" data-felt={kind} data-flew={flew ? '' : undefined} disabled={unheard} aria-label={says} title={unheard ? word : t(locale, 'feelRemove')} onClick={onTakeBack}>
+  return place ? createPortal(<button ref={at} type="button" className="waka-felt" data-felt={kind} data-flew={flew ? '' : undefined} disabled={unheard || waits} aria-label={says} title={unheard ? word : t(locale, 'feelRemove')} onClick={onTakeBack}>
     <Face of={kind} play={flew ? 1 : 0} />
   </button>, place) as unknown as JSX.Element : null;
 }
@@ -104,7 +154,7 @@ function FeltMark({ kind, locale, from, beside, unheard, onTakeBack }: { kind: L
 /** WAKA's answer to a press: it is read and goes by itself (founder, 2026-12-30: "it should disappear
     after a while"). One that did not arrive stays until they press again. */
 const SAYS_MS = 4200;
-export function FeltSays({ text, stays, locale }: { text: string | null; stays?: boolean; locale: SupportedLocale }) {
+export function FeltSays({ text, stays, going, locale }: { text: string | null; stays?: boolean; /** With the words it is about. */ going?: boolean; locale: SupportedLocale }) {
   const [gone, setGone] = useState<string | null>(null);
   useEffect(() => {
     setGone(null);
@@ -112,5 +162,5 @@ export function FeltSays({ text, stays, locale }: { text: string | null; stays?:
     const timer = window.setTimeout(() => setGone(text), SAYS_MS);
     return () => window.clearTimeout(timer);
   }, [text, stays]);
-  return <p className="waka-feel-says" role="status" lang={locale} data-gone={text && gone === text ? '' : undefined}>{text ? <span key={text}>{text}</span> : null}</p>;
+  return <p className="waka-feel-says" role="status" lang={locale} data-gone={text && (going || gone === text) ? '' : undefined}>{text ? <span key={text}>{text}</span> : null}</p>;
 }

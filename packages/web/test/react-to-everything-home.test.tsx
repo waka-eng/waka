@@ -58,7 +58,7 @@ async function settle(turns = 10) { for (let turn = 0; turn < turns; turn += 1) 
 const all = <E extends HTMLElement = HTMLElement>(query: string) => [...document.querySelectorAll<E>(query)];
 const label = () => all('.jar-char-bubble .jar-char-bubble-of')[0]?.textContent ?? null, words = () => all('.jar-char-bubble')[0]?.textContent ?? '';
 const five = () => all<HTMLButtonElement>('.waka-feel-one'), corner = () => all<HTMLButtonElement>('.jar-char-bubble .waka-felt')[0], lit = () => corner()?.dataset.felt ?? null, says = () => all('.waka-feel-says')[0]?.textContent ?? '';
-const click = async (node: HTMLElement | undefined) => { expect(node).toBeTruthy(); await act(async () => node!.click()); await settle(4); };
+const click = async (node: HTMLElement | undefined) => { expect(node).toBeTruthy(); await act(async () => node!.click()); await settle(6); };
 /** Pressed: one of the five, or, once it is on the corner, that one, which takes it back. */
 const feel = (kind: string) => click(lit() === kind ? corner() : five().find(one => one.dataset.feel === kind));
 const dots = () => all<HTMLButtonElement>('.jar-char-line-go');
@@ -125,6 +125,35 @@ describe('a principle they said no to', () => {
   it('left with the page closed, it is acted on the next time home is opened, and is not said', async () => {
     KINDS.principle.set(); STATE.more = { felt: { told: [{ text: OWN, reaction: felt('no') }], near: [] } }; await open();
     expect(leftPrinciple).toHaveBeenCalledWith('own'); expect(dots()).toHaveLength(0);
+  });
+});
+
+/* A quick thumb: a "no" pressed as one thought gives way to the next said "never again" to the wrong one (2026-12-30). */
+describe.each([['with motion', false], ['with reduced motion', true]] as const)('while one thought gives way to the next, %s', (_name, still) => {
+  const LEAD = 'You are after room', proto = Element.prototype as unknown as { animate?: () => void };
+  const wait = async (ms: number) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); };
+  const had = proto.animate;
+  beforeEach(() => { proto.animate = had ?? (() => undefined);
+    if (still) vi.spyOn(window, 'matchMedia').mockImplementation(((query: string) => ({ matches: query.includes('reduce'), media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false })) as never); });
+  afterEach(() => { if (had) proto.animate = had; else delete proto.animate; });
+  /** A thumb on whatever face stands there: down, and up. */
+  const thumb = async (node: HTMLElement | undefined) => act(async () => { node?.dispatchEvent(new Event('pointerdown', { bubbles: true })); node?.click(); });
+  it.each([['on', 0, 1], ['back', 1, 0]] as const)('going %s, no face takes a press until the next has come in, and then it is of that one', async (_way, from, to) => {
+    KINDS.thought.set(); await open(); const says = [LEAD, THOUGHT];
+    if (from) await click(dots()[from]); expect(words()).toContain(says[from]!);
+    let at = 0; await act(async () => dots()[to]!.click());
+    expect(words(), 'it did not leave slowly, so nothing is shown here').toContain(says[from]!);
+    for (const ms of [50, 150, 250, 350, 450, 550, 700, 850]) { await wait(ms - at); at = ms; await thumb(five().find(one => one.dataset.feel === 'no')); }
+    expect(reactToLine, 'a face was filed during the change').not.toHaveBeenCalled(); expect(words(), 'the press called the old one back').toContain(says[to]!); expect(lit()).toBeNull();
+    await settle(4); expect(reactToLine, 'one was kept back and filed later').not.toHaveBeenCalled(); expect(five()).toHaveLength(5);
+    await feel('no'); expect(reactToLine).toHaveBeenCalledTimes(1); expect(vi.mocked(reactToLine).mock.calls[0]!.slice(1, 3)).toEqual([expect.stringContaining(says[to]!), 'no']);
+  });
+  it('a face on the corner is not taken back as its thought leaves', async () => {
+    KINDS.thought.set(); await open(); await feel('moved'); vi.mocked(reactToLine).mockClear();
+    await act(async () => dots()[1]!.click());
+    for (const ms of [50, 100, 100]) { await wait(ms); expect(corner(), 'it went before its bubble did').toBeDefined(); await thumb(corner()); }
+    await settle(4); expect(reactToLine).not.toHaveBeenCalled(); expect(words()).toContain(THOUGHT); expect(lit()).toBeNull();
+    await click(dots()[0]); expect(lit(), 'it is there when they come back').toBe('moved');
   });
 });
 

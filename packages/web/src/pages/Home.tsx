@@ -2740,8 +2740,9 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
       if (event instanceof KeyboardEvent && event.key !== 'Enter' && event.key !== ' ' && event.key !== 'Escape') return;
       const target = event.target instanceof Element ? event.target : null;
       /* the creature itself (its press, its dots, the world it stands in)
-         is another tap, not a way out */
-      if (target?.closest('.jar-char-press, .jar-char-lines, .jar-canvas')) return;
+         is another tap, not a way out; and a face takes no press while its
+         thought is leaving, so one on it does not call the thought back */
+      if (target?.closest('.jar-char-press, .jar-char-lines, .jar-canvas, .waka-feel, .waka-felt')) return;
       cancelDissolveRef.current();
     };
     pressAway.current = away;
@@ -7561,7 +7562,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
       () => { principleLeft.current.delete(key); }); } }, [undone, feltHere]);
   useEffect(() => { if (leadAway && principlesChanged.current) { principlesChanged.current = false; void reloadPrinciplesRef.current?.().catch(() => undefined); } }, [leadAway]);
   const giveFeeling = (kind: LineReactionKind | null) => {
-    if (!feelable) return;
+    /* What is on the screen now, and never while it is on its way out (`FeelFive`). */
+    if (!feelable || dissolveTimer.current !== null) return;
     feltHere.give(feelable, kind);
     setFeltPressed(kind ? feelable.body : null);
     setFeltSays(kind ? { body: feelable.body, key: saysOf(kind, feelable.of) ?? FELT[kind].says } : null);
@@ -12509,8 +12511,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
             <div ref={setUnderWaka} className="waka-under-acts" />
             {saysHere && !hereAlone && bubbleFree && atNowView && !backgroundHidden && homeChromeShown ? <p className="waka-feel-says">{say('stillHere')}</p> : null}
             {/* Held out for one thought at a time; between two of them they go back into WAKA. */}
-            <FeelFive of={feltHeld?.body ?? null} felt={feltNow?.kind ?? null} unheard={unheard} locale={locale} words={!feltKnown} onFeel={giveFeeling} />
-            {feltHeld ? <FeltSays key={feltHeld.body} text={feltSays && feltSays.body === feltHeld.body ? say(feltSays.key) : null} stays={feltSays?.key === 'feelFailed'} locale={locale} /> : null}
+            <FeelFive of={feltHeld?.body ?? null} going={dissolving} felt={feltNow?.kind ?? null} unheard={unheard} locale={locale} words={!feltKnown} onFeel={giveFeeling} />
+            {feltHeld ? <FeltSays key={feltHeld.body} text={feltSays && feltSays.body === feltHeld.body ? say(feltSays.key) : null} stays={feltSays?.key === 'feelFailed'} going={dissolving} locale={locale} /> : null}
           </div>
           <div ref={measured.charSay} className="jar-char-say" data-jar-chrome="1" data-jar-interactive="1">
             {/* WHAT IT THINKS ABOUT YOU, ASKED WHERE YOU ALREADY ARE. The
