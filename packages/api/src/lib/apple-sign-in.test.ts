@@ -217,6 +217,7 @@ it('reads the name Apple sends once, plainly', () => {
   expect(appleDisplayName('  Ada ', 'Lovelace')).toBe('Ada Lovelace');
   expect(appleDisplayName(undefined, null)).toBe('');
   expect(appleDisplayName('지은', undefined)).toBe('지은');
+  expect(appleDisplayName('A\0da', 'Love\0lace'), 'a character no column can hold is left out').toBe('Ada Lovelace');
 });
 
 it('is checked by the stage policy before a deploy carries it', async () => {

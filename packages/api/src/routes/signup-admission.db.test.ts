@@ -14,6 +14,7 @@ import {verifySignupAdmission,signupAdmissionResponse,readSignupGrant,beginSignu
 const state=vi.hoisted(()=>({db:undefined as unknown as ReturnType<typeof getDb>}));
 vi.mock('../lib/db.js',()=>({getDb:()=>state.db}));
 import {insertHumanProfile} from '../lib/new-human-profile.js';
+import * as passwords from '../lib/auth.js';
 import {authRoutes} from './auth.js';
 const app=new Hono().route('/api/auth',authRoutes),origin='https://waka.im';
 let t:TestDatabase,other:ReturnType<typeof postgres>,secondDb:ReturnType<typeof getDb>;
@@ -167,6 +168,31 @@ it('gives the place back when an account was not made, by password and by Google
   expect(new URL((await callback(await googleStart())).headers.get('location')!).searchParams.get('error')).toBe('signup_outcome_unknown');expect(await t.sql`SELECT 1 FROM signup_admissions`).toHaveLength(0);
  }finally{await t.sql`DROP TRIGGER refuse_half_made ON profiles`;await t.sql`DROP FUNCTION refuse_half_made()`;}
  expect((await signup('')).status).toBe(201);expect((await signup('')).status).toBe(429);
+});
+it('refuses what the database cannot hold before a password is hashed or a place is taken',async()=>{
+ productionSignupWithoutChallenge();const hashed=vi.spyOn(passwords,'hashPassword');
+ const good={email:'whole@example.test',password:'synthetic-password-123',name:'Synthetic human'};
+ for(const [field,value] of [['name','Syn\0thetic'],['name','\0'],['email','a\0b@example.test'],['password','synthetic\0password-123'],['password','synthetic-\ud800-password']])
+  expect((await request('signup','',{...good,[field!]:value})).status,field).toBe(400);
+ expect(hashed).not.toHaveBeenCalled();expect(await t.sql`SELECT 1 FROM signup_admissions`).toHaveLength(0);
+ /* half of an emoji is stored as the mark for an unknown character: nobody is refused for it */
+ expect((await request('signup','',{...good,name:'Syn\ud83d'})).status).toBe(201);expect(hashed).toHaveBeenCalledOnce();
+});
+it('keeps the place when the database refused what was sent, and gives it back when the fault was ours',async()=>{
+ productionSignupWithoutChallenge();
+ const refuse=async(state:string)=>{await t.sql.unsafe(`CREATE OR REPLACE FUNCTION refuse_sent() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'synthetic' USING ERRCODE='${state}'; END $$`);};
+ await refuse('22021');await t.sql`CREATE TRIGGER refuse_sent BEFORE INSERT ON profiles FOR EACH ROW EXECUTE FUNCTION refuse_sent()`;
+ try{
+  let kept=0;
+  for(const state of ['22021','22001','23514','23502']){await refuse(state);expect((await signup('')).status).toBe(503);kept++;expect(await t.sql`SELECT 1 FROM signup_admissions`,state).toHaveLength(kept);}
+  await refuse('22021');await callback(await googleStart());expect(await t.sql`SELECT 1 FROM signup_admissions`,'by Google').toHaveLength(++kept);
+  for(const state of ['57014','53300','40001','P0001']){await refuse(state);expect((await signup('')).status).toBe(503);expect(await t.sql`SELECT 1 FROM signup_admissions`,state).toHaveLength(kept);}
+ }finally{await t.sql`DROP TRIGGER refuse_sent ON profiles`;await t.sql`DROP FUNCTION refuse_sent()`;}
+});
+it('a name from Google with a character nobody can store still makes the account, without it',async()=>{
+ productionSignupWithoutChallenge();claims={...claims,name:'Syn\0thetic'} as typeof claims;
+ expect(new URL((await callback(await googleStart())).headers.get('location')!).searchParams.get('error')).toBeNull();
+ expect(await t.sql`SELECT name FROM profiles`).toEqual([{name:'Synthetic'}]);
 });
 it('keeps the place of an account that was made though the answer was lost',async()=>{
  productionSignupWithoutChallenge();const real=state.db;
