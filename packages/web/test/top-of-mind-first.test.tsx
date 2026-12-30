@@ -211,6 +211,15 @@ it('opens an earlier line on its own saves, and "Not quite" is of that line', as
   expect(vi.mocked(createFeedback)).toHaveBeenCalledWith({ targetType: 'top_of_mind_entry', targetId: 'old-line', value: 'partly', correctionText: 'Any room, with friends.' });
 });
 
+/* The principle had come first and was being said; then the reading came and said it in the first place too (2026-12-30). */
+it('says a principle once, when it was there before the reading that says it', async () => {
+  const S = SAYS['en-US'], entries = [entry('ask', S.ask, 0, { states: { principleId: 'p1', text: S.other, groundSaves: [] } })];
+  let come = (_: unknown) => undefined as void;
+  STATE.principles = [{ ...PRINCIPLE, statement: S.other }]; STATE.wait = new Promise(done => { come = done as typeof come; });
+  await open('en-US', []); await settle(20);
+  await act(async () => { come({ id: 'reading', version: 1, reason: 'initial', createdMs: Date.now(), lineReports: true, entries }); }); await settle(20);
+  expect([at(), label(), words()]).toEqual([0, 'My principle', S.other]); expect(dots(), 'the same sentence has two dots').toHaveLength(2);
+});
 it('opens a principle said first as the principle it is', async () => {
   const S = SAYS['en-US'];
   STATE.principles = [{ ...PRINCIPLE, statement: S.other }];
