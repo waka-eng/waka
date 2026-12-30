@@ -63,7 +63,7 @@ beforeEach(() => {
 afterEach(() => { world?.unmount(); world = undefined; vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); for (const name of ['share', 'canShare', 'clipboard']) Reflect.deleteProperty(navigator, name); });
 async function settle(turns = 6) { for (let turn = 0; turn < turns; turn += 1) { await world!.step(100); await act(async () => { await vi.advanceTimersByTimeAsync(100); }); } }
 const q = <T extends HTMLElement = HTMLElement>(selector: string) => world!.container.querySelector<T>(selector) ?? document.querySelector<T>(selector);
-const mark = () => q<HTMLButtonElement>('.jar-char-bubble-act--picture');
+const mark = () => q<HTMLButtonElement>('.waka-hand[data-hand="share"]');
 /** The one way back on screen: the bar's under a picture, the page's own under the rows. */
 const goBack = () => { const all = [...document.querySelectorAll<HTMLButtonElement>('.waka-picture :is(.waka-back, .waka-home-bar-back)')]; expect(all, 'one way back').toHaveLength(1); return all[0]; };
 const mode = () => q('.waka-picture');
@@ -75,15 +75,19 @@ const until = async (ready: () => boolean) => { const by = Date.now() + 6000; wh
 const take = async () => { await act(async () => mark()!.click()); await until(() => Boolean(q('.waka-picture-view'))); };
 
 describe('the way in', () => {
-  it('stands at the end of the thought’s own row, on every one of their thoughts', async () => {
+  it('stands at WAKA’s hand, outside the bubble, on every one of their thoughts, and a question has Answer there', async () => {
     await home();
-    for (let dot = 0; dot < LINES.length; dot += 1) {
+    for (let dot = 0; dot < LINES.length - 1; dot += 1) {
       await act(async () => q('.jar-char-lines')!.querySelectorAll<HTMLButtonElement>('button')[dot]!.click()); await settle(3);
       expect(q('.jar-char-bubble-reading')?.textContent).toBe(LINES[dot]);
-      expect(world!.container.querySelectorAll('.jar-char-bubble-act--picture'), 'one mark, and one only').toHaveLength(1);
-      expect(mark()!.parentElement!.lastElementChild).toBe(mark());
+      expect(world!.container.querySelectorAll('.waka-hand[data-hand="share"]'), 'one mark, and one only').toHaveLength(1);
+      expect(mark()!.dataset.side).toBe('right'); expect(mark()!.closest('.jar-char-bubble')).toBeNull();
       expect(mark()!.getAttribute('aria-label')).toBe('Share as a picture');
     }
+    /* A question is to be answered and not shown: its hand is Answer, and home offers no picture of it (2026-12-30). */
+    await act(async () => q('.jar-char-lines')!.querySelectorAll<HTMLButtonElement>('button')[LINES.length - 1]!.click()); await settle(3);
+    expect(q('.jar-char-bubble-reading')?.textContent).toBe(LINES.at(-1));
+    expect(mark()).toBeNull(); expect(q('.waka-hand[data-side="right"]')?.getAttribute('data-hand')).toBe('talk');
   });
   it('is not there while WAKA has no thought of theirs to say', async () => {
     STATE.entries = [];
@@ -98,7 +102,7 @@ describe('pressed', () => {
     expect(q('.jar')!.hasAttribute('data-picture')).toBe(true);
     const css = readFileSync(resolve(__dirname, '../src/styles/claims.css'), 'utf8');
     for (const gone of ['.waka-corners', '.jar-char-lines']) expect(css).toMatch(new RegExp(`\\.jar\\[data-picture\\] :is\\([^)]*\\${gone}[^)]*\\) \\{ opacity: 0; visibility: hidden`));
-    expect(css, 'the row and its line leave with the bubble closing over them').toMatch(/\.jar\[data-picture\] \.jar-char-bubble-body > \.jar-char-bubble-acts \{\s*max-height: 0;/);
+    expect(css, 'what is under WAKA stays in the picture').toMatch(/\.jar\[data-picture\] \.waka-under \{ opacity: 0; visibility: hidden/);
     const view = q<HTMLImageElement>('.waka-picture-view')!;
     expect([view.getAttribute('src'), view.alt, view.style.width, view.style.height]).toEqual(['blob:picture', LINES[0], '390px', '664px']);
     expect(document.querySelector('.waka-share'), 'a card opened over home').toBeNull();

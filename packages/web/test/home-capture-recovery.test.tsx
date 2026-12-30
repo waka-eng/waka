@@ -203,9 +203,9 @@ it('one refused while it waited is said by WAKA in its own bubble and opens as a
   await vi.waitFor(async()=>{await act(async()=>{});expect(refusedSave(scope)).toBeTruthy();});
   /* 2026-12-28 ("위치가 별로야"): in the bubble, with one row under it; nothing over the bar, and no dot to another line. */
   await vi.waitFor(async()=>{await act(async()=>{});expect(document.querySelector('[data-refused] .jar-char-bubble-reading')?.textContent).toBe('One didn’t save,\nbut it’s all still here.');},{timeout:3000});
-  expect(document.querySelectorAll('.jar-char-bubble')).toHaveLength(1);expect(document.querySelectorAll('[data-refused] button')).toHaveLength(1);
+  expect(document.querySelectorAll('.jar-char-bubble')).toHaveLength(1);expect(document.querySelectorAll('.waka-under button')).toHaveLength(1);
   expect(document.querySelector('.waka-home-bar-notice, .jar-char-lines')).toBeNull();
-  const open_=document.querySelector<HTMLButtonElement>('[data-refused] .jar-char-bubble-act')!;
+  const open_=document.querySelector<HTMLButtonElement>('.waka-under .jar-char-bubble-act')!;
   await act(async()=>open_.click());
   await vi.waitFor(async()=>{await act(async()=>{});expect(field()?.value).toBe('Refused words.');});
   expect(refusedSave(scope)).toBeNull();expect(document.querySelector('[data-refused]')).toBeNull();

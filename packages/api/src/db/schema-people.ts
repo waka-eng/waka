@@ -180,6 +180,8 @@ export const peopleMessages = pgTable("people_messages", {
   /** The press it came from, so one sent twice is there once. */
   requestId: uuid("request_id").notNull(),
   body: text("body").notNull(),
+  /** Taken back by whoever wrote it: on nobody's page from then, and held a week for a report alone, as an ended talk's words are. */
+  takenBackAt: at("taken_back_at"),
   createdAt: created(),
 }, (t) => ({
   writer: foreignKey({ name: "people_messages_writer_fk", columns: [t.chatId, t.memberId], foreignColumns: [peopleChatMembers.chatId, peopleChatMembers.id] }).onDelete("cascade"),

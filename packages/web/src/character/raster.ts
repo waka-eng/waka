@@ -209,12 +209,16 @@ export function coolRamp(ramp: Ramp, cool: boolean): Ramp {
  */
 const LAVENDER: [number, number, number] = [210, 204, 242];
 const LAVENDER_BODY = 0.55;
-export function lavenderRamp(ramp: Ramp, lavender: boolean): Ramp {
+const OWN_BODY = 0.8;
+export function lavenderRamp(ramp: Ramp, lavender: boolean | [number, number, number]): Ramp {
   if (!lavender) return ramp;
+  /* A colour of their own is who they are in that talk, so it is all of them, hands too. */
+  const light = lavender === true ? LAVENDER : lavender, body = lavender === true ? LAVENDER_BODY : OWN_BODY;
   return {
     ...ramp,
-    bodyLit: mix(ramp.bodyLit, LAVENDER, LAVENDER_BODY),
-    bodyShade: mix(ramp.bodyShade, LAVENDER, LAVENDER_BODY * 0.5),
+    bodyLit: mix(ramp.bodyLit, light, body),
+    bodyShade: mix(ramp.bodyShade, light, body * 0.5),
+    ...(lavender === true ? {} : { nub: mix(NUB_LIT, light, body) }),
   };
 }
 
@@ -531,7 +535,7 @@ export function turnedPose(
      is to stay round is drawn the other way first. */
   const own = featureScale(move), wide = move?.whole ? 1 + (own / move.sx - 1) * move.whole : 1, high = move?.whole ? 1 + (own / move.sy - 1) * move.whole : 1;
   const nubR = size * (NUB_R_DIM + (NUB_R_LIT - NUB_R_DIM) * lit);
-  const nubRgb = mix(NUB_DIM, NUB_LIT, lit);
+  const nubRgb = ramp.nub ?? mix(NUB_DIM, NUB_LIT, lit);
   g.fillStyle = rgbCss(nubRgb, 1);
   /* A nub turned toward you, off the silhouette's edge, is in front of the
      body and is painted after it; at rest both sit on the edge (cos ≈ 0) and

@@ -62,6 +62,8 @@ export class ApiError extends Error {
   /** A talk's note refused as `changed_elsewhere` comes with the note the
       server holds (`/notes/moment/:id`), so the two can be put together. */
   readonly heldNote?: unknown;
+  /** Words refused between people, by somebody who wrote that they are in pain: where help is. */
+  readonly help?: string;
   /** True when `message` is this client's own description of the request
       ("Failed to load … (HTTP 404)") because the server gave no reason. It
       is for the console. `whyOf` never prints it: the founder met "Failed
@@ -76,6 +78,7 @@ export class ApiError extends Error {
     missingAttachmentIds?: string[];
     waiting?: { token: string; email: string };
     heldNote?: unknown;
+    help?: string;
     unsaid?: boolean;
   }) {
     super(input.message);
@@ -87,6 +90,7 @@ export class ApiError extends Error {
     if (input.waiting) this.waiting = input.waiting;
     if (input.missingAttachmentIds) this.missingAttachmentIds = input.missingAttachmentIds;
     if (input.heldNote) this.heldNote = input.heldNote;
+    if (input.help) this.help = input.help;
   }
 }
 
@@ -311,6 +315,7 @@ export async function writeJson<T>(
       waiting?: unknown;
       email?: unknown;
       note?: unknown;
+      help?: unknown;
     };
     const missingAttachmentIds = idList(errorBody.missingAttachmentIds);
     throw new ApiError({
@@ -324,6 +329,7 @@ export async function writeJson<T>(
       ...(missingAttachmentIds ? { missingAttachmentIds } : {}),
       ...(typeof errorBody.waiting === 'string' && typeof errorBody.email === 'string' ? { waiting: { token: errorBody.waiting, email: errorBody.email } } : {}),
       ...(errorBody.note ? { heldNote: errorBody.note } : {}),
+      ...(typeof errorBody.help === 'string' ? { help: errorBody.help } : {}),
     });
   }
 

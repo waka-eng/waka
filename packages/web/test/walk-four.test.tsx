@@ -72,7 +72,7 @@ it("pictures every state of the sitting, and no state twice", () => {
   expect(SITTING_STATES.length).toBeGreaterThanOrEqual(16);
 });
 
-it("says a card of the sitting in the creature's bubble, the answers in its foot", async () => {
+it("says a card of the sitting in the creature's bubble, the answers under it", async () => {
   await act(async () => root.render(reading()));
   const bubble = host.querySelector(".jar-char-bubble.jar-pick");
   expect(bubble, "the card is not the bubble").not.toBeNull();
@@ -177,7 +177,7 @@ it("shows a pick as the person's own words, quoted, with one line saying where f
 /* REPLACED 2026-12-28 (founder: "too much going on"): the saves stood under both. */
 it("asks a reading as a principle is asked: the sentence, which opens where it came from, and the answers", () => {
   expect(home).toMatch(/<AskWords text=\{claimQueue\[0\]\.statement\} locale=\{locale\} from=\{pageFrom\(claimLine\(claimQueue\[0\]\)\)\} \/>/);
-  expect(bare(read("components/PrincipleQuestion.tsx"))).toMatch(/<AskWords text=\{row\.statement\} locale=\{locale\} from=\{onFrom\} \/>[\s\S]*jar-char-bubble-acts/);
+  expect(bare(read("components/PrincipleQuestion.tsx"))).toMatch(/<AskWords text=\{row\.statement\} locale=\{locale\} from=\{onFrom\} \/>[\s\S]*<BubbleActs>/);
   /* The sitting asks the server for nothing when it is pressed. */
   expect(home, "the sitting opens the page of roots again").not.toMatch(/openClaimRoots/);
 });

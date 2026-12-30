@@ -3671,6 +3671,8 @@ the dark ground, where there is no bubble to be the foot of, it is one outline,
 principle's first word, an empty page's one step. A filled card is only ever
 something the person saved. The outline was tried inside the bubble too: a box
 in a box, and it cost a line of WAKA's sentence. Held by `bubble-spec.test.ts`.
+(The row went on 2026-12-30: nothing that is pressed is in the bubble. See "the
+bubble is only what is said", below.)
 Also the same walk. In the moment after a save the question stood for half a
 second under an empty bubble; it comes with the thought. WAKA's line on an
 opened inspiration stood at the edge in the size of their own words, as their
@@ -5350,6 +5352,28 @@ Whatever a talk is opened from (a thought, shown alone or not, a principle, a gu
 save) is asked whether such a save is behind it, also one nobody who writes is handed, and then the talk
 starts by hearing it (`wearyBehind`); behind a thing they count as they do for home, theirs and of these two days. A new chat brings no thought those two days: it is empty, WAKA is there.
 
+### Law 1, before a yes: the thing itself (2026-12-29)
+
+Turning on finding people is two short steps. First the card somebody else will see: a colour, one
+line, nothing else that they get. Then six sentences at reading size, whole on a phone, with the
+one press last. On one page what was agreed to had stood under the button, in small grey rows, off
+the screen: **a yes given before it could be read is not a yes.** There is no page for having pressed
+it: WAKA says at home that it goes, and goes. The offer at home turns nothing on, and is said once. Two
+promises were made smaller, because they were not true: "nobody learns of a no" became "your answer
+is shown to nobody", since a talk that never opens can be guessed at; and an older switch that was
+left on keeps its row, so taking a yes back never depends on what replaced it. **Look next** at any
+sentence that promises what somebody else can work out for themselves, and at any press that stands
+above what it agrees to.
+
+### Law 5, for somebody at the door: an answer is said to once (2026-12-29)
+
+Somebody found stands half in at the edge of home, in their colour, and nothing they wrote is read
+until "who is it?" is pressed. Then two lines, face to face, mine exactly as they read it and
+changeable before the yes. A yes is answered with one sentence and then there is no waiting state
+anywhere: a row that says "still waiting" is a way of being told no, every day. "Later" is not again
+today and is no answer. The promise is the true one: the answer is shown to nobody. **Look next** at
+any row that keeps saying what somebody else has not done.
+
 ### Law 1, again: what they pressed is what opens (2026-12-29)
 
 A question pressed under what WAKA said of an inspiration sometimes opened an empty chat. The chat had been
@@ -5379,6 +5403,17 @@ round Chat opened on WAKA and an empty field, as if they had never spoken.
 **The class: nothing of theirs is lifted out before they pressed it**, and a page they came back to knows that
 they were here. Held by `talk-goes-on`, `conversations-last.db`, `only-an-answer`. **Look next** at a message
 further back than the last: it can no longer be saved from the chat.
+
+### Law 4, among people: whose words these are, and who hears them (2026-12-30)
+
+A talk between people has no boxes. Mine stand right, theirs left, each in its light with a name
+over it, so a colour is never the only thing that says who. WAKA sits between them, and the page
+says so in every talk, always: **somebody who reads along is said to, not once in the terms.** Its
+question comes first, both answers are shown together, and nothing anywhere says who has not
+answered, who is writing or who has read. What is refused stays in the field, with where help is
+beside it when the words hold pain. What is taken back goes from everybody at once, and in that
+moment they are told it is held a week for a report. **Look next** at any page that says something
+about somebody who is not there to answer it.
 
 ### Law 1, before asking for something: give something first (2026-12-30)
 
@@ -5537,6 +5572,48 @@ reply was first in line; the hour was already spent. **The class: an order canno
 starts of an hour are now only for somebody looking at the screen: a reply, the week they pressed for, and the line
 about the newest inspiration. The hour is no larger. Pictures past fifty are read when it frees.
 **Held by** `someone-is-waiting`. **Look next** at a new picture saved past fifty: its line waits on its reading.
+
+### Law 5 and Law 7, again: the bubble is only what is said (2026-12-30)
+
+> *"좋긴 한데 어디서 나온 생각인지 보기랑 공유 저게 액션이 스피치 버블에 갇히는 게 좀 별로인 것 같았어. Maybe the speech
+> bubble should just be the speech bubble, and then the reactions and actions towards the speech bubble should be
+> separate. Like, I kind of like the bottom reactions, but also I think the emojis are kind of ugly, so maybe let's
+> create our own more simple emojis and also decide how to include like share as part of there. I think leading to what
+> inspirations led to this should also be a type of one of the actions and the buttons. … Also, make it super clear and
+> simple and beautiful so that it doesn't feel like 2 layers of actions are top and bottom with the bottom bar."*
+> *"Also, if something is not a top of mind, still label this as like what type of thing it is and still let them react
+> to it with the emojis."*
+
+WAKA's sentence shared its bubble with a line, a row and an icon, and what could be done about one thought stood in
+three places. **The class: what is said and what is pressed in one box.** Eight ways were drawn on the hard cases; a row
+of seven marks over the bar read as a second bar. **The rule, for every bubble of WAKA's, on every page:**
+
+- **In the bubble: what kind of thing it is, and the words. Nothing else.** No line, row or icon. A press on the words
+  still goes where the words go.
+- **Under WAKA: everything that is pressed**, in one place that never moves (`UnderWaka`). At one hand, where it came
+  from; at the other, sending it, or answering it when it asks. What they felt is curved under WAKA like a smile. An
+  answer in words is an outline there, since the dark is where it stands.
+- **It is not a second bar** because the bar is a straight row of plates and this is a curve with no plates, in WAKA's
+  light, quieter than the thought. Pressed, a face is lit where it is and the others go quiet: nothing moves.
+- **The faces are WAKA's own** (`Face`), where they were the phone's emoji. They are named until they have been pressed
+  on two different days, and always to a reader.
+- **Every bubble says its kind in one small line**, by what the code knows: 요즘 드는 생각, 또 드는 생각, 생각해 볼 질문,
+  한번 해 볼 것, 저장한 걸 보고 든 생각, 이어진 두 메모, 떠오른 지난 메모, 내 원칙, 짝 맞추기, WAKA가 묻는 것, 가져온 것. A guess is
+  still called a guess. Without one: what only reports on the app itself ("Saved", looking, offline, a save that did
+  not go), since it is about no thought; the quiet days' "여기 있을게요."; and WAKA's secret, which is not to say what
+  it is.
+- **In the quiet days** (`still-days`) nothing stands under WAKA: no hands and no faces.
+
+**Judged, and left in the bubble:** the two inspirations a person picks between (`PairToFind`) are what is being asked
+about, and the field they correct a sentence in is the sentence. A question has Answer where Share stands: it is to be
+answered and not shown. The picture of home keeps the words and WAKA, and none of this. On a phone the principles' star
+stands beside the gear, since WAKA's hand took its place.
+
+It replaces the row under the hairline (2026-10-15), the mark on the bubble's corner and the five behind a mark on
+small screens (2026-12-29). **Held by** `bubble-spec`, `line-reactions-home`, `home-line-alone`, `picture-of-home`.
+**Look next** at the kinds with a label and no faces yet: what WAKA says of one inspiration, two that connect, a
+question from months ago and a principle. The server cannot keep a feeling about those, and a face that keeps nothing
+is not offered.
 
 ## How to use this
 
