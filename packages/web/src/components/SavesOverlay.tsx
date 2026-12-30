@@ -139,7 +139,7 @@ export interface SavesBroadcastTabs {
 }
 
 /** How long a picture waits to know its room, and what an older one and a thought of two lines each take of it. */
-const SPACE_WAIT_MS = 1200, SPACE_FOR_WAKA = 290;
+const SPACE_WAIT_MS = 1200, SPACE_FOR_WAKA = 340, SPACE_FOR_WORDS = 64;
 
 export function SavesOverlay({ cohort, broadcast, canReview, onRelevanceChanged, onArchiveChanged, onNoteEdited, locale, profileId, scope = null, ownerName, title, onNoteOpen, onBack, gesture = null, note: noteAddress, onNoteAddress, viewState, topRequest, onNewSave, onFilm, onCard, onWaka }: {
   /** The person's cohort seats, on their own archive only: an opened inspiration can be put in any cohort or taken out. */
@@ -742,12 +742,15 @@ export function SavesOverlay({ cohort, broadcast, canReview, onRelevanceChanged,
     failed();
   }, [scope]);
   /** What was sent is what is stored now, on whichever page that note stands. */
+  /* How many times the open one's words were changed here: what WAKA said of the old ones is not said of the new. */
+  const [rewritten, setRewritten] = useState(0);
   const nowStored = useCallback((id: string, at: number, revision: string | null, was: string, words: string) => {
     clearEdit(id, revision);
     /* left and opened again meanwhile: read again, nothing can be written in it until now */
     if (opened.current !== at) { if (openNow.current?.id === id) readAgain.current(id); return; }
     editRevision.current = null;
     setStored((held) => (held && held.id === id && held.text === was ? { ...held, text: words } : held));
+    if (words.trim() !== was.trim()) setRewritten(times => times + 1);
   }, [clearEdit]);
   const leaveNote = useCallback(async () => {
     const note = open;
@@ -868,7 +871,11 @@ export function SavesOverlay({ cohort, broadcast, canReview, onRelevanceChanged,
       /* What is stored now, which is what dims the button again. */
       nowStored(note.id, at, revision, was, words);
       /* Saved by hand, it is read again. */
-      if (!quiet) setWriting(at => at === note.id ? null : at);
+      if (!quiet) {
+        setWriting(at => at === note.id ? null : at);
+        /* And the caret goes with it: a letter typed into words that are only being read was lost. */
+        if (document.activeElement === page.current) page.current?.blur();
+      }
       /* Both copies, for the reason `leaveNote` gives about the list and the
          reason `attach` gives about the snapshot: the grid behind must not
          show the old first line, and the note in front must agree that it is
@@ -1220,23 +1227,28 @@ export function SavesOverlay({ cohort, broadcast, canReview, onRelevanceChanged,
      that was not saved, and with anything on its way. */
   const looking = loaded && writing !== open?.id && draft === stored?.text && !dictation.active && !recording.error;
   /* A picture, a link or a recording with no words has no empty field under it: the ⋯ adds some. */
-  const wordless = looking && !draft.trim() && Boolean(open?.attachments.length);
-  const write = () => { if (!open) return; flushSync(() => setWriting(open.id)); page.current?.focus(); };
+  const wordless = (stored?.failed ? open?.preview === inspirationPreview("", open?.attachments) : looking && !draft.trim()) && Boolean(open?.attachments.length);
+  const write = () => { if (!open) return; flushSync(() => setWriting(open.id)); const field = page.current; field?.focus(); field?.setSelectionRange(field.value.length, field.value.length); };
   /* A few words stand at the middle, as everything on WAKA's night does; a longer text is read from its
      edge. By what is kept, never by what is being typed: nothing moves under the caret. */
   const brief = (stored?.text ?? open?.preview ?? "").length <= 140;
   /* THE ROOM A PICTURE HAS is known before it is drawn, and never changes under it: what WAKA has
      to say of it is read beside it, and is given a second; later than that, its room is kept free. */
   const openIs = open?.id ?? null;
+  const [read, setRead] = useState<{ id: string; has: Has } | null>(null);
   const [space, setSpace] = useState<{ id: string; has: Has | "late" } | null>(null);
-  const spaceRead = useCallback((has: Has | "late") => { if (openIs) setSpace(was => was?.id === openIs ? was : { id: openIs, has }); }, [openIs]);
+  const spaceRead = useCallback((has: Has) => { if (openIs) setRead({ id: openIs, has }); }, [openIs]);
+  /* From the press, whatever is slow: their words, or what WAKA has to say. And a picture that stands is never taken away
+     again: not when the words are read a second time, nor when they could not be read at all (2026-12-30). */
   useEffect(() => {
-    if (!loaded && !stored?.failed) return;
-    const late = window.setTimeout(() => spaceRead("late"), SPACE_WAIT_MS);
-    return () => window.clearTimeout(late);
-  }, [spaceRead, loaded, stored?.failed]);
+    if (!openIs) return;
+    const late = window.setTimeout(() => setSpace(was => was?.id === openIs ? was : { id: openIs, has: "late" }), SPACE_WAIT_MS);
+    return () => { window.clearTimeout(late); setSpace(null); setRead(null); };
+  }, [openIs]);
+  const known = stored?.failed ? "none" as const : loaded && read?.id === openIs ? read?.has : undefined;
+  if (openIs && known && space?.id !== openIs) setSpace({ id: openIs, has: known });
   const article = useRef<HTMLElement>(null), pictured = openPictures.length === 1;
-  const spaceIs = loaded && space?.id === open?.id ? space?.has : undefined;
+  const spaceIs = space?.id === openIs ? space?.has : undefined;
   const [across, setAcross] = useState(() => window.innerWidth);
   useEffect(() => {
     const turned = () => setAcross(window.innerWidth);
@@ -1251,10 +1263,11 @@ export function SavesOverlay({ cohort, broadcast, canReview, onRelevanceChanged,
     /* The close ones are out while it is measured, and a page that short goes to its top. */
     const scroller = page.closest<HTMLElement>(".waka-over--note"), at = scroller?.scrollTop ?? 0;
     page.dataset.measuring = "";
-    const left = picture.getBoundingClientRect().height - (spaceIs === "late" ? SPACE_FOR_WAKA : 0);
+    const left = picture.getBoundingClientRect().height - (spaceIs !== "late" ? 0 : loaded || !open?.preview.trim() ? SPACE_FOR_WAKA : SPACE_FOR_WAKA + SPACE_FOR_WORDS);
     delete page.dataset.measuring;
     if (left > 0) page.style.setProperty("--held", `${Math.floor(left)}px`);
     if (scroller && at) scroller.scrollTop = at;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once: their words arriving later leave it as it stands
   }, [spaceIs, pictured, across, openIs]);
   const page = useRef<HTMLTextAreaElement>(null);
   const pageWords = !open ? "" : resting ? besideAddress(draft) : loaded ? draft : shownPreview(locale, open.preview, open.attachments);
@@ -1842,8 +1855,9 @@ export function SavesOverlay({ cohort, broadcast, canReview, onRelevanceChanged,
                 {/* WHAT IT BECAME: its line, the saves it is close to and the
                     readings it feeds (`SaveBecame`). Its saves open in place
                     only while no unsaved word could be left behind. Its reads
-                    begin with the press; it stands once the words do. */}
-                {!stored?.failed ? <SaveBecame key={`became-${open.id}`} onSaid={setWakaSays} onRead={spaceRead} stands={loaded} id={open.id} profileId={profileId ?? null} locale={locale}
+                    begin with the press; it stands once the words do. What it said of
+                    the old words goes when the new ones are saved, and is asked again. */}
+                {!stored?.failed ? <SaveBecame key={`became-${open.id}-${rewritten}`} onSaid={setWakaSays} onRead={spaceRead} stands={loaded} id={open.id} profileId={profileId ?? null} locale={locale}
                   onAsk={onWaka?.ask ? (sentence, asks) => onWaka.ask?.({ id: open.id, text: (stored?.text ?? "").trim(), sentence, asks }) : undefined}
                   onOpen={saving || draft.trim() !== (stored?.text ?? "").trim() ? undefined : toConnected} /> : null}
                 </div>

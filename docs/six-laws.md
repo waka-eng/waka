@@ -5720,8 +5720,9 @@ words nobody was saying, the older inspiration it was about looked like the list
 could be pressed was for adding to something they had come to look at.
 
 **The class: a page to look at, dressed as a page to write on.** From the top now: the day, their thing, a light, the
-older one of theirs with its day, and WAKA in its bubble. Its label opens the rest under WAKA, as home's label opens
-a page: "더 들어보기", and the similar ones. A sentence that asks has its answer there from the start. The
+older one of theirs with its day, and WAKA in its bubble. Under WAKA is the one way on,
+"더 들어보기", as on home; the bubble's label opens the similar ones there. New words are never left under what was
+said of the old ones. The
 foot is "<" and ⋯, as on a line's page. Pressing their words writes in them; a picture with none has "한마디 덧붙이기" in
 the ⋯, with the photo, the voice and the file, in words. The tools stand there while something is being written, or is
 not saved yet, and leave when it is. The picture takes the room the rest does not need: WAKA is in sight on a 664px

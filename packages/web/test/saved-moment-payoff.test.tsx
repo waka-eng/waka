@@ -82,8 +82,7 @@ it("what they might ask next goes into the talk with WAKA's sentence, and is nev
     const pressed: unknown[] = [];
     await act(async () => root.render(<SaveBecame key={goes.length} id={`m${goes.length}`} profileId="p1" locale="en-US" onOpen={() => {}} onAsk={(...told) => pressed.push(told)} />));
     await settle();
-    act(() => host.querySelector<HTMLButtonElement>(".jar-char-bubble-door")!.click());
-    const more = host.querySelector<HTMLButtonElement>(".waka-became-part .jar-char-bubble-act")!;
+    const more = host.querySelector<HTMLButtonElement>(".waka-became-says .jar-char-bubble-act")!;
     expect(more.textContent).toBe("Tell me more");
     act(() => more.click());
     expect(pressed).toEqual([[thought, goes]]);

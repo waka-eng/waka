@@ -8323,7 +8323,7 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
 /* Its column is set with the words' (see NOTE-02 above): declared here it
    came after the phone's column rule and undid it, so on a phone a picture
    began 6px left of the day and the words (MEASURED at 390: 16 against 22). */
-.waka-note-picture { margin: 0 0 var(--sp-4); }
+.waka-note-picture { position: relative; margin: 0 0 var(--sp-4); }
 .waka-note-picture .waka-note-picture-open {
   /* ONE LEFT EDGE, AS WHEN IT WAS WRITTEN (founder, 2026-12-27, "this feels
      ugly"): the picture starts where the day and the words start (it was

@@ -58,8 +58,7 @@ it('says nothing about an inspiration whose words did not come', async () => {
 
 it('begins the talk on the thought, and what comes next goes into it', async () => {
   await act(async () => arrive()); await settle();
-  await act(async () => became()!.querySelector<HTMLButtonElement>('.jar-char-bubble-door')!.click());
-  const next = became()!.querySelector<HTMLButtonElement>('.waka-became-part .jar-char-bubble-act');
+  const next = became()!.querySelector<HTMLButtonElement>('.waka-became-says .jar-char-bubble-act');
   expect(next?.textContent, 'the thought was the end of the page').toBe('Tell me more');
   await act(async () => next!.click());
   expect(reads.ask).toHaveBeenCalledWith({ id: 'oven', text: WORDS, sentence: THOUGHT, asks: [ASKS] });
@@ -76,7 +75,7 @@ it('shows the thought and the way to the close ones together, and asks for no dr
   await act(async () => host.querySelector<HTMLButtonElement>('.waka-list-row')!.click()); await settle();
   await act(async () => arrive()); await settle();
   expect([...became()!.children].map(part => part.className), 'a list nobody asked for').toEqual(['waka-became-says']);
-  expect([...became()!.querySelectorAll<HTMLElement>('button:not(.waka-companion-press)')].map(one => one.title), 'more than the label can be pressed').toEqual(['비슷한 메모']);
+  expect([...became()!.querySelectorAll<HTMLElement>('button:not(.waka-companion-press)')].map(one => one.title || one.textContent), 'more than the label and the talk').toEqual(['비슷한 메모', '더 들어보기']);
   expect(became()!.querySelector('[role="status"], .chat-thinking-dots'), 'something is still waited for').toBeNull();
   expect(became()!.textContent).not.toContain('그림');
   expect(asked.mock.calls.map(call => String(call[0])).filter(url => /drawing/.test(url))).toEqual([]);
