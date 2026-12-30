@@ -169,9 +169,10 @@ export class BodyPlayer {
     this.reading = false;
     if (!this.now_) return;
     if (this.still) { this.now_ = null; this.from = null; return; }
-    this.over = this.joint();
+    const over = this.joint();
     this.from = this.pose(now);
     this.fromAt = now;
+    this.over = over;
     this.now_ = null;
   }
   active(now: number): boolean {
