@@ -67,6 +67,34 @@ export function setTheDoor(shares: SharedPayload[]): void {
 export function leaveAtTheDoor(share: SharedPayload): void { setTheDoor([...sharesAtTheDoor(), share].slice(-SHARES_MOST)); }
 
 /**
+ * WHAT `/share` IS TOLD, PUT DOWN AT THE DOOR for the home to pick up: from the
+ * address, or from the app's own folder when several came. A picture is never put
+ * down for nobody: signed out it goes, the words stay, and `true` says to ask for
+ * it once more after signing in.
+ */
+export function bringToTheDoor(params: URLSearchParams, account: string | null): boolean {
+  const pictures = params.get('in'), left = params.get('left'), missed = params.get('missed');
+  const needsOwner = Boolean(pictures || left || missed);
+  const payload: SharedPayload = {
+    title: (params.get('title') ?? '').slice(0, 2000),
+    text: (params.get('text') ?? '').slice(0, 20000),
+    url: (params.get('url') ?? '').slice(0, 4000),
+    via: params.get('via') === 'bookmarklet' ? 'bookmarklet' : 'share',
+    at: Date.now(),
+    ...(needsOwner && account ? {
+      account,
+      ...(pictures ? { pictures } : {}),
+      ...(left === 'large' || left === 'many' ? { left } : {}),
+      ...(missed ? { missed: missed === 'full' ? 'full' as const : 'unknown' as const } : {}),
+    } : {}),
+  };
+  if (sharedText(payload).text || payload.account) leaveAtTheDoor(payload);
+  if (!needsOwner || account) return false;
+  if (pictures) void letSharedPicturesGo(pictures);
+  return true;
+}
+
+/**
  * A SHARE STILL WAITING WHILE ONBOARDING RUNS. Onboarding can outlast the
  * ten minutes a share waits at the door, and it was meant for the person who
  * is about to reach home. So onboarding takes it up while it is fresh and puts
