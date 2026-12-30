@@ -13,7 +13,7 @@
  * "Try again" sending the identical `requestId` and payload.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 
 import { ApiError } from "../../lib/api/http";
 import {
@@ -104,6 +104,7 @@ export function AdminSend({
     restored?.editor?.items?.some((row) => !isBroadcastRowBlank(row)) && !restored?.bulkRaw?.trim(),
   );
 
+  const [params] = useSearchParams();
   const [cohorts, setCohorts] = useState<ApiAdminCohort[]>([]);
   const [phase, setPhase] = useState<"loading" | "ready" | "off" | "closed" | "unread">("loading");
   const [attempt, setAttempt] = useState(0);
@@ -169,6 +170,13 @@ export function AdminSend({
       .then((rows) => {
         if (controller.signal.aborted) return;
         setCohorts(rows);
+        /* Come for one talk's list: it is chosen already, unless something is half written here. */
+        const asked = rows.find((row) => row.id === params.get("program"));
+        const talk = asked?.talks.find((one) => one.id === params.get("talk"));
+        if (asked && !restored) {
+          setSelectedIds([asked.id]);
+          if (talk) setEditor((prev) => ({ ...prev, groupMomentId: talk.id }));
+        }
         const validIds = new Set(rows.map((row) => row.id));
         setSelectedIds((prev) => {
           const filtered = prev.filter((id) => validIds.has(id));
@@ -183,6 +191,7 @@ export function AdminSend({
         else setPhase("unread");
       });
     return () => controller.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- what was asked for is read once, with the programs
   }, [attempt]);
 
   useEffect(() => {

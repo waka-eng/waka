@@ -56,6 +56,9 @@
  * A talk with people (`components/people/PeopleTalk.tsx`, 2026-12-30)
  * makes 16 modal call sites. It covers the window: there is no away, and what they were
  * writing must not go by a stray press. Its < and Escape go one step up, then out.
+ * How a dashboard number is counted (`components/admin/AdminQuery.tsx`, the
+ * same day) makes 17 modal call sites. It is only read, and its own scrim
+ * closes it on a press away, as Back and Escape do, without this hook.
  *
  * That is worse than an uncovered sheet, because the file holding the rule
  * was the one place anybody auditing dismissal would look, and it reported
