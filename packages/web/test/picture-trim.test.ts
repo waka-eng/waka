@@ -4,9 +4,9 @@
  *
  * `trimBox` decides, from pixels alone, how much of a screenshot's top and
  * foot is another phone's chrome. These pictures are drawn here rather than
- * loaded, so each case names exactly the shape it pins: a status bar with a
- * header and a tab bar, a status bar alone, a photo, a wide picture, and a
- * page whose only edges are its own content's.
+ * loaded, so each case names exactly the shape it pins: a status bar,
+ * a face close under it, an empty foot, a photo, a wide picture, and a page
+ * whose edges are its own content's.
  *
  * WHAT THIS MOCKS (gate G6): nothing. `trimBox` is pure; the canvas half
  * (`readTrim`) is the browser's and is checked in the browser.
@@ -40,18 +40,40 @@ function words(p: ReturnType<typeof picture>, from: number, to: number) {
 }
 
 describe('trimBox', () => {
-  it('trims the status bar, the header to its hairline and the tab bar from its hairline', () => {
+  it('takes the clock and nothing under it: a face and a name close under the clock stay whole', () => {
     const p = picture(PAPER);
     statusBar(p);
-    p.fill(8, 16, 16, 22, INK); p.fill(46, 16, 74, 22, INK);   // back, title
-    p.fill(0, 28, W, 29, RULE);                                // header hairline, 0.11w under the clock
-    words(p, 36, 226);
-    p.fill(0, 236, W, 237, RULE);                              // tab bar hairline, 0.2w up
-    for (const x of [14, 38, 62, 86]) p.fill(x, 242, x + 12, 250, INK);
-    p.fill(44, 255, 76, 257, INK);                             // home indicator
-    const trim = trimBox(p.data, W, H);
-    expect(Math.round(trim.top * H)).toBe(29);
-    expect(Math.round(trim.bottom * H)).toBe(H - 236);
+    p.fill(8, 16, 22, 30, INK); p.fill(26, 17, 60, 21, INK);   // a face, a name, six rows under the icons
+    p.fill(0, 34, W, 35, RULE);
+    words(p, 42, 250);
+    const top = Math.round(trimBox(p.data, W, H).top * H);
+    expect(top).toBeGreaterThan(10);
+    expect(top, 'the cut goes through the face').toBeLessThanOrEqual(16);
+  });
+
+  it('keeps everything when marks stand at one side only: that is not a clock and its icons', () => {
+    const p = picture(PAPER);
+    p.fill(10, 5, 26, 10, INK);
+    words(p, 30, 250);
+    expect(trimBox(p.data, W, H)).toEqual(NO_TRIM);
+  });
+
+  it('keeps everything when what is under the clock begins at once', () => {
+    const p = picture(PAPER);
+    statusBar(p);
+    p.fill(8, 10, 22, 30, INK);
+    words(p, 36, 250);
+    expect(trimBox(p.data, W, H).top).toBe(0);
+  });
+
+  it('lets an empty foot go first, over the home indicator, and keeps a little of it', () => {
+    const p = picture(PAPER);
+    statusBar(p);
+    words(p, 30, 170);
+    p.fill(44, 255, 76, 257, INK);
+    const left = H - Math.round(trimBox(p.data, W, H).bottom * H);
+    expect(left).toBeGreaterThan(170);
+    expect(left).toBeLessThan(185);
   });
 
   it('trims only the status bar when no edge marks a header, and keeps half the gap as margin', () => {
@@ -73,7 +95,7 @@ describe('trimBox', () => {
     expect(trimBox(p.data, W, H).bottom).toBe(0);
   });
 
-  it('keeps a reader\'s quote block near the foot: no row of icons, no tab bar', () => {
+  it('keeps a reader\'s quote block near the foot: only the empty rows under it go', () => {
     const p = picture(PAPER);
     statusBar(p);
     words(p, 30, 200);
@@ -81,7 +103,7 @@ describe('trimBox', () => {
     p.fill(8, 206, 10, 240, INK);                              // its rule
     for (let y = 212; y < 236; y += 6) for (let x = 16; x < 112; x += 7) p.fill(x, y, x + 3, y + 2, INK);
     p.fill(44, 255, 76, 257, INK);                             // the home indicator alone
-    expect(trimBox(p.data, W, H).bottom).toBe(0);
+    expect(H - Math.round(trimBox(p.data, W, H).bottom * H)).toBeGreaterThan(240);
   });
 
   it('keeps a Notes title over a picture: a bold title is not a header', () => {
@@ -111,6 +133,7 @@ describe('trimBox', () => {
     p.fill(0, 0, W, 60, [30, 30, 34]);                         // full-bleed video from the top
     for (let y = 0; y < 60; y += 2) for (let x = (y * 3) % 9; x < W; x += 9) p.fill(x, y, x + 4, y + 2, [150, 120, 90]);
     p.fill(10, 5, 26, 10, [240, 240, 240]);
+    words(p, 70, 250);
     expect(trimBox(p.data, W, H)).toEqual(NO_TRIM);
   });
 
@@ -121,15 +144,10 @@ describe('trimBox', () => {
     expect(trimBox(p.data, W, 200)).toEqual(NO_TRIM);
   });
 
-  it('never takes more than 30% of the height', () => {
+  it('never takes more than 45% of the height off its foot', () => {
     const p = picture(PAPER);
     statusBar(p);
-    p.fill(8, 22, 16, 28, INK);
-    p.fill(0, 34, W, 35, RULE);
-    words(p, 42, 120);
-    p.fill(0, 130, W, 131, RULE);
-    for (let y = 140; y < 250; y += 12) p.fill(14, y, 30, y + 6, INK);
-    const trim = trimBox(p.data, W, H);
-    expect(trim.top + trim.bottom).toBeLessThanOrEqual(0.3);
+    words(p, 30, 60);
+    expect(trimBox(p.data, W, H).bottom).toBeLessThanOrEqual(0.45);
   });
 });

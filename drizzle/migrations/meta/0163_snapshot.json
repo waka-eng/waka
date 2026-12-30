@@ -1,5 +1,5 @@
 {
-  "id": "a107257c-cd1a-4a66-8fd8-7e429a48f320",
+  "id": "9b98a8c6-c47b-4a42-b61c-9a1dea2b1841",
   "prevId": "fad62076-c073-4393-aca4-f250d0616857",
   "version": "7",
   "dialect": "postgresql",
@@ -8749,34 +8749,6 @@
           "method": "btree",
           "with": {}
         },
-        "background_jobs_turn_idx": {
-          "name": "background_jobs_turn_idx",
-          "columns": [
-            {
-              "expression": "profile_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "type",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "started_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"background_jobs\".\"started_at\" IS NOT NULL",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "background_jobs_idempotency_key_unique_idx": {
           "name": "background_jobs_idempotency_key_unique_idx",
           "columns": [
@@ -9264,6 +9236,53 @@
         "account_chat_limits_account_id_accounts_id_fk": {
           "name": "account_chat_limits_account_id_accounts_id_fk",
           "tableFrom": "account_chat_limits",
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.account_transcription_limits": {
+      "name": "account_transcription_limits",
+      "schema": "",
+      "columns": {
+        "account_id": {
+          "name": "account_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "window_started_at": {
+          "name": "window_started_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "seconds": {
+          "name": "seconds",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "account_transcription_limits_account_id_accounts_id_fk": {
+          "name": "account_transcription_limits_account_id_accounts_id_fk",
+          "tableFrom": "account_transcription_limits",
           "tableTo": "accounts",
           "columnsFrom": [
             "account_id"

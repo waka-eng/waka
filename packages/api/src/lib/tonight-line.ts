@@ -16,7 +16,7 @@
  * no save holds. A line that fails is asked for once more. Then silence,
  * which is a valid evening.
  */
-import { borrowsFeeling } from './borrowed-feeling.js';
+import { borrowsFeeling, onlyAlike, pointsAtText } from './borrowed-feeling.js';
 import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, sql } from 'drizzle-orm';
 
 import { inspirations, profiles, tonightLines, type TonightLineTrace } from '../db/index.js';
@@ -30,6 +30,7 @@ import { hasSaveMaterial, renderSaveMaterial, type SaveMaterial } from './save-m
 import { loadLiftable, noneTender, notTender } from './tender.js';
 import { saveTalks } from './save-talks.js';
 import { allOrNone, heldBack } from './outcomes-report.js';
+import { saidNo, saysItAgain } from './said-no.js';
 import { eachOnce } from './shared-words.js';
 import { citedSaves, type CitedSave } from './cited-saves.js';
 import { inventedSpecifics, restatesOneSave, saveShares } from './wow-judge.js';
@@ -42,7 +43,7 @@ const TONIGHT_SAVE_CHARS = 600;
 /** Later than this and the evening is over: nothing is written. */
 const TONIGHT_STALE_MS = 12 * 3_600_000;
 /** Changes when what the line may say changes; kept on every row. */
-const TONIGHT_RULE = 'tonight-2';
+const TONIGHT_RULE = 'tonight-3';
 
 /** The talk a save came from, by the student's own note and the clock. */
 const OWN_ONLY = { placed: false };
@@ -87,6 +88,9 @@ export function judgeTonightLine(result: TonightLineResult, saves: SaveMaterial[
   if (restatesOneSave(gated.line, words)) return { refused: 'restates_one_save' };
   if (inventedSpecifics(gated.line, words).length) return { refused: 'factual_invention' };
   if (borrowsFeeling(gated.line, own.map(saveGround))) return { refused: 'borrowed_feeling' };
+  /* The same rule as a line over an earlier one (2026-12-30): alike is where a thought begins, not one. */
+  if (onlyAlike(gated.line)) return { refused: 'only_alike' };
+  if (pointsAtText(gated.line)) return { refused: 'points_at_text' };
   /* shown under the line: only a save the line really speaks of */
   const spoken = new Set(saveShares(gated.line, words).filter((row) => row.share > 0).map((row) => row.ref));
   return { line: gated.line, inspirationIds: [home.id, ...others.filter((id) => gated.connectsTo.includes(id) || spoken.has(id))] };
@@ -117,6 +121,7 @@ export async function writeTonightLine(db: Db, provider: Pick<ModelProvider, 'na
   const request: TonightLineInput = { preferredLocale, saves: saves.map((save) => ({ id: save.id, material: renderSaveMaterial(save, TONIGHT_SAVE_CHARS), talk: talks.get(save.id) ?? null })) };
   const trace: TonightLineTrace = { rule: TONIGHT_RULE, writer: provider.name, read: saves.map((save) => save.id), refused: [] };
   let said: { line: string; inspirationIds: string[] } | null = null;
+  const no = await saidNo(db, input.profileId);
   for (let attempt = 0; attempt < 2 && !said; attempt += 1) {
     let result: TonightLineResult;
     /* A writer that does not answer is an evening without a line, never an error. */
@@ -124,7 +129,9 @@ export async function writeTonightLine(db: Db, provider: Pick<ModelProvider, 'na
     catch { trace.refused.push('no_answer'); break; }
     if (!result.line.trim()) break;
     const judged = judgeTonightLine(result, saves, preferredLocale);
-    if ('refused' in judged) trace.refused.push(judged.refused); else said = judged;
+    if ('refused' in judged) trace.refused.push(judged.refused);
+    else if (saysItAgain(judged.line, no)) trace.refused.push('said_no');
+    else said = judged;
   }
   return db.transaction(async (tx) => {
     /* what it quotes must still be theirs to be quoted: a save deleted while

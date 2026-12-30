@@ -288,6 +288,7 @@ export interface TopOfMind {
   /** It keeps which questions were on screen, and may bring one back (`ApiAsked`). */
   questionReports?: boolean;
   asked?: ApiAsked | null;
+  felt?: ApiTopOfMind["felt"];
   /** Home says so when all of it was read on an earlier day (`all-read`). */
   allReadReports?: boolean;
 }
@@ -540,6 +541,7 @@ function toTopOfMind(row: ApiTopOfMind): TopOfMind {
     profileId: row.profileId,
     lineReports: row.lineReports === true,
     ...(row.questionReports ? { questionReports: true, asked: row.asked ?? null } : {}),
+    ...(row.felt ? { felt: row.felt } : {}),
     ...(row.allReadReports === true ? { allReadReports: true } : {}),
   };
 }

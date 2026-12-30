@@ -1,0 +1,106 @@
+{
+  "observedAt": "2026-12-30",
+  "model": "google/gemini-3.5-transcribe",
+  "route": "OpenRouter /api/v1/audio/transcriptions, Google AI Studio pinned, data_collection deny",
+  "retiredModel": {
+    "model": "google/gemini-2.5-flash",
+    "status": 404,
+    "message": "no provider serves this model anymore"
+  },
+  "limitations": [
+    "Synthetic speech only",
+    "One attempt per clip",
+    "No physical microphones or noisy speech tested"
+  ],
+  "results": [
+    {
+      "clip": "mixed.wav",
+      "reference": "이번에는 작은 실험부터 시작하자. Leave space for the work that matters.",
+      "transcript": "이번에는 작은 실험부터 시작하자. Leave space for the work that matters.",
+      "seconds": 4.8609375,
+      "elapsedMs": 1313,
+      "costUsd": 0.000438
+    },
+    {
+      "clip": "english.wav",
+      "reference": "I liked the empty space in that room. Next week I want to leave one afternoon free for careful work.",
+      "transcript": "I like the empty space in that room. Next week I want to leave one afternoon free for careful work.",
+      "seconds": 5.800875,
+      "elapsedMs": 758,
+      "costUsd": 0.000558
+    },
+    {
+      "clip": "korean.wav",
+      "reference": "오늘 본 사진은 여백이 많아서 마음에 남았다. 다음 주에는 일정을 조금 덜 채우고 중요한 일에 집중하고 싶다.",
+      "transcript": "오늘 본 사진은 여백이 많아서 마음에 남았다. 다음 주에는 일정을 조금 덜 채우고 중요한 일에 집중하고 싶다.",
+      "seconds": 7.8113125,
+      "elapsedMs": 740,
+      "costUsd": 0.00079
+    },
+    {
+      "clip": "numbers.wav",
+      "reference": "금요일 오후 세 시에 다시 돌아보자. 다섯 분 동안 오늘 남긴 생각을 읽어 보고 싶다.",
+      "transcript": "금요일 오후 3시에 다시 돌아보자. 다섯 분 동안 오늘 남긴 생각을 읽어보고 싶다.",
+      "seconds": 5.94825,
+      "elapsedMs": 785,
+      "costUsd": 0.000588
+    },
+    {
+      "clip": "m1.wav",
+      "reference": "오늘 workshop에서 들은 feedback이 진짜 도움이 됐어. 다음 주에 prototype 하나 만들어서 user interview 해 볼래.",
+      "transcript": "오늘 워크숍에서 들은 피드백이 진짜 도움이 됐어. 다음 주에 프로토타입 하나 만들어서 유저 인터뷰해 볼래.",
+      "seconds": 7.683625,
+      "elapsedMs": 788,
+      "costUsd": 0.000796
+    },
+    {
+      "clip": "m2.wav",
+      "reference": "나는 startup보다 research가 더 맞는 것 같아. 그래서 professor한테 email을 보내 보려고 해.",
+      "transcript": "나는 스타트업보다 리서치가 더 맞는 것 같아. 그래서 프로페서한테 이메일을 보내보려고 해.",
+      "seconds": 6.928625,
+      "elapsedMs": 784,
+      "costUsd": 0.000674
+    },
+    {
+      "clip": "silence.wav",
+      "reference": "",
+      "transcript": "",
+      "seconds": 3,
+      "elapsedMs": 589,
+      "costUsd": 0.000152
+    },
+    {
+      "clip": "tone.wav",
+      "reference": "",
+      "transcript": "",
+      "seconds": 3,
+      "elapsedMs": 612,
+      "costUsd": 0.000152
+    },
+    {
+      "clip": "korean.m4a",
+      "reference": "(korean)",
+      "transcript": "오늘 본 사진은 여백이 많아서 마음에 남았다. 다음 주에는 일정을 조금 덜 채우고 중요한 일에 집중하고 싶다.",
+      "seconds": 7.8753125,
+      "elapsedMs": 715,
+      "costUsd": 0.000792
+    },
+    {
+      "clip": "korean.webm",
+      "reference": "(korean)",
+      "transcript": "오늘 본 사진은 여백이 많아서 마음에 남았다. 다음 주에는 일정을 조금 덜 채우고 중요한 일에 집중하고 싶다.",
+      "seconds": 7.921,
+      "elapsedMs": 711,
+      "costUsd": 0.00079
+    },
+    {
+      "clip": "mixed.webm",
+      "reference": "(mixed)",
+      "transcript": "이번에는 작은 실험부터 시작하자. Leave space for the work that matters.",
+      "seconds": 4.981,
+      "elapsedMs": 687,
+      "costUsd": 0.000438
+    }
+  ],
+  "totalCostUsd": 0.006168
+}

@@ -157,6 +157,8 @@ it('a line that fails a check is asked for once more, then the evening is silent
     ['anchor', { line: '오늘은 큰 회사 얘기였어요', anchor: '큰 회사', inspirationIds: [a] }],
     ['uncited_save', { line: '당도계에 또 멈췄어요', anchor: '당도계', inspirationIds: ['11111111-1111-4111-8111-111111111111'] }],
     ['restates_one_save', { line: '당도계 숫자를 매일 밭에서 적는다', anchor: '당도계', inspirationIds: [a] }],
+    ['only_alike', { line: '당도계랑 yield forecast는 같은 이야기예요', anchor: '당도계', inspirationIds: [a, b] }],
+    ['borrowed_feeling', { line: '당도계랑 yield forecast에 담긴 같은 두려움이에요', anchor: '당도계', inspirationIds: [a, b] }],
     ['factual_invention', { line: '당도계랑 yield forecast, 민지 씨도 멈췄겠어요', anchor: '당도계', inspirationIds: [a, b] }],
   ];
   for (const [code, result] of bad) {
@@ -165,7 +167,7 @@ it('a line that fails a check is asked for once more, then the evening is silent
     expect(await evening(kim, group), code).toBe('silent');
     expect(given.map((input) => input.refused), code).toEqual([undefined, code]);
     const [row] = await t.sql`SELECT body, trace FROM tonight_lines`;
-    expect(row).toEqual({ body: null, trace: { rule: 'tonight-2', writer: 'recording', read: [b, a], refused: [code, code] } });
+    expect(row).toEqual({ body: null, trace: { rule: 'tonight-3', writer: 'recording', read: [b, a], refused: [code, code] } });
   }
   expect(await (await send(kim, 'GET', `/groups/${group}/tonight`)).json()).toEqual({ line: null });
   /* once an evening, silent or not */

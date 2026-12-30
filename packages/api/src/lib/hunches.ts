@@ -20,6 +20,9 @@ import { signalRefused } from './signal-refusal.js';
 import { hunches, inspirations, lineReactions, profiles, saveReactions, signalEvidence, signals, topOfMindEntries, topOfMinds } from '../db/index.js';
 import type { getDb } from './db.js';
 import { hasSaveMaterial, renderSaveMaterial } from './save-material.js';
+import { feltTrue } from './person-answers.js';
+import { MAY_CLAIM_FEELING } from './borrowed-feeling.js';
+import { isUntrue, wordsOf } from './untrue-lines.js';
 import { loadLiftable, noneTender, notTender, reactionSayable } from './tender.js';
 import { isSupportedLocale } from './locales.js';
 import { draftHunchOpening, openingSubjectHash, readStandingOpenings, standingChatFor, writeHunchOpening, type OpenerWork } from './chat-openings.js';
@@ -140,12 +143,14 @@ export async function loadHunchInput(db: Pick<Db, 'select'>, profileId: string, 
   /* A thought about one of these they put right counts as a guess they did. */
   const right = await db.select({ body: saveReactions.closerTo, correction: saveReactions.closer }).from(saveReactions)
     .where(and(eq(saveReactions.profileId, profileId), inArray(saveReactions.inspirationId, ids), isNotNull(saveReactions.closerAt), reactionSayable(profileId))).orderBy(desc(saveReactions.closerAt)).limit(2);
+  const agreed = await feltTrue(db, profileId, new Date());
   return {
     preferredLocale: isSupportedLocale(profile.preferredLocale) ? profile.preferredLocale : 'en-US',
     saves,
     declined: [...declined, ...right].filter((row): row is { body: string; correction: string } => Boolean(row.body && row.correction)),
     kin,
     ...(said.length ? { said } : {}),
+    ...(agreed.length ? { agreed } : {}),
   };
 }
 
@@ -238,6 +243,8 @@ export type HunchView = { id: string; body: string; inspirationIds: string[]; st
 /** The guess to say, and what home needs to choose for itself: which days a guess stood only their device knows. */
 export type HunchTurns = HunchView & { /** The newest one written and not answered, whether or not it is the one said. */ newest: string | null; /** The other guesses that still hold, the newest first. */ others: HunchView[] };
 
+/** The words under a guess, only when its wording may give one a feeling (`untrue-lines.ts`). */
+const guessWords = (profileId: string) => sql<string[] | null>`CASE WHEN "hunches"."body" ~* ${MAY_CLAIM_FEELING} THEN ${wordsOf(profileId, sql.raw('"hunches"."inspiration_ids"'))} END`;
 /** How many guesses are looked at, and how many of them are sent. */
 const GUESSES_READ = 24, GUESSES_OFFERED = 10;
 const guessRow = { id: hunches.id, body: hunches.body, inspirationIds: hunches.inspirationIds };
@@ -258,13 +265,15 @@ export async function feltGuesses(db: Pick<Db, 'select'>, profileId: string, fel
     are over and the newest is a day old: by then it was read. */
 export async function readCurrentHunch(db: Pick<Db, 'select' | 'execute'>, profileId: string): Promise<HunchTurns | null> {
   if (await hasLiveReading(db, profileId)) return null;
-  const [rows, no, felt] = await together(() => db.select({ ...guessRow, status: hunches.status, createdAt: hunches.createdAt })
+  const [rows, no, felt] = await together(() => db.select({ ...guessRow, status: hunches.status, createdAt: hunches.createdAt, words: guessWords(profileId) })
     .from(hunches).where(and(eq(hunches.profileId, profileId), inArray(hunches.status, ['pending', 'replaced']), guessGrounds))
     .orderBy(sql`${hunches.status} = 'pending' DESC`, desc(hunches.createdAt), desc(hunches.id)).limit(GUESSES_READ), () => saidNo(db, profileId), () => readLineReactions(db, profileId));
   const kept = await feltGuesses(db, profileId, felt, no), newest = rows[0]?.status === 'pending' ? rows[0] : undefined;
   const read = !newest || Date.now() - newest.createdAt.getTime() > 86_400_000;
   const held: Array<{ id: string; body: string; inspirationIds: string[] }> = [];
-  for (const row of [...kept, ...rows]) if (!isRefused(row.body, no) && !isTheSameSentence(row.body, held.map(one => one.body))) held.push(row);
+  /* Untrue of an inspiration it is said neither first nor as another, unless they felt something at it (`untrue-lines.ts`). */
+  const untrue = new Set(rows.filter(row => !felt.has(row.body) && isUntrue(row.body, row.words)).map(row => row.id));
+  for (const row of [...kept, ...rows]) if (!untrue.has(row.id) && !isRefused(row.body, no) && !isTheSameSentence(row.body, held.map(one => one.body))) held.push(row);
   const rests = (one: { body: string }) => { const given = felt.get(one.body); return Boolean(given) && placeFor(given, '') === 'rests'; };
   /* Whose today it is only their phone knows; a day from the press is never less than theirs. */
   const stays = (one: { body: string }) => { const given = felt.get(one.body); return given?.kind === 'moved' || given?.kind === 'try' && Date.now() - Date.parse(given.at) < 86_400_000; };

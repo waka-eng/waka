@@ -51,6 +51,7 @@ import { NotePage } from "./NotePage";
 import { PublicSave } from "./PublicSave";
 import type { CohortSeat } from "../lib/cohort-membership";
 import { SurfaceHeader, useNativeBack } from "./SurfaceHeader";
+import { flushSync } from "react-dom";
 import { DUR, prefersStillness, scriptEasing } from "../lib/motion";
 import { AttachmentPreview } from "./AttachmentPreview";
 import { InspirationAttachments } from "./InspirationAttachments";
@@ -100,7 +101,7 @@ import { useListFilters, useListScroll, useNothingFound, type ListViewState } fr
 import { forgetFilmPick, useFilmIsThere } from '../lib/season-film';
 import { forgetCardLine } from '../lib/waka-card';
 import { useArchiveSearch } from '../lib/use-archive-search';
-import { SaveBecame } from "./SaveBecame";
+import { SaveBecame, type Has } from "./SaveBecame";
 
 type Phase = "loading" | "ready" | "failed";
 /** How long a note's full-text read may take before it is a failed read. */
@@ -147,6 +148,9 @@ export interface SavesPrograms {
 const OWN = "";
 const BACK_HERE = { fromPlace: true };
 
+/** How long a picture waits to know its room, and what an older one and a thought of two lines each take of it. */
+const SPACE_WAIT_MS = 1200, SPACE_FOR_WAKA = 340, SPACE_FOR_WORDS = 64;
+
 export function SavesOverlay({ cohort, programs, returned = false, canReview, onRelevanceChanged, onArchiveChanged, onNoteEdited, locale, profileId, scope = null, ownerName, title, onNoteOpen, onBack, gesture = null, note: noteAddress, onNoteAddress, viewState, topRequest, onNewSave, onFilm, onCard, onWaka }: {
   /** The person's cohort seats, on their own archive only: an opened inspiration can be put in any cohort or taken out. */
   cohort?: { seat: CohortSeat; seats?: CohortSeat[]; scope: ProfileStorageScope };
@@ -154,7 +158,7 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
   /** Come back to with a step back: the place is as it was left, not opened again. */
   returned?: boolean;
   /** What can be done with what WAKA says of an opened inspiration: the chat its next question begins. Only on the person's own. */
-  onWaka?: { ask: (of: { id: string; text: string; sentence: string; question: string | null }) => void;
+  onWaka?: { /** Absent with no connection: nothing that would do nothing is drawn. */ ask?: (of: { id: string; text: string; sentence: string; asks: readonly string[] }) => void;
     /** "Not quite" about what WAKA says of it (`SaveBecame`): asked on home, as for every other line. */ notQuite: (of: { id: string; line: string }) => void };
   canReview?:boolean; onRelevanceChanged?:()=>void;
   /** The server has confirmed a change to the live archive. */
@@ -748,12 +752,15 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
     failed();
   }, [scope]);
   /** What was sent is what is stored now, on whichever page that note stands. */
+  /* How many times the open one's words were changed here: what WAKA said of the old ones is not said of the new. */
+  const [rewritten, setRewritten] = useState(0);
   const nowStored = useCallback((id: string, at: number, revision: string | null, was: string, words: string) => {
     clearEdit(id, revision);
     /* left and opened again meanwhile: read again, nothing can be written in it until now */
     if (opened.current !== at) { if (openNow.current?.id === id) readAgain.current(id); return; }
     editRevision.current = null;
     setStored((held) => (held && held.id === id && held.text === was ? { ...held, text: words } : held));
+    if (words.trim() !== was.trim()) setRewritten(times => times + 1);
   }, [clearEdit]);
   const leaveNote = useCallback(async () => {
     const note = open;
@@ -873,6 +880,12 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
       if (!mounted.current) { clearEdit(note.id, revision); return; }
       /* What is stored now, which is what dims the button again. */
       nowStored(note.id, at, revision, was, words);
+      /* Saved by hand, it is read again. */
+      if (!quiet) {
+        setWriting(at => at === note.id ? null : at);
+        /* And the caret goes with it: a letter typed into words that are only being read was lost. */
+        if (document.activeElement === page.current) page.current?.blur();
+      }
       /* Both copies, for the reason `leaveNote` gives about the list and the
          reason `attach` gives about the snapshot: the grid behind must not
          show the old first line, and the note in front must agree that it is
@@ -1218,6 +1231,54 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
      pasted beside the words has its own card under them, so it stands in the
      field only once the field is pressed. With no card it is never left out. */
   const resting = loaded && writing !== open?.id && draft === stored?.text && Boolean(open?.attachments.some(item => item.type === "link"));
+  /* READ OR WRITTEN IN (founder, 2026-12-30, of a page where most of what could be pressed was
+     about adding: "못생겼고 헷갈림"). Read, the foot is "<" and ⋯, as on every page somebody
+     only looks at; the tools and Save come with the first press into the words, with an edit
+     that was not saved, and with anything on its way. */
+  const looking = loaded && writing !== open?.id && draft === stored?.text && !dictation.active && !recording.error;
+  /* A picture, a link or a recording with no words has no empty field under it: the ⋯ adds some. */
+  const wordless = (stored?.failed ? open?.preview === inspirationPreview("", open?.attachments) : looking && !draft.trim()) && Boolean(open?.attachments.length);
+  const write = () => { if (!open) return; flushSync(() => setWriting(open.id)); const field = page.current; field?.focus(); field?.setSelectionRange(field.value.length, field.value.length); };
+  /* A few words stand at the middle, as everything on WAKA's night does; a longer text is read from its
+     edge. By what is kept, never by what is being typed: nothing moves under the caret. */
+  const brief = (stored?.text ?? open?.preview ?? "").length <= 140;
+  /* THE ROOM A PICTURE HAS is known before it is drawn, and never changes under it: what WAKA has
+     to say of it is read beside it, and is given a second; later than that, its room is kept free. */
+  const openIs = open?.id ?? null;
+  const [read, setRead] = useState<{ id: string; has: Has } | null>(null);
+  const [space, setSpace] = useState<{ id: string; has: Has | "late" } | null>(null);
+  const spaceRead = useCallback((has: Has) => { if (openIs) setRead({ id: openIs, has }); }, [openIs]);
+  /* From the press, whatever is slow: their words, or what WAKA has to say. And a picture that stands is never taken away
+     again: not when the words are read a second time, nor when they could not be read at all (2026-12-30). */
+  useEffect(() => {
+    if (!openIs) return;
+    const late = window.setTimeout(() => setSpace(was => was?.id === openIs ? was : { id: openIs, has: "late" }), SPACE_WAIT_MS);
+    return () => { window.clearTimeout(late); setSpace(null); setRead(null); };
+  }, [openIs]);
+  const known = stored?.failed ? "none" as const : loaded && read?.id === openIs ? read?.has : undefined;
+  if (openIs && known && space?.id !== openIs) setSpace({ id: openIs, has: known });
+  const article = useRef<HTMLElement>(null), pictured = openPictures.length === 1;
+  const spaceIs = space?.id === openIs ? space?.has : undefined;
+  const [across, setAcross] = useState(() => window.innerWidth);
+  useEffect(() => {
+    const turned = () => setAcross(window.innerWidth);
+    window.addEventListener("resize", turned);
+    return () => window.removeEventListener("resize", turned);
+  }, []);
+  /* Measured before it is seen, and again only when the phone is turned: a word added or the
+     close ones opened leave the picture as it was. */
+  useLayoutEffect(() => {
+    const page = article.current, picture = page?.querySelector<HTMLElement>(".waka-note-seen > .waka-note-picture");
+    if (!page || !picture || !spaceIs || !pictured) return;
+    /* The close ones are out while it is measured, and a page that short goes to its top. */
+    const scroller = page.closest<HTMLElement>(".waka-over--note"), at = scroller?.scrollTop ?? 0;
+    page.dataset.measuring = "";
+    const left = picture.getBoundingClientRect().height - (spaceIs !== "late" ? 0 : loaded || !open?.preview.trim() ? SPACE_FOR_WAKA : SPACE_FOR_WAKA + SPACE_FOR_WORDS);
+    delete page.dataset.measuring;
+    if (left > 0) page.style.setProperty("--held", `${Math.floor(left)}px`);
+    if (scroller && at) scroller.scrollTop = at;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once: their words arriving later leave it as it stands
+  }, [spaceIs, pictured, across, openIs]);
   const page = useRef<HTMLTextAreaElement>(null);
   const pageWords = !open ? "" : resting ? besideAddress(draft) : loaded ? draft : shownPreview(locale, open.preview, open.attachments);
   useFieldGrows(page, pageWords, `${open?.id} ${loaded} ${stored?.failed} ${dictation.active}`);
@@ -1729,7 +1790,7 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
 
                DELETE IS ONE PRESS, and a month in Trash (`eraseOpen`). It used
                to ask first, because it could not be taken back; it can now. */}
-            <article className="waka-over-one" data-note={open.id} data-beside={open.attachments.some(item => item.type === "image") ? "" : undefined}>
+            <article key={open.id} ref={article} className="waka-over-one" data-note={open.id} data-brief={brief ? "" : undefined} data-has={spaceIs} data-beside={open.attachments.some(item => item.type === "image") ? "" : undefined}>
               {/* ═══ THE SAME PAGE A NEW NOTE IS ═════════════════════════════
                   Founder: "when clicking on a saved inspiration, it should go
                   to the same exact UI as when I'm creating a new inspiration
@@ -1779,7 +1840,7 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
                     for WAKA). Somebody who cannot see it hears the words as
                     the picture's description. */}
                 <div className="waka-note-two">
-                <div className="waka-note-seen">
+                <div className="waka-note-seen" data-many={openPictures.length > 1 ? "" : undefined}>
                 {open.attachments.filter(item => item.type === "image").map(item => (
                   <NotePicture key={item.id} id={item.id} label={shownAttachmentLabel(locale, item)} says={item.words?.text} locale={locale} size={item.size} />
                 ))}
@@ -1804,7 +1865,7 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
                      ... we should just show loading"). A failed read still
                      falls back to the preview below. */
                   : !loaded && !stored?.failed ? <p className="waka-note-loading" role="status"><span className="chat-thinking-dots" aria-hidden="true"><i /><i /><i /></span><span className="sr-only">{say("worldInspirationsLoad")}</span></p>
-                  : <textarea ref={page}
+                  : wordless ? null : <textarea ref={page}
                   className="jar-panel-text waka-note-page" dir="auto" lang={textLang(pageWords)}
                   /* UNTIL THE FULL TEXT ARRIVES the list's preview stands in,
                      read-only, so the page does not open blank — and nothing
@@ -1831,9 +1892,10 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
                 {/* WHAT IT BECAME: its line, the saves it is close to and the
                     readings it feeds (`SaveBecame`). Its saves open in place
                     only while no unsaved word could be left behind. Its reads
-                    begin with the press; it stands once the words do. */}
-                {!stored?.failed ? <SaveBecame key={`became-${open.id}`} onSaid={setWakaSays} stands={loaded} id={open.id} profileId={profileId ?? null} locale={locale}
-                  onAsk={onWaka ? (sentence, question) => onWaka.ask({ id: open.id, text: (stored?.text ?? "").trim(), sentence, question }) : undefined}
+                    begin with the press; it stands once the words do. What it said of
+                    the old words goes when the new ones are saved, and is asked again. */}
+                {!stored?.failed ? <SaveBecame key={`became-${open.id}-${rewritten}`} onSaid={setWakaSays} onRead={spaceRead} stands={loaded} id={open.id} profileId={profileId ?? null} locale={locale}
+                  onAsk={onWaka?.ask ? (sentence, asks) => onWaka.ask?.({ id: open.id, text: (stored?.text ?? "").trim(), sentence, asks }) : undefined}
                   onOpen={saving || draft.trim() !== (stored?.text ?? "").trim() ? undefined : toConnected} /> : null}
                 </div>
                 </div>
@@ -1846,6 +1908,7 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
               {/* THE NOTE BAR, THE SAME PILL THE NOTEPAD AND A CHAT WRITE INTO
                   (nav system R7): `NoteTools` renders `NoteBar`. */}
               <NoteTools
+            looking={looking ? { label: say(draft.trim() ? "worldEditWording" : "worldAddAWord"), write } : undefined}
             /* Back, the one way out, in the bar as on the save page */
             backLabel={say("worldGoBack")}
             onBack={onBack}

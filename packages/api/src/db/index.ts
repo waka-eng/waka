@@ -59,6 +59,7 @@ export * from "./schema-feedback";
 export * from "./schema-background-job-runs";
 
 export * from './schema-account-chat-limits.js';
+export * from './schema-account-transcription-limits.js';
 export * from './schema-account-recall-limits.js';
 
 export * from './schema-embedding-indexes.js';
@@ -87,4 +88,5 @@ export * from './schema-week-readings';
 export * from './schema-home-lines';
 export * from './schema-line-reactions';
 export * from './schema-broadcasts';
+export * from './schema-brought-back';
 export * from './schema-admin-analytics';

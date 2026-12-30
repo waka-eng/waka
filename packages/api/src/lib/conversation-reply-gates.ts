@@ -17,6 +17,7 @@
  * clock: the same words in give the same verdict out.
  */
 import { FORMAL_KO, GENERIC_ASK, hasContentWord, lineIsKorean, wordsFrom } from './save-reaction-gates.js';
+import { borrowsFeeling } from './borrowed-feeling.js';
 import { askedWhich, FIRST_119, FIRST_EMERGENCY, hurtJustNow, LINE_109, LINE_109_IF, LINE_ABROAD, mayStand, standingWords, WHICH_IS_IT, wearyTalk } from './weary-words.js';
 import { askedLast, heavyTalk, openingWords, turnMove, wakaSaid } from './conversation-turn.js';
 import { addressesIn, hideAddressStops, madeUpAddress, showAddressStops } from './made-up-address.js';
@@ -36,7 +37,7 @@ export const REPLY_LIMITS = {
 export const OPENER_LIMITS = { words: 22, koreanCharacters: 64, detailMin: 2, detailMax: 60 } as const;
 
 export type ReplyProblem = 'long' | 'quote' | 'citation' | 'ungrounded' | 'two_questions' | 'formal' | 'only_asks' | 'asks_again' | 'will_not_end' | 'same_opening' | 'address' | 'other_language' | EmptySentence;
-export type OpenerProblem = 'not_a_question' | 'long' | 'no_detail' | 'repeats_line' | 'yes_no' | 'generic' | 'about_the_app' | 'language' | 'formal' | 'shape' | 'address';
+export type OpenerProblem = 'not_a_question' | 'long' | 'no_detail' | 'repeats_line' | 'yes_no' | 'generic' | 'about_the_app' | 'language' | 'formal' | 'shape' | 'address' | 'borrowed_feeling';
 
 const UUID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i;
 const HANGUL = /[가-힣]/gu;
@@ -383,6 +384,7 @@ export function gateConversationOpener(result: ConversationOpenerResult, input: 
   if (ABOUT_THE_APP.test(question)) problems.push('about_the_app');
   if (FORMAL_KO.test(question)) problems.push('formal');
   if (madeUpAddress(question, [ground])) problems.push('address');
+  if (borrowsFeeling(question, input.saves.map(save => save.text))) problems.push('borrowed_feeling');
   /* A detail counts when it is in its save AND in the question, word for word. */
   const asked = fold(question), saveNumbers: number[] = [];
   for (const row of result.details ?? []) {
@@ -413,6 +415,7 @@ export function openerRepairLines(problems: readonly OpenerProblem[]): string[] 
     formal: 'It used formal 합니다 endings. Use polite 해요 endings.',
     shape: 'It was not a usable question.',
     address: 'It carried a web or mail address they never saved. Leave it out.',
+    borrowed_feeling: 'It gave a save a feeling that nothing in that save shows. Leave the feeling where it is said.',
   };
   return problems.map(problem => says[problem]);
 }

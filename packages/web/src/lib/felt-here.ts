@@ -25,17 +25,21 @@ export interface FeltHere {
   /** What they feel at these words now; `was`: what the server said of them. */
   of: (body: string, was?: LineReaction | null) => LineReaction | null;
   give: (line: { id: string; body: string; reaction?: LineReaction | null }, kind: LineReactionKind | null) => void;
+  /** Whatever stands at a no now, by its words. */
+  noes: readonly string[];
+  /** Once the last press at these words has arrived, or was lost. */
+  landed: (body: string) => Promise<unknown>;
   /** The reading with what was pressed here. */
   entries: (rows: Entry[] | null) => Entry[] | null;
 }
 
-export function useFeltHere(scope: string | null, notes: Entry[] | null, onLost: (body: string, stands: LineReaction | null) => void): FeltHere {
+export function useFeltHere(scope: string | null, notes: Entry[] | null, onLost: (body: string, stands: LineReaction | null) => void, told?: ReadonlyArray<{ text: string; reaction: LineReaction }>): FeltHere {
   const [held, setHeld] = useState<{ scope: string | null; by: ReadonlyMap<string, Here> }>({ scope: null, by: NONE });
   const by = held.scope === scope ? held.by : NONE;
   const sending = useRef(new Map<string, { turn: object; sure: LineReaction | null; last: Promise<unknown> }>());
   const lost = useRef(onLost); lost.current = onLost;
   const put = useCallback((body: string, here: Here) => setHeld(was => ({ scope, by: new Map(was.scope === scope ? was.by : NONE).set(body, here) })), [scope]);
-  const server = useMemo(() => new Map((notes ?? []).flatMap(row => [[row.body, row.reaction ?? null] as const, ...[...(row.also ?? []), ...(row.states ? [row.states] : [])].map(one => [one.text, one.reaction ?? null] as const)])), [notes]);
+  const server = useMemo(() => new Map([...(told ?? []).map(one => [one.text, one.reaction] as const), ...(notes ?? []).flatMap(row => [[row.body, row.reaction ?? null] as const, ...[...(row.also ?? []), ...(row.states ? [row.states] : [])].flatMap(one => one.principleId && !one.reaction ? [] : [[one.text, one.reaction ?? null] as const])])]), [notes, told]);
   /* The server's own word again, once a reading asked for after the press has landed. */
   useEffect(() => setHeld(was => {
     const still = [...was.by].filter(([body, here]) => here.at === null || Date.now() - here.at < LANDING_MS || !server.has(body));
@@ -67,7 +71,9 @@ export function useFeltHere(scope: string | null, notes: Entry[] | null, onLost:
     const also = row.also?.some(one => by.has(one.text)) ? row.also.map(here) : row.also, states = row.states && here(row.states);
     return by.has(row.body) || also !== row.also || states !== row.states ? { ...row, also, states, reaction: of(row.body, row.reaction) } : row;
   }) : rows, [by, of]);
-  return useMemo(() => ({ of, give, entries }), [of, give, entries]);
+  const noes = useMemo(() => [...new Set([...server.keys(), ...by.keys()])].filter(body => of(body)?.kind === 'no'), [server, by, of]);
+  const landed = useCallback((body: string) => sending.current.get(`${scope}:${body}`)?.last ?? Promise.resolve(), [scope]);
+  return useMemo(() => ({ of, give, entries, noes, landed }), [of, give, entries, noes, landed]);
 }
 
 /** A line a reaction keeps, or brought back, was in front of them today: said once, so every device counts the same days. */
