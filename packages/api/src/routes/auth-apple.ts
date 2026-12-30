@@ -45,6 +45,7 @@ import { getDb } from '../lib/db.js';
 import { databaseConstraint, databaseSqlState } from '../lib/error-diagnostics.js';
 import { applePlaceholderEmail, cookieSession, issueBrowserSession, keepGuestAccount, type KeepOutcome } from '../lib/first-visit.js';
 import { getOAuthRedirectOrigin } from '../lib/google-oauth.js';
+import { inviteIn } from '../lib/program-invite.js';
 import { POST_LOGIN_PATH, providerLanding, safeReturnTo } from '../lib/return-to.js';
 import { isSupportedLocale, supportedLocaleSchema, type SupportedLocale } from '../lib/locales.js';
 import { expectedMobileAppId, mobileBindingSchema, type MobileAppId } from '../lib/mobile-handoff.js';
@@ -243,7 +244,7 @@ appleAuthRoutes.post('/finish', formLimit, async (c) => {
     signedIn = { profileId: kept.profileId, email: kept.email };
   } else {
     const resolved = await resolveProviderAccount(db, appleProviderIdentity(identity, { name, preferredLocale,
-      admission: () => readOAuthSignupGrant(c, 'apple', state, nonce) }));
+      admission: () => readOAuthSignupGrant(c, 'apple', state, nonce), invite: inviteIn(returnTo) }));
     if (!resolved.ok && resolved.reason === 'password_first') {
       /* one page asks for the password it was made with (`lib/password-first.ts`) */
       clearRoundTrip(c);
@@ -279,7 +280,7 @@ function nameFromUser(raw: string | undefined): string {
  * account takes a placeholder instead. With nothing verified, a placeholder.
  */
 function appleProviderIdentity(identity: AppleIdentity,
-  input: { name: string; preferredLocale?: SupportedLocale; admission: () => SignupGrant | null }): ProviderIdentity {
+  input: { name: string; preferredLocale?: SupportedLocale; admission: () => SignupGrant | null; invite?: string | null }): ProviderIdentity {
   const address = appleAccountEmail(identity);
   return {
     provider: 'apple' as const, sub: identity.sub,
@@ -288,7 +289,7 @@ function appleProviderIdentity(identity: AppleIdentity,
     /* a relay held by another account: decided by the insert, never linked */
     ...(address && identity.privateRelay ? { placeholderWhenHeld: applePlaceholderEmail() } : {}),
     reproveOnSubject: { sameAddress: identity.emailVerified ? identity.email : null },
-    name: input.name, preferredLocale: input.preferredLocale, admission: input.admission,
+    name: input.name, preferredLocale: input.preferredLocale, admission: input.admission, invite: input.invite,
   };
 }
 
