@@ -124,8 +124,10 @@ describe("the first principle, found and not yet answered (the founder's screens
       alone.innerHTML = renderToStaticMarkup(<PrincipleQuestion row={principle({ proposed: true, heldSince: null })} locale={locale} profileId={PROFILE} variant="bubble" onAnswered={() => {}} />);
       const answers = (node: Element) => [...node.querySelectorAll("[data-answer]")].map(button => `${(button as HTMLElement).dataset.answer}:${button.textContent}`);
       expect(asked.className).toBe(alone.firstElementChild!.className);
-      expect(answers(asked)).toEqual(answers(alone));
-      expect(answers(asked)).toEqual(locale === "ko-KR" ? ["yes:맞아요", "not-quite:조금 달라요", "no:아니에요"] : ["yes:Yes", "not-quite:Not quite", "no:No"]);
+      /* There they stand under WAKA, and nothing to press is in the bubble (2026-12-30). */
+      const under = host.querySelector(".waka-under-flow")!; expect(answers(asked)).toEqual([]);
+      expect(answers(under)).toEqual(answers(alone));
+      expect(answers(under)).toEqual(locale === "ko-KR" ? ["yes:맞아요", "not-quite:조금 달라요", "no:아니에요"] : ["yes:Yes", "not-quite:Not quite", "no:No"]);
       expect(asked.querySelector(".jar-char-bubble-of")?.textContent).toBe(locale === "ko-KR" ? "내 얘기 같아요?" : "Is this you?");
       expect(times(STATEMENT)).toBe(1);
       expect(order()).toEqual(["bubble", "creature"]);
@@ -147,7 +149,7 @@ describe("the first principle, found and not yet answered (the founder's screens
     await act(async () => root.unmount()); root = createRoot(host);
     await page("ko-KR", { onAnswered: answered });
     vi.mocked(fetchPrinciples).mockResolvedValue([principle()]);
-    await act(async () => host.querySelector<HTMLButtonElement>('.waka-held-asks [data-answer="yes"]')!.click());
+    await act(async () => host.querySelector<HTMLButtonElement>('.waka-under-flow [data-answer="yes"]')!.click());
     expect(answered).toHaveBeenCalled();
     expect(host.querySelector("[data-principle-question]")).toBeNull();
     expect([...host.querySelectorAll(".waka-held .waka-held-words")].map(node => node.textContent)).toEqual([STATEMENT]);
@@ -156,7 +158,7 @@ describe("the first principle, found and not yet answered (the founder's screens
 
   it("opens the sentence where it stands for Not quite, as tall as its words", async () => {
     await arrive([principle({ proposed: true, heldSince: null })]);
-    await act(async () => host.querySelector<HTMLButtonElement>('.waka-held-asks [data-answer="not-quite"]')!.click());
+    await act(async () => host.querySelector<HTMLButtonElement>('.waka-under-flow [data-answer="not-quite"]')!.click());
     const field = host.querySelector<HTMLTextAreaElement>(".waka-held-asks .waka-ask-edit")!;
     expect(field.value).toBe(STATEMENT);
     expect(times(STATEMENT), "the sentence stood beside its own field").toBe(1);

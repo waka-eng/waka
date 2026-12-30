@@ -69,8 +69,8 @@ const button = (label: string) => {
   /* THE CARD'S OWN PRESSES FIRST: "Save" is also the composer's word now. */
   const named = (root: ParentNode) => [...root.querySelectorAll<HTMLButtonElement>("button")].find((node) =>
     (node.querySelector(".jar-harvest-row-label")?.textContent ?? node.textContent)?.trim() === label);
-  const card = world.container.querySelector(".jar-pick");
-  const found = (card ? named(card) : undefined) ?? named(world.container);
+  const under = world.container.querySelector(".waka-under"), card = world.container.querySelector(".jar-pick");
+  const found = (card && under ? named(under) : undefined) ?? (card ? named(card) : undefined) ?? named(world.container);
   if (!found) throw new Error(`no button named ${label}`);
   return found;
 };
@@ -313,5 +313,5 @@ it("closes the why panel on Escape, and keeps the sitting", async () => {
   expect(why(), "the why panel did not open").not.toBeNull();
   await act(async () => { document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
   expect(why(), "Escape left the why panel up").toBeNull();
-  expect(world.container.querySelector('.jar-pick [data-answer="later"]'), "Escape ended the sitting under the why panel").not.toBeNull();
+  expect(world.container.querySelector('.waka-under [data-answer="later"]'), "Escape ended the sitting under the why panel").not.toBeNull();
 });
