@@ -1,4 +1,5 @@
 import { mayBeStill, newestRead, wordsChanged } from "../still-days";
+import { talkOwed } from "../talk-owed";
 import { measureJourney } from '../journey-performance';
 /**
  * Client for `/api/inspirations` — mirrors `packages/api/src/routes/inspirations.ts`.
@@ -87,6 +88,8 @@ export interface ApiInspiration {
   fitToShow?: boolean;
   /** Whether WAKA may say it back to them by itself on another day. Absent, it may not. */
   mayRecall?: boolean;
+  /** The server that kept it knows of talks (`talk-owed.ts`). */
+  knowsTalks?: true;
   conversationOrigin?:{conversationId:string|null;messageId:string|null;authorship:'user'|'adopted'}|null;
   saveRequest?: ApiInspirationSaveReceipt;
   processing?: ApiInspirationProcessingReceipt;
@@ -228,14 +231,16 @@ export async function createInspiration(
   const intent = { ...options };
   const payload = JSON.parse(JSON.stringify(input)) as CreateInspirationRequest;
   const path = apiPath(`/inspirations${intent.profile ? `?profile=${encodeURIComponent(intent.profile)}` : ''}`);
-  const body = await measureJourney('inspiration_saved', () => reconcileInspirationSave(() => postJson<{ inspiration: ApiInspiration; processing?: ApiInspirationProcessingReceipt; saveRequest?: ApiInspirationSaveReceipt }>(
+  const body = await measureJourney('inspiration_saved', () => reconcileInspirationSave(() => postJson<{ knowsTalks?: true; inspiration: ApiInspiration; processing?: ApiInspirationProcessingReceipt; saveRequest?: ApiInspirationSaveReceipt }>(
     path,
     payload,
     "Failed to save this capture",
     intent.signal,
     intent.requestId,
   ), intent, 'inspiration'));
-  return { ...body.inspiration, ...(body.processing ? { processing: body.processing } : {}), ...(body.saveRequest ? { saveRequest: body.saveRequest } : {}) };
+  /* Kept by a server from before, which knew nothing of the talk: it is put there once a newer one answers. */
+  if (payload.fromMoment && !body.knowsTalks && intent.requestId && intent.profile) talkOwed(intent.profile, intent.requestId, payload);
+  return { ...body.inspiration, ...(body.knowsTalks ? { knowsTalks: true as const } : {}), ...(body.processing ? { processing: body.processing } : {}), ...(body.saveRequest ? { saveRequest: body.saveRequest } : {}) };
 }
 
 /**

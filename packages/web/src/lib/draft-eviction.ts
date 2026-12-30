@@ -127,6 +127,8 @@ export const ON_THIS_DEVICE: Readonly<Record<string, 'goes' | 'unsent stays' | '
   sharedIn: 'goes',
   /* That home may ask (`still-days`): asked anew by whoever signs in. */
   'still:no': 'goes',
+  /* Saved already: only its place on a talk's page is still asked for (`talk-owed`). */
+  talksOwed: 'goes',
   weekOutbox: 'stays', cohortPresses: 'stays', cohortPlacements: 'stays', cohortChoices: 'stays',
   'pendingSave:': 'stays', 'unrecoveredSave:': 'stays', archiveClips: 'stays',
   /* Ids, times and yes-or-no marks. */
