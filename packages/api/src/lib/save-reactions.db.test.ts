@@ -111,6 +111,29 @@ async function runReactions() {
   return drainBackgroundJobs({ limit: 5, now: new Date(Date.now() + 1000) });
 }
 
+/* 150 PEOPLE IN ONE HOUR (2026-12-30): a thought's job kept its place for ten more
+   seconds, answering questions nobody had pressed, while others had no place at all. */
+describe('what is written ahead gives way to anybody waiting', () => {
+  it('says the thought and leaves its place; with nobody waiting the answers are written as before', async () => {
+    const ahead = vi.fn(async () => ({ asks: [], answers: [] }));
+    setDefaultModelProviderForTests({ ...provider, askNextQuestions: ahead } as unknown as ModelProvider);
+    react.mockResolvedValue({ line: 'A one-chair studio. Small on purpose?', connectsTo: [], links: [], next: ['What would fit beside the one chair?', 'Who else would rent it by the hour?'] });
+    const p = await person(), other = await person();
+    const one = async () => {
+      const id = await p.saveWords('A studio with one chair in it, rented by the hour.');
+      await t.sql`UPDATE background_jobs SET run_after = now() + interval '1 day' WHERE profile_id = ${p.profileId} AND type <> 'react_to_save'`;
+      await drainBackgroundJobs({ limit: 1, now: new Date(Date.now() + 1000) });
+      expect(await p.reaction(id)).toMatchObject({ phase: 'ready', line: 'A one-chair studio. Small on purpose?' });
+    };
+    await t.sql`INSERT INTO background_jobs(profile_id,type,payload,run_after) VALUES (${other.profileId},'derive_signals','{}',now() - interval '1 second')`;
+    await one();
+    expect(ahead, 'a place was kept for answers while somebody waited').not.toHaveBeenCalled();
+    await t.sql`UPDATE background_jobs SET run_after = now() + interval '1 day' WHERE profile_id = ${other.profileId}`;
+    await one();
+    expect(ahead).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('a save gets one line back', () => {
   /* Found by a measurement across a slow wire (2026-12-28): the save's other
      work held the person's memory for a moment as the line was written, and

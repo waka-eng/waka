@@ -2249,6 +2249,11 @@ rests on at most two saves, the two its row is deleted with. A line whose
 questions predate this is written once more. A save's own questions
 (`save-reactions.ts`) have no answer yet.
 
+**And it gives way** (2026-12-30, 150 people in one hour). Writing ahead kept a place for
+some ten seconds after the thought was already said. While somebody else's work is due and
+has no place, nothing is written ahead (`somebodyElseWaits`): a press then asks the writer,
+as for any question that has no answer ready, and home's lines get theirs with the next save.
+
 **A principle they hold has its own** (2026-12-28). After the lines, the same
 run writes for at most `OPENING_PRINCIPLES_PER_RUN` (2) held principles that
 have none: one call each and at most one repair, the same writer, gates, table

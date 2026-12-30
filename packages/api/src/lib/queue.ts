@@ -1511,10 +1511,23 @@ export type ClaimedBackgroundJob = BackgroundJob & {
   terminalRecoveryVersion?: string | null;
 };
 
+/** WHAT IS WRITTEN AHEAD GIVES WAY (2026-12-30, 150 people in one hour). The few
+    places are everybody's. A thought was said in five seconds and its job kept
+    the place for ten more, answering questions nobody had pressed: 150 first
+    saves in ten minutes filled every place, and 4 of the 150 had been read into
+    signals. While somebody else's work is due and has no place, nothing is
+    written ahead: the press asks the writer, as it does for any question that
+    has no answer ready, and home's lines get theirs with the next save. */
+export async function somebodyElseWaits(profileId: string): Promise<boolean> {
+  const rows = await getDb().execute(sql`SELECT 1 FROM background_jobs WHERE status='pending' AND run_after<=clock_timestamp() AND profile_id<>${profileId}::uuid LIMIT 1`);
+  return rows.length > 0;
+}
+
 /* WHAT A CHAT ON HOME'S LINES OPENS WITH, WRITTEN AHEAD (founder, 2026-12-28:
    "체팅 경험 너무 느리고"), so a press waits for nothing (`chat-openings.ts`). */
 async function writeOpeningsAhead(profileId: string): Promise<void> {
   try {
+    if (await somebodyElseWaits(profileId)) return;
     const [{ writeChatOpenings }, { openerSavesFor, openerWork }, { getDefaultModelProvider }] = await Promise.all([
       import('./chat-openings.js'), import('./conversation-replies.js'), import('./model-provider.js')]);
     await writeChatOpenings(getDb(), profileId, { provider: await getDefaultModelProvider(), openerSavesFor, openerWork });
@@ -1532,6 +1545,7 @@ async function lookBackAtQuestions(profileId: string, inspirationId: string): Pr
 /** The same for the questions under a save's reaction, once it is on the screen. */
 async function answerSaveAhead(profileId: string, inspirationId: string): Promise<void> {
   try {
+    if (await somebodyElseWaits(profileId)) return;
     const [{ answerReactionAsks }, { openerWork }, { getDefaultModelProvider }] = await Promise.all([
       import('./chat-openings.js'), import('./conversation-replies.js'), import('./model-provider.js')]);
     await answerReactionAsks(getDb(), profileId, inspirationId, { provider: await getDefaultModelProvider(), openerWork });
