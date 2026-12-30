@@ -123,6 +123,7 @@ import { InspirationSearch } from '../components/InspirationSearch';
 
 import { useDismissAway } from "../lib/dismiss";
 import { isEditableTarget } from "../lib/surface-input";
+import type { Heap } from "../lib/give-to-waka";
 import { useJustStart, wordsAreComing } from "../lib/just-start";
 import { plainListText } from "../lib/pasted-list";
 import { profileStorageKey, readProfileText, writeProfileText, type ProfileStorageScope } from "../lib/profile-storage";
@@ -207,6 +208,8 @@ import { NoticesOffer } from "../components/NoticesOffer";
 import { useNoticesOffer } from "../lib/notices";
 import { forgetCardLine, forgetGoneCardLines, WAKA_CARD_OPEN, WAKA_CARD_PATH } from "../lib/waka-card";
 import { FilmOffer } from "../components/FilmOffer";
+import { LastNightLine } from "../components/LastNightLine";
+import { useLastNight } from "../lib/last-night";
 import { forgetFilmPick, forgetGoneFilmPicks, SEASON_FILM_OPEN, SEASON_FILM_PATH, useSeasonFilmOffer } from "../lib/season-film";
 import { PrinciplesAsterisk } from "../components/PrinciplesAsterisk";
 import { useOpenClaimsLink } from "../lib/open-claims-link";
@@ -1214,7 +1217,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const charSayRef = useRef(charSay); charSayRef.current = charSay;
   /** Counts the saves said, so each "Saved" has its own stay. What follows it is `lib/kept-lines`. */
   const [keptSaves, setKeptSaves] = useState(0);
-  type CompanionPrompt = 'reading' | 'broadcast' | KeptKey | 'asked' | 'visit' | 'review' | 'principles' | 'pair' | 'months' | 'home-screen' | 'notices' | 'film' | 'refused' | `line:${string}`;
+  type CompanionPrompt = 'reading' | 'broadcast' | KeptKey | 'asked' | 'visit' | 'review' | 'principles' | 'pair' | 'months' | 'home-screen' | 'notices' | 'film' | 'last-night' | 'refused' | `line:${string}`;
   const promptScope = `${storageScope?.accountId ?? ''}:${spaceKey(atWall)}`;
   const promptScopeRef = useRef(promptScope); promptScopeRef.current = promptScope;
   const [promptChoice, setPromptChoice] = useState<{ scope: string; kind: CompanionPrompt }>(() => ({ scope: promptScope, kind: 'reading' }));
@@ -2051,6 +2054,9 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const offersNotices = useNoticesOffer() && !stillDays && atWall.kind === 'self' && !offline;
   /* The evening a program of theirs ended, once, and before anything else is said. */
   const film = useSeasonFilmOffer(atWall.kind === 'self' && !offline ? storageScope : null, cohort.seats), offersFilm = film.offered && !stillDays;
+  /* The day after, and that day only: the line their program wrote about the day before. */
+  const lastNight = useLastNight(atWall.kind === 'self' && !offline && !stillDays ? storageScope : null, cohort.seats);
+  const saysLastNight = Boolean(lastNight) && !(firstSaid && sameWords(lastNight!.body, firstSaid));
   const ownFieldThere = (SEASON_FILM_OPEN || WAKA_CARD_OPEN) && phase === 'ready' && atWall.kind === 'self' && !offline;
   useEffect(() => {
     if (!ownFieldThere || !storageScope) return;
@@ -2065,11 +2071,11 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     const says = keptStands.filter(row => !hasLead || !firstSaid || !sameWords(momentSays(row.moment!), firstSaid));
     const next = says.filter(row => !row.after).map(keptKey);
     if (refused) return ['refused', ...next];
-    return [...(leadSharedItem ? ['broadcast' as const] : []), ...(keptIsFirstLine && !hasLead ? [] : ['reading' as const]), ...next, ...(offersFilm ? ['film' as const] : []), ...(offersHomeScreen && next.length ? ['home-screen' as const] : []), ...(asksOfMonths ? ['months' as const] : []),
+    return [...(leadSharedItem ? ['broadcast' as const] : []), ...(keptIsFirstLine && !hasLead ? [] : ['reading' as const]), ...next, ...(saysLastNight ? ['last-night' as const] : []), ...(offersFilm ? ['film' as const] : []), ...(offersHomeScreen && next.length ? ['home-screen' as const] : []), ...(asksOfMonths ? ['months' as const] : []),
       ...(atWall.kind === 'self' ? linesBehind.filter(row => !keptWordsSaid.some(said => sameWords(row.body, said))).map(row => `line:${row.id}` as const) : []),
       ...says.filter(row => row.after).map(keptKey), ...(visits ? ['visit' as const] : []), ...(asksPrinciple ? ['asked' as const] : []),
       ...(canOfferReview ? ['review' as const] : []), ...(ownPrinciple ? ['principles' as const] : []), ...(pairAsks ? ['pair' as const] : []), ...(offersHomeScreen && !next.length ? ['home-screen' as const] : []), ...(offersNotices ? ['notices' as const] : [])];
-  }, [correcting, refused, leadSharedItem, canOfferReview, ownPrinciple, pairAsks, linesBehind, atWall.kind, keptStands, keptIsFirstLine, keptWordsSaid, hasLead, firstSaid, visits, asksPrinciple, asksOfMonths, offersHomeScreen, offersNotices, offersFilm, stillDays]);
+  }, [correcting, refused, leadSharedItem, canOfferReview, ownPrinciple, pairAsks, linesBehind, atWall.kind, keptStands, keptIsFirstLine, keptWordsSaid, hasLead, firstSaid, visits, asksPrinciple, asksOfMonths, offersHomeScreen, offersNotices, offersFilm, saysLastNight, stillDays]);
   const defaultPrompt =
     promptLines[0] === 'broadcast' && leadSharedItem && isBroadcastSetAside(promptScope, leadSharedItem.id)
       ? (promptLines.find((kind) => kind !== 'broadcast') ?? promptLines[0]!)
@@ -2746,7 +2752,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   useEffect(() => {
     /* A pair to find is being remembered over, and a question thought about: both wait as long as they do.
        So does a line being taken as a picture: it is what they are looking at. */
-    if (companionPrompt === 'reading' || companionPrompt === 'broadcast' || companionPrompt.startsWith('kept:') || companionPrompt === 'pair' || companionPrompt === 'review' || companionPrompt === 'asked' || companionPrompt === 'visit' || companionPrompt === 'home-screen' || companionPrompt === 'notices' || companionPrompt === 'film' || companionPrompt === 'refused' || !atNowView || reviewing || picturing) return;
+    if (companionPrompt === 'reading' || companionPrompt === 'broadcast' || companionPrompt.startsWith('kept:') || companionPrompt === 'pair' || companionPrompt === 'review' || companionPrompt === 'asked' || companionPrompt === 'visit' || companionPrompt === 'home-screen' || companionPrompt === 'notices' || companionPrompt === 'film' || companionPrompt === 'last-night' || companionPrompt === 'refused' || !atNowView || reviewing || picturing) return;
     let timer = 0;
     const arm = () => {
       timer = window.setTimeout(() => {
@@ -6371,20 +6377,32 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /* ANSWERED ON NOT NOW, OR WHEN AN IMPORT ACTUALLY STARTS: opening the
      picker and closing it empty is not an answer, so the ask stays. */
   const answerImport = (answer: ImportDoor | 'not_now') => { rememberImportAnswer(storageScope, answer); setImportAnsweredHere(true); };
-  const startImport = (files: File[], door: ImportDoor) => {
+  /* WHERE A HEAP WAS LET GO (`layHeap`): it lies there, and WAKA takes each
+     piece as it is saved, in place of the light that rises from the bar. */
+  const heap = useRef<Heap | null>(null);
+  const takenByWaka = (made: ApiInspiration, from: File, gone: () => boolean): Promise<void> => {
+    const lying = heap.current;
+    return lying ? new Promise(done => lying.take(from, () => { if (!gone()) landImported(made); done(); })) : riseAndLand(made, gone);
+  };
+  const heapAway = () => { heap.current?.clear(); heap.current = null; };
+  useEffect(() => heapAway, []);
+  const startImport = (files: File[], door: ImportDoor, letGo?: { x: number; y: number }) => {
     if (!storageScope || importAbort.current) return;
     answerImport(door);
     const controller = new AbortController(); importAbort.current = controller;
+    const sim = simApiRef.current;
+    if (letGo && sim) heap.current = wakaHands.current?.layHeap(files, letGo, { at: () => sim.creatureAt({ resting: true }), take: (thing, way) => sim.take(thing, way) }) ?? null;
     setImportRun('bringing'); setImportNotice(null); setImportLanded(false);
     const flights: Promise<void>[] = [], first = noneSavedRef.current;
     let newest: ApiInspiration | null = null;
     void bringInImports({ files, door, profileId: storageScope.profileId, signal: controller.signal,
       /* A picture the network would not take waits as any save does. */
-      onUnsent: save => enqueueWeekSaves(storageScope, [save], null), onLanded: made => {
+      onUnsent: save => enqueueWeekSaves(storageScope, [save], null), onLanded: (made, from) => {
       newest = made;
-      flights.push(riseAndLand(made, () => controller.signal.aborted));
+      flights.push(takenByWaka(made, from, () => controller.signal.aborted));
     } }).then(async ({ landed, leftOut, capacity }) => {
       await Promise.all(flights);
+      heapAway();
       if (controller.signal.aborted) return;
       importAbort.current = null;
       /* NOTHING LANDED: no reading is coming from this, so the bubble goes
@@ -6440,12 +6458,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
     else if (note) await leaveForTheLine({ id: note.id, revision: note.revision }, note.text, []);
     else setMenuRound(was => ({ n: was.n + 1 }));
   };
-  const pickImports = (files: File[], door: ImportDoor) => {
-    if (door === 'photos') { startImport(files, door); return; }
+  const pickImports = (files: File[], door: ImportDoor, letGo?: { x: number; y: number }) => {
+    if (door === 'photos') { startImport(files, door, letGo); return; }
     setImportNotice(null); // what the last file could not do is not said over this one
     void siftNotes(files, myName).then(({ rest, notes, others, nothing, unread, ...how }) => {
       if (!readingMountedRef.current) return;
-      if (rest.length) startImport(rest, door);
+      if (rest.length) startImport(rest, door, letGo);
       if (notes.length) setToBring({ notes, ...how });
       if (others || nothing || unread) {
         /* each file is told for itself: an earlier one's end does not end this */
@@ -6461,6 +6479,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
     onArchiveChanged: refreshPersonalArchive,
     onSaveOne: startNewInspiration,
     ...(screenWay ? { onHomeScreen: () => navigate('/home-screen') } : {}),
+    /* Nothing in WAKA led to a program's page, where leaving it is too (January 10 walked, 2026-12-30). */
+    ...(cohort.seats.length ? { inProgram: { name: cohort.seats.length === 1 ? cohort.seats[0]!.name : '', onOpen: () => navigate(cohort.seats.length === 1 ? `/together/c/${cohort.seats[0]!.id}` : '/together') } } : {}),
     ...(auth?.account?.isAdmin ? { onAdminHub: () => navigate('/admin') } : {}),
     bringIn: storageScope ? {
       state: importRun === 'bringing' ? 'bringing' as const : importLanded ? 'landed' as const : 'idle' as const,
@@ -9137,13 +9157,18 @@ const RETRY_READ_LIMIT_MS = 20_000;
       still has the question that tests any thought; a line that asks is answered instead. */
   const nextAsks = (entry: Entry): readonly string[] => entry.asks ?? [];
   /** A chat on one line of the reading: the line, its saves, and what the person might ask next. */
-  const aboutEntry = (entry: Entry): OpeningSelection => ({ locale, text: entry.body, source: { kind: 'top_of_mind_entry', id: entry.id, why: true } });
-  const chatOnEntry = (entry: Entry, saying?: string | null, another = false) => chatOn({ ask: entry.body, turn: true, another,
+  /** A pattern and an early guess are a sentence over saves, and a chat stands on them as one. */
+  const asGuess = (entry: Entry): Guess | null => entry.from === 'signal' || entry.from === 'guess'
+    ? { id: entry.id, body: entry.body, inspirationIds: entry.saveIds ?? entry.groundSaves?.map(row => row.inspirationId) ?? [] } : null;
+  const aboutEntry = (entry: Entry): OpeningSelection | undefined => { const guess = asGuess(entry); return guess ? aboutHunch(guess) : { locale, text: entry.body, source: { kind: 'top_of_mind_entry', id: entry.id, why: true } }; };
+  /** Whether a chat can stand on it: not on words they put right, nor on a pattern whose saves did not come. */
+  const opensChat = (entry: Entry) => !entry.old && entry.from !== 'nothing' && entry.from !== 'principle' && Boolean(aboutEntry(entry));
+  const chatOnEntry = (entry: Entry, saying?: string | null, another = false) => { const guess = asGuess(entry); if (guess) chatOnGuess(guess, saying, another); else chatOn({ ask: entry.body, turn: true, another,
     selection: aboutEntry(entry),
     /* The line's saves go with it, words and all, whether or not they are open here:
        home no longer draws them at rest, and the chat still stands on them (2026-12-27). */
     sources: groundCards(entry.groundSaves).map(card => ({ id: card.id, preview: card.words, photoId: card.photoId, wordless: !card.words })),
-    asks: nextAsks(entry), say: saying });
+    asks: nextAsks(entry), say: saying }); };
   /** A chat on a principle they hold: its sentence, and what they might ask next. */
   const aboutPrinciple = (pr: ApiPrinciple): OpeningSelection => ({ locale, text: pr.statement, source: { kind: 'principle', id: pr.id } });
   const chatOnPrinciple = (pr: ApiPrinciple, saying?: string | null) => chatOn({ ask: pr.statement, turn: true,
@@ -9160,6 +9185,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const freshEntries = () => [...(standingAsAgent ? [] : notes ?? [])].sort((a, b) => Number(b.pinned) - Number(a.pinned) || a.sortOrder - b.sortOrder)
     .sort((a, b) => Number(Boolean(b.asks?.length)) - Number(Boolean(a.asks?.length)))
     .filter(row => !row.old && !passedOver.current.has(row.body) && !chatOnEntryNow(row));
+  /** What stands on home and is not of this reading: an earlier line, or a pattern (2026-12-29). Home said it and Chat was silent. */
+  const standingEntry = () => standingAsAgent ? undefined : [lead, ...linesBehind].find(row => row?.from && opensChat(row) && !passedOver.current.has(row.body) && !chatOnEntryNow(row));
   const freshPrinciple = () => { if (standingAsAgent || !principles.length) return undefined;
     const from = Math.floor(Date.now() / 86_400_000) % principles.length;
     return [...principles.slice(from), ...principles.slice(0, from)].find(row => !passedOver.current.has(row.id)); };
@@ -9179,7 +9206,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     const held = from?.kind === 'principle' ? principles.find(row => row.id === from.id) : undefined;
     if (held && left!.journal === openingJournalNow({ locale, text: '', source: { kind: 'principle', id: held.id } })) { chatOnPrinciple(held); return; }
     if (left) { const about = /^new:([0-9a-f-]{36})$/i.exec(left.journal)?.[1]; openTalk(null, about ?? null); return; }
-    const next = offline ? undefined : freshEntries()[0]; if (next) { chatOnEntry(next, undefined, true); return; }
+    const next = offline ? undefined : freshEntries()[0] ?? standingEntry(); if (next) { chatOnEntry(next, undefined, true); return; }
     /* Before there is a reading, the early guess is what WAKA brings. */
     if (!offline && !standingAsAgent && !lead && hunch?.asks?.length && !hunchChat && !passedOver.current.has(hunch.body)) { chatOnGuess(hunch, undefined, true); return; }
     /* NOTHING FRESH: the talk they were in, asked about and never quoted (2026-12-29).
@@ -9511,7 +9538,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     const entry = { id: one.id, body: one.text, asks: [], chatId: null, groundSaves: one.groundSaves } as unknown as Entry, chat = chatOnEntryNow(entry);
     return { id: one.id, line: one.text, saves: inOrder(pageSaves(one.groundSaves)),
       acts: !unheard && feltAt(one) ? [{ label: say('feelRemove'), run: () => { feltHere.give({ id: one.id, body: one.text }, null); backPage(); } }] : undefined,
-      ask: offline || one.theirs ? undefined : chat ? goOn(chat) : askUnder(one.text, [one.text], words => chatOnEntry(entry, words), aboutEntry(entry)) };
+      ask: offline || one.theirs ? undefined : chat ? goOn(chat) : stillDays ? undefined : askUnder(one.text, [one.text], words => chatOnEntry(entry, words), aboutEntry(entry)) };
   };
   const entryLine = (entry: Entry): LineContent => {
     const chat = chatOnEntryNow(entry);
@@ -9519,8 +9546,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
        next questions were written for the line they crossed out, so none is
        offered, and their own words are changed by Edit, not by Not quite. */
     return { id: entry.id, line: entry.body, old: entry.old, saves: inOrder(entry.from === 'guess' ? guessGrounds(entry.saveIds ?? []) : entry.from === 'signal' && !entry.groundSaves ? signalSaves(entry.id) : pageSaves(entry.groundSaves)),
-      /* A chat stands on a line of this reading, a save or a principle, never on a pattern or an earlier line. */
-      ask: offline || entry.from ? undefined : chat ? goOn(chat) : entry.old ? undefined : asksOrOffers(entry.body) ? { label: say('worldLineAnswer'), run: () => chatOnEntry(entry), about: aboutEntry(entry) } : askUnder(entry.body, nextAsks(entry), next => chatOnEntry(entry, next), aboutEntry(entry)),
+      /* ALWAYS ONE WAY ON (2026-12-29): a line with no question written for it, an earlier one or a
+         pattern had only the way back. */
+      ask: offline ? undefined : chat ? goOn(chat) : stillDays || !opensChat(entry) ? undefined : asksOrOffers(entry.body) ? { label: say('worldLineAnswer'), run: () => chatOnEntry(entry), about: aboutEntry(entry) } : askUnder(entry.body, nextAsks(entry).length ? nextAsks(entry) : [entry.body], next => chatOnEntry(entry, next), aboutEntry(entry)),
       aside: toPast,
       ...(storageScope && !offline ? {
         /* Neither a pattern nor a line of an earlier reading has wording in this one to rewrite. "Not quite" corrects
@@ -9684,8 +9712,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const entryRow = (entry: Entry): BubbleRow | undefined => { if (entry.from === 'nothing' || stillDays) return undefined;
     const page = entryLine(entry);
     /* They want to do something about it: the row is the way, and nothing is asked of a model until it is pressed. */
-    const today = tryRow(entry, saying => entry.from === 'signal' || entry.from === 'guess'
-      ? chatOnGuess({ id: entry.id, body: entry.body, inspirationIds: entry.saveIds ?? entry.groundSaves?.map(row => row.inspirationId) ?? [] }, saying, true) : chatOnEntry(entry, saying, true));
+    const today = tryRow(entry, saying => chatOnEntry(entry, saying, true));
     if (today) return today;
     return asksOrOffers(entry.body) && page.ask ? { chat: true, disabled: talking, ...page.ask } : pageRow(page); };
   /* A principle's address holds nothing else (`view-location`), so its save
@@ -9903,10 +9930,22 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const atPrinciples = viewNavigation.view?.open === 'principles' && !lineAsked && !openPrinciple && atWall.kind !== 'agent';
   const takesDrop = phase === 'ready' && (homeChromeShown || atTheList || atPrinciples) && canWriteHere && composerDraft.available && !touchOnly && !offeredShare && !picturing;
   const [dropOver, setDropOver] = useState(false);
-  const arrivals = useRef({ takes: false, takesWords: false, touch: false, busy: false, files: (_files: File[]) => {}, words: (_words: string) => {}, refuse: () => {} });
+  const arrivals = useRef({ takes: false, takesWords: false, touch: false, busy: false, files: (_files: File[], _letGo?: { x: number; y: number }) => {}, words: (_words: string) => {}, refuse: () => {} });
   arrivals.current = {
     takes: takesDrop, takesWords: takesDrop && !atPrinciples, touch: touchOnly, busy: preparingInspiration,
-    files: files => { setCharSay(''); freshNoteFromHome(); startNewInspiration(); addArrivedFiles(files); },
+    files: (files, letGo) => {
+      setCharSay('');
+      /* MORE THAN ONE NOTE HOLDS IS A HEAP (2026-12-30): each its own save, as
+         the bar's picture button has them. It opened one note that held them
+         all and could not be saved. */
+      if (files.length > KEEP_FILE_LIMIT && storageScope) {
+        if (importAbort.current) { arrivals.current.refuse(); return; }
+        if (atTheList || atPrinciples) leaveOpen();
+        pickImports(files, files.every(file => file.type.startsWith('image/')) ? 'photos' : 'files', letGo);
+        return;
+      }
+      freshNoteFromHome(); startNewInspiration(); addArrivedFiles(files);
+    },
     words: words => {
       const before = draftRef.current.trim();
       const next = before ? `${before}\n\n${words}` : words;
@@ -9916,6 +9955,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     /* said by the creature, so where the creature is */
     refuse: () => { if (atTheList || atPrinciples) leaveOpen(); setCharSay(say('worldDropWhileSaving')); },
   };
+  useEffect(() => { if (!homeChromeShown || backgroundHidden || settingsUp) heapAway(); }, [homeChromeShown, backgroundHidden, settingsUp]);
   useEffect(() => { if (!takesDrop) { attention.current.held = null; setDropOver(false); } }, [takesDrop]);
   /* AT A DESK A LETTER BEGINS A NOTE (2026-12-30, `lib/just-start`): a page of
      its own, as the picture button and the microphone open; a draft begun
@@ -9982,7 +10022,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       event.preventDefault();
       if (arrivals.current.busy) { arrivals.current.refuse(); return; }
       const files = [...(event.dataTransfer?.files ?? [])];
-      if (files.length) { arrivals.current.files(files); return; }
+      if (files.length) { arrivals.current.files(files, { x: event.clientX, y: event.clientY }); return; }
       const words = plainListText(event.dataTransfer?.getData('text/plain') || event.dataTransfer?.getData('text/uri-list') || '').trim();
       if (words) arrivals.current.words(words);
     };
@@ -12215,6 +12255,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
           {bubbleFree && companionPrompt === 'film' ? (
             <div className="jar-char-bubble" data-jar-chrome="1" data-jar-interactive="1">
               <span className="jar-char-bubble-body"><FilmOffer locale={locale} onPick={() => { film.answered(); navigate(SEASON_FILM_PATH); }} onLater={film.answered} /></span>
+            </div>
+          ) : null}
+          {bubbleFree && companionPrompt === 'last-night' && lastNight ? (
+            <div className="jar-char-bubble" data-jar-chrome="1" data-jar-interactive="1">
+              <span className="jar-char-bubble-body"><LastNightLine body={lastNight.body} locale={locale} onOpen={() => navigate(`/together/c/${lastNight.groupId}/week`)} /></span>
             </div>
           ) : null}
           {bubbleFree && companionPrompt === 'notices' ? (

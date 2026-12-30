@@ -63,6 +63,18 @@ async function renderNaming(props: Partial<SettingsPanelProps>): Promise<void> {
   await act(async () => host.querySelector<HTMLButtonElement>("button[data-settings-name]")!.click());
 }
 
+/* January 10 walked (2026-12-30): nobody in a program could find its page, or the way to leave it. */
+it("leads to the program's page only for somebody who is in one", async () => {
+  await render({});
+  expect(host.querySelector("[data-settings-program]")).toBeNull();
+  const onOpen = vi.fn(), onClose = vi.fn();
+  await render({ locale: "ko-KR", onClose, inProgram: { name: "1월 10일", onOpen } });
+  const row = host.querySelector<HTMLButtonElement>("[data-settings-program]")!;
+  expect(row.textContent).toBe("프로그램1월 10일");
+  await act(async () => row.click());
+  expect(onOpen).toHaveBeenCalledOnce(); expect(onClose).toHaveBeenCalledOnce();
+});
+
 const nameField = () => host.querySelector<HTMLInputElement>("input[autocomplete='name']")!;
 const languageField = () => host.querySelector<HTMLSelectElement>("select")!;
 

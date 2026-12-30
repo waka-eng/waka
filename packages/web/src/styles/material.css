@@ -265,6 +265,20 @@
 .waka-given > img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 20px; }
 /* the same thing as it is in WAKA's hands, coming up over it on the way */
 .waka-given > canvas { position: absolute; left: 0; top: 50%; translate: 0 -50%; opacity: 0; }
+/* A heap let go over home (`layHeap`): it lies where it was let go. */
+.waka-heap { position: fixed; z-index: 120; width: 0; height: 0; pointer-events: none; }
+.jar[data-heap] .jar-char-bubble { opacity: 0; pointer-events: none; transition: opacity 160ms var(--ease-settle); }
+.waka-heap > span {
+  position: absolute; left: -44px; top: -55px; width: 88px; height: 110px; overflow: hidden; border-radius: 14px; background: #1b2029;
+  box-shadow: 0 10px 26px rgb(0 0 0 / 0.45), inset 0 0 0 1px rgb(255 242 220 / 0.08);
+  transform: translate(var(--x), var(--y)) rotate(var(--turn));
+}
+.waka-heap > span > :is(img, canvas) { display: block; width: 100%; height: 100%; object-fit: cover; }
+.waka-heap[data-left] > span { opacity: 0; transition: opacity 700ms var(--ease-settle); }
+@media (prefers-reduced-motion: no-preference) {
+  .waka-heap > span { animation: waka-heap-lies 320ms var(--ease-settle) backwards; }
+}
+@keyframes waka-heap-lies { from { opacity: 0; transform: translate(0, -18px) scale(1.08); } }
 .jar[data-given][data-given] .jar-char-bubble:has(.jar-char-bubble-body)::after,
 .jar[data-given][data-given] .jar-char-bubble > .waka-said-whole,
 .jar[data-given][data-given] .jar-char-bubble > .jar-char-bubble-body,
