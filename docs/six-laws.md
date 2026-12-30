@@ -6266,6 +6266,13 @@ keep the words, say so, and send again. Four did not, and one lost words on a su
 **The class: a failure may change what the page says, never what the person typed.** Where to look
 next: any `catch` that reads the page again, and any field emptied before the answer is in.
 
+### Law 12, again: our own example said "maybe" (2026-12-30)
+
+The first line anybody ever reads of WAKA, on its front page, was written by us, hedged, and told them what to do. **The class:
+a rule for what the writer says, and none for the lines we write in its place.** It is flat now and in the person's own voice.
+Every other line of ours was read: the rest are WAKA speaking for itself, or a sample only developers see. **Held by**
+`old-form.test.ts`, in both languages.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
