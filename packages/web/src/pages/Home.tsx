@@ -142,7 +142,7 @@ import { dropOldTyped, keepTyped, readTyped, typedOfSave } from "../lib/typed-an
 import { lineBeingAnswered } from "../lib/line-being-answered";
 import { dropConversationDrafts, leftUnsent } from "../lib/conversation-drafts";
 import { useTopOfMindRefresh } from "../lib/use-top-of-mind-refresh";
-import { useProfileListViews } from '../lib/list-view-state';
+import { atTheirOwn, useProfileListViews } from '../lib/list-view-state';
 import { useInspirationProcessing } from '../lib/use-inspiration-processing';
 import { useAuthoredSave, type AuthoredSaveIntent } from '../lib/use-authored-save';
 import { useInspirationDraft } from '../lib/use-inspiration-draft';
@@ -172,7 +172,7 @@ import { isHard } from '../lib/hard-words';
 import { useLineFromBefore } from '../lib/line-from-before';
 import { readingOf, SaidBack, SaidWhole } from '../components/SaidBack';
 import { DUR, prefersStillness } from '../lib/motion';
-import { BreathWords } from '../components/BreathWords';
+import { BreathWords, heldTogether } from '../components/BreathWords';
 import { toolName } from '../lib/tool-name';
 import { ReviewEvidence } from '../components/ReviewEvidence';
 import type { ApiSignalReviewEvidence } from '../lib/api/signals';
@@ -6587,6 +6587,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
      that made it, so where the browser wants the microphone started inside a
      gesture it stands ready in the note's bar instead, as it does after a
      wind back (`sayIntoNewNote`). */
+  const openedOverRef = useRef<string | null>(null);
   const handedRef = useRef({ screenshotIntoNewNote, sayIntoNewNote, startNewInspiration });
   useEffect(() => {
     if (!savedAsItEnded.current || phase !== 'ready' || !composerDraft.ready) return;
@@ -6598,6 +6599,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     if (phase !== 'ready' || !composerDraft.ready) return;
     const press = takeHandedToHome();
     if (!press) return;
+    if (appliedViewKey.current !== latestViewKey.current) openedOverRef.current = latestViewKey.current;
     if (press.groupId) setNoteCohortId(press.groupId);
     if (press.kind === 'photos') handedRef.current.screenshotIntoNewNote(press.files);
     else if (press.kind === 'say') handedRef.current.sayIntoNewNote();
@@ -9089,7 +9091,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
     linkedReflectionRef.current = null;
     setReflectOpen(false); setSelectedId(null); setDetachedInspiration(null);
     setSeek(desired.find ? viewNavigation.query : null);
-    setMouthOpen(desired.compose);
+    /* THE ARRIVAL A HANDED PRESS OPENED THE NOTE OVER CLOSES NOTHING (January 10 walked, 2026-12-30).
+       Home ready and its draft ready in one turn, this pass ran after the press and shut the note it had just
+       opened; the note came back a moment later, but a closed note stops the microphone, so a voice pressed in
+       a talk was an empty page. */
+    if (desired.compose || openedOverRef.current !== key) setMouthOpen(desired.compose);
+    openedOverRef.current = null;
     const finish = () => { if (current()) { appliedViewKey.current = key; appliedViewHref.current = hrefAt; restoringViewRef.current = false; canonicalizeViewRef.current = true; setViewSettled((value) => value + 1); } };
     const run = async () => {
       if (!current()) return;
@@ -9935,7 +9942,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
      over the dimmed home, growing out of whatever was pressed
      (`SavesOverlay`). */
   const savesOpen = viewNavigation.view?.open === 'saves';
-  const openSheet = useCallback(() => { raiseSheet(() => openOverHome('saves'), '.waka-days-card'); feel('light'); }, [openOverHome]);
+  const openSheet = useCallback(() => { atTheirOwn(listViews.inspirations); raiseSheet(() => openOverHome('saves'), '.waka-days-card'); feel('light'); }, [openOverHome, listViews.inspirations]);
 
   /* ═══ THE NOTE BAR'S PARTS (design E3, Writing, PhotoNote) ═══════════════
      They stood in the dock's middle group; the notepad draws them now, in a
@@ -12544,7 +12551,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                      prompt the user to chat more about it, not save it, end."
                      So a save with words is answered with a question, and
                      the act under it is the chat about it. */
-                  savedUp && keptReaction ? <span key={keptReaction} className="jar-char-bubble-reaction" lang={textLang(keptReaction)}>{keptReaction}</span> : savedUp ? savedWord : companionLine}</span></>}
+                  savedUp && keptReaction ? <span key={keptReaction} className="jar-char-bubble-reaction" lang={textLang(keptReaction)}>{heldTogether(keptReaction)}</span> : savedUp ? savedWord : companionLine}</span></>}
                 {savedUp && keptAsk ? <span className="jar-char-bubble-ask" lang={textLang(keptAsk.question)}>{keptAsk.question}</span> : null}
                 {/* ═══ CHAT WHEN THERE IS SOMETHING, SAVE WHEN THERE IS NOT ══
                     Founder, of "Quiet lately — Let's talk about it":

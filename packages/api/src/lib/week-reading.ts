@@ -28,6 +28,7 @@ import { acrossTalks, saveTalks } from './save-talks.js';
 import { allOrNone, heldBack } from './outcomes-report.js';
 import { eachOnce } from './shared-words.js';
 import { stillKept } from './tonight-line.js';
+import { together } from './together.js';
 
 type Db = ReturnType<typeof getDb>;
 
@@ -156,11 +157,10 @@ const WEEK_OFFER_REST_MS = 12 * 3_600_000;
  * so. Only an offer: it is written when they press.
  */
 export async function weekReadingOffered(db: Db, input: { profileId: string; groupId: string }): Promise<boolean> {
-  const saves = await weekSaves(db, input.profileId, input.groupId);
-  if (saves.length < WEEK_READING_MIN_SAVES) return false;
-  const [latest] = await db.select({ writtenAt: weekReadings.writtenAt }).from(weekReadings)
+  const [saves, [latest]] = await together(() => weekSaves(db, input.profileId, input.groupId), () => db.select({ writtenAt: weekReadings.writtenAt }).from(weekReadings)
     .where(and(noneTender(input.profileId, sql`${weekReadings.inspirationIds}`), eq(weekReadings.groupId, input.groupId), eq(weekReadings.profileId, input.profileId)))
-    .orderBy(desc(weekReadings.writtenAt)).limit(1);
+    .orderBy(desc(weekReadings.writtenAt)).limit(1));
+  if (saves.length < WEEK_READING_MIN_SAVES) return false;
   if (!latest) return true;
   return Date.now() - latest.writtenAt.getTime() >= WEEK_OFFER_REST_MS
     && saves.filter((save) => save.createdAt > latest.writtenAt).length >= WEEK_OFFER_NEW_SAVES;
@@ -184,12 +184,12 @@ export async function readWeekReading(db: Pick<Db, 'select'>, profileId: string,
     .where(and(noneTender(profileId, sql`${weekReadings.inspirationIds}`), eq(weekReadings.groupId, groupId), eq(weekReadings.profileId, profileId)))
     .orderBy(desc(weekReadings.writtenAt)).limit(1);
   if (!row) return null;
-  const gained = await lastGained(db, profileId, groupId);
+  const [gained, saves] = await together(() => lastGained(db, profileId, groupId), () => citedSaves(db, profileId, groupId, row.inspirationIds));
   return {
     id: row.id,
     body: row.body,
     writtenAt: row.writtenAt.toISOString(),
-    saves: await citedSaves(db, profileId, groupId, row.inspirationIds),
+    saves,
     verdict: (row.verdict as WeekReadingView['verdict']) ?? null,
     novelty: (row.novelty as WeekReadingView['novelty']) ?? null,
     newer: Boolean(gained && gained > row.writtenAt),

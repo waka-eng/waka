@@ -5,7 +5,8 @@
  * calling the real store, exposing asynchronous storage boundaries.
  * fake-indexeddb replaces `indexedDB`; `Blob` uses cloneable Node bytes.
  * `navigator.onLine` is set to say there is no network, and `matchMedia` to say
- * there is a finger, for the one case typed on the way here.
+ * there is a finger, for the one case typed on the way here. `SpeechRecognition`
+ * is the browser's ear, which jsdom has none of: it writes down what it was told.
  * `helpers/canvas-stub` and
  * `helpers/render-home` replace drawing/time, not saving or draft recovery. */
 import {act} from 'react';
@@ -22,8 +23,8 @@ import {enqueueWeekSaves,refusedSave,weekOutboxWaiting} from '../src/lib/week-ou
 import {createRoot,type Root} from 'react-dom/client';
 
 const facts=vi.hoisted(()=>({inspirations:[]}));
-const storage=vi.hoisted(()=>({hold:null as Promise<void>|null,entered:false,writeHold:null as Promise<void>|null,writeEntered:false}));
-vi.mock('../src/lib/data',async original=>({...await original<typeof import('../src/lib/data')>(),...dataMockFrom(facts)}));
+const storage=vi.hoisted(()=>({readHold:null as Promise<void>|null,hold:null as Promise<void>|null,entered:false,writeHold:null as Promise<void>|null,writeEntered:false}));
+vi.mock('../src/lib/data',async original=>{const made=dataMockFrom(facts);return {...await original<typeof import('../src/lib/data')>(),...made,loadInspirations:async()=>{await storage.readHold;return made.loadInspirations();}};});
 vi.mock('../src/lib/api',async original=>({...await original<typeof import('../src/lib/api')>(),...apiMockFrom(facts),
   fetchInspirationSaveRequest:vi.fn(async()=>{throw new ApiError({status:404,code:'save_not_found',message:'No committed save'});}),
   createInspiration:vi.fn(),fetchInspiration:vi.fn(),presignAttachment:vi.fn(),uploadToPresignedUrl:vi.fn(),fetchPrincipleStatus:vi.fn(async()=>({phase:'ready',eligible:false,signalCount:0,topOfMindCount:0,readingPaused:false})),
@@ -353,6 +354,23 @@ it('letters typed on the way from the cohort go on a line after the draft that w
   (document.activeElement as HTMLInputElement).value='typed on the way';
   world=await mountWorld(facts);
   await vi.waitFor(async()=>{await act(async()=>{});expect(field()?.value).toBe('What was there.\ntyped on the way');});
+});
+
+/* THE VOICE PRESSED IN A TALK (January 10 walked, 2026-12-30): home's arrival shut the note the press had opened,
+   which stopped the microphone it had started, and an empty note stood there instead. */
+it('a voice pressed on a talk’s page is still listening once home has arrived',async()=>{
+  const told:string[]=[];
+  class Ear{start(){told.push('start');}stop(){told.push('stop');}abort(){}}
+  vi.stubGlobal('SpeechRecognition',Ear);
+  const {handToHome}=await import('../src/lib/bar-handoff');handToHome({kind:'say'});
+  /* A slow hall: the draft on the phone is ready first, then home. */
+  storage.readHold=new Promise(done=>setTimeout(done,150));
+  world=await mountWorld(facts);
+  await vi.waitFor(async()=>{await act(async()=>{});expect(told).toContain('start');});
+  storage.readHold=null;
+  await act(async()=>{await new Promise(done=>setTimeout(done,600));});
+  expect(told).toEqual(['start']);
+  expect(document.querySelector('.waka-listening-done')).not.toBeNull();
 });
 
 /* NOBODY SIGNS IN AS AN AGENT (2026-12-29): what waited for one was never sent. */
