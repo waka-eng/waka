@@ -7,7 +7,7 @@
  * document leaves its answers on, so requests can be counted. The client and the list of
  * addresses in `pages-ahead` are the real ones. */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { FIRST_READS } from '../pages-ahead';
+import { FIRST_READS, STANDS_KEY } from '../pages-ahead';
 import { fetchCurrentViewer } from '../src/lib/api/auth';
 import { getCohortJoinPreview, listMyCohorts } from '../src/lib/api/cohorts';
 import { apiPath, postJson } from '../src/lib/api/http';
@@ -16,12 +16,12 @@ import { fetchTopOfMind } from '../src/lib/api/top-of-mind';
 import { readHomeAhead } from '../src/lib/home-ahead';
 
 const OWN = 'p-1/é'; // characters the address must carry encoded
-const ALL = ['/auth/me', ...[...FIRST_READS.home, ...FIRST_READS.week, ...FIRST_READS.join].map((path) => path.replace('{profile}', encodeURIComponent(OWN)).replace('{code}', 'AB12').replace('{locale}', 'ko-KR'))];
+const all = (stands = '') => ['/auth/me', ...[...FIRST_READS.home, ...FIRST_READS.week, ...FIRST_READS.join].map((path) => path.replace('{profile}', encodeURIComponent(OWN)).replace('{code}', 'AB12').replace('{locale}', 'ko-KR').replace('{stands}', stands))];
 const answer = () => new Response(JSON.stringify({ topOfMind: { id: 'ahead' }, inspirations: [], total: 0, signals: [], groups: [], account: { id: 'a' }, profile: { id: OWN } }), { status: 200 });
 const sent = vi.fn(async (_url: string) => answer());
 let now = 0;
-const leave = (made: () => Promise<Response> = async () => answer()) => {
-  window.__wakaAsked = { at: now, sent: Object.fromEntries(ALL.map((path) => [apiPath(path), made()])) };
+const leave = (made: () => Promise<Response> = async () => answer(), stands = '') => {
+  window.__wakaAsked = { at: now, sent: Object.fromEntries(all(stands).map((path) => [apiPath(path), made()])) };
   for (const one of Object.values(window.__wakaAsked.sent)) one.catch(() => undefined);
 };
 beforeEach(() => { now = 1_000; vi.stubGlobal('window', { location: { href: 'https://waka.example/' }, dispatchEvent: vi.fn() }); vi.stubGlobal('fetch', sent.mockClear()); vi.spyOn(performance, 'now').mockImplementation(() => now); });
@@ -33,6 +33,13 @@ it('every address the document asks is one its page asks, word for word, and non
   expect(sent).not.toHaveBeenCalled();
   await fetchTopOfMind({ profile: OWN }); // the next look is its own
   expect(sent).toHaveBeenCalledTimes(1);
+});
+it('with a line that stands first here the reading is still asked once', async () => {
+  const id = '0b8d8f0e-5f0a-4c55-9d27-2f1f3f1c9a10';
+  vi.stubGlobal('localStorage', { getItem: (key: string) => (key === `${STANDS_KEY}${OWN}` ? JSON.stringify({ id, mark: 'm', days: ['2026-12-30'] }) : null) });
+  leave(undefined, `&stands=${id}`);
+  readHomeAhead(OWN); await vi.waitFor(() => expect(Object.keys(window.__wakaAsked!.sent).filter((url) => url.includes("top-of-mind"))).toEqual([]));
+  expect(sent).not.toHaveBeenCalled();
 });
 it('another profile’s read never takes it', async () => {
   leave();
