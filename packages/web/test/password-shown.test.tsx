@@ -25,7 +25,7 @@ afterEach(() => { act(() => root.unmount()); host.remove(); });
 
 it.each([['/login', 'current-password'], ['/login?signup=1', 'new-password']])('on %s: shown and hidden by one word, and known to a password manager', async (path, kind) => {
   await act(async () => root.render(<MemoryRouter initialEntries={[path]}><LoginPage /></MemoryRouter>));
-  await act(async () => (host.querySelector<HTMLButtonElement>('[aria-controls="login-panel"]') ?? [...host.querySelectorAll('button')].find(one => one.textContent === '다른 방법')!).click());
+  await act(async () => (host.querySelector<HTMLButtonElement>('[aria-controls="login-panel"]') ?? [...host.querySelectorAll('button')].find(one => one.textContent === '이메일로 계속하기')!).click());
   const field = () => host.querySelector<HTMLInputElement>('input[name="password"]')!;
   expect([field().autocomplete, host.querySelector<HTMLInputElement>('input[name="email"]')!.autocomplete]).toEqual([kind, 'username']);
   expect(host.querySelector('[data-act="show-password"]'), 'a word with nothing to show').toBeNull();

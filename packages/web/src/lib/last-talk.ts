@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import { fetchLastTalk, type LastTalk } from './api/conversations';
-import { openingDay } from './lines-read';
+import { openingDay } from './opening-day';
 import { whenInFront } from './line-met';
 
 /** Home stands this long first, so its first load waits for nothing. */
