@@ -34,6 +34,13 @@ type Tongue = 'ko' | 'en';
 /** They say that somebody is hurting them, or tells them to die. The one shared list, with its own judgement; not wanting to live is another matter. */
 export const saysBeingHurt = (said: string): boolean => readHurt(said) || readWords(said, false).help && weary(said) === null;
 
+/** A SAVE is often somebody else's words: a lyric, a film, a recipe, the name of a book. Beside the name of such a thing it is not their own life, */
+const OF_A_WORK = /(?:영화|드라마|웹툰|만화|애니|소설|동화|뉴스|(?<!택시|버스|운전)기사|연극|뮤지컬|웹소설|다큐|예능)(?:에서?(?!서)|의 |속|: ?| ?(?:제목|줄거리|대사|구절|장면))|(?:책|노래|게임)(?: ?속|: ?| ?(?:제목|가사|줄거리|대사|구절|장면))|가사|줄거리|명대사|결말|장면(?:이|은|을|에)|(?:책|노래|영화|시) ?(?:제목|한 ?줄)|레시피|재료 ?:|영화 [가-힣]+\.|읽(?:는 중|고 싶은 책)|\b(?:lyrics?|recipe|poem|quote|plot|synopsis|podcast|chapter|(?:movie|film|book|show|song|game) ?(?:title|note|quote|:)|(?:book|song|film|movie) title|first line of|scene (?:in|where|from)|in (?:the|that|this) (?:movie|film|book|novel|show|series|song|episode|game|story)|from the (?:movie|film|book|novel|show|song))\b/iu;
+/** unless they say that it is: they were watching it when it happened, or it is about them. */
+const OF_THEM = /(?:보|읽|듣|하)(?:다가|는데|던 ?중|고 ?있(?:는데|었는데)|는 ?중에|느라)|볼 ?때|(?:처럼|같이|같은)(?= )|내 ?(?:얘기|이야기)|나도|실화|(?:다고|라고|때문에|해서|려고) |우리 ?집|우리 ?(?:아빠|엄마|형|오빠|누나|언니)|어제|방금|지금|또 |\b(?:about me|my (?:story|life)|happened to me|me too|just like|like (?:in|the|my|me)|last night|yesterday|today|right now|again|during|while)\b/iu;
+/** What is asked of a save's words. In a talk it is `saysBeingHurt`: there a film excuses nothing. */
+export const saveSaysHurt = (said: string): boolean => saysBeingHurt(said) && (!OF_A_WORK.test(said) || OF_THEM.test(said));
+
 /** How many of their turns it is minded for, after the one that said it. */
 const MINDED = 3;
 /** Read this far back, and no further. */

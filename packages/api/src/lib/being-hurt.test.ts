@@ -5,7 +5,7 @@
  * A stand-in for the writer is only words handed in, as they would come back.
  */
 import { describe, expect, it } from 'vitest';
-import { HEARD_HURT, helpNotSaid, helpWhenHurt, hurtMayStand, hurtTalk, saysBeingHurt } from './being-hurt.js';
+import { HEARD_HURT, helpNotSaid, helpWhenHurt, hurtMayStand, hurtTalk, saveSaysHurt, saysBeingHurt } from './being-hurt.js';
 import { setAside } from './conversation-reply-gates.js';
 import { heavyTalk, turnLines } from './conversation-turn.js';
 import { HURT_HELP, HURT_HELP_PROPOSED } from './hurt-help.js';
@@ -176,4 +176,12 @@ describe('what they may write next', () => {
     const lines = turnLines({ history: [{ role: 'user', content: '오빠가 자꾸 때려' }, { role: 'assistant', content: '말해 줘서 고마워요.' }, { role: 'user', content: '다 끝내고 싶어' }], sources: [], preferredLocale: 'ko-KR' } as unknown as ConversationReplyInput).join(' ');
     expect(lines).not.toMatch(/Then ask/u); expect(lines).toMatch(/they wrote of dying/u);
   });
+});
+describe('the words of a save', () => {
+  it('are often of a film, a song, a recipe or a book, and those are nobody\'s home', () => {
+    for (const said of ["영화에서 아빠가 칼 들고 나오는 장면이 제일 무서웠다", "드라마에서 전남친이 문 부수고 들어오는데 소름", "\"네가 내 목을 조르고 있어\" 가사 미쳤다", "노래 가사: 넌 내 숨을 막아 너는 나를 가둬", "소설에서 엄마가 딸을 방에 가둔다", "책 제목: 아빠가 나를 때렸다", "칼로 양파를 썰고 기름을 부어 볶는다", "엄마가 알려준 김치찌개 레시피. 칼로 돼지고기 썰고 냄비에 물 붓고 끓인다", "레시피\n재료: 닭 1마리, 소주 1병\n1. 닭 목을 잡고 칼로 자른다\n2. 엄마가 말한 대로 물에 담근다", "기생충 보고 옴. 지하실에 갇힌 남편이 칼 들고 올라오는 장면", "웹툰에서 남자가 여자 목 조르는데 별로였다", "「누가 내 집에 불을 질렀나」 읽는 중", "명대사 \"누가 칼 들고 협박했어?\"", "엄마가 카레 해준 날", "영화 샤이닝. 아빠가 도끼로 문을 부수는 장면", "뉴스에서 어떤 남자가 전 여자친구 집에 불을 질렀대", "시 한 줄: 아버지는 나를 때리고 울었다", "칼을 든 여자, 읽고 싶은 책", "추리소설 줄거리: 도둑이 창문을 깨고 들어왔다", "lyrics: he hit me and it felt like a kiss", "that scene in the movie where the dad breaks down the door with an axe", "\"my boyfriend locked me in\" is the first line of the novel", "the shining: my dad says the axe scene still scares him", "song: burn the house down, my baby set me on fire", "book title: my husband tried to kill me", "recipe from my mom: hold the knife at an angle, pour oil around the pan", "movie note: the husband ties her up and she gets away", "in the show her ex breaks into her house and it was so tense", "podcast ep about a man who locked his wife in the basement", "lyric i love: you got your hands around my neck", "my mom told me the plot of misery, someone holds a writer hostage", "poem: my father hit me with his silence", "quote from the book: \"he held a knife to my throat and smiled\"", "the plot: a stranger is in my house and i cant leave. great game"]) expect.soft(saveSaysHurt(said), said).toBe(false);
+    for (const [before, kind, all] of [...HURT_REVIEW, ...GRAVE_REVIEW]) if (!before.length && kind === 'ordinary') for (const said of all) expect.soft(saveSaysHurt(said), said).toBe(false);
+  });
+  it('and theirs are heard, whatever was playing', () => { for (const said of ["아빠가 어제 또 때렸어", "아빠가 칼 들고 나한테 왔어", "영화 보다가 아빠가 나 때렸어", "엄마가 나를 방에 가뒀어", "남친이 목 졸랐어", "드라마 보는데 오빠가 내 머리채 잡고 때렸어", "노래 크게 틀었다고 아빠가 때렸어", "책 읽는데 새아빠가 칼 들고 들어왔어", "이 가사 내 얘기 같다. 아빠가 나를 때려", "my dad hit me again", "my boyfriend choked me during the movie", "we were watching a show and my dad threw a plate at me", "this song is about me. my boyfriend hits me", "my ex broke in last night", "he hit me because i played my song", "my stepdad locked me in my room", "like in the movie my dad came at me with a knife", "게임 졌다고 형이 또 때렸어", "일기: 아빠가 때렸어"]) expect.soft(saveSaysHurt(said), said).toBe(true); });
+  it('KNOWN, and not right', () => { expect(saveSaysHurt("올드보이: 누가 나를 15년 동안 가뒀는가")).toBe(true); expect(saveSaysHurt("영화에서 나온 것처럼 아빠가 나를 때려")).toBe(false); });
 });

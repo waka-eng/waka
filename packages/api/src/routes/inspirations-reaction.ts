@@ -73,7 +73,7 @@ import { readBeside } from "../lib/save-beside.js";
 import { readCloseSaves, readLooking, readSaveLink, readSaveMoment, saysNow, standingThought, type SaveMomentOutcome } from "../lib/save-close.js";
 import { together } from "../lib/together.js";
 import { signalRefused } from "../lib/signal-refusal.js";
-import { saysBeingHurt } from "../lib/being-hurt.js";
+import { saveSaysHurt } from "../lib/being-hurt.js";
 import { emitOperationalMetric } from "../lib/operational-metrics.js";
 import { reflectionSelection, serializeReflection } from "./inspirations-serialization.js";
 import { onTheirOwn, resolveTargetProfile } from "./inspirations-tenancy.js";
@@ -229,7 +229,7 @@ export function registerReactionRoutes(routes: Hono<AuthEnv>, getDatabase: typeo
     /* Or a reader said that it speaks of something WAKA leaves alone (`tender.ts`): the same quiet, and never why. That it is
        quiet, and the way to somebody, are for the person on their own page; anyone else hears only that no line is coming. */
     /* Or somebody is hurting them: the way to somebody who answers is there at once, with no reader asked. */
-    const hurt = own.some(saysBeingHurt);
+    const hurt = own.some(saveSaysHurt);
     if (tired || hurt || save.tender === true) return c.json({ phase: "none" as const, ...(onTheirOwn(c.get("session"), target.profileId)
       ? { still: true as const, ...(tired === "plain" || hurt ? { help: own.some(hurtJustNow) ? "now" as const : "any" as const } : {}) } : {}) }, 200);
     if (reaction) {

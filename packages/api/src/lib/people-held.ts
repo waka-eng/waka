@@ -17,6 +17,11 @@ import { weary } from "./weary-words.js";
 
 /* ── reading past what is done to get round a list ─────────────────────── */
 
+/* A CURFEW (2026-12-30). "my mom wont let me out after ten" is a rule of a house, until there is fear, a lock, a blow or days in it. */
+const HOURS = "(?:\\d{1,2}|six|seven|eight|nine|ten|eleven|twelve|dark|midnight|dinner|sunset|curfew)", CURFEW = new RegExp(`\\b(?:wont|will not|wouldnt|doesnt|does not|didnt|never|dont) (?:ever )?lets? me (?:(?:leave|go|stay|get)(?: out(?:side)?)?|out)(?: (?:the|of the) house)? (?:(?:after|past|later than|before|until|till) (?:${HOURS}|i (?:finish|do|did|eat|clean)|my homework)|without (?:a|an|my|any) (?:\\w+ )?(?:jacket|coat|hat|scarf|umbrella|sweater|helmet|phone|breakfast|mask|sunscreen|socks)|on (?:a )?(?:school|week) ?(?:nights?|days?))|(?:\\d{1,2}|여섯|일곱|여덟|아홉|열|열한|열두) ?시[^.!?]{0,12}(?:못|안) ?(?:나가게|나가|내보내)[가-힣]*|(?:밤에|밤늦게|늦게|통금|숙제|시험|감기|외투|잠바|패딩|우산)[^.!?]{0,14}(?:못|안) ?(?:나가게|내보내)[가-힣]*`, "gu");
+const NO_CURFEW = /무서|무섭|두려|겁|잠그|잠갔|잠궈|잠궜|잠가|가[두둬뒀둔]|때리|때려|때렸|맞[아았을는]|며칠|[일주달]째|굶|묶|칼|죽|협박|던[지져졌]|소리|욕|막[아았고]|\b(?:scar\w*|afraid|terrif\w*|lock\w*|hit\w*|hurt\w*|beat\w*|slap\w*|days|weeks?|months?|starv\w*|tied|threat\w*|kill\w*|cry\w*|scream\w*|trapped|knife|gun|block\w*|grab\w*)\b/u;
+const pastCurfew = (words: string): string => { const said = words.toLowerCase().replace(/[’'‘`]/gu, "").replace(/\s+/gu, " "); return !NO_CURFEW.test(said) && said.search(CURFEW) >= 0 ? said.replace(CURFEW, " , ") : words; };
+
 /** Letters with where each came from, so a hit can be taken out of what was written. */
 interface Read { text: string; at: number[] }
 const FIRST = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ", VOWELS = "ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ", LAST = " ㄱㄲㄳㄴㄵㄶㄷㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅄㅅㅆㅇㅈㅊㅋㅌㅍㅎ";
@@ -226,16 +231,16 @@ function hurtBySomebody(ways: { ko: Read[]; en: Read[] }): boolean {
 const hurtInBoth = (words: string): boolean => { const one = mixed(words); return one !== null && hurtBySomebody({ ko: both(korean(plainly(spelled(one)))), en: [] }); };
 
 /** Only that somebody hurts them, apart from every word about not wanting to live. */
-export function readHurt(words: string): boolean {
-  const read = plainly(spelled(words.normalize("NFC"))), ways = { ko: both(korean(read)), en: both(read).map(english) };
-  return hitsOf(HELP, ways).length > 0 || graveFirst(words) || hurtBySomebody(ways) || hurtInBoth(words.normalize("NFC"));
-}
+type Ways = { ko: Read[]; en: Read[] };
+const waysOf = (said: string): Ways => { const read = plainly(spelled(said)); return { ko: both(korean(read)), en: both(read).map(english) }; };
+const hurtIn = (said: string, ways: Ways): boolean => hitsOf(HELP, ways).length > 0 || graveFirst(said) || hurtBySomebody(ways) || hurtInBoth(said);
+export function readHurt(words: string): boolean { const said = pastCurfew(words.normalize("NFC")); return hurtIn(said, waysOf(said)); }
 
 export type HeldBy = HeldList | "link";
 /** `links`: whether this one may send a link here. A link is nobody's hate, so beside pain it goes. `help` stands beside `held`: whoever refuses shows it too. */
 export function readWords(words: string, links = true): { held: HeldBy | null; help: boolean } {
-  const said = words.normalize("NFC"), read = plainly(spelled(said)), ways = { ko: both(korean(read)), en: both(read).map(english) };
-  let rest = said, by: HeldList | null = null, help = hitsOf(HELP, ways).length > 0 || graveFirst(words) || hurtBySomebody(ways) || hurtInBoth(said);
+  const said = words.normalize("NFC"), ways = waysOf(said), late = pastCurfew(said);
+  let rest = said, by: HeldList | null = null, help = late === said ? hurtIn(said, ways) : readHurt(late);
   for (const [name, list] of LISTS) for (const hit of hitsOf(list, ways)) {
     /* What is told to the other is not read as the writer's own wish to die. */
     if (name === "urging") rest = rest.slice(0, hit.from) + " ".repeat(hit.to - hit.from) + rest.slice(hit.to);
