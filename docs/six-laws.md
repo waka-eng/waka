@@ -5237,8 +5237,10 @@ waits on the second dot and never opens home. How many is never said, nobody els
 - **Nothing takes a press's place while it is on its way.** Home's return to its first line ran
   out in the middle of one, and the first line flashed up between the two.
 
-**Held by** `brought-back`, `program-month-on`, `earlier-statement`, `top-of-mind-first`. **Look
-next** at the face on the corner of a long thought at 320 (`LineReactions`): it stands on the right.
+**Held by** `brought-back`, `program-month-on`, `earlier-statement`, `top-of-mind-first`. The face
+on the corner of a thought (`LineReactions`) was measured too: however long the thought, it stops
+under Settings at 320 and 390, and a press on the face is its own. **Look next** at anything new that
+makes a bubble taller.
 
 ## How to use this
 
