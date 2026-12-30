@@ -58,6 +58,14 @@ it('stops the queue when the budget runs out, without retrying', async () => {
   expect(signed, 'the queue kept asking after the budget ran out').toBeLessThanOrEqual(2 + 3);
 });
 
+it('ten chosen on a talk’s page are each saved with that talk, and one the network would not take waits with it', async () => {
+  const kept: unknown[] = [];
+  vi.mocked(createInspiration).mockImplementation(async (input) => { if (input.attachments![0]!.name === '3.png') throw new ApiError({ status: 503, message: 'Busy' }); return { id: 'one' } as Awaited<ReturnType<typeof createInspiration>>; });
+  await bringInImports({ files: Array.from({ length: 10 }, (_, n) => photo(`${n}.png`)), door: 'photos', profileId: 'p1', signal: new AbortController().signal, onLanded: () => undefined, onUnsent: async (save) => { kept.push(save.fromMoment); }, fromMoment: 'm-1' });
+  expect(new Set(vi.mocked(createInspiration).mock.calls.map(([input]) => input.fromMoment))).toEqual(new Set(['m-1']));
+  expect(kept).toEqual(['m-1']);
+});
+
 it('retries a failed save under the same request id, without uploading again', async () => {
   let saves = 0;
   vi.mocked(createInspiration).mockImplementation(async (_input, options) => {

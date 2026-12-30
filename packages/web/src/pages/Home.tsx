@@ -5877,6 +5877,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /* Preload the One-by-one reader chunk whenever the user belongs to a cohort. */
   const [noteInCohort, setNoteInCohort] = useState(false);
   const [noteCohortId, setNoteCohortId] = useState<string | null>(null);
+  /* THE TALK WHOSE PAGE A PHOTO OR A VOICE NOTE WAS TAKEN FROM (January 10 walked,
+     2026-12-30): it stands on that page afterwards, as a typed line does. */
+  const [noteMomentId, setNoteMomentId] = useState<string | null>(null);
   const activeCohortSeat = useMemo(() => {
     if (!cohort.seats.length) return null;
     if (noteCohortId) {
@@ -5886,7 +5889,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     const now = Date.now();
     return cohort.seats.find((s) => momentAt(s.moments, now) !== null) ?? cohort.seats[0]!;
   }, [cohort.seats, noteCohortId]);
-  useEffect(() => { if (!mouthOpen) { setNoteInCohort(false); setNoteCohortId(null); } }, [mouthOpen]);
+  useEffect(() => { if (!mouthOpen) { setNoteInCohort(false); setNoteCohortId(null); setNoteMomentId(null); } }, [mouthOpen]);
   const [leaveAsking, setLeaveAsking] = useState(false);
   const leaveAskingRef = useRef(leaveAsking); leaveAskingRef.current = leaveAsking;
   useEffect(() => { if (!mouthOpen) setLeaveAsking(false); }, [mouthOpen]);
@@ -6236,14 +6239,14 @@ const RETRY_READ_LIMIT_MS = 20_000;
     if (composerDraft.startFresh()) draftRef.current = '';
   };
   freshNoteFromHomeRef.current = freshNoteFromHome;
-  const screenshotIntoNewNote = (files: File[]) => {
+  const screenshotIntoNewNote = (files: File[], fromMoment?: string) => {
     /* MORE THAN ONE NOTE HOLDS ARE EACH THEIR OWN SAVE (rehearsal, 2026-12-28).
        Ten screenshots of a day opened one note holding ten, and a note takes
        six: Save stood dead, and why was only in a title no phone shows. They
        come in as the first ones do, and as the week page has always split
        them (`week-outbox`). */
-    if (files.length > KEEP_FILE_LIMIT && storageScope && !importAbort.current) { startImport(files, 'photos'); return; }
-    freshNoteFromHome(); startNewInspiration(); void addInspirationFiles(files);
+    if (files.length > KEEP_FILE_LIMIT && storageScope && !importAbort.current) { startImport(files, 'photos', undefined, fromMoment); return; }
+    freshNoteFromHome(); startNewInspiration(); if (fromMoment) setNoteMomentId(fromMoment); void addInspirationFiles(files);
   };
   /** What was dragged or pasted in: a picture goes through the picture
       button's door, anything else through the note's file button's door, so
@@ -6445,7 +6448,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   };
   const heapAway = () => { heap.current?.clear(); heap.current = null; };
   useEffect(() => heapAway, []);
-  const startImport = (files: File[], door: ImportDoor, letGo?: { x: number; y: number }) => {
+  const startImport = (files: File[], door: ImportDoor, letGo?: { x: number; y: number }, fromMoment?: string) => {
     if (!storageScope || importAbort.current) return;
     answerImport(door);
     const controller = new AbortController(); importAbort.current = controller;
@@ -6454,7 +6457,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     setImportRun('bringing'); setImportNotice(null); setImportLanded(false);
     const flights: Promise<void>[] = [], first = noneSavedRef.current;
     let newest: ApiInspiration | null = null;
-    void bringInImports({ files, door, profileId: storageScope.profileId, signal: controller.signal,
+    void bringInImports({ files, door, profileId: storageScope.profileId, signal: controller.signal, fromMoment,
       /* A picture the network would not take waits as any save does. */
       onUnsent: save => enqueueWeekSaves(storageScope, [save], null), onLanded: (made, from) => {
       newest = made;
@@ -6601,8 +6604,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
     if (!press) return;
     if (appliedViewKey.current !== latestViewKey.current) openedOverRef.current = latestViewKey.current;
     if (press.groupId) setNoteCohortId(press.groupId);
-    if (press.kind === 'photos') handedRef.current.screenshotIntoNewNote(press.files);
-    else if (press.kind === 'say') handedRef.current.sayIntoNewNote();
+    if (press.kind === 'photos') handedRef.current.screenshotIntoNewNote(press.files, press.momentId);
+    else if (press.kind === 'say') { handedRef.current.sayIntoNewNote(); if (press.momentId) setNoteMomentId(press.momentId); }
     else {
       /* TYPED WHILE HOME WAS COMING, OVER WORDS ALREADY THERE (2026-12-29):
          they go on the line after them. They were thrown away. */
@@ -6853,7 +6856,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         await composerDraft.flush().catch(() => undefined);
         const receipts = new Map(composerDraft.current.current.media.map(item => [item.id, item.uploaded]));
         const files = initialMedia.map(item => ({ ...item, uploaded: item.uploaded ?? receipts.get(item.id) }));
-        await enqueueWeekSaves(memoryScope, [{ text, media: files, ...(arrivedVia ? { arrivedVia } : {}) }], inCohort);
+        await enqueueWeekSaves(memoryScope, [{ text, media: files, ...(arrivedVia ? { arrivedVia } : {}), ...(noteMomentId ? { fromMoment: noteMomentId } : {}) }], inCohort);
         if (composerEpoch.current !== epoch) return;
         await leaveForTheLine(submittedReference, text, files.flatMap(item => item.uploaded ? [item.uploaded.key] : []));
       };
@@ -6869,7 +6872,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
           await wait(); return;
         }
       }
-      const input = inspirationBody(text, submittedMedia, arrivedVia);
+      const input = inspirationBody(text, submittedMedia, arrivedVia, noteMomentId ?? undefined);
       if ((input.attachments?.length ?? 0) > KEEP_FILE_LIMIT) throw new DraftProblem('worldComposerTooManyFiles');
       await keepDraft();
       if (late) { await wait(); return; }
@@ -6886,7 +6889,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       if (composerEpoch.current === epoch) sayMouthProblem(draftProblem(reason, 'worldComposerSaveFailed'));
     }
     finally { window.clearTimeout(patience); if (composerEpoch.current === epoch) { preparingInspirationRef.current = false; setPreparingInspiration(false); setUploadingMediaId(null); } }
-  }, [inspirationSave.pending, inspirationSave.busy, inspirationSave.start, composerDraft, recording.phase, say, shareArrived, chatPasted]);
+  }, [inspirationSave.pending, inspirationSave.busy, inspirationSave.start, composerDraft, recording.phase, say, shareArrived, chatPasted, noteMomentId]);
 
   /* ═══ A VOICE NOTE IS SAVED BY THE PRESS THAT ENDS IT (2026-12-30) ═══ Done
      closed the listening and Save stood under it, one press more for the same
