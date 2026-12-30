@@ -5596,11 +5596,11 @@ of seven marks over the bar read as a second bar. **The rule, for every bubble o
 
 - **In the bubble: what kind of thing it is, and the words. Nothing else.** No line, row or icon. A press on the words
   still goes where the words go.
-- **Under WAKA: everything that is pressed**, in one place that never moves (`UnderWaka`). At one hand, where it came
-  from; at the other, sending it, or answering it when it asks. What they felt is curved under WAKA like a smile. An
-  answer in words is an outline there, since the dark is where it stands.
+- **Under WAKA: everything that is pressed**, in one place that never moves (`UnderWaka`). What they felt is curved
+  under WAKA like a smile. An answer in words is an outline there, since the dark is where it stands. (What stood at
+  WAKA's two hands went the same afternoon: the next entry.)
 - **It is not a second bar** because the bar is a straight row of plates and this is a curve with no plates, in WAKA's
-  light, quieter than the thought. Pressed, a face is lit where it is and the others go quiet: nothing moves.
+  light, quieter than the thought.
 - **The faces are WAKA's own** (`Face`), where they were the phone's emoji. They are named until they have been pressed
   on two different days, and always to a reader.
 - **Every bubble says its kind in one small line**, by what the code knows: 요즘 드는 생각, 또 드는 생각, 생각해 볼 질문,
@@ -5612,8 +5612,7 @@ of seven marks over the bar read as a second bar. **The rule, for every bubble o
 
 **Judged, and left in the bubble:** the two inspirations a person picks between (`PairToFind`) are what is being asked
 about, and the field they correct a sentence in is the sentence. A question has Answer where Share stands: it is to be
-answered and not shown. The picture of home keeps the words and WAKA, and none of this. On a phone the principles' star
-stands beside the gear, since WAKA's hand took its place.
+answered and not shown. The picture of home keeps the words and WAKA, and none of this.
 
 It replaces the row under the hairline (2026-10-15), the mark on the bubble's corner and the five behind a mark on
 small screens (2026-12-29). **Held by** `bubble-spec`, `line-reactions-home`, `home-line-alone`, `picture-of-home`.
@@ -5636,6 +5635,33 @@ is not offered.
 **Judged, and left:** a public page already holds a label and words, with its one door at the foot. Past chats is a list
 and has no bubble. On the program page WAKA stands beside a question in a card: that is a form with a notice in it, and
 nothing there is WAKA's sentence. What only reports ("저장한 게 조금 모이면…", "그 내용을 불러오지 못했어요") has no label, as above.
+
+### Law 5 and Law 7, the same afternoon: a reaction belongs to its thought, and what is seldom pressed is not on show (2026-12-30)
+
+> *"once they have selected one of the reactions, I think the reaction to be like tied to like go to the top right of
+> the speech bubble and be gone. … it's okay that it's like a text appears below after they react, but like it should
+> disappear after a while … the reactions shouldn't stay there after the user reacted."*
+> *"I feel like the text under 공유 and 이 메모에서 is I don't like it that much. Also, I don't like it being so visible at
+> all times, because especially when the star for the principles appeared, like we're gonna have to use that right space
+> … find a more subtle way to provide these two options. Also, I don't like the term 이 메모에서."*
+> *"every time I tap onto character to look at a different message, I do feel like the reaction should kind of animate
+> back in and back out, because then it feels so static and not feel like this reaction is tied to this specific top of
+> mind or thought that the character is having."*
+
+The faces and the two hands stood still while the thought over them changed, so they read as furniture of the page and
+not as something about that thought. **The class: what is about one thing, drawn as if it were about the screen.**
+
+- **WAKA holds the five out for one thought.** They come out of WAKA after its words and go back in before the next's.
+- **Pressed, the face goes to that bubble's corner**, round the words and never over them, and the other four go back
+  in. It stands there whenever that thought does. Pressed there, it is taken back.
+- **WAKA's answer is one short sentence, and it goes by itself.** One that did not arrive stays until it is pressed again.
+- **Where a thought came from is behind its label** ("요즘 드는 생각 ›"), and **sending it is on that page**, headed
+  "이런 영감에서 나왔어요". Seven ways were drawn. A question has no way to be sent: it is to be answered.
+- **WAKA's sides are free**, so the principles' star is back at its right on every screen.
+
+It replaces the lit face among quiet ones and WAKA's two hands, both of that morning. **Held by** `line-reactions`,
+`line-reactions-home`, `picture-of-home`, `reading-bubble-text`. **Look next** at the kinds with no faces yet, and at
+any row whose words would be the same whatever stood above it.
 
 ### Law 12, again: that two are alike is not a thought (2026-12-30)
 

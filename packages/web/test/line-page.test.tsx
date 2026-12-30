@@ -75,7 +75,7 @@ describe('what it came from, then what WAKA made of it, then one question', () =
   /* The words over them wore the mark of a menu, and could not be pressed (2026-12-29). */
   it('the words over them have no mark that looks like a press', async () => {
     await draw();
-    expect($('.waka-line-title')?.textContent).toBe('Your inspirations');
+    expect($('.waka-line-title')?.textContent).toBe('From these inspirations');
     expect($('.waka-line-title svg')).toBeNull();
   });
 
@@ -259,9 +259,9 @@ describe('what home says first, and what comes after', () => {
    (founder, 2026-12-28, of a question with the same question in other words under it) */
 describe('a row says what pressing it gives', () => {
   const home = source('pages/Home.tsx'), rows = [
-    ...home.matchAll(/<BubbleFoot locale=\{locale\} row=\{[\s\S]*?\/>/g), ...home.matchAll(/ row=\{(?:entryRow|guessAsks)[\s\S]*?\/>/g),
-    ...home.matchAll(/const (?:pageRow|entryRow|goOn) = [\s\S]*?;\n/g), ...source('components/PairToFind.tsx').matchAll(/<BubbleFoot locale=\{locale\} row=\{[^\n]*/g),
-    ...source('components/ReadingBubbleText.tsx').matchAll(/const shown[^\n]*/g), ...source('components/ReadingBubbleText.tsx').matchAll(/<Hands left=\{\{[^\n]*/g),
+    ...home.matchAll(/ (?:row|page|open)=\{(?:entryRow|guessAsks|pageRow|\{ label)[\s\S]*?\/>/g), ...home.matchAll(/<BubbleFoot row=\{[\s\S]*?\/>/g), ...home.matchAll(/ open=\{(?:[^{}]|\{[^{}]*\})*\}/g), ...source('components/PairToFind.tsx').matchAll(/ open=\{(?:[^{}]|\{[^{}]*\})*\}/g), ...source('components/ReadingBubbleText.tsx').matchAll(/export const fromRow[^\n]*/g),
+    ...home.matchAll(/const (?:pageRow|entryRow|goOn) = [\s\S]*?;\n/g),
+    ...source('components/ReadingBubbleText.tsx').matchAll(/const shown[^\n]*/g),
   ].map(match => match[0]);
   const keys = [...new Set(rows.flatMap(row => [...row.matchAll(/'(world\w+)'|"(world\w+)"/g)].map(match => (match[1] ?? match[2])!)))];
 

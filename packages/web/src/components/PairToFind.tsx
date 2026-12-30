@@ -27,7 +27,7 @@ import { textLang } from '../lib/text-lang';
 import { useClearBelow, type MakeWay } from '../lib/clear-below';
 import { BreathWords } from './BreathWords';
 import { LineSave, OwnSave } from './GroundSaves';
-import { BubbleFoot } from './ReadingBubbleText';
+import { BubbleOf } from './ReadingBubbleText';
 
 /** The press is seen, and the two have gone. */
 const LEAVE_MS = DUR.spring;
@@ -79,17 +79,17 @@ export function PairToFind({ game, onPick, onAway, locale, makeWay, onTogether }
      the row that took its place. */
   useEffect(() => {
     if (met && pressedNow.current && (document.activeElement === document.body || document.activeElement === null))
-      (bubble.current?.closest('.jar') ?? document).querySelector<HTMLElement>('.waka-hand[data-hand="from"]')?.focus({ preventScroll: true });
+      (bubble.current?.closest('.jar') ?? document).querySelector<HTMLElement>('.jar-char-bubble-door')?.focus({ preventScroll: true });
   }, [met]);
 
   return <div className="jar-char-bubble" data-jar-chrome="1" data-jar-interactive="1">
     <span ref={bubble} className="jar-char-bubble-body">
-      <span className="jar-char-bubble-of">{t(locale, 'kindPair')}</span>
+      <BubbleOf open={met ? { label: t(locale, 'worldLineTogether'), run: onTogether } : undefined}>{t(locale, 'kindPair')}</BubbleOf>
       {met ? null : <OwnSave save={own} locale={locale} leaving={leaving !== null} />}
       <span id={question} className="jar-char-bubble-reading waka-pair-says" data-leaving={leaving ? '' : undefined}>
         {met ? <><span key="said">{t(locale, picked === joined.id ? 'pairSame' : 'pairMine')} </span><span key="why" lang={textLang(pair.pair.why)}>{pair.pair.why}</span></> : <BreathWords text={t(locale, 'pairAsk')} />}
       </span>
-      {met ? <BubbleFoot locale={locale} row={{ at: 'from', label: t(locale, 'worldLineTogether'), run: onTogether }} />
+      {met ? null
         : <span role="group" aria-labelledby={question} className="waka-pair-pick">
           {pairSides(pair).map(save => <LineSave key={save.id} save={{ id: save.id, words: save.words, photoId: save.photoId, savedAt: save.savedAt }} locale={locale} onOpen={press}
             className={leaving ? save.id === leaving ? ' waka-pair-picked' : ' waka-pair-goes' : ''} />)}
