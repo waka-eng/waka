@@ -44,6 +44,15 @@ export const MODEL_BUDGET_WINDOW_MS = 60 * 60 * 1_000;
  * time anyone waits is said to be (`later`, `routes/inspirations-reaction.ts`): home
  * says it is saved, and brings the thought another time.
  *
+ * WHAT ORDER CANNOT DO (January 10 walked, 2026-12-30). Two of five said something to WAKA
+ * right after ten pictures and were answered an hour later. The reply was already first in
+ * line; the sixty were gone, spent on the pictures before anything was said. So it is not an
+ * order but a few starts held back: work nobody is waiting on would stop at about fifty, and
+ * the last ten be for a reply and the thought about a save. The queue's head would have to
+ * say whether it is waited on (`waited_on` is in `rankedRunnableJobs` and not in the head),
+ * and `drain` would check the lower number when it is not. No limit rises, and ten pictures
+ * read a little later. Not done: it takes ten from everybody's readings, so it is a choice.
+ *
  * A module constant and not an environment variable, for the same reason the
  * generation model is pinned in code: a budget that can be raised without a
  * diff is a budget that gets raised at 2am by whoever is being paged, and the

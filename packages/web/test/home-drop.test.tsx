@@ -17,6 +17,8 @@
  *   - a file that is not a picture goes through the note's file button's
  *     door: a PDF is taken, and what that button refuses is refused with
  *     its line, on its tile;
+ *   - more than one note holds, dropped at once, is a heap: each piece its own
+ *     save, and no note opens (what WAKA does with it: `give-to-waka.test.ts`);
  *   - words dragged in open the notepad with those words;
  *   - a drag begun inside the window is not an arrival; a touch-only device
  *     is not listened to; and the sheet draws no box or words for the drop.
@@ -104,6 +106,21 @@ it('opens the notepad with a picture dropped anywhere on home, the caret ready f
   expect(world!.container.querySelector('.jar-inspiration-composer img, .jar-inspiration-composer .jar-tile'), 'the picture is not on the page').toBeTruthy();
   expect(words()!.value).toBe('');
   expect(document.activeElement, 'the caret is not ready for a line').toBe(words());
+});
+
+it('brings a heap in as a save each, and opens no note that cannot hold it', async () => {
+  const day = await import('../src/lib/day-one-import');
+  const bring = vi.spyOn(day, 'bringInImports').mockReturnValue(new Promise(() => {}));
+  await home();
+  const seven = Array.from({ length: 7 }, (_, i) => shot(`${i}.png`));
+  await act(async () => { drag('drop', { files: seven }); }); await wait();
+  expect(notepad(), 'seven pictures went into one note').toBeNull();
+  expect(bring).toHaveBeenCalledTimes(1);
+  expect(bring.mock.calls[0]![0]).toMatchObject({ files: seven, door: 'photos' });
+  /* another while that one is going in is refused in words, never lost */
+  await act(async () => { drag('drop', { files: seven }); }); await wait();
+  expect(bring).toHaveBeenCalledTimes(1);
+  bring.mockRestore();
 });
 
 it('goes back exactly when the drag leaves the window or ends, and a crossing inside it is not leaving', async () => {

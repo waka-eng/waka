@@ -550,7 +550,7 @@ form > .onb-well-label { margin-bottom: var(--sp-22); }
 .onb .onb-ways-hint { margin: 0; color: var(--onb-ink-quiet); font-size: var(--t-ui); line-height: 1.5; text-align: center; text-wrap: balance; }
 /* inside another app (`OpenElsewhere`): why, the way out, and what follows the press */
 .onb .onb-ways-hint > p { margin: 0; }
-.onb .onb-ways-hint > .onb-peb + p:not(:empty) { margin-top: var(--sp-12); }
+.onb .onb-ways-hint > .onb-peb + p:not(:empty), .onb .onb-ways-hint > p + .onb-peb { margin-top: var(--sp-12); }
 .onb .onb-ways-hint > .onb-quiet { display: inline-flex; align-items: center; min-height: 44px; color: var(--onb-ink); }
 .onb .onb-address { user-select: all; -webkit-user-select: all; overflow-wrap: anywhere; color: var(--onb-ink-soft); }
 /* a group inside what unfolds (the two faces of `/login?signup=1`) lays out as the unfolding itself */
