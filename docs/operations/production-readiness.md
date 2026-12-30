@@ -115,7 +115,7 @@ the file. Attachment file bytes are a separate request.
 
 Production and dev use the shared task profile. OpenAI Responses handles
 Terra text and supported vision, and Sol synthesizes readings. OpenRouter
-handles Embedding2, Gemini 2.5 Flash audio, Gemini 3.1 Flash Lite HEIC/HEIF
+handles Embedding2, Gemini 3.5 Transcribe audio, Gemini 3.1 Flash Lite HEIC/HEIF
 description, and the DeepSeek GIF exception. Historical Embedding 001 data
 does not establish a serving path. An unavailable Embedding2 space must not
 be substituted with the old model. [Model routing](model-routing.md)

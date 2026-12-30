@@ -337,6 +337,11 @@ validation. The cleanup consumer's IAM role is limited to its queue, attachment
 bucket's object deletion and ordinary Lambda logging/tracing; it receives no
 model-provider keys. No bucket CRUD link is granted to this consumer.
 
+`account_transcription_limits` (migration 0163) holds one durable row per
+account: the seconds of recordings sent to be written out in the current
+24-hour window, cascading on account deletion. It is its own row and not a sum
+over attachments, so deleting a recording gives no time back.
+
 Request admission is separate from provider spending. `account_chat_limits`
 (migration 0085) holds one durable row per account, cascading on account deletion.
 New chat creation, new user messages and newly accepted explicit reply/retry

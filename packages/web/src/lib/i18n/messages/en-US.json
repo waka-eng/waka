@@ -754,6 +754,7 @@
   "worldTranscriptChangedElsewhere": "These words changed somewhere else. Your edit is still here.",
   "worldTranscriptCheck": "Check again",
   "worldTranscriptEdit": "Edit",
+  "worldTranscriptLater": "That’s all the recording WAKA can write out for today. This one will be written out within a day, and you can still listen to it.",
   "worldTranscriptLatestSaved": "Latest saved",
   "worldTranscriptLoadFailed": "Couldn’t load what you said.",
   "worldTranscriptLoading": "Loading…",

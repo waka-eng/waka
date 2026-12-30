@@ -4,6 +4,7 @@
 import { expect, it, vi } from 'vitest';
 import { enrichAudioAttachment } from './audio-enrichment.js';
 import { AudioTranscriptionError } from './audio-transcription.js';
+import { BackgroundJobHeldError } from './background-job-hold.js';
 const attachment = { s3Key: 'profiles/owner/attachments/clip.webm', contentType: 'audio/webm' };
 const read = async () => new Uint8Array([1, 2, 3]);
 it('produces audio enrichment rather than authored words', async () => {
@@ -20,4 +21,8 @@ it('never reads arbitrary audio URLs or retains transport error details', async 
   expect(await enrichAudioAttachment({ s3Key: null, contentType: 'audio/webm' }, { read: reader })).toEqual({ status: 'unavailable', reason: 'audio_upload_required' });
   expect(reader).not.toHaveBeenCalled();
   expect(await enrichAudioAttachment(attachment, { read: reader })).toEqual({ status: 'failed', reason: 'audio_transcription_failed' });
+});
+it('lets a recording that waits its turn reach the queue as a hold, not a verdict', async () => {
+  const held = new BackgroundJobHeldError(new Date(), 'waits');
+  await expect(enrichAudioAttachment(attachment, { read, transcribe: vi.fn().mockRejectedValue(held) })).rejects.toBe(held);
 });
