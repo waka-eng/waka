@@ -11,16 +11,27 @@ import { profileStorageKey, readProfileText, writeProfileText, type ProfileStora
 export type TypedAnswer = { text: string; over?: string };
 const TYPED_ANSWER_PREFIX = 'typedAnswer:';
 const WEEK_MS = 7 * 86_400_000;
+/** What this device had no room for, while the page is open. */
+const unkept = new Map<string, string>();
+/** Signing out takes these with the ones on the device. */
+export const forgetUnkept = (): void => unkept.clear();
 
 /** `about` is what it answers: `principle:<id>`, `line:<id>`, `guess:<id>`;
     and what WAKA said of an inspiration: `save:<id>` on its own page, `pair:<id>` on the page of it and the one it joins. */
 export function keepTyped(scope: ProfileStorageScope | null, about: string, typed: TypedAnswer | null): void {
   const words = typed && (typed.text.trim() || typed.over?.trim());
-  writeProfileText(scope, TYPED_ANSWER_PREFIX + about, words ? JSON.stringify({ ...typed, at: Date.now() }) : '');
+  const name = TYPED_ANSWER_PREFIX + about, key = profileStorageKey(scope, name), value = words ? JSON.stringify({ ...typed, at: Date.now() }) : '', older = readProfileText(scope, name);
+  if (!key) return;
+  unkept.delete(key); writeProfileText(scope, name, value);
+  if (readProfileText(scope, name) === value) return;
+  /* No room: the place of the older words is given to these. Where that is not enough, these are held here and win over them. */
+  writeProfileText(scope, name, ''); writeProfileText(scope, name, value);
+  if (readProfileText(scope, name) === value) return;
+  writeProfileText(scope, name, older); unkept.set(key, value);
 }
 
 export function readTyped(scope: ProfileStorageScope | null, about: string): TypedAnswer | null {
-  const raw = readProfileText(scope, TYPED_ANSWER_PREFIX + about);
+  const raw = unkept.get(profileStorageKey(scope, TYPED_ANSWER_PREFIX + about) ?? '') ?? readProfileText(scope, TYPED_ANSWER_PREFIX + about);
   if (!raw) return null;
   try {
     const row = JSON.parse(raw) as { text?: unknown; over?: unknown; at?: unknown };

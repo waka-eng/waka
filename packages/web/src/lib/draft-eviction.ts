@@ -72,6 +72,7 @@
  * A failure is swallowed rather than surfaced, which is the same rule the
  * localStorage sweeps follow: logout itself can never fail for this.
  */
+import { forgetUnkept } from './typed-answers';
 import { clearAllConversationDrafts } from './conversation-drafts';
 import { clearDraftLineageRecords } from './draft-lineage';
 import { discardHeldAnswers } from './onboarding-answers';
@@ -165,6 +166,7 @@ export function clearUnsentDrafts(scope: ProfileStorageScope | null): Promise<vo
      fingerprints only, but this account's all the same. */
   clearDraftLineageRecords(scope);
   forgetSearches(scope);
+  forgetUnkept();
   forgetAllBytes();
   for (const [kind, does] of Object.entries(ON_THIS_DEVICE)) if (does === 'goes') {
     try { clearKind(scope, kind); } catch { /* best effort */ }
