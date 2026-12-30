@@ -42,6 +42,7 @@ const net = vi.hoisted(() => ({
   saving: 0 as number | null,
   waitingCount: 4,
   proposals: [] as Array<Record<string, unknown>>,
+  rosterFails: 0,
 }));
 
 const person = (id: string, name: string) => ({ profileId: id, name, hue: 10, city: null });
@@ -84,6 +85,7 @@ vi.mock('../src/lib/auth-context', () => ({
 vi.mock('../src/lib/api/lists', async (importOriginal) => ({
   ...await importOriginal<typeof import('../src/lib/api/lists')>(),
   fetchCohortLists: async () => [],
+  fetchAdminCohorts: async () => [{ id: 'c-1', name: 'SNUTI 2027', timezone: 'Asia/Seoul', joinCode: 'ABCD2345', people: 1, seated: true, runs: true, talks: [] }],
 }));
 
 vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
@@ -98,7 +100,7 @@ vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
     net.cohorts = [...net.cohorts, { id: created.id, name, timezone, role: 'owner' }];
     return { cohort: created };
   },
-  readCohortRoster: async () => ({
+  readCohortRoster: async () => { if (net.rosterFails) { net.rosterFails -= 1; throw new TypeError('offline'); } return ({
     joinCode: 'ABCD2345',
     spent: net.spent,
     name: 'SNUTI 2027 서울',
@@ -123,7 +125,7 @@ vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
       cohortSaves: 2,
       studentsWhoPlaced: 1,
     },
-  }),
+  }); },
   readGroupingTotals: async () => [], readGroupingDesk: async () => ({ groupings: [], open: false }),
   listCohortMoments: async () => net.moments,
   readPodReview: async () => {
@@ -228,6 +230,7 @@ beforeEach(() => {
     saving: 0,
     waitingCount: 4,
     proposals: [],
+    rosterFails: 0,
   });
   localStorage.clear();
   writeStoredLocale('ko-KR');
@@ -260,6 +263,9 @@ const open = async (path = '/cohort-console') => {
           <Route path="/cohort-console/c/:groupId/meetings" element={<CohortConsole view="meetings" />} />
           <Route path="/cohort-console/c/:groupId/pods" element={<CohortConsole view="pods" />} />
           <Route path="/cohort-console/c/:groupId/numbers" element={<CohortConsole view="numbers" />} />
+          <Route path="/admin/c/:groupId" element={<p data-program-page>program</p>} />
+          <Route path="/admin/c/:groupId/talks" element={<CohortConsole view="talks" />} />
+          <Route path="/admin/c/:groupId/talks/:momentId" element={<CohortConsole view="talk" />} />
         </Routes>
       </MemoryRouter>,
     ),
@@ -497,6 +503,35 @@ it('Numbers groups metrics cleanly, drops duplicate Students, handles 0 keepers/
   await open('/cohort-console/c/c-1/numbers');
   expect($('[data-group-failed="saved"]')).not.toBeNull();
   expect($('[data-group-failed="week"]')).not.toBeNull();
+});
+
+it('reads again by itself what the hub could not read, instead of leaving the line and the join link blank', async () => {
+  net.rosterFails = 1;
+  await open('/cohort-console/c/c-1');
+  expect($('[data-hub-status="talks"]')?.textContent).toBe('강연 1개');
+  expect($('[data-hub-status="people"]')?.textContent?.trim()).toBe('');
+  expect($('[data-link-url]')).toBeNull();
+  await act(async () => { window.dispatchEvent(new Event('online')); });
+  await settle();
+  expect($('[data-hub-status="people"]')?.textContent).toBe('1명');
+  expect($('[data-link-url]')?.textContent).toContain('/join/ABCD2345');
+});
+
+it('at /admin the same pages stand inside the admin menu, and Back never leaves it', async () => {
+  await open('/admin/c/c-1/talks');
+  expect($('[data-admin-shell] [data-admin-doors]')).not.toBeNull();
+  expect($('[data-admin-shell] [data-rail-cohort="c-1"]')).not.toBeNull();
+  expect($('[data-talk="m-1"]')?.getAttribute('href')).toBe('/admin/c/c-1/talks/m-1');
+  await press('[data-talk="m-1"]');
+  expect($('[data-talk-form]')).not.toBeNull();
+  await press('[data-act="console-back"]');
+  expect($('[data-schedule]')).not.toBeNull();
+  await press('[data-act="console-back"]');
+  expect($('[data-program-page]')).not.toBeNull();
+  // Somebody else's program goes to its admin page, which says who runs it.
+  await act(async () => root.unmount()); root = createRoot(host);
+  await open('/admin/c/not-mine/talks');
+  expect($('[data-program-page]')).not.toBeNull();
 });
 
 it('refuses non-admins / non-organizers, retries offline, and keeps typed name when createCohort fails', async () => {

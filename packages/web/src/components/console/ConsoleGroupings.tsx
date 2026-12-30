@@ -15,6 +15,7 @@ import { listCohortMoments, readGroupingDesk, type ApiCohortMoment, type ApiGrou
 import { addGroupings, GROUPING_LABEL_MAX, removeGrouping, renameGrouping, type GroupingsChanged } from "../../lib/change-groupings";
 import { formatMessage, t, type MessageKey, type SupportedLocale } from "../../lib/i18n";
 import { textLang } from "../../lib/text-lang";
+import { useConsoleBase } from "./console-base";
 import { ConsoleFrame } from "./ConsoleFrame";
 
 const KINDS: ReadonlyArray<{ kind: ApiGroupingKind; title: MessageKey; paste: MessageKey }> = [
@@ -29,7 +30,7 @@ const WHY_NOT: Record<Extract<GroupingsChanged, { ok: false }>["reason"], Messag
 
 export function ConsoleGroupings({ cohortId, programName, locale, onBack }: { cohortId: string; programName: string; locale: SupportedLocale; onBack: () => void }): JSX.Element {
   const say = (key: MessageKey) => t(locale, key);
-  const base = `/cohort-console/c/${cohortId}`;
+  const { base } = useConsoleBase(cohortId);
   const [groupings, setGroupings] = useState<ApiGroupingTotal[] | null>(null);
   /** the program's notice names these, so they can be added */
   const [mayAdd, setMayAdd] = useState(false);
