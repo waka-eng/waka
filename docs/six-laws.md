@@ -6327,6 +6327,16 @@ a rule for what the writer says, and none for the lines we write in its place.**
 Every other line of ours was read: the rest are WAKA speaking for itself, or a sample only developers see. **Held by**
 `old-form.test.ts`, in both languages.
 
+### Law 6, again: a full house said to be a dead line (2026-12-30)
+
+Nobody has complained yet; it was found by counting. The host answers a set number of requests at one moment and turns the
+next away before our code runs. Five people opening home together on ten places met "Can't reach WAKA right now" with
+nothing wrong, and parts of home were left out for the whole visit without a word. **The class: a moment's refusal shown
+as the state of things.** A read that leaves no line is asked once more, a second or two later, and the page hears only
+the second answer (`lib/api/once-more.ts`). Never a save or a press, never what our own server refused, never a third
+time. **Held by** `once-more`, and in the API `once-more.db`. **Look next** at the thought on home and at a new account:
+the first leaves a line when it is read and the second is a press, so both still say it the first time.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
