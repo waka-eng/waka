@@ -38,8 +38,10 @@ describe("readSchedule", () => {
     expect(read("1월 24일\n10:00 하나\n10:40 둘\n17:00 셋").talks).toEqual(["2027-01-24 10:00-10:40 하나/!end", "2027-01-24 10:40-11:40 둘/!end", "2027-01-24 17:00-18:00 셋/!end"]);
   });
 
-  it("marks a talk in the small hours, which is most often an afternoon", () => {
-    expect(read("1/24 2:00-3:00 오후였을 강연").talks).toEqual(["2027-01-24 02:00-03:00 오후였을 강연/!early"]);
+  it("reads a bare 4:00 as the afternoon and says so, and leaves a written small hour as it is, marked", () => {
+    expect(read("1/24 4:00-5:00 하나\n2:30 둘\n11:00-1:00 셋").talks).toEqual(["2027-01-24 11:00-13:00 셋/", "2027-01-24 14:30-16:00 둘/!end!afternoon", "2027-01-24 16:00-17:00 하나/!afternoon"]);
+    expect(read("1/24 02:00-03:00 하나\n오전 3시~4시 둘\n12:30-1:30 셋").talks).toEqual(["2027-01-24 02:00-03:00 하나/!early", "2027-01-24 03:00-04:00 둘/!early", "2027-01-24 12:30-13:30 셋/"]);
+    expect(read("1/24\t2:00\t3:00\t하나").talks).toEqual(["2027-01-24 14:00-15:00 하나/!afternoon"]);
   });
 
   it("takes the year that puts the day nearest, and goes past midnight", () => {

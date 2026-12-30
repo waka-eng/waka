@@ -18,6 +18,8 @@ import { dateIn, timeIn } from "../../lib/words";
 import { useConsoleBase } from "./console-base";
 import { ConsoleFrame } from "./ConsoleFrame";
 
+const LOOK = { end: "consolePasteNoEnd", early: "consolePasteEarly", afternoon: "consolePasteAfternoon" } as const;
+
 export function ConsolePaste({ cohortId, programName, timezone, locale, onBack, onDone }: {
   cohortId: string;
   programName: string;
@@ -105,13 +107,15 @@ export function ConsolePaste({ cohortId, programName, timezone, locale, onBack, 
                       talk.speaker,
                     ].filter(Boolean).join(" · ");
                     const marks = [
-                      ...(fresh.includes(talk) ? talk.look.map((one) => say(one === "end" ? "consolePasteNoEnd" : "consolePasteEarly")) : [say("consolePasteThere")]),
+                      ...(fresh.includes(talk) ? talk.look.map((one) => say(LOOK[one])) : [say("consolePasteThere")]),
                     ];
                     return (
-                      <li key={`${index}:${talk.startsAt}`} className="waka-cohort-moment" data-pasted-talk={fresh.includes(talk) ? "new" : "there"}>
+                      <li key={`${index}:${talk.startsAt}`} data-pasted-talk={fresh.includes(talk) ? "new" : "there"}>
+                        <div className="waka-cohort-moment waka-console-pasted">
                         <span lang={textLang(talk.title)}>{talk.title}</span>
                         <span className="waka-cohort-when" lang={textLang(meta)}>{meta}</span>
                         {marks.length > 0 ? <span className="waka-bc-error" data-paste-look>{marks.join(" ")}</span> : null}
+                        </div>
                       </li>
                     );
                   })}

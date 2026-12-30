@@ -237,7 +237,7 @@ export function AdminPrograms({
                 </p>
                 <div className="waka-adm-kv">
                   <span className="waka-adm-kv-label">{cohort.timezone}</span>
-                  <span className="waka-adm-mono">{cohort.joinCode}</span>
+                  {cohort.joinOpen === false ? <span data-link-closed>{say("adminPeopleJoinLinkClosed")}</span> : <span className="waka-adm-mono">{cohort.joinCode}</span>}
                 </div>
                 <div className="waka-adm-actions">
                   <Link to={`/admin/c/${cohort.id}`} className="waka-adm-btn waka-adm-btn--primary">

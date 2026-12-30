@@ -65,19 +65,21 @@ export function JoinLink({
       <div className="waka-console-link">
         <div className="waka-console-link-head">
           <span className="waka-became-what">{say("consoleLink")}</span>
-          {open ? (
-            <button
-              type="button"
-              className="waka-console-button"
-              data-act="copy-link"
-              onClick={() => void copy()}
-            >
-              {say("consoleLinkCopy")}
+          <div className="waka-bc-acts">
+            {open ? (
+              <button
+                type="button"
+                className="waka-console-button"
+                data-act="copy-link"
+                onClick={() => void copy()}
+              >
+                {say("consoleLinkCopy")}
+              </button>
+            ) : null}
+            <button type="button" className="waka-console-button" data-act={open ? "close-link" : "open-link"} disabled={busy} onClick={() => void change()}>
+              {say(open ? "consoleLinkClose" : "consoleLinkOpen")}
             </button>
-          ) : null}
-          <button type="button" className="waka-console-button" data-act={open ? "close-link" : "open-link"} disabled={busy} onClick={() => void change()}>
-            {say(open ? "consoleLinkClose" : "consoleLinkOpen")}
-          </button>
+          </div>
         </div>
         {open ? (
           <span className="waka-console-link-url" data-link-url>

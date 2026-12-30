@@ -7,7 +7,7 @@
  *
  * NOTHING IS DROPPED WITHOUT BEING SAID: a line that is not a day, a talk or a
  * heading row comes back in `unread`. What had to be supposed (an end nobody
- * wrote, a talk in the small hours) comes back marked, for a person to look at.
+ * wrote, "4:00" for an afternoon) comes back marked, for a person to look at.
  *
  * WHAT IS READ. A row of a sheet, or a line of words: a day, a time or two, a
  * title and a speaker. A day may stand on a line of its own over its talks. A
@@ -21,8 +21,8 @@ export interface PastedTalk {
   speaker: string | null;
   startsAt: string;
   endsAt: string;
-  /** `end`: nobody wrote when it ends. `early`: it starts before six in the morning. */
-  look: Array<"end" | "early">;
+  /** `end`: nobody wrote when it ends. `afternoon`: "4:00" was read as four in the afternoon. `early`: it starts before six in the morning. */
+  look: Array<"end" | "afternoon" | "early">;
 }
 
 /** As the server takes them (`momentSchema`). */
@@ -45,27 +45,36 @@ const CLOCK = String.raw`(?:(오전|오후|am|pm)\s*)?(\d{1,2})(?::(\d{2})(?::\d
 const ONE = new RegExp(`^${CLOCK}(?!\\d)`, "iu");
 const TWO = new RegExp(String.raw`^${CLOCK}\s*(?:[-–—~〜]|부터|to\b|until\b)\s*${CLOCK}(?:\s*까지)?(?!\d)`, "iu");
 
-interface Clock { minutes: number; half: "am" | "pm" | null; /** written as a time, and not only a number */ sure: boolean }
+interface Clock { minutes: number; half: "am" | "pm" | null; /** "4:00", and not "04:00" or "16:00": it may be either half of the day */ loose: boolean; /** written as a time, and not only a number */ sure: boolean }
 function clockOf(m: RegExpExecArray, at: number): Clock | null {
   const [before, hour, colon, minute, half, after] = [m[at], m[at + 1], m[at + 2], m[at + 3], m[at + 4], m[at + 5]];
   const side = (before ?? after)?.toLowerCase().replaceAll(".", "") ?? "", which = side === "오전" || side === "am" ? "am" : side === "오후" || side === "pm" ? "pm" : null;
   const h = Number(hour), min = half ? 30 : Number(colon ?? minute ?? 0);
   if (h > 24 || min > 59) return null;
-  return { minutes: (which === "pm" && h < 12 ? h + 12 : which === "am" && h === 12 ? 0 : h) * 60 + min, half: which, sure: Boolean(which || colon) || /시/.test(m[0]) };
+  return { loose: !which && /^[1-9]$|^1[0-2]$/.test(hour ?? ""), minutes: (which === "pm" && h < 12 ? h + 12 : which === "am" && h === 12 ? 0 : h) * 60 + min, half: which, sure: Boolean(which || colon) || /시/.test(m[0]) };
 }
 
 /** The time or two a piece of words opens with, and what is left of it. */
-function timesAt(words: string): { from: number; to: number | null; rest: string } | null {
+interface Times { from: number; to: number | null; supposed: boolean }
+/** Nobody gives a talk at four in the morning: a bare hour from one to five is the afternoon's, and it is said that it was read so. */
+const NOT_AT_NIGHT = 6 * 60;
+function timesAt(words: string): (Times & { rest: string }) | null {
   const two = TWO.exec(words), a = two && clockOf(two, 1), b = two && clockOf(two, 7);
   if (two && a && b && (a.sure || b.sure)) {
     let from = a.minutes, to = b.minutes;
     /* "2-3pm" and "오후 2시~3시": the one word is for both, unless the hours say otherwise. */
     if (!a.half && b.half === "pm" && from + 720 < to + (to >= 720 ? 0 : 720) && from < 720) from += 720;
     if (a.half === "pm" && !b.half && to < 720 && to + 720 > from) to += 720;
-    return { from, to, rest: words.slice(two[0].length) };
+    const supposed = a.loose && !b.half && from < NOT_AT_NIGHT;
+    if (supposed) from += 720;
+    /* "11:00-1:00" goes over noon. */
+    if (b.loose && to <= from && to + 720 > from) to += 720;
+    return { from, to, supposed, rest: words.slice(two[0].length) };
   }
   const one = ONE.exec(words), only = one && clockOf(one, 1);
-  return one && only?.sure ? { from: only.minutes, to: null, rest: words.slice(one[0].length) } : null;
+  if (!one || !only?.sure) return null;
+  const supposed = only.loose && only.minutes < NOT_AT_NIGHT;
+  return { from: only.minutes + (supposed ? 720 : 0), to: null, supposed, rest: words.slice(one[0].length) };
 }
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -101,7 +110,7 @@ function titleAndSpeaker(words: string): [string, string | null] {
 
 export function readSchedule(pasted: string, timezone: string, now = Date.now()): { talks: PastedTalk[]; unread: string[] } {
   const today = wallTimeIn(now, timezone).slice(0, 10), unread: string[] = [];
-  const rows: Array<{ day: string; from: number; to: number | null; title: string; speaker: string | null; line: string }> = [];
+  const rows: Array<Times & { day: string; title: string; speaker: string | null; line: string }> = [];
   let day: string | null = null, speakerFirst = false, place = -1;
   for (const raw of pasted.normalize("NFKC").split(/\r?\n/)) {
     const line = raw.trim();
@@ -114,7 +123,7 @@ export function readSchedule(pasted: string, timezone: string, now = Date.now())
       place = cells.findIndex((cell) => /^(?:장소|비고|location|room|place)$/iu.test(cell));
       continue;
     }
-    let times: { from: number; to: number | null } | null = null, dayHere = false;
+    let times: Times | null = null, dayHere = false;
     const words: string[] = [];
     for (const [index, cell] of cells.entries()) {
       if (index === place) continue;
@@ -123,7 +132,7 @@ export function readSchedule(pasted: string, timezone: string, now = Date.now())
       if (said) { day = said.day; dayHere = true; rest = trimmed(said.rest); }
       const found = timesAt(rest);
       if (found) {
-        if (!times) times = { from: found.from, to: found.to };
+        if (!times) times = { from: found.from, to: found.to, supposed: found.supposed };
         else if (times.to === null) times.to = found.from;
         rest = trimmed(found.rest.replace(/^[\])]/, ""));
       }
@@ -134,7 +143,7 @@ export function readSchedule(pasted: string, timezone: string, now = Date.now())
     if (!times || !day || words.length === 0) { unread.push(line); continue; }
     const [title, speaker] = words.length > 1 ? (speakerFirst ? [words[1]!, words[0]!] : [words[0]!, words[1]!]) : titleAndSpeaker(words[0]!);
     if (!title || title.length > FIELD_MAX || (speaker?.length ?? 0) > FIELD_MAX) { unread.push(line); continue; }
-    rows.push({ day, from: times.from, to: times.to, title, speaker, line });
+    rows.push({ day, ...times, title, speaker, line });
   }
 
   const at = (on: string, minutes: number) => instantOfWallTime(`${on}T${pad(Math.floor(minutes / 60) % 24)}:${pad(minutes % 60)}`, timezone) + (minutes >= 1440 ? 24 * HOUR : 0);
@@ -148,7 +157,7 @@ export function readSchedule(pasted: string, timezone: string, now = Date.now())
     if (!Number.isFinite(start) || !(end > start)) { unread.push(row.line); continue; }
     talks.push({
       title: row.title, speaker: row.speaker, startsAt: new Date(start).toISOString(), endsAt: new Date(end).toISOString(),
-      look: [...(row.to === null ? ["end" as const] : []), ...(row.from < 6 * 60 ? ["early" as const] : [])],
+      look: [...(row.to === null ? ["end" as const] : []), ...(row.supposed ? ["afternoon" as const] : row.from < NOT_AT_NIGHT ? ["early" as const] : [])],
     });
   }
   return { talks: talks.sort((a, b) => a.startsAt.localeCompare(b.startsAt)), unread };

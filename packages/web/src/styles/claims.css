@@ -2424,8 +2424,8 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
 .waka-week-list > li { margin-inline: var(--sp-16); }
 .waka-cohort-moment { all: unset; box-sizing: border-box; width: 100%; min-height: var(--sp-56); padding-block: var(--sp-10); display: grid; align-content: center; gap: var(--sp-2); cursor: pointer; color: var(--ink); font-size: var(--t-body); line-height: 1.45; }
 .waka-week-list > .waka-cohort-moment { padding-inline: var(--sp-16); }
-li.waka-cohort-moment { cursor: default; }
-.waka-console-unread { margin: 0; padding: 0 var(--sp-16); list-style: none; display: grid; gap: var(--sp-6); color: var(--ink-soft); font-size: var(--t-ui); overflow-wrap: anywhere; }
+.waka-console-pasted { cursor: default; }
+.waka-console-unread { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--sp-6); color: var(--ink-soft); font-size: var(--t-ui); overflow-wrap: anywhere; }
 .waka-cohort-moment:focus-visible { text-shadow: var(--glow-lit); }
 .waka-cohort-opened { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-24); padding-top: var(--sp-16); }
 .waka-cohort-saves, .waka-cohort-meetings { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--sp-8); }
@@ -11756,6 +11756,8 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   .waka-adm-rail { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); }
   .waka-adm-grid-4, .waka-adm-grid-3, .waka-adm-grid-2, .waka-adm-split, .waka-adm-bc-split, .waka-adm-send-cohorts, .waka-adm-extract-opts { grid-template-columns: minmax(0, 1fr); }
   .waka-adm-phone-wrap { position: static; }
+  /* One under the other, who is in it comes before who could be. */
+  .waka-adm-pane--roster { order: -1; }
 }
 /* MEASURED at 390x844: a layer's name, bar and count need 364px and the card gives 316, so the count was cut off. The bar takes its own line. */
 @media (max-width: 640px) {
@@ -11766,6 +11768,10 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   .waka-adm-tiro-row { flex-wrap: wrap; gap: var(--sp-6) var(--sp-12); }
   .waka-adm-tiro-row-title { flex: 1 1 100%; text-align: left; }
   .waka-adm-tiro-row-right { flex: 1 1 100%; flex-wrap: wrap; justify-content: space-between; }
+  /* A thumb presses the row. Dragging and Shift are a mouse's and a keyboard's. */
+  .waka-adm-by-mouse, .waka-adm-grip { display: none; }
+  .waka-adm-user-row { grid-template-columns: var(--sp-20) var(--sp-32) minmax(0, 1fr); }
+  .waka-adm-user-row > .waka-adm-tags { grid-column: 3; justify-content: flex-start; max-width: none; }
 }
 
 /* WAKA'S SECRET (`SecretStage`): while it is a shape its bubble is out of the way, and the one act stands over the bar. */

@@ -862,6 +862,28 @@ describe("unified Admin Console (/admin*)", () => {
     expect(host.querySelector("[data-remove-error]")?.textContent).toContain("owner");
   });
 
+  it("on /admin/c/:groupId/people: says who has yet to agree to the notice, never how they came, and hands over their emails and the link", async () => {
+    const cohort = { ...SAMPLE_COHORTS[0]!, joinOpen: false };
+    const person = (id: string, consented: boolean) => ({ profileId: id, name: id, email: `${id}@snu.ac.kr`, role: "member", joinedAt: "2027-01-02T00:00:00Z", consented, verified: true });
+    mocks.fetchAdminCohortMembers.mockResolvedValue({ cohort, members: [person("yes", true), person("wait", false)] });
+    const copied: string[] = [];
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (text: string) => { copied.push(text); } } });
+    await renderAt(`/admin/c/${cohort.id}/people`);
+    await flush();
+    const rows = () => [...host.querySelectorAll("[data-member-row]")].map((row) => row.getAttribute("data-member-row"));
+    expect(rows()).toEqual(["yes", "wait"]);
+    expect(host.querySelector('[data-member-row="yes"] [data-waiting]')).toBeNull();
+    expect(host.querySelector('[data-member-row="yes"]')!.textContent).toContain("Joined Jan 2");
+    expect(host.querySelector("[data-link-closed]")).not.toBeNull();
+    await act(async () => { host.querySelector<HTMLButtonElement>('[data-act="only-waiting"]')!.click(); });
+    expect(rows()).toEqual(["wait"]);
+    expect(host.querySelector("[data-link-closed]")).toBeNull();
+    await act(async () => { host.querySelector<HTMLButtonElement>('[data-act="copy-waiting"]')!.click(); });
+    expect(copied).toEqual(["wait@snu.ac.kr"]);
+    await act(async () => { setInputValue(host.querySelector<HTMLInputElement>('[data-roster-dropzone] input[type="search"]')!, "zzz"); });
+    expect(host.querySelector("[data-roster-empty]")!.textContent).toBe("Nobody here matches.");
+  });
+
   it("on /admin/c/:groupId/people: handles seat_required 403 and missing 404 distinctly", async () => {
     const cohort = SAMPLE_COHORTS[0]!;
     mocks.fetchAdminCohortMembers.mockRejectedValueOnce(
