@@ -3,9 +3,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Entry } from './data';
 import { stoodHere } from './guess-turns';
 import { homeLines } from './home-lines';
+import { useLastPress } from './last-press';
 import { lineMark } from './line-mark';
 import { readBefore, standsOn, standsSince } from './lines-read';
-import { openingDay, opensAnotherDay, useLastPress } from './opening-day';
+import { openingDay, opensAnotherDay } from './opening-day';
 import { useVisitRef, type HomeVisit } from './home-visit';
 import { sameWords } from './same-words';
 

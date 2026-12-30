@@ -1,5 +1,3 @@
-import { useEffect, useRef, type MutableRefObject } from 'react';
-
 import { dayKey } from './archive-days';
 
 /** The hour a day begins at, for what home says first. */
@@ -16,15 +14,3 @@ const STILL_AT_IT_MS = 30 * 60_000;
  * pressed anything here, or left it.
  */
 export const opensAnotherDay = (stands: string, was: number, now = Date.now()): boolean => openingDay(now) > stands && Math.abs(now - was) >= STILL_AT_IT_MS;
-
-/** When they last pressed anything on this page; it begins with the page. */
-export function useLastPress(): MutableRefObject<number> {
-  const at = useRef(0);
-  if (!at.current) at.current = Date.now();
-  useEffect(() => {
-    const press = () => { at.current = Date.now(); };
-    document.addEventListener('click', press, true); document.addEventListener('keydown', press, true);
-    return () => { document.removeEventListener('click', press, true); document.removeEventListener('keydown', press, true); };
-  }, []);
-  return at;
-}

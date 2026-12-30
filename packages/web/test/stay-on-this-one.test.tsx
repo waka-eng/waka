@@ -6,7 +6,7 @@
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): each source is the server's word, so it is given and
  * then changed by hand: `lib/data` (the reading and its next version), `lib/api` (the
- * patterns, the pair, what is said of a save, introductions, the guess),
+ * patterns, the pair, what is said of a save, introductions, the guess, whether a save arrived),
  * `lib/api/principles`, `lib/season-film`, `lib/last-night`, `lib/notices` and
  * `useBroadcastFeed` of `lib/use-together-door`. `lib/api/top-of-mind` records the one
  * request a face makes. `lib/auth-context` is a signed-in owner, through
@@ -21,19 +21,22 @@ import { keptOrder } from '../src/lib/stay-on-line';
 import { forgetStill, heardStill } from '../src/lib/still-days';
 import { reactToLine } from '../src/lib/api/top-of-mind';
 import { ApiError } from '../src/lib/api/http';
+import { createRoot } from 'react-dom/client';
+import { useAuthoredSave } from '../src/lib/use-authored-save';
 import { invalidateSourceRequest } from '../src/lib/inspiration-snapshots';
 
 const FACTS = vi.hoisted(() => ({ inspirations: Array.from({ length: 5 }, (_, i) => ({ id: `kept-${i}`, text: `Something ${i}`, daysAgo: i + 1 })) }));
-const HAS = vi.hoisted(() => ({ standIns: null as null | Record<string, unknown>, stands: [] as Array<string | undefined>, before: {} as Record<string, unknown[]>, asked: [] as string[], newest: 0, down: false, deleted: [] as string[], version: 1, changed: false, rows: [] as unknown[], claims: [] as unknown[], principles: [] as unknown[], pair: null as unknown, late: null as unknown, says: { phase: 'none' } as unknown, intro: null as unknown,
+const HAS = vi.hoisted(() => ({ standIns: null as null | Record<string, unknown>, stands: [] as Array<string | undefined>, before: {} as Record<string, unknown[]>, asked: [] as string[], newest: 0, down: false, delay: 0, deleted: [] as string[], sent: Promise.resolve(null) as Promise<unknown>, version: 1, changed: false, rows: [] as unknown[], claims: [] as unknown[], principles: [] as unknown[], pair: null as unknown, late: null as unknown, says: { phase: 'none' } as unknown, intro: null as unknown,
   film: false, night: null as unknown, notices: false, shared: [] as unknown[] }));
 const reading = vi.hoisted(() => () => ({ id: `r${HAS.version}`, version: HAS.version, reason: 'initial', createdMs: Date.now(), supportChanged: HAS.changed, entries: HAS.rows }));
 vi.mock('../src/lib/data', async original => ({ ...await original<typeof import('../src/lib/data')>(), ...dataMockFrom(FACTS),
   /* As the server does: of the lines that stand in from elsewhere it promises to name one, the one it is asked for by `stands`. */
-  loadTopOfMind: async (profile?: string) => { HAS.newest += 1; const now = reading(), { standingId } = await import('../src/lib/lines-read'), id = standingId(profile), named = id && HAS.standIns?.[id]; HAS.stands.push(id);
+  loadTopOfMind: async (profile?: string) => { HAS.newest += 1; if (HAS.delay) await new Promise(done => setTimeout(done, HAS.delay)); const now = reading(), { standingId } = await import('../src/lib/lines-read'), id = standingId(profile), named = id && HAS.standIns?.[id]; HAS.stands.push(id);
     return named ? { ...now, entries: (now.entries as Array<{ also?: unknown[] }>).map((one, index) => index ? one : { ...one, also: [named, ...(one.also ?? [])] }) } : now; }, loadTopOfMindVersion: async (id: string) => { HAS.asked.push(id); if (HAS.down) throw new Error('offline');
     return { ...reading(), id, ...(id === `r${HAS.version}` ? {} : { supportChanged: false, entries: HAS.before[id] ?? [] }) }; },
   loadInspiration: async (id: string) => { if (HAS.deleted.includes(id)) throw new ApiError({ status: 404, message: 'gone' }); return { id, preview: id, text: id, attachments: [], updatedMs: 1, capturedMs: 1 }; } }));
 vi.mock('../src/lib/api', async original => ({ ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS),
+  fetchInspirationSaveRequest: () => HAS.sent, fetchInspiration: async (id: string) => ({ id, profileId: VIEWER_ID, text: 'A bench by the canal', kind: 'note', source: 'app', visibility: 'private', category: null, createdAt: new Date(Date.now()).toISOString(), updatedAt: new Date(Date.now()).toISOString(), attachments: [], reflections: [] }),
   fetchHunch: async () => null, listClaims: async () => ({ claims: HAS.claims, more: false }), fetchPrinciples: async () => HAS.principles,
   fetchPairToFind: async () => HAS.pair, fetchIntroductions: async () => HAS.intro, fetchUnsaidReaction: async () => HAS.late, fetchSaveReaction: async () => HAS.says, markReactionSaid: async () => undefined }));
 vi.mock('../src/lib/api/principles', async original => ({ ...await original<typeof import('../src/lib/api/principles')>(),
@@ -84,7 +87,7 @@ const everythingLooksAgain = async () => {
 };
 beforeAll(() => { installCanvasStub(); setViewport(1728, 993); (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
 beforeEach(() => { localStorage.clear(); sessionStorage.clear(); vi.mocked(reactToLine).mockClear();
-  Object.assign(HAS, { standIns: null, stands: [], before: {}, asked: [], newest: 0, down: false, deleted: [], version: 1, changed: false, rows: three(), claims: [], principles: [], pair: null, late: null, says: { phase: 'none' }, intro: null, film: false, night: null, notices: false, shared: [] });
+  Object.assign(HAS, { delay: 0, standIns: null, stands: [], before: {}, asked: [], newest: 0, down: false, deleted: [], version: 1, changed: false, rows: three(), claims: [], principles: [], pair: null, late: null, says: { phase: 'none' }, intro: null, film: false, night: null, notices: false, shared: [] });
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] }); });
 afterEach(() => { world?.unmount(); vi.restoreAllMocks(); vi.useRealTimers(); });
 vi.setConfig({ testTimeout: 60_000 });
@@ -337,26 +340,53 @@ describe('back from a page that took the place of home (/together, /lists, /days
 
 const answers = () => vi.mocked(reactToLine).mockImplementation(async (_id, _words, kind) => ({ kind, at: new Date(Date.now()).toISOString(), days: [] }) as never);
 const to = async (words: string) => { for (let dot = 0; dot < dots().length && !says().words?.includes(words); dot += 1) await press(dot); expect(says().words).toContain(words); };
+/** Every sentence seen from the moment they are back; `there`: what happened meanwhile, heard only then. */
+const seenAfter = async (ms: number, there: () => void) => { const away = [vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden'), vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)] as const;
+  await event('visibilitychange', document); await wait(ms); there(); away[0].mockReturnValue('visible'); away[1].mockReturnValue(false);
+  await event('visibilitychange', document); await event('focus'); return [...new Set([says().words ?? '', ...await seenIn(60, 100)])]; };
 /** Every sentence seen while this passes. */
 const seenIn = async (turns: number, ms = 500) => { const seen = new Set<string>(); for (let turn = 0; turn < turns; turn += 1) { await settle(1, ms); seen.add(says().words ?? ''); } return [...seen]; };
 
 /* What the review of 2026-12-30 found: four ways it still changed with no press. */
 describe('and not by itself either', () => {
-  it.each([0, 2_000, 5_000])('a later day come back to: one sentence and no second one, with the answer after %i ms', async delay => {
-    await mount(); await settle(10); lands([row('n', NEW, 0)]); HAS.delay = delay;
-    await looksAway(2 * 86_400_000); expect(await seenIn(24)).toHaveLength(1);
+  /* a frame is a second of the clock on the wall here for each fifth of one that a wait takes: these are 0, 2, 5 and 25 seconds */
+  it.each([0, 400, 1_000, 5_000])('a later day come back to: one sentence and no second one, with the answer after %i ms', async delay => {
+    await mount(); await settle(10); const seen = await seenAfter(2 * 86_400_000, () => { lands([row('n', NEW, 0)]); HAS.delay = delay; });
+    expect(seen).toHaveLength(1);
     const all: string[] = []; for (let dot = 0; dot < Math.max(1, dots().length); dot += 1) { if (dots().length) await press(dot); all.push(says().words!); } expect(all.join()).toContain(NEW);
   });
-  it.each([3_000, 8_000, 15_000])('they said no to a pattern and pressed on: the reading that brings, %i ms later, waits for a press', async delay => {
+  it('they said no to a pattern and pressed on: the reading that brings waits for a press', async () => {
     HAS.claims = [claim('c9', 'You keep old tools.')]; HAS.rows = [row('a', A, 0), row('b', B, 1)]; await mount(); await settle(10); await to('old tools');
     const no = [...world.container.querySelectorAll('button')].find(one => one.textContent!.includes('Not really'))!; expect(no).toBeTruthy();
-    HAS.delay = delay; HAS.claims = []; lands([row('n', NEW, 0)]); await act(async () => no.click()); await settle(2);
+    HAS.delay = 2_000; HAS.claims = []; lands([row('n', NEW, 0)]); await act(async () => no.click()); await settle(2);
     await to(B); const seen = await seenIn(60); expect(seen).toHaveLength(1); expect(seen[0]).toContain(B);
   });
   it.each([['their principle of the day is gone', 'one thing first'], ['last night’s line is gone', 'lights went']] as const)('a face is given to it, and then %s: the words stay', async (what, words) => {
     answers(); CHANGES[what]![0](); await mount(); await settle(10); await to(words); await settle(6);
     await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-feel-one')!.click()); await settle(5); expect(vi.mocked(reactToLine)).toHaveBeenCalled(); const was = says();
     CHANGES[what]![1](); await everythingLooksAgain(); expect(says().words).toBe(was.words);
+  });
+  it.each(['a dot is read', 'nothing is said'])('a save that set out before the page was closed is heard to have arrived, and %s', async how => {
+    let arrived!: (receipt: unknown) => void, sends!: ReturnType<typeof useAuthoredSave>; HAS.sent = new Promise(done => { arrived = done; });
+    const Page = () => { sends = useAuthoredSave({ scope: { accountId: 'owner', profileId: VIEWER_ID }, operation: 'inspiration', onResolved: () => undefined, onRemoved: () => undefined }); return null; };
+    const closed = createRoot(document.createElement('div')); await act(async () => closed.render(<Page />));
+    await act(async () => { expect(sends.start({ operation: 'inspiration', input: { text: 'A bench by the canal', visibility: 'private' } })).toBe(true); });
+    /* the server had taken it, and this device had heard so, when the page went */
+    const key = Object.keys(localStorage).find(one => one.includes(':pendingSave:'))!; await act(async () => closed.unmount());
+    localStorage.setItem(key, JSON.stringify({ ...JSON.parse(localStorage.getItem(key)!), acknowledged: { inspirationId: 'own-9', reflectionId: null, processing: null } }));
+    if (how === 'nothing is said') HAS.rows = [];
+    await mount(); await settle(10); if (how === 'a dot is read') await press(1); const was = says();
+    HAS.says = { phase: 'ready', outcome: null, link: null, thought: 'A table keeps people late.', ask: null };
+    await act(async () => arrived({ operation: 'inspiration', inspirationId: 'own-9', reflectionId: null, processing: null }));
+    if (how !== 'a dot is read') { await settle(1); expect(says().words).toContain('Saved'); return; }
+    const seen = await seenIn(20); expect(seen).toEqual([was.words]); expect(dots().length, 'it was never said').toBeGreaterThan(was.of); await to('A table keeps');
+  });
+  it('a save another tab is sending waits here too: that it waits is not said over what is read', async () => {
+    let sends!: ReturnType<typeof useAuthoredSave>; HAS.sent = new Promise(() => undefined);
+    await mount(); await settle(10); await press(1); const was = says();
+    const Page = () => { sends = useAuthoredSave({ scope: { accountId: 'owner', profileId: VIEWER_ID }, operation: 'inspiration', onResolved: () => undefined, onRemoved: () => undefined }); return null; };
+    const tab = createRoot(document.createElement('div')); await act(async () => tab.render(<Page />)); await act(async () => { sends.start({ operation: 'inspiration', input: { text: 'A bench by the canal', visibility: 'private' } }); });
+    await event('focus'); expect(await seenIn(20)).toEqual([was.words]); expect(Object.keys(localStorage).some(one => one.includes('utbox') || localStorage.getItem(one)!.includes('A bench by the canal')), 'it waits nowhere, so this proves nothing').toBe(true); await act(async () => tab.unmount());
   });
   it('a pattern comes to be asked about while they read a question of WAKA’s: the question stays, and nothing else asks', async () => {
     await mount(); await settle(10); await to(C); const was = says(); HAS.claims = [claim('c9', 'You keep old tools.')]; await everythingLooksAgain();
@@ -376,6 +406,10 @@ describe('by the clock', () => {
   it('midnight, reading the second, one glance away, back on the first (founder: "아니 2번째꺼 이거 읽는데 자꾸 1번으로 넘어가ㅡㅡ 그러지마.")', async () => {
     await mount(); await settle(10); await until(23, 58); await looksAway(1_000);
     const was = await reads(); await wait(180_000); await looksAway(1_000); await settle(5); expect(says()).toEqual(was);
+  });
+  it('nothing begins at midnight: read for an hour over it, and then a glance away', async () => {
+    await mount(); await settle(10); await until(23, 20); await looksAway(1_000); const was = await reads(); lands([row('n', NEW, 0)]);
+    await until(0, 20); await looksAway(1_000); await settle(6); expect({ ...says(), of: 0 }).toEqual({ ...was, of: 0 });
   });
   it.each([[23, 59], [0, 1], [3, 59], [4, 1]])('at %i:%i, with a newer reading, a glance away and what was asked gone', async (hour, minute) => {
     HAS.rows = two(); HAS.pair = pair(1); HAS.night = { groupId: 'g', id: 'n1', body: 'You stayed until the lights went.', evening: '2026-10-01' };

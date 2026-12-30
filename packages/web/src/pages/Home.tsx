@@ -40,7 +40,8 @@ import { LINE_MET_MS, useLineMet, useQuestionShown, whenInFront } from '../lib/l
 import { dayKey } from '../lib/archive-days';
 import { useAllRead } from '../lib/all-read';
 import { keepRead, standingId, stoodToday, useLineRead } from '../lib/lines-read';
-import { openingDay, opensAnotherDay, useLastPress } from '../lib/opening-day';
+import { useLastPress } from '../lib/last-press';
+import { openingDay, opensAnotherDay } from '../lib/opening-day';
 import { sameLanguage } from '../lib/stated-for';
 import { useHomeVisit, useVisitRef } from '../lib/home-visit';
 import { useSpaceUnder } from '../lib/space-under';
@@ -2283,6 +2284,8 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   /* A question that is first stands in the reading's own place: what comes there later is first too. */
   const inPlace = (kind: CompanionPrompt): CompanionPrompt => asksFirst && kind === 'review' ? 'reading' : kind;
   const promptLines = useSameLines(correcting || refusedAlone ? linesNow : stays.order(linesNow.map(inPlace), inPlace(chosen), opening).map((kind): CompanionPrompt => asksFirst && kind === 'reading' ? 'review' : kind));
+  /** Whether anything stands to be read: what came by itself is not said over it. */
+  const somethingIsRead = useRef((): boolean => false); somethingIsRead.current = () => Boolean(charSayRef.current || lead || hunch || promptLines.length > 1 || keptRef.current.holds());
   const companionPrompt = !opening && promptLines.includes(chosen) ? chosen : promptLines[0]!;
   promptChoiceRef.current = { scope: promptScope, kind: companionPrompt };
   const quietShown = firstPlace === 'quiet' && companionPrompt === 'reading' && atNowView;
@@ -6172,6 +6175,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
            the thought about the save was never said, so from the first
            pattern on, every save was met with one word. The question is not
            lost: it is the first dot, as an early guess is. */
+        /* ONE THAT WENT BY ITSELF WAITS ITS TURN (2026-12-30): sent again when the page was loaded, or the network was
+           back, it said "Saved" over what they were reading. It is one more dot behind, as what waited in the outbox is. */
+        if (!initiated && !mouthOpen && memoryScope && somethingIsRead.current()) {
+          keptRef.current.join({ owner: `${memoryScope.accountId}:${memoryScope.profileId}`, id: made.id, text: displayText, own: made.text, attachments: detail.attachments, came: true });
+          return;
+        }
         /* Each save is its own "Kept", even when the words are the same. */
         setKeptSaves(n => n + 1);
         /* NOT OVER A SITTING (2026-12-27): a pick saved from its card is
@@ -6819,7 +6828,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /** The save is safe in the line on this device, so the note lets go of it as
       it would of one that landed. Words written since stay on the page. */
   const pressedAt = useRef(0);
-  const leaveForTheLine = async (pressed: { id: string; revision: number } | undefined, text: string, keys: string[]) => {
+  const leaveForTheLine = async (pressed: { id: string; revision: number } | undefined, text: string, keys: string[], byPress = true) => {
     if (!memoryScope) return;
     /* THE PAGE WENT WHILE THIS WAS BEING HANDED OVER (2026-12-29): the session
        ended with the press. Its words are in the line now, so what the phone
@@ -6835,7 +6844,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
     setMouthNote(''); setChatPasted(false); setCharSay('');
     if (remaining || preserveNewer || composerDraft.current.current.media.length) return;
     /* The press is answered, and with the truth: not "Saved" yet. */
-    if (weekOutboxWaiting(memoryScope)) setCharSay(waitLine);
+    /* One nobody pressed here (another tab's, or from before this page) says it only where nothing is read. */
+    if (weekOutboxWaiting(memoryScope) && (byPress || !somethingIsRead.current())) setCharSay(waitLine);
     /* The window a share opened stays: the save has not arrived yet. */
     setMouthOpen(false); setShareArrived(false); closeAfterSave.current = false; shareTaken.current(); shareTaken.current = () => undefined;
     viewNavigationRef.current.closeComposer();
@@ -6854,7 +6864,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       await enqueueWeekSaves(owner, [{ text: intent.input.text, media, sent: { requestId: intent.requestId, input: intent.input }, ...(refused ? { refused: true as const } : {}) }],
         takeCohortChoice(owner, intent.draft));
       if (memoryScopeRef.current?.profileId !== owner.profileId || !inspirationSave.release(intent.requestId)) return;
-      await leaveForTheLine(intent.draft, intent.input.text, keys);
+      await leaveForTheLine(intent.draft, intent.input.text, keys, pressedAt.current > 0 && intent.createdAt >= pressedAt.current);
     } catch { /* this device cannot keep it in the line: it stays in the note, which says so and offers to try again */ }
     finally { handingOver.current = ''; }
   };
