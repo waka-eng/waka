@@ -8,6 +8,7 @@ import { useCardHands } from '../lib/waka-card';
 import { AuthorizationCancelled } from '../lib/platform/authorization';
 import { nativeLinkDestination } from '../lib/platform/navigation';
 import { listenForNotices, noticesFor } from '../lib/notices';
+import { useSharedIn } from '../lib/shared-in';
 import { useBackLeavesHome } from '../lib/platform/android-back';
 import { currentKeep, endKeep, keepFor } from '../lib/onboarding-answers';
 
@@ -24,7 +25,7 @@ async function refreshWithPatience(refresh: () => Promise<unknown>, stopped: () 
 export function MobileShell() {
   const navigate = useNavigate();
   const navigation = useRef(navigate); navigation.current = navigate;
-  const { refresh, unanswered, account, profile } = useAuth();
+  const { refresh, unanswered, account, profile, isLoading } = useAuth();
   const cardHeld = useCardHands(account && profile ? { accountId: account.id, profileId: profile.id } : null) !== null;
   const person = profile?.type === 'human' ? profile.id : null;
   const refreshAuth = useRef(refresh); refreshAuth.current = refresh;
@@ -108,6 +109,7 @@ export function MobileShell() {
     return () => { stopped = true; release?.(); };
   }, []);
   useBackLeavesHome();
+  useSharedIn({ account: account && !account.guest ? account.id : null, known: !isLoading && (Boolean(account) || !unanswered), cardHeld });
   /* Who may be told things on this phone, looked at again when they come back to it. */
   useEffect(() => {
     if (!isMobileBuild) return;

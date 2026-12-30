@@ -55,7 +55,7 @@ vi.mock("./signal-support-batches.js", async (original) => ({
 import { sql } from "drizzle-orm";
 import { runBackgroundJobWorker } from "./queue.js";
 import { hasLegacyGroupDestination, isRetiredGroupWork, retiredGroupWork, withoutLegacyGroupDestination } from "./retired-group-work.js";
-import { MODEL_BUDGET_JOBS_PER_ACCOUNT } from "./model-budget.js";
+import { modelBudgetStarts } from "./model-budget.js";
 
 let t: TestDatabase;
 let seq = 0;
@@ -194,9 +194,9 @@ it("room work neither spends nor is blocked by the model budget", async () => {
         VALUES (${profileId}, ${type}::background_job_type, ${JSON.stringify(payload)}::jsonb, 'succeeded', ${recent})`;
     }
   }
-  // One start short of the cap with personal work, and room work that ran in
+  // One start short of where unattended work stops (it was the cap until 2026-12-30), and room work that ran in
   // the window before the retirement: the room starts must not be counted.
-  await started(legacy.memberId, "tend_signal_garden", {}, MODEL_BUDGET_JOBS_PER_ACCOUNT - 1);
+  await started(legacy.memberId, "tend_signal_garden", {}, modelBudgetStarts(false) - 1);
   await started(legacy.memberId, "refresh_group_top_of_mind", { groupId: legacy.groupId, reason: "manual" }, 5);
   const retired = [
     await enqueue(legacy.memberId, "refresh_group_top_of_mind", { groupId: legacy.groupId, reason: "shares_changed" }),

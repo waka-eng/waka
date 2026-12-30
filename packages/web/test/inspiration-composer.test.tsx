@@ -425,34 +425,19 @@ it('keeps a failed discard on the page, says so, and blocks Discard during a pen
   expect(discard().disabled).toBe(true);
 });
 
-/* ═══ THE PICTURE IS THE POST, AND IT SHOWS WHAT IT READ (design E3, E3′) ═══
-   A photo stands large with the creature's question over it and the note bar
-   under it. "The words I read" is a seam the reading API will fill: absent,
-   nothing is drawn; ready, the words are quoted with Fix; unreadable, the
-   creature asks which line stuck and says the save is safe either way. */
-it('draws a photo on the page, and the words it read under it only when they are given', async () => {
+/* ═══ THE PICTURE IS THE POST ═══ A photo stands large, with nothing read
+   off it repeated under it (founder, 2026-12-30). */
+it('draws a photo on the page, large, and nothing speaks over or under it', async () => {
   props.media = [{ id: 'shot', type: 'image', name: 'Screenshot.png', blob: new Blob(['p'], { type: 'image/png' }) }];
   props.noteBar = { mic: <button type="button" aria-label="Your voice" />, save: <button type="button" className="waka-dock-save">Save</button>, state: null };
   await mount();
   /* A picture first leads, large (founder, 2026-11-30). */
   expect(host.querySelector('.waka-compose-lead img')?.getAttribute('alt')).toBe('Screenshot.png');
   expect(host.querySelector('.waka-note-says'), 'something speaks over the photo').toBeNull();
-  expect(host.textContent).not.toContain('The words I read');
+  expect(host.querySelector('.waka-note-read')).toBeNull();
   /* No box: the words are on the page, and the bar holds no field. */
   expect(host.querySelector('.waka-note-bar textarea'), 'the words went back into a box').toBeNull();
   expect(host.querySelector('.waka-compose-page textarea.jar-composer-text')).not.toBeNull();
-
-  const fix = vi.fn(async () => 'saved' as const);
-  props.readWords = { status: 'ready', text: 'Nobody feels ready.' }; props.onFixReadWords = fix; await mount();
-  await act(async () => host.querySelector<HTMLButtonElement>('.waka-note-read-label')!.click());
-  expect(host.querySelector('.waka-note-read-text')?.textContent).toBe('Nobody feels ready.');
-  await act(async () => host.querySelector<HTMLButtonElement>('.waka-note-read-act')!.click());
-  await act(async () => host.querySelector<HTMLButtonElement>('.waka-note-read-act')!.click());
-  expect(fix).toHaveBeenCalledWith('Nobody feels ready.');
-  for (const status of ['unreadable', 'retrying'] as const) {
-    props.readWords = { status }; await mount();
-    expect(host.querySelector('.waka-note-read'), `${status} still drew a words line`).toBeNull();
-  }
 });
 
 /* F5: a share from another app is asked about, and still waits for Save. */
