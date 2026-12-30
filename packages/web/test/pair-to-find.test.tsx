@@ -83,7 +83,7 @@ const $ = <E extends HTMLElement = HTMLElement>(query: string) => world.containe
 const says = () => $('.jar-char-bubble .jar-char-bubble-reading')?.textContent?.trim() ?? null;
 const dots = () => [...world.container.querySelectorAll<HTMLButtonElement>('.jar-char-line-go')];
 const choices = () => [...world.container.querySelectorAll<HTMLButtonElement>('.waka-pair-pick button')];
-const row = () => $<HTMLElement>('.waka-hand[data-hand="from"]') ?? $('.jar-char-bubble [data-opens]');
+const row = () => $<HTMLElement>('.jar-char-bubble-door') ?? $('.jar-char-bubble [data-opens]');
 /** Found, the two stand together on their own page (2026-12-28; they stood under the bubble). */
 const page = () => document.querySelector<HTMLElement>('.waka-over--line');
 const together = () => [...page()!.querySelectorAll<HTMLElement>('.waka-line-from')].map(one => one.dataset.groundSave);
@@ -178,7 +178,7 @@ it.each([['the one WAKA had', id(2), en.pairSame], ['the other one', id(3), en.p
   expect(says()).toBe(`${line} ${WHY}`);
   expect(choices()).toHaveLength(0);
   expect($('.jar-char-bubble [data-ground-save], .waka-pair-own'), 'a card stood in or under what was said').toBeNull();
-  expect([...world.container.querySelectorAll('.waka-under button')].map(one => one.getAttribute('aria-label'))).toEqual([en.worldLineTogether]);
+  expect([...world.container.querySelectorAll<HTMLElement>('.jar-char-bubble-door, .waka-under button')].map(one => one.title)).toEqual([en.worldLineTogether]);
   expect(document.activeElement, 'the keyboard was left nowhere').toBe(row());
   await openPage();
   expect(together()).toEqual([id(2), id(1)]);

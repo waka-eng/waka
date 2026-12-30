@@ -156,7 +156,7 @@ const MUST_TAKE_A_PRESS: ReadonlyArray<readonly [string, string, readonly string
      everywhere the words are not. */
   ["claims.css", ".jar-char-bubble", ["jar-char-bubble-body"]],
   /* WHAT THEY FELT, UNDER WAKA (2026-12-29): the world stays draggable round the five. */
-  ["under-waka.css", ".waka-under", ["waka-hand", "waka-feel-one"]],
+  ["under-waka.css", ".waka-under", ["waka-feel-one", "jar-char-bubble-act"]],
   /* THE SAVE BOX'S GROUND. It is `none` so the world stays draggable around
      the field; the field, its slots and the armed destination opt back in. */
   ["home.css", ".jar-mouth", ["jar-mouth-rest", "jar-mouth-field", "jar-mouth-slot--note"]],
@@ -315,6 +315,11 @@ describe("nothing visible loses its press", () => {
                words again, `aria-hidden` and transparent, there to light the
                saved lines through the field that lies over it. */
             ".waka-moment-note-behind",
+            /* DESKTOP ADMIN DRAG FEEDBACK OVERLAYS (2026-12-29): the dashed
+               drop veil and floating drag pill hold status text only and must
+               let pointer drop events pass straight through to the drop zone. */
+            ".waka-adm-drop-veil",
+            ".waka-adm-drag-ghost",
             /* WAKA LISTENING (2026-12-30): `aria-hidden`, a canvas that leans in
                over the words. The words scroll under it; the acts are its own row. */
             ".waka-listening-being",

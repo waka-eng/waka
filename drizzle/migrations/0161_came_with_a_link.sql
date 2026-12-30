@@ -1,0 +1,2 @@
+ALTER TABLE "signup_admissions" ADD COLUMN "invited_to" uuid;--> statement-breakpoint
+CREATE INDEX "signup_admissions_invited_idx" ON "signup_admissions" USING btree ("invited_to","creation_started_at") WHERE "signup_admissions"."invited_to" IS NOT NULL;

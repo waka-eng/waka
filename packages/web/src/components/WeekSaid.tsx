@@ -50,7 +50,7 @@ import { textLang } from "../lib/text-lang";
 import { BreathWords } from "./BreathWords";
 import { Companion } from "./Companion";
 import { LinePage } from "./LinePage";
-import { FromHand, wordsOpen } from "./ReadingBubbleText";
+import { BubbleOf, fromRow, wordsOpen } from "./ReadingBubbleText";
 import { CREATURE_PRESENT } from "../character/sizes";
 
 type Ask = "idle" | "reading" | "too_few" | "unavailable";
@@ -234,11 +234,10 @@ function Said({ kind, said, arriving = false, locale, trouble, onAnswer, onFrom 
   );
   return (
     <span className="waka-ask waka-ask--bubble" {...(kind === "tonight" ? { "data-tonight": "" } : { "data-reading": "" })}>
-      <span className="jar-char-bubble-of">{say(kind === "tonight" ? "backTonightLabel" : "backWeekLabel")}</span>
+      <BubbleOf open={fromRow(locale, said.saves.length ? onFrom : undefined)}>{say(kind === "tonight" ? "backTonightLabel" : "backWeekLabel")}</BubbleOf>
       <span className={`jar-char-bubble-reading waka-ask-words${arriving ? " waka-week-arriving" : ""}`} data-said-line lang={textLang(said.body)} {...wordsOpen(said.saves.length ? onFrom : undefined)}><BreathWords text={said.body} /></span>
       {answers}
       {trouble ? <span className="jar-char-bubble-reading" role="status" data-answer-waits>{say(trouble)}</span> : null}
-      {said.saves.length && onFrom ? <FromHand locale={locale} run={onFrom} /> : null}
     </span>
   );
 }

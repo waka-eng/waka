@@ -38,7 +38,7 @@ import LoginPage from "../src/pages/Login";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement, root: Root;
 const accounts = new Map<string, string>();
-let next: Array<"offline" | "lost" | "500" | "ok"> = [];
+let next: Array<"offline" | "lost" | "500" | "crowd" | "hour" | "ok"> = [];
 const viewer = (email: string) => ({
   account: { id: email, email, onboardingCompletedAt: null, isAdmin: false },
   profile: { id: `p-${email}`, accountId: email, type: "human", name: "", preferredLocale: "ko-KR" }, token: "t",
@@ -51,6 +51,8 @@ beforeEach(() => {
     const how = next.shift() ?? "ok";
     if (how === "offline") throw new ApiError({ status: 0, message: "network unreachable" });
     if (how === "500") throw new ApiError({ status: 500, message: "HTTP 500" });
+    if (how === "crowd") throw new ApiError({ status: 429, message: "busy", code: "signup_busy" });
+    if (how === "hour") throw new ApiError({ status: 429, message: "busy", code: "signup_capacity" });
     if (accounts.has(email)) throw new ApiError({ status: 409, message: "exists" });
     accounts.set(email, password);
     if (how === "lost") throw new ApiError({ status: 0, message: "network unreachable" });
@@ -175,6 +177,37 @@ it("after a wrong password the caret is back in the password at a desk, and a ph
     expect(host.querySelector("[role=alert]")?.textContent).toBe(t("ko-KR", "loginInvalidCredentials"));
     const password = host.querySelector("input[name=password]");
     if (mouse) expect(document.activeElement).toBe(password); else expect(document.activeElement).not.toBe(password);
+    act(() => root.unmount()); root = createRoot(host);
+  }
+});
+
+/* January 23 (2026-12-30): 150 people sign up in one hour, most from one program link. */
+it("a crowd is said as a crowd, what they typed stays, and the same press gets in, with their invitation", async () => {
+  await mount("/login?signup=1&returnTo=%2Fjoin%2FABCDEFGH"); await type("email", "a@example.test"); await type("password", "longenough1");
+  next = ["crowd", "hour", "ok"];
+  await press();
+  expect(host.querySelector("[role=alert]")?.textContent).toBe("지금 가입하는 사람이 많아요. 잠시 뒤 다시 눌러 주세요.");
+  expect(host.querySelector<HTMLInputElement>("input[name=email]")?.value).toBe("a@example.test");
+  expect(host.querySelector<HTMLInputElement>("input[name=password]")?.value).toBe("longenough1");
+  expect(button().disabled).toBe(false);
+  await press();
+  expect(host.querySelector("[role=alert]")?.textContent).toBe(t("ko-KR", "signupCapacity"));
+  await press();
+  expect(signedIn()).toBe(true);
+  for (const [sent] of vi.mocked(signup).mock.calls) expect(sent.invite).toBe("ABCDEFGH");
+});
+
+it("nobody without a link says that they have one", async () => {
+  await mount("/login?signup=1&returnTo=%2Fjoin%2F"); await type("email", "a@example.test"); await type("password", "longenough1");
+  await press();
+  expect(vi.mocked(signup).mock.calls[0]![0]).not.toHaveProperty("invite");
+});
+
+it("Google and Apple come back from a crowd saying so, never that signing in cannot be used", async () => {
+  for (const code of ["signup_busy", "apple_signup_busy"]) {
+    await mount(`/login?error=${code}&returnTo=%2Fjoin%2FABCDEFGH`);
+    expect(host.textContent, code).toContain(t("ko-KR", "signupBusy"));
+    expect(host.textContent, code).not.toContain(t("ko-KR", "signupVerificationUnavailable"));
     act(() => root.unmount()); root = createRoot(host);
   }
 });

@@ -96,6 +96,8 @@ export interface SignupRequest {
   password: string;
   name?: string;
   preferredLocale?: SupportedLocale;
+  /** The code of the program link they came with: it has its own places. */
+  invite?: string;
 }
 
 export interface AuthSessionResponse extends ApiViewer {

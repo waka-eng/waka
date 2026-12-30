@@ -31,6 +31,7 @@ import { ChatBar } from './ChatBar';
 import { DialogSurface } from './DialogSurface';
 import type { GroundSaveCard } from './GroundSaves';
 import { SaveWords } from './SaveWords';
+import { HomeActionIcon } from './HomeActionIcon';
 import { LineMore, type LineAct } from './LineMore';
 import type { ReadingDetailActions } from './ReadingDetails';
 import { SavedPhoto } from './SavedPhoto';
@@ -60,7 +61,9 @@ export interface LineContent {
   beside?: () => void;
   /** One quiet word under it. */
   aside?: { label: string; run: () => void };
-  /** "Not quite" and Share, behind the ⋯. */
+  /** Sending it, beside the ⋯: home as a picture (`HomePicture`). */
+  share?: () => void;
+  /** "Not quite" and Edit, behind the ⋯. */
   acts?: readonly LineAct[];
   /** What WAKA said of an inspiration (the id is that one): the sentence "Not quite" answers. */
   saidOf?: string | null;
@@ -130,7 +133,7 @@ export function LinePage({ content, arrives, locale, asking, gesture = null, onO
     </button></li>;
   };
   /* Words an older server sent without saying which inspiration they are of are shown, and are not a door. */
-  const title = saves.length ? <h2 className="waka-line-title">{say('worldFromYourSaves')}</h2> : null;
+  const title = saves.length ? <h2 className="waka-line-title">{say('lineCameFrom')}</h2> : null;
   const froms = saves.length ? <ul className="waka-line-froms">
     {content?.asked ? <><li className="waka-line-asked"><span className="waka-line-day">{content.asked.when}</span><q lang={textLang(content.asked.question)}>{content.asked.question}</q></li><li className="waka-line-light" aria-hidden="true" /></> : null}
     {saves.map((save, at) => <Fragment key={save.id}>
@@ -144,7 +147,7 @@ export function LinePage({ content, arrives, locale, asking, gesture = null, onO
   const said = content ? <>{content.old ? <del className="waka-line-old" lang={textLang(content.old)}>{content.old}</del> : null}<p key={id} className="waka-line-said" lang={textLang(content.line)}>{content.line}</p></> : null;
   return <div className="waka-page">
     <DialogSurface className="waka-over waka-over--line" motion="modal" modal={false} focusFirst={false} escapeLeavesAsModal={false}
-      aria-label={content?.first ? content.line : say(saves.length ? 'worldFromYourSaves' : 'worldNowTitle')} data-way-out="line" data-first={content?.first ? '' : undefined} data-pair={pair && !content?.first ? '' : undefined} data-arrives={once && !turned.current ? '' : undefined} data-turned={turned.current || undefined} onClose={onBack}>
+      aria-label={content?.first ? content.line : say(saves.length ? 'lineCameFrom' : 'worldNowTitle')} data-way-out="line" data-first={content?.first ? '' : undefined} data-pair={pair && !content?.first ? '' : undefined} data-arrives={once && !turned.current ? '' : undefined} data-turned={turned.current || undefined} onClose={onBack}>
       {content?.first ? null : title}
       <div ref={body} className="waka-line-body">{!content ? <span className="waka-line-column" role="status"><span className="chat-thinking-dots" aria-hidden="true"><i /><i /><i /></span><span className="sr-only">{say('worldSourceChecking')}</span></span>
         : content.field ? <div className="waka-line-column waka-line-field">{content.field}</div>
@@ -162,7 +165,9 @@ export function LinePage({ content, arrives, locale, asking, gesture = null, onO
       </div> : null}
       {/* What came, for somebody who does not see it come. */}
       {content?.beside || turned.current ? <p className="sr-only" role="status">{turned.current ? `${saves[0]?.words ?? ''} ${content?.line ?? ''}` : ''}</p> : null}
-      <ChatBar locale={locale} onBack={onBack} className="chat-list-bar" action={acts.length ? <LineMore locale={locale} acts={acts} /> : undefined} />
+      <ChatBar locale={locale} onBack={onBack} className="chat-list-bar" action={acts.length || content?.share ? <>
+        {content?.share ? <button type="button" className="waka-home-bar-round waka-line-share" aria-label={say('worldShare')} title={say('worldShare')} onClick={content.share}><HomeActionIcon kind="share" /></button> : null}
+        {acts.length ? <LineMore locale={locale} acts={acts} /> : null}</> : undefined} />
     </DialogSurface>
     {editing ? <EditLine {...editing} locale={locale} onDone={() => setEditing(null)} /> : null}
   </div>;

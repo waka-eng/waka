@@ -41,8 +41,9 @@ import { applyReproof } from './account-reproof.js';
 import type { getDb } from './db.js';
 import { databaseConstraint, databaseSqlState } from './error-diagnostics.js';
 import type { SupportedLocale } from './locales.js';
+import { withoutNul } from './storable-text.js';
 import { insertHumanProfile } from './new-human-profile.js';
-import { beginSignupCreation, consumeSignupAdmission, SignupAdmissionError, type OAuthSignupFlow, type SignupGrant } from './signup-admission.js';
+import { beginSignupCreation, consumeSignupAdmission, giveBackSignupPlace, SignupAdmissionError, type OAuthSignupFlow, type SignupGrant } from './signup-admission.js';
 
 type Db = ReturnType<typeof getDb>;
 
@@ -65,6 +66,8 @@ export interface ProviderIdentity {
   preferredLocale?: SupportedLocale;
   /** the admission a NEW account needs; throws `SignupAdmissionError` when missing */
   admission: () => SignupGrant | null;
+  /** the code of the program link they came with (`program-invite.ts`) */
+  invite?: string | null;
 }
 export type ProviderRefusal = 'account_conflict' | 'upsert_failed' | 'signup_verification_required' | SignupAdmissionError['code'];
 /** The account at a proven address whose password nobody proved, as it was
@@ -124,7 +127,9 @@ async function bySubject(db: Db, identity: Pick<ProviderIdentity, 'provider' | '
   return found;
 }
 
-export async function resolveProviderAccount(db: Db, identity: ProviderIdentity): Promise<ProviderResolution> {
+export async function resolveProviderAccount(db: Db, given: ProviderIdentity): Promise<ProviderResolution> {
+  /* A name is the provider's to send and nobody's to type again: what cannot be stored is left out of it. */
+  const identity = { ...given, name: withoutNul(given.name) };
   const column = subjectColumn(identity.provider), field = subjectField(identity.provider);
 
   /* 1. the immutable key */
@@ -172,7 +177,7 @@ export async function resolveProviderAccount(db: Db, identity: ProviderIdentity)
   let admission: SignupGrant | null;
   try {
     admission = identity.admission();
-    await beginSignupCreation(db, admission, identity.provider);
+    await beginSignupCreation(db, admission, identity.provider, { invite: identity.invite });
   } catch (error) {
     return { ok: false, reason: error instanceof SignupAdmissionError ? (error.code === 'signup_verify_required' ? 'signup_verification_required' : error.code) : 'signup_outcome_unknown' };
   }
@@ -198,6 +203,7 @@ export async function resolveProviderAccount(db: Db, identity: ProviderIdentity)
     }
     return { ok: true, ...made, created: true };
   } catch (error) {
+    await giveBackSignupPlace(db, admission, identity.provider, error);
     if (databaseSqlState(error) === '23505') {
       /* the losing side of a race with the same identity */
       const winner = await bySubject(db, identity);
