@@ -578,12 +578,15 @@ whom to contact.
     limits, the standard-terms act)?
 15. Talks between people (`WAKA_PEOPLE`, off today): when one leaves, blocks or
     erases their account, the talk's words leave both screens at once and are held
-    7 days, readable by nobody, so that a report can still copy them. Is that
+    7 days, readable by nobody, so that a report can still copy them. A message somebody takes back leaves both
+    screens at once and is held the same 7 days. Is that
     period sound, and what must people be told about it?
-16. A report copies what the two said for the two people who read reports. It
-    goes when dealt with and after 90 days at the longest. What an erased person
+16. A report copies what the two said for the two people who read reports. The
+    copied words go when dealt with and after 90 days at the longest. The record of
+    the report (who reported whom, and which act was taken) stays up to one year after it was dealt with. What an erased person
     had said stays in an open report until then, without saying who it was. Does the
-    right to erasure allow that, and is 90 days defensible?
+    right to erasure allow that, and are 90 days for the
+    words and one year for the record defensible?
 17. What does the policy need to say about who reads reports, and about WAKA
     itself reading a talk between people in order to help?
 
