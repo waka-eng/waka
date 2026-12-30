@@ -3365,6 +3365,15 @@ alone as `thought` when no line why stands. Whether there is a link is decided i
    concrete word from the new save AND one from the earlier save, makes no
    claim about time or cause that neither save makes, is not a question, is in
    the person's language and is within the length caps (`judgeSaveLink`).
+   Since 2026-12-30 it is also refused when it gives one of the two a feeling
+   that nothing in it shows ("the same worry as", "~와 같은 걱정이에요";
+   `borrowsFeeling`, `lib/borrowed-feeling.ts`), when it is written and when it
+   is read, so one stored before is hidden and its row stays; and, only when it
+   is written, when all it says is that the two are alike or it points at "this
+   post" ("이 글"). The reaction's own three thoughts, the early guess and the
+   lines of a reading are held to the same (`lineBarIssue`). Another thought
+   takes its place, or it is asked for once more within the same two calls;
+   with neither, the earlier save stands alone or "Saved" does.
 3. *Which one* (`chooseSaveLink`): an echo (`ECHO_MIN_AGE_DAYS` or older) or a
    save under no shared signal first, then another day, then the same day;
    never the same sitting.
