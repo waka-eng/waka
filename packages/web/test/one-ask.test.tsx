@@ -1,0 +1,131 @@
+// @vitest-environment jsdom
+/**
+ * HOME NEVER ASKS TWO THINGS AT ONCE: who sees what on each dot (2026-12-30).
+ *
+ * Each question was given its own rule for when it stands, so a new one stood beside the
+ * others until somebody filmed both. The table below is home as a whole: what is waiting,
+ * and every dot in order. A row may hold one question at most, and a feature that brings
+ * a new one adds its rows here.
+ *
+ * WHAT THIS MOCKS, AND WHY (gate G6): what is waiting is the server's word, so it is given
+ * by `lib/data` (the reading), `lib/api` (the guess, the patterns, a pair, somebody to agree
+ * to), `lib/api/principles` and `lib/api/brought-back`; `lib/season-film` and `lib/notices`
+ * say whether their offers stand. `lib/auth-context` is a signed-in owner, through
+ * `helpers/render-home`, and `helpers/canvas-stub` stands in for drawing. Whether WAKA rests
+ * is told to the shipped `lib/resting`. Home, its dots and every rule are the shipped ones.
+ */
+import { act } from 'react';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { installCanvasStub, setViewport } from './helpers/canvas-stub';
+import { apiMockFrom, dataMockFrom, mountWorld, VIEWER_ID, type MountedWorld } from './helpers/render-home';
+import en from '../src/lib/i18n/messages/en-US.json';
+import { heardResting } from '../src/lib/resting';
+
+const FACTS = vi.hoisted(() => ({ inspirations: Array.from({ length: 8 }, (_, i) => ({ id: `kept-${i}`, text: `Something ${i}`, daysAgo: i + 1 })) }));
+const HAS = vi.hoisted(() => ({ entries: [] as unknown[], hunch: null as unknown, claims: [] as unknown[], principles: [] as unknown[], back: null as unknown, pair: null as unknown, intro: null as unknown, film: false, notices: false }));
+vi.mock('../src/lib/data', async original => ({ ...await original<typeof import('../src/lib/data')>(), ...dataMockFrom(FACTS),
+  loadTopOfMind: async () => ({ id: 'reading', version: 1, reason: 'initial', createdMs: Date.now(), entries: HAS.entries }) }));
+vi.mock('../src/lib/api', async original => ({ ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS),
+  fetchHunch: async () => HAS.hunch, listClaims: async () => ({ claims: HAS.claims, more: false }), fetchPrinciples: async () => HAS.principles,
+  fetchPairToFind: async () => HAS.pair, fetchIntroductions: async () => HAS.intro, fetchUnsaidReaction: async () => null, fetchSaveReaction: async () => ({ phase: 'none' }) }));
+vi.mock('../src/lib/api/principles', async original => ({ ...await original<typeof import('../src/lib/api/principles')>(),
+  fetchPrincipleRead: async () => ({ principles: HAS.principles, status: { phase: 'ready', eligible: false } }) }));
+vi.mock('../src/lib/api/brought-back', async original => ({ ...await original<typeof import('../src/lib/api/brought-back')>(),
+  fetchBroughtBack: async () => HAS.back, reportBroughtShown: async () => undefined }));
+vi.mock('../src/lib/season-film', async original => ({ ...await original<typeof import('../src/lib/season-film')>(), useSeasonFilmOffer: () => ({ offered: HAS.film, answered: () => undefined }) }));
+vi.mock('../src/lib/notices', async original => ({ ...await original<typeof import('../src/lib/notices')>(), useNoticesOffer: () => HAS.notices }));
+vi.mock('../src/lib/auth-context', async original => ({ ...await original<typeof import('../src/lib/auth-context')>(),
+  useOptionalAuth: () => ({ status: 'authenticated', account: { id: 'owner', email: 'owner@example.test' }, profile: { id: VIEWER_ID, type: 'human', name: 'Owner', preferredLocale: 'en-US' } }) }));
+
+const SAID = { reading: 'You are after small rooms.', guess: 'You keep places with one other person in them.', pattern: 'You go the long way for a sound.', principle: 'Three is where a dinner turns into one talk.', month: 'A bench by the canal.' };
+const at = '2026-10-01T00:00:00.000Z';
+const WAITS = {
+  reading: () => { HAS.entries = [{ id: 'e1', type: 'pattern', body: SAID.reading, belief: null, prompt: null, locked: false, pinned: false, dismissed: false, sortOrder: 0, citedSignals: [], groundSaves: [], asks: [], chatId: null, createdMs: 1 }]; },
+  guess: () => { HAS.hunch = { id: 'h1', body: SAID.guess, inspirationIds: ['kept-1'], status: 'pending', asks: [], chatId: null }; },
+  pattern: () => { HAS.claims = [{ id: 'c1', statement: SAID.pattern, statementRevision: '1', status: 'emerging', confidence: 24, evidenceCount: 1, locked: false, unsupported: false, sharedGroupIds: [], lastEvidenceAt: at, createdAt: at, from: [] }]; },
+  principle: () => { HAS.principles = [{ id: 'p1', statement: SAID.principle, statementRevision: '1', type: 'maxim', state: 'held', origin: 'minted', rank: 0, locked: false, heldSince: null, conflictsWithId: null, citedSignals: [], createdAt: at, proposed: true }]; },
+  month: () => { HAS.back = { kind: 'stayed', groupId: 'g', items: [{ id: 'kept-3', words: SAID.month, savedAt: at, answer: null }] }; },
+  week: () => { HAS.back = { kind: 'week', groupId: 'g', items: [], reading: null }; },
+  'week read': () => { HAS.back = { kind: 'week', groupId: 'g', items: [], reading: { id: 'w1', body: 'You kept what people said late.', verdict: null, novelty: null } }; },
+  consent: () => { HAS.intro = { available: true, consent: { enabled: false, answered: false }, offerConsent: true, introduction: null }; },
+  pair: () => { const one = (id: string, words: string) => ({ id, words, photoId: null, savedAt: at }), lit = [{ text: 'Something', on: true }];
+    HAS.pair = { own: one('kept-0', 'Something 0'), pair: { save: { ...one('kept-1', 'Something 1'), lit, ownLit: lit }, why: 'Both are about staying.' }, other: one('kept-2', 'Something 2'), asks: [] }; },
+  film: () => { HAS.film = true; },
+  notices: () => { HAS.notices = true; },
+  resting: () => heardResting(VIEWER_ID, true),
+  'quiet 48 h': () => undefined,
+} as const;
+type Waits = keyof typeof WAITS;
+
+/** What a dot says, by its words. One that ends in "?" waits for an answer. */
+const NAMES: readonly (readonly [string, string])[] = [
+  [SAID.reading, 'reading'], [SAID.guess, 'guess'], [SAID.pattern, 'pattern?'], [SAID.principle, 'principle?'], [SAID.month, 'month?'],
+  [en.backWeekHomeAsk, 'week?'], ['You kept what people said late.', 'week read?'], [en.pairAsk, 'pair?'], [en.wakaRests, 'rests'], [en.worldNothingToSayToday, 'nothing today'],
+];
+let world: MountedWorld | undefined;
+const settle = async (turns = 8) => { for (let turn = 0; turn < turns; turn += 1) { await world!.step(60); await act(async () => { await vi.advanceTimersByTimeAsync(200); }); await new Promise(done => setImmediate(done)); } };
+const line = (words: string) => words.replace(/\s+/g, ' ');
+const says = () => { const all = line([...world!.container.querySelectorAll('.jar-char-bubble')].map(one => one.textContent).join(' '));
+  return NAMES.find(([words]) => all.includes(line(words)))?.[1] ?? (all.includes(en.kindAsks) ? `asks? ${all}` : all); };
+const everyDot = async (waits: readonly Waits[]) => {
+  for (const one of waits) WAITS[one]();
+  world = await mountWorld(FACTS, { still: waits.includes('quiet 48 h') }); await settle(14);
+  const dots = () => [...world!.container.querySelectorAll<HTMLButtonElement>('.jar-char-line-go')];
+  if (!dots().length) return [says()];
+  const seen: string[] = [];
+  for (let turn = 0; turn < dots().length; turn += 1) { await act(async () => dots()[turn]!.click()); await settle(5); seen.push(says()); }
+  return seen;
+};
+beforeAll(() => { installCanvasStub(); setViewport(390, 844); (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
+beforeEach(() => { localStorage.clear(); sessionStorage.clear(); Object.assign(HAS, { entries: [], hunch: null, claims: [], principles: [], back: null, pair: null, intro: null, film: false, notices: false }); heardResting(VIEWER_ID, false);
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); });
+afterEach(() => { world?.unmount(); world = undefined; heardResting(VIEWER_ID, false); vi.useRealTimers(); });
+vi.setConfig({ testTimeout: 90_000 });
+
+/* waiting → every dot, in order */
+const TABLE: readonly (readonly [readonly Waits[], readonly string[]])[] = [
+  [[], ['nothing today']],
+  [['pattern'], ['pattern?']],
+  [['principle'], ['principle?']],
+  [['month'], ['nothing today', 'month?']],
+  [['pattern', 'month'], ['nothing today', 'month?']],
+  [['principle', 'month'], ['nothing today', 'month?']],
+  [['principle', 'pattern'], ['principle?']],
+  [['guess', 'pattern'], ['guess', 'pattern?']],
+  [['guess', 'pattern', 'month'], ['guess', 'month?']],
+  [['guess', 'principle', 'pattern', 'month'], ['guess', 'month?']],
+  [['reading', 'pattern'], ['reading', 'pattern?']],
+  [['reading', 'principle'], ['reading', 'principle?']],
+  [['reading', 'principle', 'pattern'], ['reading', 'principle?']],
+  [['reading', 'month'], ['reading', 'month?']],
+  [['reading', 'principle', 'pattern', 'month'], ['reading', 'month?']],
+  [['resting'], ['rests']],
+  [['resting', 'pattern'], ['pattern?']],
+  [['resting', 'pattern', 'month'], ['rests', 'month?']],
+  [['resting', 'principle', 'month'], ['rests', 'month?']],
+  [['resting', 'reading', 'principle', 'month'], ['reading', 'month?']],
+  [['week'], ['nothing today', 'week?']],
+  [['resting', 'week'], ['rests']],
+  [['resting', 'week', 'pattern'], ['pattern?']],
+  [['resting', 'week read'], ['rests', 'week read?']],
+  [['quiet 48 h', 'guess', 'principle', 'pattern', 'month'], ['guess']],
+  [['quiet 48 h', 'reading', 'principle', 'pattern', 'month'], ['reading']],
+  [['reading', 'pair'], ['reading', 'pair?']],
+  [['reading', 'month', 'pair'], ['reading', 'month?']],
+  [['reading', 'month', 'notices'], ['reading', 'month?']],
+];
+describe('what is waiting, and what each dot says', () => {
+  it.each(TABLE.map(([waits, dots]) => [waits.join(' + ') || 'nothing', waits, dots] as const))('%s', async (_, waits, dots) => {
+    expect(dots.filter(one => one.includes('?')).length, 'the table itself holds two questions').toBeLessThan(2);
+    expect(await everyDot(waits)).toEqual(dots);
+  });
+  it('somebody to agree to waits for what is brought back, and comes when nothing is', async () => {
+    const both = await everyDot(['reading', 'consent', 'month']); expect(both).toEqual(['reading', 'month?']);
+    world!.unmount(); HAS.back = null;
+    const alone = await everyDot(['reading', 'consent', 'pattern']); expect(alone).toHaveLength(2); expect(alone[1]).toMatch(/^asks\?/);
+  });
+  it('the film of the evening goes before that evening’s own', async () => {
+    const seen = await everyDot(['reading', 'film', 'month']); expect(seen).toHaveLength(2); expect(seen[1]).toMatch(/^asks\?/);
+  });
+});
