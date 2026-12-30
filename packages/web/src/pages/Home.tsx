@@ -12328,7 +12328,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                     (founder, 2026-11-12): only words read, or reading. */}
                 {/* A picture's reaction, or the wait for it, outranks its raw
                     words: they show only when no line came (2026-11-28). */}
-                {saysBack && visibleInspiration ? <SaidBack words={saysBack.words !== ''} first={savedCount === 1} attachments={visibleInspiration.attachments} came={visibleInspiration.came === true} doing={keptMoment?.kind === 'looking' ? keptMoment.at : null} locale={locale} /> : keptLooking ? <>
+                {saysBack && visibleInspiration ? <SaidBack words={saysBack.words !== ''} first={savedCount === 1} attachments={visibleInspiration.attachments} came={visibleInspiration.came === true} quiet={stillDays} doing={keptMoment?.kind === 'looking' ? keptMoment.at : null} locale={locale} /> : keptLooking ? <>
                   {/* ═══ IT THINKS ABOUT WHAT YOU SAID; IT DOES NOT READ IT
                       BACK (founder, 2026-12-14: "instead of rereading what I
                       say maybe it should kind of process it and ask me

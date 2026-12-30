@@ -5685,6 +5685,16 @@ to the links' rule, WAKA's first question in a talk to the untrue one, and "그�
 caught where the line stops there. **Held by** `untrue-lines`, `borrowed-feeling`, `pages-sooner`, `tonight-line`,
 `conversation-reply-gates`. **Look next** at WAKA's replies in a talk and at an evening's line already stored.
 
+### Every press is answered, again: the first one, on a slow evening (2026-12-30)
+
+With 150 people saving in ten minutes, the thought about a first inspiration took half a minute. All that time the
+bubble said "잘 들었어요. 여기 넣어 둘게요.", which reads as the end, so they would put the phone away before WAKA had
+said anything. From the second one on it already said "잠깐 생각해 볼게요."
+
+After six seconds the second line becomes that sentence, on the first one too. It is said only while the thought is
+being written, never about something painful, nor in the quiet days. The bubble has the room of the longer sentence
+from the start, so nothing jumps. **Held by** `first-thought-coming`. **Look next** at a chat's answer on such an evening.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
