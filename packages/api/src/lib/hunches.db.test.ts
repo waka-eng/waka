@@ -270,7 +270,7 @@ describe('home has said all its guesses', () => {
   async function fourthDay() {
     const p = await person(), db = t.db as never, old = new Date(Date.now() - 4 * 86_400_000);
     const slot = await save(p.profileId, 'Booked the campus radio slot', null, old), driver = await save(p.profileId, 'Bus driver waves at every other bus', null, old);
-    for (const [id, line] of [[slot, LINES.slot], [driver, LINES.driver]]) await t.sql`INSERT INTO save_reactions(profile_id,inspiration_id,line,created_at) VALUES (${p.profileId},${id!},${line!},${old.toISOString()}::timestamptz)`;
+    for (const [id, line] of [[slot, LINES.slot], [driver, LINES.driver]]) await t.sql`INSERT INTO save_reactions(profile_id,inspiration_id,line,does,created_at) VALUES (${p.profileId},${id!},${line!},'idea',${old.toISOString()}::timestamptz)`;
     await writeHunchForProfile(db, writer('The song and the wave are both for whoever is there.', input => input.saves.map(row => row.id)), { profileId: p.profileId });
     await t.sql`UPDATE hunches SET created_at = ${old.toISOString()}::timestamptz`;
     return { ...p, db, slot, driver };
@@ -282,6 +282,10 @@ describe('home has said all its guesses', () => {
     expect(heard.body, 'the guess across them is not the newest any more').toContain('whoever is there');
     expect(heard.others.map(row => [row.body, row.inspirationIds]).sort()).toEqual([[LINES.driver, [p.driver]], [LINES.slot, [p.slot]]].sort());
     expect(heard.others.every(row => row.said !== undefined) && heard.said === undefined, 'which of them was a reply is not told').toBe(true);
+    expect(heard.others.map(row => row.does), 'the same sentence lost what it does, and so its faces').toEqual(['idea', 'idea']);
+    /* One lifted before the word was kept with it has it from the reply it is. */
+    await t.sql`UPDATE hunches SET does = NULL WHERE profile_id = ${p.profileId}`;
+    expect((await readCurrentHunch(p.db, p.profileId))!.others.map(row => row.does)).toEqual(['idea', 'idea']);
     expect(await offerWhatWasSaid(p.db, p.profileId), 'the same two again').toBe('none');
   });
   it('offers nothing they refused, nothing while a save is new, and nothing over a reading', async () => {
