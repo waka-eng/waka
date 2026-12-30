@@ -15,14 +15,15 @@ import type { SupportedLocale } from "../../lib/locales";
 import { colourLight } from "../../lib/people-colour";
 import { peopleSay } from "../../lib/people-words";
 import { textLang } from "../../lib/text-lang";
+import { BubbleActs } from "../UnderWaka";
 
 export const inWords = (ask: ApiPeopleAsk): boolean => ask.kind === "first" || ask.kind === "small" || ask.kind === "after";
 export const nameOf = (person: ApiPeoplePerson): string => person.name ?? person.colour.name;
 
-export function PeopleAnswers({ ask, me, people, locale }: { ask: ApiPeopleAsk; me: ApiPeoplePerson; people: readonly ApiPeoplePerson[]; locale: SupportedLocale }): JSX.Element {
+export function PeopleAnswers({ ask, titled = false, me, people, locale }: { ask: ApiPeopleAsk; /** The page is named by the question: it is not said twice. */ titled?: boolean; me: ApiPeoplePerson; people: readonly ApiPeoplePerson[]; locale: SupportedLocale }): JSX.Element {
   const say = peopleSay(locale), rows = [...(ask.answers ?? []), ...(ask.mine ? [{ by: me.id, value: ask.mine }] : [])];
   return <section className="waka-people-both" aria-label={ask.text}>
-    <p className="waka-people-both-ask">{ask.text}</p>
+    {titled ? null : <p className="waka-people-both-ask">{ask.text}</p>}
     <ul>{rows.map(({ by, value }) => {
       const who = by === me.id ? me : people.find((one) => one.id === by);
       if (!who) return null;
@@ -53,14 +54,15 @@ export function PeopleAsk({ ask, me, group, them, locale, busy, onAnswer, onBack
       {given ? <p className="waka-people-given" style={{ "--one": colourLight(me).join(" ") } as CSSProperties} lang={textLang(ask.mine?.text ?? "")}><span className="waka-people-both-who">{say("me")}</span>{ask.mine?.text ?? say("hello")}</p> : null}
       {words && ask.kind !== "after" ? <span className="waka-intro-fine">{given ? say(group ? "mineFineGroup" : "mineFine", { name: them }) : say(group ? "firstFineGroup" : "firstFine")}</span> : null}
       {ask.meet ? <span className="waka-intro-fine">{ask.meet.place.text}{ask.meet.label ? `, ${ask.meet.label}` : ""}</span> : null}
+    </div>
+    {/* The bubble is what WAKA says. What is pressed about it stands under it. */}
       {ask.slots ? <span className="waka-people-slots" role="group" aria-label={ask.text}>{ask.slots.map((slot) => <button key={slot.key} type="button" aria-pressed={picked.includes(slot.key)} disabled={busy}
         onClick={() => setPicked((was) => (was.includes(slot.key) ? was.filter((one) => one !== slot.key) : [...was, slot.key]))}>{slot.text}</button>)}</span> : null}
-      <span className="jar-char-bubble-acts">
+      <div className="waka-under-flow waka-people-do"><BubbleActs>
         {given ? act("answer-back", say("answerBack"), onBack)
           : words ? act("aside", say("justTalk"), onAside)
           : ask.kind === "times" ? <>{act("times", say("timesDone"), () => onAnswer({ slots: [...picked] }), !picked.length)}{act("times-later", say("timesLater"), () => onAnswer({ later: true }))}</>
           : <>{act("yes", say("yes"), () => onAnswer({ yes: true }))}{act("not-yet", say("notYet"), () => onAnswer({ yes: false }))}</>}
-      </span>
-    </div>
+      </BubbleActs></div>
   </div>;
 }

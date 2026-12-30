@@ -11,17 +11,19 @@ import type { SupportedLocale } from "../../lib/locales";
 import { colourLight } from "../../lib/people-colour";
 import { peopleSay } from "../../lib/people-words";
 import { textLang } from "../../lib/text-lang";
+import { HomeActionIcon } from "../HomeActionIcon";
 import { nameOf } from "./PeopleAsk";
 import { PeopleMark } from "./PeopleMark";
+import { PeopleStart } from "./PeopleStart";
 import "../../styles/people.css";
 
 export function PeopleList({ locale, open, onTalk }: { locale: SupportedLocale; /** The talk open over this page: read again once it is closed. */ open: string | null; onTalk: (id: string) => void }): JSX.Element | null {
-  const say = peopleSay(locale), [rows, setRows] = useState<ApiPeopleChatRow[]>([]), [unread, setUnread] = useState(false), alive = useRef(true);
+  const say = peopleSay(locale), [rows, setRows] = useState<ApiPeopleChatRow[]>([]), [here, setHere] = useState(false), [starting, setStarting] = useState(false), [unread, setUnread] = useState(false), alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
-  const load = useCallback(() => fetchPeople().then((now) => { if (alive.current) { setUnread(false); setRows("stopped" in now ? [] : now.chats); } }, () => { if (alive.current) setUnread(true); }), []);
+  const load = useCallback(() => fetchPeople().then((now) => { if (alive.current) { setUnread(false); setHere(!("stopped" in now)); setRows("stopped" in now ? [] : now.chats); } }, () => { if (alive.current) setUnread(true); }), []);
   useEffect(() => { if (!open) void load(); }, [open, load]);
   useAgainByItself(unread, load);
-  if (!rows.length) return null;
+  if (!here) return null;
   return <section className="waka-people-talks" aria-label={say("withPeople")}>
     <h3>{say("withPeople")}</h3>
     <ul>{rows.map((row) => {
@@ -32,6 +34,10 @@ export function PeopleList({ locale, open, onTalk }: { locale: SupportedLocale; 
         <span className="waka-people-talk-says"><strong>{row.kind === "two" && first ? nameOf(first) : row.topic ?? say("withPeople")}{row.unread ? <span className="sr-only">, {say("fresh")}</span> : null}</strong>
           <span lang={row.last ? textLang(row.last.text) : undefined}>{row.over ? say("over") : row.last ? `${row.kind === "group" && by ? `${nameOf(by)}: ` : ""}${row.last.text}` : say("sitNow")}</span></span>
       </button></li>;
-    })}</ul>
+    })}
+      <li><button type="button" className="waka-people-talk-row" data-people-act="start" onClick={() => setStarting(true)}>
+        <span className="waka-people-faces" aria-hidden="true"><HomeActionIcon kind="link" /></span><span className="waka-people-talk-says">{say("start")}</span></button></li>
+    </ul>
+    {starting ? <PeopleStart locale={locale} onClose={() => setStarting(false)} onMade={(id) => { setStarting(false); onTalk(id); }} /> : null}
   </section>;
 }

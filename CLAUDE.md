@@ -48,6 +48,18 @@ Most stops trace to an ambiguous "what's next". Keep the task list accurate
 and ordered so the next item is always unambiguous. When a unit finishes,
 pull the next item — do not surface the choice.
 
+## Commits, pull requests and releases
+
+- Follow the [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)
+  guidelines when writing commit messages, PR titles and descriptions:
+  `<type>(<scope>): <description>`, for example `feat(web): …`, `fix(api): …`,
+  `docs: …`, `test: …`. The description says what changed, in the imperative.
+  A breaking change has `!` before the colon and a `BREAKING CHANGE:` footer.
+- **One PR holds a batch of related, finished work**, not one PR for every small
+  change. Collect finished branches on one branch and open one PR to `dev`.
+- **A release is one merge of `dev` into `main`, with no PR of its own**, after
+  `dev` is deployed and well. Batch it; do not release after every change.
+
 ## Reference
 
 - `docs/data-model.md` — the three layers: inspiration → signal → top of mind.

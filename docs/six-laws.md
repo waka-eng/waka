@@ -5561,6 +5561,17 @@ their own words said 직접 쓴 문장 and, right under it, 직접 쓴 문장은
 quotation mark that a narrow row cut off before it closed. **The class: a line written without the line beside it.**
 **Held by** `past-thoughts`. **Look next** at pictures: one page says 다운로드 and another 이미지 다운로드.
 
+### Law 4, again: asking friends one thing is the whole of a group's link (2026-12-30)
+
+The founder asked for "a way to share group chat link to let others join". Drawn eight ways, then three. A name for
+the group, an invitation and a first question were three things to read and write. **The class: one act asked for in
+several fields.** One line is now all of them: what the maker asks is what the group is about, what the link says,
+and the way in, since answering it is coming in. WAKA picks one for somebody with nothing to ask. The bubble holds
+its label and words; choosing one and sending the link stand at WAKA's hand, and what is pressed in a talk about a
+question, a plan or a day stands under its bubble too. The link stays behind the `#`, so no log has it; the server
+is asked for it in a body. Built off, behind `WAKA_PEOPLE`. **Held by** `people-link` and `people.db`.
+**Look next** at a preview in a chat app: it cannot show the question, so the question goes in the message.
+
 ### What WAKA leaves alone, again: the phone had its own idea of pain (2026-12-30)
 
 Found by walking one line of loss, in words no list knows, through a day with a reader that says yes. It was
@@ -5706,6 +5717,23 @@ holds. Home does not ask for more either ("가져오면 오늘 바로 읽어 볼
 sees half, most or all of the month, as words. **Held by** `resting.db`, `cohort-spend.db`,
 `line-reactions-home`, `conversation-panel`, `cohort-console`.
 **Look next** at a saved bubble at the ceiling: it says 저장했어요 and then nothing, which is true and bare.
+
+### Law 2, for a hall that signs up at once: a full doorway is not a locked one (2026-12-30)
+
+150 students are to open one link in one hour. Of 40 who pressed in the same second, on a database 60 ms away, 5 got
+in. The others were told by Google's way back that verification cannot be used, which was not so, and an account that
+failed half way had still used one of the hour's fifty.
+
+- **A turn is as short as the work in it.** The count is taken by one person at a time, and a turn was nine trips to
+  the database. It is one. The same 40, and 50 over ten seconds, all get in.
+- **WAKA tries again before it says no**, once, each person at their own moment within four seconds. Their form, or
+  their way back from Google or Apple, just takes a little longer.
+- **It says which of the two it is.** A crowd: "지금 가입하는 사람이 많아요. 잠시 뒤 다시 눌러 주세요." The hour is full:
+  "한 시간쯤 뒤에 다시". What they typed stays, and the press stays.
+- **What was not made is not counted.**
+
+**Held by** `signup-admission.db` and `signup-way-on`. **Look next** at every other place that says "later" without
+saying how much later.
 
 ## How to use this
 

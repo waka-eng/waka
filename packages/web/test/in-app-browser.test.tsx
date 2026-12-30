@@ -78,6 +78,7 @@ it('opens the same page in the phone\'s own browser wherever an app lets it', ()
   expect(wayToARealBrowser(page, 'kakao', KAKAO_ANDROID)).toBe(wayToARealBrowser(page, 'kakao', KAKAO));
   for (const [inside, agent] of [['other', ANDROID]] as const) {
     expect(wayToARealBrowser(page, inside, agent)).toMatch(/^intent:\/\/waka\.example\/join\/ABCD2345\?a=1#Intent;scheme=https;/);
+    expect(wayToARealBrowser(`${page}#t`, inside, agent), "what is after the # goes along").toMatch(/\?a=1#t#Intent;scheme=https;/);
     /* the browser they chose, never one named here */
     expect(wayToARealBrowser(page, inside, agent)).not.toContain('package=');
   }

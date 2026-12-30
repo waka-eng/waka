@@ -44,7 +44,7 @@ import { Fine, QuietLine, Said, Unfolding } from "./Skeleton";
 
 
 const CANCELLED = new Set(["oauth_denied", "apple_oauth_denied"]);
-const GOOGLE_VERIFY = new Set(["signup_verification_required", "signup_admission_used", "signup_busy", "signup_closed"]);
+const GOOGLE_VERIFY = new Set(["signup_verification_required", "signup_admission_used", "signup_closed"]);
 
 /** What an OAuth code that came back on the URL says, as a catalogue key. */
 function oauthLine(code: string | null): MessageKey | null {

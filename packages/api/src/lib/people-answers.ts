@@ -101,7 +101,7 @@ export async function viewAsks(db: Reader, chat: Chat, me: Member, seen: Readonl
     const mine = kept ? { text: kept.body } : given.find((answer) => answer.memberId === me.id)?.value ?? null;
     /* A name already shown (a shared program, or both chose) is not asked about. */
     if (ask.kind === "names" && ask.metAt !== null) continue;
-    const view: AskView = { id: ask.id, kind: ask.kind, text: textOf(ask, locale), at: iso(ask.createdAt), mine };
+    const view: AskView = { id: ask.id, kind: ask.kind, text: textOf(ask, chat, locale), at: iso(ask.createdAt), mine };
     if (ask.kind === "times") view.slots = (ask.about.slots ?? []).map((key) => slotView(key, locale));
     if (ask.kind === "meet" && ask.about.chance) view.meet = { at: stands?.at ?? ask.about.chance.at, place: placeView(ask.about.chance.kind, locale), label: stands?.label ?? ask.about.chance.label ?? null };
     if ((ask.kind === "first" || ask.kind === "small") && mine) {
@@ -114,8 +114,8 @@ export async function viewAsks(db: Reader, chat: Chat, me: Member, seen: Readonl
   return { asks: shown, plan };
 }
 
-function textOf(ask: Ask, locale: PeopleLocale): string {
-  if (ask.kind === "first") return questionText(ask.about.question, locale) ?? "";
+function textOf(ask: Ask, chat: Chat, locale: PeopleLocale): string {
+  if (ask.kind === "first") return ask.about.own ? chat.topic ?? "" : questionText(ask.about.question, locale) ?? "";
   if (ask.kind === "times") return askText(ask.about.because ?? "times", locale);
   if (ask.kind === "meet") return askText(`meet_${ask.about.chance?.kind}`, locale);
   return askText(ask.kind, locale);
@@ -283,6 +283,10 @@ const TALKED = 2;
 /** One suggestion to meet in this many days, whatever came of it. */
 const MEET_EVERY_DAYS = 14;
 
+/** A group somebody made asks what its maker asks. It stays: whoever comes by its link answers it as they come in. */
+export async function openWithOwnQuestion(tx: Tx, chatId: string): Promise<void> {
+  await tx.insert(peopleAsks).values({ chatId, kind: "first", about: { own: true } });
+}
 /** The opening question. It is there when the door opens, whatever the hour: two people just pressed yes. */
 export async function openWithQuestion(tx: Tx, chatId: string, kind: "two" | "group", namesKnown: boolean, now: Date): Promise<void> {
   const keys = Object.keys(PEOPLE_QUESTIONS), at = parseInt(chatId.slice(0, 8), 16) % keys.length;

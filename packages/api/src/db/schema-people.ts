@@ -193,7 +193,7 @@ export const peopleMessages = pgTable("people_messages", {
 export const peopleAskKinds = ["first", "names", "times", "meet", "again", "after", "small"] as const;
 export type PeopleAskKind = (typeof peopleAskKinds)[number];
 /** What the ask is about, in keys and dates only. Its words are written in the reader's language. */
-export interface PeopleAskAbout { question?: string; slots?: string[]; because?: "other_day"; chance?: { kind: string; at: string; label?: string; momentId?: string } }
+export interface PeopleAskAbout { question?: string; /** The question is what the group is about, in its maker's words. */ own?: true; slots?: string[]; because?: "other_day"; chance?: { kind: string; at: string; label?: string; momentId?: string } }
 /** What came of it once enough gave the same: a day and a place, by code. */
 export interface PeopleAskOutcome { slot?: string; day?: string; at?: string; place: string; label?: string }
 export interface PeopleAnswerValue { text?: string; hello?: true; slots?: string[]; later?: true; yes?: boolean }
