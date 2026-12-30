@@ -97,6 +97,7 @@ import { textLang } from "../lib/text-lang";
 import { wordsCanStand } from "../lib/note-words";
 import { useListFilters, useListScroll, type ListViewState } from '../lib/list-view-state';
 import { forgetFilmPick, useFilmIsThere } from '../lib/season-film';
+import { forgetCardLine } from '../lib/waka-card';
 import { useArchiveSearch } from '../lib/use-archive-search';
 import { SaveBecame } from "./SaveBecame";
 
@@ -137,7 +138,7 @@ export interface SavesBroadcastTabs {
   onArchived: (itemId: string) => void;
 }
 
-export function SavesOverlay({ cohort, broadcast, canReview, onRelevanceChanged, onArchiveChanged, onNoteEdited, locale, profileId, scope = null, ownerName, title, onNoteOpen, onBack, gesture = null, note: noteAddress, onNoteAddress, viewState, topRequest, onNewSave, onFilm, onWaka }: {
+export function SavesOverlay({ cohort, broadcast, canReview, onRelevanceChanged, onArchiveChanged, onNoteEdited, locale, profileId, scope = null, ownerName, title, onNoteOpen, onBack, gesture = null, note: noteAddress, onNoteAddress, viewState, topRequest, onNewSave, onFilm, onCard, onWaka }: {
   /** The person's cohort seats, on their own archive only: an opened inspiration can be put in any cohort or taken out. */
   cohort?: { seat: CohortSeat; seats?: CohortSeat[]; scope: ProfileStorageScope };
   /** Broadcasted inspirations (`Shared` unconfirmed + `Archived` passed) for the 3-tab Inspirations UI. */
@@ -156,6 +157,8 @@ export function SavesOverlay({ cohort, broadcast, canReview, onRelevanceChanged,
       Absent for a list that is not the reader's own to add to. */
   /** Their season, watched back: a word on the list's own line. Only on the person's own, and only where it is open. */
   onFilm?: () => void;
+  /** Their card, to hand to somebody: a word on the same line. */
+  onCard?: () => void;
   onNewSave?: (/** What they searched for and did not find: written in, so it is not typed twice. */ words?: string) => void;
   viewState?: ListViewState;
   /**
@@ -622,6 +625,7 @@ export function SavesOverlay({ cohort, broadcast, canReview, onRelevanceChanged,
       .then(() => {
         finishInspirationDelete(scope, pending.row.id);
         forgetFilmPick(scope, pending.row.id);
+        forgetCardLine(scope, pending.row.id);
         /* an edit still waiting for it goes with it, or it would come back as a new one */
         try { clearNoteEdit(scope, pending.row.id, readNoteEdit(scope, pending.row.id)?.revision ?? null); } catch { /* storage refused */ }
         markDeleting(pending.row.id, profileId ?? null, false);
@@ -1945,6 +1949,7 @@ export function SavesOverlay({ cohort, broadcast, canReview, onRelevanceChanged,
                       2026-12-27): months of saves had to be scrolled past, and
                       read on, before it was there. A word, not a can: beside a
                       search glyph a bare can says "delete". Nothing in Trash, no word. */}
+                  {onCard ? <button type="button" className="waka-days-trash" data-act="card" onClick={onCard}>{say("handCardOpen")}</button> : null}
                   {filmThere ? <button type="button" className="waka-days-trash" data-act="film" onClick={onFilm}>{say("filmOpen")}</button> : null}
                   {trashHolds ? <button type="button" className="waka-days-trash" onClick={() => setInTrash(true)}>{say("worldDeletedShelf")}</button> : null}
                   <button type="button" ref={(node) => { if (node && leftFind.current) { leftFind.current = false; node.focus({ preventScroll: true }); } }} className="waka-days-find-open" aria-label={say("worldInspirationsSearch")} title={say("worldInspirationsSearch")} onClick={() => setFinding(true)}>

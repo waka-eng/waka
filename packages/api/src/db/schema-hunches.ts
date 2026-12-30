@@ -1,4 +1,4 @@
-import { index, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { index, pgTable, text, timestamp, unique, uuid } from 'drizzle-orm/pg-core';
 import { profiles } from './schema-profiles';
 
 export const hunchStatusValues = ['pending', 'affirmed', 'declined', 'replaced'] as const;
@@ -25,5 +25,6 @@ export const hunches = pgTable('hunches', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (table) => ({
+  ownerIdentity: unique('hunches_profile_id_id_unique').on(table.profileId, table.id),
   profileCreatedIdx: index('hunches_profile_created_idx').on(table.profileId, table.createdAt.desc()),
 }));

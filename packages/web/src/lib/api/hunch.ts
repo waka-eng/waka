@@ -5,11 +5,14 @@
  * reading exists (insight goal, phase 3). Yes affirms it; Not quite carries
  * what the person says instead, and a new hunch honours it.
  */
+import type { LineReaction } from "../line-reactions";
 import { apiPath, getJson, postJson, type ProfileScoped } from "./http";
 
 export interface ApiHunch { id: string; body: string; inspirationIds: string[]; status: "pending";
   /** The person's next questions, written ahead with it; the chat that already stands on it. */
   asks?: string[]; chatId?: string | null;
+  /** What they felt at it (`line-reactions`). */
+  reaction?: LineReaction | null;
   /** Home's own: the guess they put right, once no other came. `body` is then their words. */
   old?: string }
 
