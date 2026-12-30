@@ -17,6 +17,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import type { ApiHunch } from './api';
+import { useVisitRef, type HomeVisit } from './home-visit';
 import { placeFor, type LineReaction } from './line-reactions';
 import { lineMark } from './line-mark';
 import { LINE_MET_MS, whenInFront } from './line-met';
@@ -112,9 +113,9 @@ export function putRight(heard: ApiHunch | null, line: string, words: string): A
  * they are reading (`stay-on-line`). A new guess home lets in, one refused, and another day
  * they come back to or press on into are not that. `busy`: they are putting it right.
  */
-export function useGuess(heard: ApiHunch | null, state: { scope: string | null; /** How often they pressed on. */ presses: number; busy: boolean; refused: readonly string[]; feltAt: (row: ApiHunch) => LineReaction | null }): ApiHunch | null {
+export function useGuess(heard: ApiHunch | null, state: { visit?: HomeVisit; scope: string | null; /** How often they pressed on. */ presses: number; busy: boolean; refused: readonly string[]; feltAt: (row: ApiHunch) => LineReaction | null }): ApiHunch | null {
   const { scope, presses, busy, refused, feltAt } = state, day = openingDay();
-  const held = useRef<{ key: string; id: string; day: string; presses: number } | null>(null), cameBack = useRef(false), [, comeBack] = useState(0);
+  const held = useVisitRef<{ key: string; id: string; day: string; presses: number } | null>(state.visit, 'guess', () => null), cameBack = useRef(false), [, comeBack] = useState(0);
   useEffect(() => {
     const seen = () => { if (document.visibilityState !== 'hidden') { cameBack.current = true; comeBack(count => count + 1); } };
     document.addEventListener('visibilitychange', seen);
@@ -133,6 +134,7 @@ export function useGuess(heard: ApiHunch | null, state: { scope: string | null; 
   const stands = was?.key === key && !anotherDay ? felt && guessesOf(felt).find(row => row.id === was.id && !isTheSameSentence(row.body, refused)) : undefined;
   const now = stands ?? guessFirst(felt, day, refused, stoodHere(scope, day));
   cameBack.current = false;
-  held.current = now && { key, id: now.id, day: stands && was ? was.day : day, presses };
+  /* Not heard yet is not none. */
+  if (heard) held.current = now && { key, id: now.id, day: stands && was ? was.day : day, presses };
   return now;
 }

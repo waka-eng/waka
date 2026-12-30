@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { fetchSaveReaction, type SaveReaction } from './api';
 import { lookedEnough, momentSays, momentSettled, reactionLooks, savedMoment, type SavedMoment } from './kept-bubble';
+import { useVisitRef, type HomeVisit } from './home-visit';
 import { sameWords } from './same-words';
 import type { InspirationDetail } from './data';
 
@@ -41,10 +42,9 @@ const waits = (line: KeptLine) => !line.done && !line.late && Boolean(line.own.t
 /** A request that fails this many times in a row ends the looking; fewer are a bad moment on a train. */
 export const MISSES = 3;
 
-export function useKeptLines(state: { owner: string | null; profileId: string | null; /** Whether anything may be asked now. */ online: boolean; /** Whether "Saved" is still up over the newest. */ saying: () => boolean }) {
-  const [all, setAll] = useState<KeptLine[]>([]);
-  const now = useRef(all);
-  const beats = useRef(0);
+export function useKeptLines(state: { visit?: HomeVisit; owner: string | null; profileId: string | null; /** Whether anything may be asked now. */ online: boolean; /** Whether "Saved" is still up over the newest. */ saying: () => boolean }) {
+  const now = useVisitRef<KeptLine[]>(state.visit, 'kept', () => []), beats = useVisitRef(state.visit, 'kept beats', () => 0);
+  const [all, setAll] = useState(now.current);
   const saying = useRef(state.saying); saying.current = state.saying;
   const profile = useRef(state.profileId); profile.current = state.profileId;
   const change = useCallback((next: (lines: KeptLine[]) => KeptLine[]) => { const to = next(now.current); if (to !== now.current) { now.current = to; setAll(to); } }, []);

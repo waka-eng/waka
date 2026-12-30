@@ -41,6 +41,7 @@ import { dayKey } from '../lib/archive-days';
 import { useAllRead } from '../lib/all-read';
 import { keepRead, standingId, stoodToday, useLineRead } from '../lib/lines-read';
 import { openingDay } from '../lib/opening-day';
+import { useHomeVisit, useVisitRef } from '../lib/home-visit';
 import { useFirstDays } from '../lib/first-days';
 import { usePastThoughts } from '../lib/past-thoughts';
 import { homePlace, stillUnheard, useStillDays } from '../lib/still-days';
@@ -1245,10 +1246,12 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   type CompanionPrompt = 'reading' | 'broadcast' | 'back' | KeptKey | 'asked' | 'visit' | 'review' | 'principles' | 'pair' | 'months' | 'home-screen' | 'notices' | 'film' | 'last-night' | 'refused' | `line:${string}` | `near:${string}`;
   const promptScope = `${storageScope?.accountId ?? ''}:${spaceKey(atWall)}`;
   const promptScopeRef = useRef(promptScope); promptScopeRef.current = promptScope;
-  const [promptChoice, setPromptChoice] = useState<{ scope: string; kind: CompanionPrompt }>(() => ({ scope: promptScope, kind: 'reading' }));
-  const promptChoiceRef = useRef(promptChoice);
+  /** What home holds while they are here, and for as long as a page of its own address stands in its place (`lib/home-visit`). */
+  const homeVisit = useHomeVisit(promptScope);
+  const promptChoiceRef = useVisitRef<{ scope: string; kind: CompanionPrompt }>(homeVisit, 'choice', () => ({ scope: promptScope, kind: 'reading' }));
+  const [promptChoice, setPromptChoice] = useState(promptChoiceRef.current);
   /** How often they pressed on, and how often they saved: what may bring anything new to what they read (`lib/stay-on-line`). */
-  const presses = useRef(0), savesMade = useRef(0), deletedHere = useRef(new Set<string>());
+  const presses = useVisitRef(homeVisit, 'presses', () => 0), savesMade = useVisitRef(homeVisit, 'saves', () => 0), deletedHere = useRef(new Set<string>());
   /** The early guess, or a question, stands where the first line would. */
   const firstTaken = useRef(false);
   /**
@@ -1576,7 +1579,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     || viewNavigation.view.compose || viewNavigation.view.inspirationId || viewNavigation.view.find || viewNavigation.view.principleId
     || viewNavigation.view.section !== 'top'));
   /** The patterns they said no to on this page: home says none of them again, not even until the reading is read again. */
-  const [refusedHere, setRefusedHere] = useState<{ profileId: string | undefined; words: readonly string[] }>({ profileId: undefined, words: [] });
+  const [refusedHere, setRefusedHere] = useState(useVisitRef<{ profileId: string | undefined; words: readonly string[] }>(homeVisit, 'refused', () => ({ profileId: undefined, words: [] })).current);
   const refusedWords = refusedHere.profileId === storageScope?.profileId ? refusedHere.words : NONE_REFUSED;
   /* WHAT THEY FELT AT THE FIRST LINE (`components/LineReactions`). A no is not said again once
      home is left, and until then it can be taken back where it was pressed. */
@@ -1588,7 +1591,10 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const [feltFirst, setFeltFirst] = useState<{ profileId: string; felt: ApiFelt | null } | null>(null);
   const feltOwner = atWall.kind === 'self' ? storageScope?.profileId ?? null : null;
   const felt = useHeldFelt(topOfMind ? topOfMind.felt : feltFirst?.profileId === feltOwner ? feltFirst?.felt : null, feltOwner, leadAway || !topOfMind && !feltFirst?.felt);
-  const feltHere = useFeltHere(storageScope?.profileId ?? null, notes, (body, stands) => { if (stands?.kind !== 'no') refuseFelt(body, false); setFeltSays({ body, key: 'feelFailed' }); }, felt.told);
+  const feltHere = useFeltHere(storageScope?.profileId ?? null, notes, (body, stands) => { if (stands?.kind !== 'no') refuseFelt(body, false); setFeltSays({ body, key: 'feelFailed' }); }, felt.told, homeVisit);
+  /* A no they left with the page is not said again when they are back, as when a page stood over home. */
+  const noesNow = useRef(NONE_REFUSED); noesNow.current = feltHere.noes.length ? [...new Set([...refusedWords, ...feltHere.noes])] : refusedWords;
+  useEffect(() => () => { const kept = homeVisit.get('refused'); if (kept) kept.current = { profileId: storageScope?.profileId, words: noesNow.current }; }, [homeVisit, storageScope?.profileId]);
   const standingNotes = useMemo(() => withoutRefused(feltHere.entries(notes), refusedWords), [notes, refusedWords, feltHere]);
   /* THEY SAID, OR SAVED, THAT THEY DO NOT WANT TO LIVE (2026-12-29; `lib/still-days`): that day and the
      next, home asks for nothing, offers nothing and plays no game. A thought may stand, with nothing
@@ -1618,7 +1624,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     return own !== null && answerKnows(row) && !noHere && !saidStill(row, own) && !inTheirWords(row, reading) || (saysHere || topOfMind?.supportChanged === true) && !saidStill(row) && !inTheirWords(row, reading)
       || !row.pinned && !row.locked && !row.old && isTheSameSentence(row.body, refusedWords)
       || deletedHere.current.size > 0 && (row.saveIds ?? (row.groundSaves ?? []).map(save => save.inspirationId)).some(id => deletedHere.current.has(id)) && !saidStill(row); };
-  const { first: heldFirst, behind: linesBehind, allRead, of: linesOf } = useHeldReading(standingNotes, { reading: topOfMind?.id ?? null, heard: homeHeard.current.answers, right: inTheirWords, owner: promptScope, presses: presses.current, saves: savesMade.current, gone: lineTaken, taken: firstTaken.current, scope: atWall.kind === 'self' ? storageScope?.profileId ?? null : null, asked: readingRefresh.phase === 'changed',
+  const { first: heldFirst, behind: linesBehind, allRead, of: linesOf } = useHeldReading(standingNotes, { visit: homeVisit, reading: topOfMind?.id ?? null, heard: homeHeard.current.answers, right: inTheirWords, owner: promptScope, presses: presses.current, saves: savesMade.current, gone: lineTaken, taken: firstTaken.current, scope: atWall.kind === 'self' ? storageScope?.profileId ?? null : null, asked: readingRefresh.phase === 'changed',
     moving: notQuite !== null || readingRefresh.phase !== 'idle' || readingActionsPendingRef.current > 0 || Date.now() - readingOwnMoveAtRef.current < 20_000 });
   /* Asked when a newer reading comes and each time the newest is heard again, then in turn with the check of the one that is here (`verify`). */
   const olderIds = atWall.kind === 'self' ? [...new Set([heldFirst, ...linesBehind].flatMap(row => { const of = row && !row.from ? linesOf.get(row.id) : null; return row && of && of !== topOfMind?.id && !saidStill(row) ? [of] : []; }))] : [];
@@ -1935,7 +1941,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const [claimsWaiting, setClaimQueue] = useState<ApiClaim[]>([]);
   const [heardHunch, setHunch] = useState<ApiHunch | null>(null);
   /* Which of the guesses that still hold is said (`guess-turns`). One they said no to is not said again, and the next one takes its place. */
-  const hunch = useGuess(heardHunch, { scope: storageScope?.profileId ?? null, presses: presses.current, busy: hunchStep !== null, refused: refusedWords, feltAt: row => feltHere.of(row.body, row.reaction) });
+  const hunch = useGuess(heardHunch, { visit: homeVisit, scope: storageScope?.profileId ?? null, presses: presses.current, busy: hunchStep !== null, refused: refusedWords, feltAt: row => feltHere.of(row.body, row.reaction) });
   /** The first ask for a hunch has answered (or failed): until then the day
       one ask does not stand in a place a hunch may be about to take. */
   const [hunchAsked, setHunchAsked] = useState(false);
@@ -2031,7 +2037,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   useSyncExternalStore(subscribePrincipleVisit, principleVisitVersion);
   const askingProfileId = atWall.kind === 'self' ? storageScope?.profileId : undefined;
   /* WHATEVER HAS STOOD ON A DOT STANDS UNTIL THEY PRESS (founder, 2026-12-30; `lib/stay-on-line`). */
-  const stays = useStays(promptScope, stillDays || atWall.kind === 'agent');
+  const stays = useStays(promptScope, stillDays || atWall.kind === 'agent', homeVisit);
   const principleNow = phase === 'ready' && askingProfileId && askingProfileId === memoryProfileId && !offline && !stillDays
     ? principleQuestion(askedPrinciples, askingProfileId) : null;
   const askedPrinciple = stays.one('asked', principleNow, principleNow?.id ?? '');
@@ -2100,7 +2106,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      on screen because they just saved, not because it comes first. What lands
      meanwhile is a dot behind that. The same words twice are one dot. */
   const keptOwner = memoryScope ? `${memoryScope.accountId}:${memoryScope.profileId}` : null;
-  const kept = useKeptLines({ owner: keptOwner, profileId: memoryScope?.profileId ?? null, online: !offline && atWall.kind === 'self',
+  const kept = useKeptLines({ visit: homeVisit, owner: keptOwner, profileId: memoryScope?.profileId ?? null, online: !offline && atWall.kind === 'self',
     saying: () => charSayRef.current === t(localeRef.current, 'worldBubbleKept') });
   const keptRef = useRef(kept); keptRef.current = kept;
   /** A save is their own move: what home says is as it is now. */

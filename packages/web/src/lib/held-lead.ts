@@ -6,6 +6,7 @@ import { homeLines } from './home-lines';
 import { lineMark } from './line-mark';
 import { readBefore, standsOn, standsSince } from './lines-read';
 import { openingDay } from './opening-day';
+import { useVisitRef, type HomeVisit } from './home-visit';
 import { sameWords } from './same-words';
 
 /**
@@ -64,10 +65,10 @@ const sameRows = (left: readonly Entry[], right: readonly Entry[]) => left.lengt
  * how often they pressed on; `saves`: how often they saved. `gone`: a line they said no to,
  * or whose inspiration they deleted. `taken`: a guess, or a question, stands where the first line would.
  */
-export function useHeldReading(entries: readonly Entry[] | null, state: { /** Which reading these are of. */ reading?: string | null; /** How often the newest one was heard. */ heard?: number; /** The same line in words they put in its place on another device. */ right?: (row: Entry, reading: string | null) => Entry | null; moving: boolean; asked?: boolean; scope?: string | null; owner?: string; presses?: number; saves?: number; gone?: (row: Entry, reading: string | null) => boolean; taken?: boolean }): Lines & { /** Whose lines stand, by their id. */ of: ReadonlyMap<string, string | null> } {
+export function useHeldReading(entries: readonly Entry[] | null, state: { visit?: HomeVisit; /** Which reading these are of. */ reading?: string | null; /** How often the newest one was heard. */ heard?: number; /** The same line in words they put in its place on another device. */ right?: (row: Entry, reading: string | null) => Entry | null; moving: boolean; asked?: boolean; scope?: string | null; owner?: string; presses?: number; saves?: number; gone?: (row: Entry, reading: string | null) => boolean; taken?: boolean }): Lines & { /** Whose lines stand, by their id. */ of: ReadonlyMap<string, string | null> } {
   const scope = state.scope ?? null, day = openingDay(), asked = state.asked === true, { owner = '', presses = 0, saves = 0, reading = null, heard = 0 } = state;
   const latest = useMemo(() => homeLines(entries, scope ? readBefore(scope, day) : undefined, scope && !asked ? standsOn(scope, day) : undefined, scope ? day : undefined, scope && !asked ? standsSince(scope) : null, scope ? signalAsked(scope, day) : undefined), [entries, scope, day, asked]);
-  const shown = useRef({ lines: latest, owner, day, presses, saves, of: new Map<string, string | null>() });
+  const shown = useVisitRef(state.visit, 'lines', () => ({ lines: latest, owner, day, presses, saves, of: new Map<string, string | null>() }));
   /** Come back to on a later day: how much had been heard by then. */
   const opens = useRef<{ heard: number; at: number } | null>(null);
   const movedAt = useRef(Number.NEGATIVE_INFINITY);

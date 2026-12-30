@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react';
 
+import { useVisitRef, type HomeVisit } from './home-visit';
+
 /**
  * ═══ THE THOUGHT ON SCREEN CHANGES ONLY BY THEIR PRESS (founder, 2026-12-30: "아니
  * 2번째꺼 이거 읽는데 자꾸 1번으로 넘어가ㅡㅡ 그러지마.") ═══
@@ -38,8 +40,8 @@ export function keptOrder<Kind extends string>(stood: readonly Kind[], now: read
   return order;
 }
 
-export function useStays(owner: string, free: boolean): Stays {
-  const held = useRef({ owner, rows: new Map<string, { key: string; row: unknown }>(), spent: new Set<string>(), order: [] as string[] });
+export function useStays(owner: string, free: boolean, visit?: HomeVisit): Stays {
+  const held = useVisitRef(visit, 'stays', () => ({ owner, rows: new Map<string, { key: string; row: unknown }>(), spent: new Set<string>(), order: [] as string[] }));
   if (held.current.owner !== owner) held.current = { owner, rows: new Map(), spent: new Set(), order: [] };
   const open = useRef(free); open.current = free;
   return useRef<Stays>({
