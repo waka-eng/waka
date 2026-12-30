@@ -25,10 +25,13 @@
  * migration, the real keys, checks and trigger). Names and saves mix Korean
  * and English.
  */
+import { drizzle } from 'drizzle-orm/postgres-js';
 import { Hono, type MiddlewareHandler } from 'hono';
+import postgres from 'postgres';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
+import * as schema from '../db/index.js';
 import { eraseAccount } from '../lib/account-erasure.js';
 import { COHORT_NOTICE_VERSION } from '../lib/cohort-notice.js';
 import type { AuthEnv } from '../lib/middleware.js';
@@ -249,6 +252,21 @@ it('one line per person, reader, door and day; reading your own is no line; an a
   const who = await (await appFor(jimin!).request(`/api/inspirations/${w.saves[0]}/who-else`)).json() as { people: { profileId: string }[] };
   expect(who.people.map((p) => p.profileId)).toEqual([ben!.profileId]);
   expect((await ledger()).map((line) => [line.group_id, line.read_profile_id, line.door])).toEqual([[w.cohort.id, ben!.profileId, 'who_else']]);
+});
+
+it('two windows opened together on the first read of a day are both served, with one line a person', async () => {
+  const w = await week();
+  /* the harness has one connection, on which nothing can overlap; a server answering two windows has several */
+  const pool = postgres(process.env.DB_CONNECTION_URL!, { max: 4, prepare: false, connection: { search_path: `${t.schemaName},public` }, onnotice: () => {} });
+  try {
+    const app = appFor(w.organizer, () => drizzle(pool, { schema }));
+    for (let round = 0; round < 5; round += 1) {
+      await t.sql`TRUNCATE group_read_ledger`;
+      const answers = await Promise.all(Array.from({ length: 4 }, () => app.request(`/api/groups/${w.cohort.id}/roster`)));
+      expect(answers.map((one) => one.status)).toEqual([200, 200, 200, 200]);
+      expect(await ledger()).toHaveLength(NAMES.length);
+    }
+  } finally { await pool.end({ timeout: 5 }); }
 });
 
 it('A READ THAT CANNOT BE WRITTEN DOWN IS NOT SERVED, and a door that names a person without being listed is refused', async () => {
