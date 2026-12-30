@@ -91,10 +91,10 @@ describe('what WAKA says it will do is so of that kind', () => {
     ['thought', 'me', 'I’ll look at this when I write the next one.', '다음 생각을 쓸 때 이걸 볼게요.'],
     ['thought', 'no', 'Got it. I won’t say this again.', '알겠어요. 이 말은 다시 안 할게요.'],
     ['memo', 'me', 'I’ll remember that this one is so you.', '나다운 메모로 기억해 둘게요.'],
-    ['memo', 'no', 'Got it. I won’t bring this up here again.', '알겠어요. 이 얘기는 여기서 다시 안 할게요.'],
+    ['memo', 'no', 'I won’t bring this up here again.', '이 얘기는 여기서 다시 안 할게요.'],
     ['principle', 'me', 'It stays one of your principles.', '내 원칙으로 계속 둘게요.'],
-    ['principle', 'no', 'This is no longer one of your principles. Press again to bring it back.', '이제 내 원칙이 아닌 걸로 할게요. 다시 누르면 돌아와요.'],
-    ['night', 'try', 'Good. I’ll keep it here for today.', '좋아요. 오늘은 곁에 둘게요.'],
+    ['principle', 'no', 'It’s off your principles unless you press again.', '다시 누를 때까지 내 원칙에서 빼 둘게요.'],
+    ['night', 'try', 'I’ll keep it here for today.', '오늘은 이걸 곁에 둘게요.'],
   ];
   it.each(SAYS)('%s, %s', async (kind, face, en, ko) => {
     for (const [locale, line] of [['en-US', en], ['ko-KR', ko]] as const) { KINDS[kind].set(); await open(locale); await goTo(KINDS[kind].shows); await feel(face); expect(says()).toBe(line); world!.unmount(); world = undefined; }
