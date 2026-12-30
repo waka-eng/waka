@@ -484,6 +484,9 @@ describe('/api/admin/cohorts/:groupId/members', () => {
     expect(notInC1Ids).toEqual([regular.profileId, alice.profileId, bob.profileId, carol.profileId].sort());
 
     // Cursor pagination (limit=2) returns all 5 users with zero duplicates or gaps
+    // Nobody is passed over where two accounts were made within one thousandth of a second (2026-12-31)
+    const made = new Date(Date.now() - 60_000).toISOString().slice(0, -1);
+    for (const [n, one] of [admin, regular, alice, bob].entries()) await t.sql`UPDATE accounts SET created_at = ${`${made}${900 - n * 200}Z`}::timestamptz WHERE id = ${one.accountId}`;
     const seenIds: string[] = [];
     let cursor: string | null = null;
     for (let guard = 0; guard < 10; guard += 1) {

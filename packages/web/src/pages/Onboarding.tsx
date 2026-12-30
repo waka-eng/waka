@@ -106,7 +106,7 @@ function markerNow(accountId: string | null): ReturnType<typeof readOnboardingMa
 }
 
 export default function OnboardingPage(): JSX.Element {
-  const { account, profile, updateProfile, logout } = useAuth();
+  const { account, profile, updateProfile, logout, signOutFailed } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const state = location.state as { from?: unknown } | null;
@@ -319,8 +319,9 @@ export default function OnboardingPage(): JSX.Element {
               }}>{say("onboardingKeepWithout")}</button>
             ) : null}
             {trouble && !leaveFailed && phase.kind !== "unreachable" ? (
-              <button type="button" className="onb-quiet" onClick={() => { void logout(); }}>{say("signOut")}</button>
+              <button type="button" className="onb-quiet" onClick={() => { void logout().catch(() => undefined); }}>{say("signOut")}</button>
             ) : null}
+            {signOutFailed ? <span className="onb-quiet" role="alert">{say("profileSignOutError")}</span> : null}
           </QuietLine>
           <Fine />
         </div>
@@ -331,7 +332,7 @@ export default function OnboardingPage(): JSX.Element {
 }
 
 function NameStep({ onNamed, onLast, kept = false }: { onNamed: () => void; /** when nothing is asked after it: saves the name and leaves for home */ onLast?: (said: { name: string; preferredLocale: SupportedLocale }) => Promise<void>; kept?: boolean }): JSX.Element {
-  const { account, profile, logout, updateProfile } = useAuth();
+  const { account, profile, logout, updateProfile, signOutFailed } = useAuth();
   const [name, setName] = useState(profile?.name ?? "");
   const [preferredLocale, setPreferredLocale] = useState<SupportedLocale>(() =>
     normalizeSupportedLocale(profile?.preferredLocale ?? readStoredLocale()),
@@ -379,7 +380,7 @@ function NameStep({ onNamed, onLast, kept = false }: { onNamed: () => void; /** 
     <main className="onb onb--lift onb-entry">
       <div className="onb-stage">
         <Said sayKey={`name-${locale}`} titleId="onboarding-title" noteRole="alert"
-          line={t(locale, kept ? "onboardingNameAskKept" : "onboardingNameAsk")} note={error} />
+          line={t(locale, kept ? "onboardingNameAskKept" : "onboardingNameAsk")} note={error ?? (signOutFailed ? t(locale, "profileSignOutError") : null)} />
         <form ref={form} className="onb-ways" onSubmit={handleSubmit} noValidate aria-labelledby="onboarding-title">
           <label className="onb-well-label">
             <span className="sr-only">{t(locale, "profileNickname")}</span>
@@ -394,7 +395,7 @@ function NameStep({ onNamed, onLast, kept = false }: { onNamed: () => void; /** 
             {alreadySetUp ? (
               <Link className="onb-quiet" to="/">{t(locale, "profileBackHome")}</Link>
             ) : (
-              <button type="button" className="onb-quiet" disabled={submitting} onClick={() => { void logout(); }}>
+              <button type="button" className="onb-quiet" disabled={submitting} onClick={() => { void logout().catch(() => undefined); }}>
                 {t(locale, "signOut")}
               </button>
             )}

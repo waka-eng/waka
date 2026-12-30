@@ -103,7 +103,7 @@ export function HomeBar(props: {
   /** The creature asked something (a reading's "What's closer?"): the bar is
       where the answer is typed, never a new box. Escape or an empty Send
       puts it back. */
-  answer?: { /** Words that did not go, or were left when the app was closed, given back. */ text?: string; /** Told each change, so they can be kept. */ onText?: (text: string) => void; /** It was open when they left: the field waits for a press. */ resumed?: boolean; placeholder: string; onSend: (text: string) => void; onCancel: () => void };
+  answer?: { /** What it answers: the field of another is another field, so words never pass from one to the other. */ about: string; /** Words that did not go, or were left when the app was closed, given back. */ text?: string; /** Told each change, so they can be kept. */ onText?: (text: string) => void; /** It was open when they left: the field waits for a press. */ resumed?: boolean; placeholder: string; onSend: (text: string) => void; onCancel: () => void };
   /** A page (save, a chat) is up and its own bar stands on this line: the
       contents fade out where they are, the pill holds until the page is in. */
   away?: boolean;
@@ -174,7 +174,7 @@ export function HomeBar(props: {
           <span>{say('worldBarSaves')}</span>
         </button>
         )}
-        {props.answer ? <AnswerPill locale={props.locale} {...props.answer} /> : save ? (
+        {props.answer ? <AnswerPill key={props.answer.about} locale={props.locale} {...props.answer} /> : save ? (
           <nav className="waka-home-bar-pill" aria-label={say('worldBarLabel')}>
             {/* THE BAR ANSWERS THE CREATURE. Founder meeting, 2026-11-20:
                 people tapped the creature to save and never found the bar,
