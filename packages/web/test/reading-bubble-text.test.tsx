@@ -20,7 +20,7 @@ beforeEach(() => {
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); window.getSelection()?.removeAllRanges(); vi.restoreAllMocks(); });
 const SENTENCE = 'You ask for evenings nobody can touch.';
-const draw = (props: { text?: string; row?: BubbleRow; onWhole?: () => void } = {}) => act(async () => root.render(<ReadingBubbleText text={SENTENCE} locale="en-US" {...props} />));
+const draw = (props: { text?: string; of?: string; row?: BubbleRow; onWhole?: () => void } = {}) => act(async () => root.render(<ReadingBubbleText text={SENTENCE} locale="en-US" {...props} />));
 const words = () => host.querySelector<HTMLElement>('.jar-char-bubble-reading')!;
 const press = async (node: Element) => act(async () => {
   for (const kind of ['pointerdown', 'pointerup', 'click']) node.dispatchEvent(new MouseEvent(kind, { bubbles: true, clientX: 5, clientY: 5 }));
@@ -32,14 +32,14 @@ const cutWhere = (long: () => boolean) => {
 
 it('is the sentence, and what to do about it is one press of its own, and nothing else', async () => {
   const run = vi.fn();
-  await draw({ row: { at: 'from', label: 'See where this came from', run } });
-  expect([...host.children].map(child => child.className)).toEqual(['waka-reading-preview', 'waka-hand']);
+  await draw({ of: 'Top of Mind', row: { at: 'from', label: 'See where this came from', run } });
+  expect([...host.children].map(child => child.className)).toEqual(['jar-char-bubble-of', 'waka-reading-preview']);
   expect(words().textContent).toBe(SENTENCE);
-  expect([...host.querySelectorAll('button')].map(button => [button.getAttribute('aria-label'), button.textContent])).toEqual([['See where this came from', 'From these']]);
+  expect([...host.querySelectorAll('button')].map(button => [button.getAttribute('aria-label'), button.textContent])).toEqual([['Top of Mind. See where this came from', 'Top of Mind']]);
   expect(host.querySelector('[data-ground-save], [role="menu"], [aria-haspopup], [aria-expanded]'), 'something opens in the bubble').toBeNull();
   await act(async () => host.querySelector('button')!.click());
   expect(run).toHaveBeenCalledOnce();
-  expect([...host.children].map(child => child.className), 'the press opened something here').toEqual(['waka-reading-preview', 'waka-hand']);
+  expect([...host.children].map(child => child.className), 'the press opened something here').toEqual(['jar-char-bubble-of', 'waka-reading-preview']);
 });
 
 it('a press on the words does what the row does; a scroll, a hold or a selection does nothing', async () => {
@@ -75,7 +75,7 @@ it('offers no row when there is nothing to do, and the sentence is not a control
   cutWhere(() => false);
   for (const onWhole of [undefined, vi.fn()]) {
     await draw({ onWhole });
-    expect(host.querySelector('.jar-char-bubble-acts, .waka-hand, button')).toBeNull();
+    expect(host.querySelector('.jar-char-bubble-acts, button')).toBeNull();
     expect(words().dataset.opens).toBeUndefined();
     await press(words());
     if (onWhole) expect(onWhole, 'a line in full view opened itself again').not.toHaveBeenCalled();

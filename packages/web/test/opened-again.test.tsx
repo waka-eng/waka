@@ -87,15 +87,26 @@ it("draws no empty field under a link with no words, and the ⋯ puts the caret 
   expect(document.activeElement).toBe(words());
 });
 
-it("begins the talk on what WAKA said, with what they might ask, and has no such hand without a connection", async () => {
+it("begins the talk on what WAKA said, with what they might ask, and has no such way without a connection", async () => {
   const said = "You keep the seat that is empty.", ask = "Why do I like empty seats?", talk = vi.fn();
   reads.reaction.mockResolvedValue({ phase: "ready", thought: said, asks: [ask] });
   await open("words", { onWaka: { ask: talk, notQuite: vi.fn() } });
   expect(host.querySelector(".waka-became-says .jar-char-bubble-of")?.textContent).toBe("From what you saved");
-  await act(async () => host.querySelector<HTMLButtonElement>('.waka-became .waka-hand[data-side="right"]')!.click());
+  expect(host.querySelector(".waka-became [data-invites]"), "a way in sight at all times").toBeNull();
+  await act(async () => host.querySelector<HTMLButtonElement>(".waka-became .jar-char-bubble-door")!.click());
+  await act(async () => host.querySelector<HTMLButtonElement>(".waka-became-part .jar-char-bubble-act")!.click());
   expect(talk).toHaveBeenCalledWith({ id: "words", text: "A chair left by the window", sentence: said, asks: [ask] });
   await open("words", { onWaka: { notQuite: vi.fn() } });
-  expect(host.querySelector('.waka-became .waka-hand[data-side="right"]'), "a press that does nothing").toBeNull();
+  expect(host.querySelector(".waka-became-says button:not(.waka-companion-press)"), "a press that does nothing").toBeNull();
+});
+
+it("has the answer to a sentence that asks in sight, as home has it", async () => {
+  const said = "Who do you keep the empty seat for?", talk = vi.fn();
+  reads.reaction.mockResolvedValue({ phase: "ready", thought: said, asks: [] });
+  await open("words", { onWaka: { ask: talk, notQuite: vi.fn() } });
+  expect(host.querySelector(".waka-became-says button.jar-char-bubble-door"), "a label that opens nothing").toBeNull();
+  await act(async () => host.querySelector<HTMLButtonElement>(".waka-became-says .jar-char-bubble-act")!.click());
+  expect(talk).toHaveBeenCalledWith(expect.objectContaining({ sentence: said }));
 });
 
 /* One inspiration read 18 September in a list and 17 September opened: a made-up fixture, held here all the same. */

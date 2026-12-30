@@ -66,7 +66,7 @@ const linked = (why: string) => ({ phase: "ready", outcome: "link_with_why", lin
 const turns = async (n = 12) => { for (let i = 0; i < n; i += 1) await act(async () => { await Promise.resolve(); }); };
 const became = () => host.querySelector(".waka-became");
 
-const similar = () => [...host.querySelectorAll<HTMLButtonElement>(".waka-became button")].find(button => button.getAttribute("aria-label") === "Similar" || button.textContent === "Similar");
+const similar = () => [...host.querySelectorAll<HTMLButtonElement>(".waka-became button")].find(button => button.title === "Similar" || button.textContent === "Similar");
 const unfold = async () => { await act(async () => similar()!.click()); };
 
 async function open(lead: string, address: Partial<Parameters<typeof Archive>[0]> = {}): Promise<void> {
@@ -163,7 +163,7 @@ it("shows their words where the line was, the line crossed out over them, and as
   await open("A cabin", { onWaka: { ask: vi.fn(), notQuite } });
   expect(became()?.querySelector("del")?.textContent).toBe("Both are built by hand.");
   expect(became()?.querySelector("[data-line]")?.textContent).toBe("They remember who comes.");
-  expect(became()?.querySelector('.waka-hand[data-side="right"]'), "their own words are not asked about again").toBeNull();
+  expect(became()?.querySelector('[data-invites="chat"]'), "their own words are not asked about again").toBeNull();
   await act(async () => host.querySelector<HTMLButtonElement>(".jar-note-actions-trigger")!.click());
   expect([...host.querySelectorAll('[role="menuitem"]')].map(row => row.textContent)).not.toContain("Not quite");
 });

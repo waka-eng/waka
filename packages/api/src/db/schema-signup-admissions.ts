@@ -1,5 +1,5 @@
 import {sql} from 'drizzle-orm';
-import {check,index,pgTable,text,timestamp,uniqueIndex} from 'drizzle-orm/pg-core';
+import {check,index,pgTable,text,timestamp,uniqueIndex,uuid} from 'drizzle-orm/pg-core';
 /** Human-challenge reservations only. No account FK: erasure cannot replenish
  * admission capacity. Indexed seven-day digest retention, never raw proofs. */
 export const signupAdmissions=pgTable('signup_admissions',{
@@ -9,11 +9,16 @@ export const signupAdmissions=pgTable('signup_admissions',{
  expiresAt:timestamp('expires_at',{withTimezone:true}).notNull(),
  creationStartedAt:timestamp('creation_started_at',{withTimezone:true}),
  consumedAt:timestamp('consumed_at',{withTimezone:true}),
+ /** The program whose join link the person came with: its places are counted
+     apart from everybody's hour. No foreign key, so a program that goes gives
+     no places back. */
+ invitedTo:uuid('invited_to'),
  oauthStateHash:text('oauth_state_hash'),oauthPkceHash:text('oauth_pkce_hash'),
 },t=>[
  uniqueIndex('signup_admissions_token_unique').on(t.tokenHash),
  index('signup_admissions_created_idx').on(t.stage,t.createdAt),
  index('signup_admissions_creation_idx').on(t.stage,t.creationStartedAt),
+ index('signup_admissions_invited_idx').on(t.invitedTo,t.creationStartedAt).where(sql`${t.invitedTo} IS NOT NULL`),
  check('signup_admissions_shape',sql`${t.nonceHash} ~ '^[0-9a-f]{64}$' AND ${t.tokenHash} ~ '^[0-9a-f]{64}$'
  AND ${t.stage} IN ('development','dev','production') AND ${t.flow} IN ('password','google','apple','guest')
  AND ${t.state} IN ('reserved','verified','rejected','unknown','creating','oauth_bound','consumed')

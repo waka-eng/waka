@@ -182,7 +182,7 @@ it("after a wrong password the caret is back in the password at a desk, and a ph
 });
 
 /* January 23 (2026-12-30): 150 people sign up in one hour, most from one program link. */
-it("a crowd is said as a crowd, what they typed stays, and the same press gets in", async () => {
+it("a crowd is said as a crowd, what they typed stays, and the same press gets in, with their invitation", async () => {
   await mount("/login?signup=1&returnTo=%2Fjoin%2FABCDEFGH"); await type("email", "a@example.test"); await type("password", "longenough1");
   next = ["crowd", "hour", "ok"];
   await press();
@@ -194,6 +194,13 @@ it("a crowd is said as a crowd, what they typed stays, and the same press gets i
   expect(host.querySelector("[role=alert]")?.textContent).toBe(t("ko-KR", "signupCapacity"));
   await press();
   expect(signedIn()).toBe(true);
+  for (const [sent] of vi.mocked(signup).mock.calls) expect(sent.invite).toBe("ABCDEFGH");
+});
+
+it("nobody without a link says that they have one", async () => {
+  await mount("/login?signup=1&returnTo=%2Fjoin%2F"); await type("email", "a@example.test"); await type("password", "longenough1");
+  await press();
+  expect(vi.mocked(signup).mock.calls[0]![0]).not.toHaveProperty("invite");
 });
 
 it("Google and Apple come back from a crowd saying so, never that signing in cannot be used", async () => {

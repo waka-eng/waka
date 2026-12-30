@@ -561,7 +561,7 @@ describe("the acts are reachable by a thumb", () => {
     const claims = readFileSync(resolve(STYLES, "claims.css"), "utf8"), under = readFileSync(resolve(STYLES, "under-waka.css"), "utf8");
     expect(readFileSync(resolve(STYLES, "system.css"), "utf8")).toMatch(/--bubble-act-h: var\(--waka-corner\)/);
     expect(claims).toMatch(/^\.jar-char-bubble-act \{[^}]*min-height: var\(--bubble-act-h\)/m);
-    expect(under).toMatch(/\.waka-hand, \.waka-feel-one \{[^}]*min-height: var\(--sp-44\)/);
+    expect(under).toMatch(/\.waka-feel-one, \.waka-felt \{[^}]*min-height: var\(--sp-44\)/);
   });
 
   for (const [file, selector, what] of ACTS) {

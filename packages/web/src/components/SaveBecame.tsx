@@ -13,7 +13,7 @@ import { eachOnce } from '../lib/same-words';
 import { textLang } from '../lib/text-lang';
 import { Companion } from './Companion';
 import { LinkedSave } from './LinkedSave';
-import { Hands } from './UnderWaka';
+import { BubbleFoot, BubbleOf, wordsOpen } from './ReadingBubbleText';
 import { WhoElse } from './WhoElse';
 
 /** `link`: the ONE earlier save this one connects with, and the line why
@@ -70,8 +70,9 @@ const stoodOpen = new Map<string, number>();
  * "못생겼고 헷갈림"). WAKA's sentence stood on the page in cream with nobody saying
  * it, over a card, over a list of cards that looked the same for another reason.
  * The earlier one stands under theirs with the light home ties two with, by its
- * day; WAKA says it from its own bubble; and the rest is at its two hands, as on
- * home: the close ones, which open under it, and the talk. An earlier one with no
+ * day; WAKA says it from its own bubble; and the rest is behind its label, as on
+ * home, and opens under WAKA: the talk, and the close ones. A sentence that asks has
+ * its answer there from the start, as home's has. An earlier one with no
  * line why has no reason, so it has no light: it stands with the close ones.
  * REPLACES "one shape for every save here" (2026-12-28) and the outline of what
  * they might ask, which goes into the talk with them.
@@ -135,6 +136,9 @@ export function SaveBecame({ id, profileId, locale, onOpen, stands = true, onAsk
   const opened = (then?: () => void) => () => { stoodOpen.set(id, near.current?.closest('.waka-over--note')?.scrollTop ?? 0); then?.(); };
   const counted = () => { void markLinkOpened(id, profileId ? { profile: profileId } : {}).catch(() => { /* a count, never in the way */ }); };
   const similar = say('worldNoteBecameClose');
+  const talk = said && !read.old && onOpen && onAsk ? { at: 'talk' as const, label: say(asksOrOffers(said) ? 'worldLineAnswer' : 'worldLineMore'),
+    run: () => onAsk(said, read.asks.filter(ask => askBeyond(said, [ask]) !== null)) } : null;
+  const asking = Boolean(talk && asksOrOffers(said!)), behind = close.length > 0 || Boolean(talk && !asking);
   return (
     <section className="waka-became" aria-label={say('worldNoteBecame')}>
       {link && !alone ? <div className="waka-became-two">
@@ -143,24 +147,24 @@ export function SaveBecame({ id, profileId, locale, onOpen, stands = true, onAsk
       </div> : null}
       {said ? <div className="waka-became-says">
         <div className="jar-char-bubble-body waka-ground-bubble">
-          <span className="jar-char-bubble-of">{say(read.thought ? 'kindFromSave' : 'kindTwo')}</span>
+          <BubbleOf open={behind ? { label: close.length ? similar : talk!.label, run: turn, open } : undefined}>{say(read.thought ? 'kindFromSave' : 'kindTwo')}</BubbleOf>
           {read.old ? <del className="waka-reading-old" lang={textLang(read.old)}>{read.old}</del> : null}
-          <span className="jar-char-bubble-reading" data-line lang={textLang(said)}>{said}</span>
+          <span className="jar-char-bubble-reading" data-line lang={textLang(said)} {...wordsOpen(behind ? turn : undefined)}>{said}</span>
         </div>
-        <div className="waka-became-waka"><Companion size={CREATURE_MARK} /><div className="waka-became-hands">
-          <Hands left={close.length ? { shape: 'from', word: similar, label: similar, run: turn, open } : undefined}
-            right={!read.old && onOpen && onAsk ? { shape: 'talk', word: say(asksOrOffers(said) ? 'handAnswer' : 'handMore'), label: say(asksOrOffers(said) ? 'worldLineAnswer' : 'worldLineMore'), run: () => onAsk(said, read.asks.filter(ask => askBeyond(said, [ask]) !== null)) } : undefined} />
-        </div></div>
+        <div className="waka-became-waka"><Companion size={CREATURE_MARK} /></div>
+        {talk && asking ? <BubbleFoot row={talk} /> : null}
       </div> : close.length ? <button type="button" className="waka-line-ask waka-became-near" aria-expanded={open} onClick={turn}>{similar}</button> : null}
-      {close.length && open ? (
-        <div ref={near} className="waka-became-part" role="group" aria-label={similar}>
-          <ul className="waka-became-list">
+      {open && (close.length || talk && !asking) ? (
+        <div ref={near} className="waka-became-part" role="group" aria-label={close.length ? similar : undefined}>
+          {talk && !asking ? <BubbleFoot row={talk} /> : null}
+          {close.length && said ? <h2 className="waka-became-what">{similar}</h2> : null}
+          {close.length ? <ul className="waka-became-list">
             {close.map(row => (
               <li key={row.id}>
                 <LinkedSave save={row} locale={locale} onOpen={onOpen} still={!onOpen} onOpened={opened(alone?.save.id === row.id ? counted : undefined)} />
               </li>
             ))}
-          </ul>
+          </ul> : null}
         </div>
       ) : null}
       <WhoElse people={who} locale={locale} />
