@@ -39,7 +39,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Archive } from './helpers/archive';
-import { byTime } from '../src/lib/archive-days';
+import { byTime, lightLevel } from '../src/lib/archive-days';
 
 const state = vi.hoisted(() => ({
   rows: [] as Array<Record<string, unknown>>,
@@ -133,24 +133,30 @@ async function show(props: Partial<Parameters<typeof Archive>[0]> = {}) {
   return onBack;
 }
 const month = (key: string) => host.querySelector<HTMLElement>(`[data-month="${key}"]`)!;
-const daysOf = (key: string) => [...month(key).querySelectorAll('.waka-days-date')].map(node => node.textContent);
+const knots = (key: string) => [...month(key).querySelectorAll<HTMLElement>('.waka-days-knot')];
+const step = (node: Element) => [...node.classList].find(name => /--[0-3]$/.test(name));
 
-describe('a day stands over what it holds (founder, 2026-12-30: "못생겼고 헷갈림")', () => {
-  it('says each day once, over its rows, with no light and no line beside them', async () => {
+describe('the lights: one per day on the thread, and never a number', () => {
+  it('lights each day something was kept, a busier day a step brighter, and has no strip above', async () => {
     await show();
-    expect(daysOf('2026-11')).toHaveLength(3);
-    expect(daysOf('2026-10')).toHaveLength(1);
-    for (const day of host.querySelectorAll('.waka-days-day')) expect([...day.children].map(node => node.className)).toEqual(['waka-days-date', 'waka-days-saves']);
-    /* The row of a dot per date is gone too, with its sentence and its jump. */
-    expect(host.querySelector('.waka-days-knot, .waka-days-strip, .waka-days-lights, .waka-days-legend')).toBeNull();
+    /* Busier is brighter, in steps: the 29th (one), the 20th (two), the 3rd (three). */
+    expect(knots('2026-11').map(step)).toEqual(['waka-days-light--1', 'waka-days-light--2', 'waka-days-light--3']);
+    expect(knots('2026-10')).toHaveLength(1);
+    expect(knots('2026-11').every(node => node.getAttribute('aria-hidden') === 'true'), 'a light is not a control').toBe(true);
+    /* The row of a dot per date is gone, with its sentence and its jump. */
+    expect(host.querySelector('.waka-days-strip, .waka-days-lights, .waka-days-legend, button.waka-days-light')).toBeNull();
     expect(host.textContent).not.toContain('Each light is a day you saved');
   });
 
   it('prints no numeral for how much was kept, however busy the day', async () => {
     state.rows = [...state.rows, ...Array.from({ length: 9 }, (_, n) => save(`busy-${n}`, on(10, 29, 8 + n)))];
     await show();
-    expect(daysOf('2026-11')[0]).toBe('Yesterday');
+    expect(knots('2026-11')[0]!.textContent).toBe('');
     expect(host.querySelector('.jar-saved-count, .waka-list-index'), 'a count or an ordinal came back').toBeNull();
+  });
+
+  it('steps brightness in three', () => {
+    expect([0, 1, 2, 3, 12].map(lightLevel)).toEqual([0, 1, 2, 3, 3]);
   });
 });
 
@@ -158,7 +164,7 @@ describe('the thread', () => {
   it('puts several saves on one day in that day\'s one row, newest month first', async () => {
     await show();
     const days = [...host.querySelectorAll<HTMLElement>('.waka-days-day')];
-    expect(days.map(day => day.querySelector('.waka-days-date')?.textContent)).toEqual(['Yesterday', 'Fri 20', 'Tue 3', 'Mon 12']);
+    expect(days.map(day => day.querySelector('.waka-days-date')?.textContent)).toEqual(['Sun 29', 'Fri 20', 'Tue 3', 'Mon 12']);
     expect(days[2]!.querySelectorAll('.waka-list-row')).toHaveLength(3);
     expect([...host.querySelectorAll('.waka-days-month-name')].map(node => node.textContent)).toEqual(['November', 'October']);
   });
@@ -460,8 +466,7 @@ describe('in Korean', () => {
   it('names months and days in Korean', async () => {
     await show({ locale: 'ko-KR', title: '저장한 메모' });
     expect(month('2026-11').querySelector('.waka-days-month-name')?.textContent).toBe('11월');
-    expect(host.querySelector('.waka-days-date')?.textContent).toBe('어제');
-    expect(daysOf('2026-11')[1]).toBe('20일 (금)');
+    expect(host.querySelector('.waka-days-date')?.textContent).toBe('29일 (일)');
     expect(host.querySelector('.waka-days-card .waka-surface-back')?.textContent).toBe('돌아가기');
   });
 });
@@ -496,7 +501,7 @@ describe('on a phone (≤900px), the top is pinned', () => {
       const pin = host.querySelector<HTMLElement>('.waka-days-pin')!;
       expect(pin, 'no pinned top on a phone').not.toBeNull();
       expect(pin.querySelector('.waka-days-month-name')?.textContent).toBe('November');
-      expect([...pin.children].map(node => node.className.split(' ')[0]), 'the pin holds more than the page\'s name, the month, search and chips').toEqual(['waka-days-title', 'waka-days-tools', 'waka-days-month-name', 'waka-tabs']);
+      expect([...pin.children].map(node => node.className.split(' ')[0]), 'the pin holds more than the month, search and chips').toEqual(['waka-days-tools', 'waka-days-month-name', 'waka-tabs']);
       /* the glyph stands with the word Trash, while Trash holds something (2026-12-28) */
       expect([...pin.querySelector('.waka-days-tools')!.children].map(node => node.className)).toEqual(['waka-days-find-open']);
       expect(host.querySelectorAll('.waka-tabs'), 'the chips are said once, in the pin').toHaveLength(1);
@@ -561,20 +566,20 @@ describe('code review, 2026-11-30', () => {
     expect(byTime(rows, { ...save('b', on(10, 20)), preview: 'again' }).map(row => row.id), 'a row already there is replaced, not doubled').toEqual(['c', 'b', 'a']);
   });
 
-  it('files a save stamped after now as today', async () => {
+  it('files a save stamped after now as today, with today\'s light', async () => {
     state.rows = [...state.rows, save('ahead', Date.now() + 5 * 60_000)];
     await show();
-    expect(daysOf('2026-11')[0], 'the save stamped a little ahead is not on today').toBe('Today');
+    expect(knots('2026-11')[0]!.classList.contains('waka-days-light--today'), 'the save stamped a little ahead is not on today').toBe(true);
     expect(host.querySelector('[data-day="2026-11-30"]')?.closest('.waka-days-day')?.querySelector('[data-save="ahead"]')).not.toBeNull();
   });
 
   it('moves today with the clock while the card stays open', async () => {
     state.rows = [...state.rows, save('today', on(10, 30, 9))];
     await show();
-    expect(daysOf('2026-11')[0]).toBe('Today');
+    expect(knots('2026-11')[0]!.classList.contains('waka-days-light--today')).toBe(true);
     vi.setSystemTime(new Date(2026, 11, 1, 0, 5));
     await act(async () => { vi.advanceTimersByTime(60_000); }); await settle();
-    expect(daysOf('2026-11')[0], 'yesterday is still said to be today').toBe('Yesterday');
+    expect(host.querySelector('.waka-days-light--today'), 'yesterday is still lit as today').toBeNull();
   });
 
   it('hides the month pin when switched to Shared or Archived on a phone', async () => {

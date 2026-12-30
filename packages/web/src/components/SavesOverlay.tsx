@@ -1939,11 +1939,9 @@ export function SavesOverlay({ cohort, broadcast, canReview, onRelevanceChanged,
                   답답해.") it is search and the chips, with each month's name and
                   lights held just under them (`ArchiveDays`).
                   ONE ELEMENT IN EVERY LAYOUT, its class switched, and the field
-                  always the child after the name, so crossing the phone width while
+                  always its first child, so crossing the phone width while
                   typing never remounts the input (code review, 2026-11-30). */}
               <div ref={setHeldTop} className={`waka-days-top${pinned ? " waka-days-pin" : held ? " waka-days-top--held" : ""}`}>
-                {/* The page's one name, as every page says its own (`.waka-line-title`). */}
-                {nothingYet ? null : <p className="waka-days-title" aria-hidden="true">{title}</p>}
                 {nothingYet ? null : shelf !== "saved" ? (
                   <span className="waka-days-tools" aria-hidden="true" />
                 ) : findOpen ? <>{findField}{pinned && (onCard || filmThere || trashHolds) ? <span className="waka-days-tools">{topWords}</span> : null}</> : (
