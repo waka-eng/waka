@@ -9408,7 +9408,8 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   .jar-char-bubble:has(.waka-pair-pick) { padding-top: var(--sp-6); }
   /* MEASURED at 844x390 with the text at 200%: the bubble left 43px over the bar for the two to choose from, which
      need 80. Its words grow to what leaves them that. */
-  [data-larger] .jar-char-bubble:has(.waka-pair-pick) { --bubble-text: min(1.0625rem, 22px); --bubble-label: min(0.8125rem, 18px); --t-ui: min(0.8125rem, 18px); }
+  [data-larger] .jar-char-bubble:has(.waka-pair-pick) { --bubble-text: min(1.0625rem, 22px); --bubble-label: min(0.8125rem, 18px); }
+  [data-larger] .jar-char-bubble:has(.waka-pair-pick) :is(.waka-pair-own, .waka-line-save) { font-size: var(--bubble-label); }
   .waka-pair-pick { --pair-h: 96px; top: calc(100% + var(--sp-8)); left: max(50%, 160px); }
   .waka-line-save > .jar-char-bubble-close-to-words { -webkit-line-clamp: 3; line-clamp: 3; }
   .waka-pair-own-words { -webkit-line-clamp: 2; line-clamp: 2; }
