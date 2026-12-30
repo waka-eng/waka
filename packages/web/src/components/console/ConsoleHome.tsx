@@ -72,7 +72,7 @@ export function ConsoleHome({
         {title}
       </h1>
 
-      <JoinLink cohortId={cohortId} joinCode={roster?.joinCode} joinOpen={roster?.joinOpen} locale={locale} />
+      <JoinLink cohortId={cohortId} joinCode={roster?.joinCode} joinOpen={roster?.joinOpen} closes={roster?.linkCloses === true} locale={locale} />
 
       <ProgramDoors cohortId={cohortId} locale={locale} lines={{ lists: listsLine, people: peopleLine, pods: podsLine }} />
 
