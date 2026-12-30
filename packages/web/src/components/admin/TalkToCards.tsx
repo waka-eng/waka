@@ -188,6 +188,12 @@ export function TalkToCards({
     return say("adminExtractFailed");
   };
 
+  /** What stopped the recordings being listed; with no code from the server, nobody answered. */
+  const pickerError = (error: unknown): string => {
+    const said = mapError(error);
+    return error instanceof ApiError && error.code ? said : say("notReached");
+  };
+
   const loadTiroPicker = async (workspaceIdOverride?: string, forceRefresh = false) => {
     tiroAbortRef.current?.abort();
     const controller = new AbortController();
@@ -209,6 +215,8 @@ export function TalkToCards({
         setTiroLoadedOnce(true);
         return;
       }
+      /* Another workspace's recordings are never left standing under this one's name. */
+      if (targetWs !== tiroWorkspaceId) { setTiroRecordings([]); setTiroNextCursor(null); }
       setTiroWorkspaceId(targetWs);
       const page = await fetchTiroRecordings({ workspace: targetWs }, controller.signal);
       if (controller.signal.aborted) return;
@@ -218,7 +226,7 @@ export function TalkToCards({
       setTiroLoadedOnce(true);
     } catch (error) {
       if (controller.signal.aborted) return;
-      setTiroError(mapError(error));
+      setTiroError(pickerError(error));
     } finally {
       if (tiroAbortRef.current === controller) tiroAbortRef.current = null;
       setTiroLoading(false);
@@ -253,7 +261,7 @@ export function TalkToCards({
       setTiroNextCursor(page.nextCursor);
     } catch (error) {
       if (controller.signal.aborted) return;
-      setTiroError(mapError(error));
+      setTiroError(pickerError(error));
     } finally {
       if (tiroAbortRef.current === controller) tiroAbortRef.current = null;
       setTiroLoadingMore(false);
@@ -525,19 +533,21 @@ export function TalkToCards({
             <p className="waka-adm-card-meta" role="status" data-tiro-loading>
               {say("adminExtractTiroLoading")}
             </p>
-          ) : tiroError ? (
+          ) : null}
+          {!tiroLoading && tiroError ? (
             <div className="waka-adm-tiro-err" role="alert" data-tiro-error>
               <p className="waka-adm-extract-error">{tiroError}</p>
               <button
                 type="button"
                 className="waka-adm-btn waka-adm-btn--sm"
                 data-act="tiro-retry"
-                onClick={() => void loadTiroPicker(tiroWorkspaceId || undefined, true)}
+                onClick={() => void (tiroRecordings.length > 0 && tiroNextCursor ? loadMoreTiro() : loadTiroPicker(tiroWorkspaceId || undefined, true))}
               >
                 {say("adminExtractTiroRetry")}
               </button>
             </div>
-          ) : filteredRecordings.length === 0 ? (
+          ) : null}
+          {tiroLoading || (tiroError && tiroRecordings.length === 0) ? null : filteredRecordings.length === 0 ? (
             <div className="waka-adm-tiro-empty" data-tiro-empty>
               <p className="waka-adm-card-meta" role="status">
                 {say(tiroLoadingMore || (searching && searchedRef.current.pages < SEARCH_PAGES) ? "adminExtractTiroSearching" : "adminExtractTiroEmpty")}
@@ -578,7 +588,7 @@ export function TalkToCards({
             </ul>
           )}
 
-          {tiroNextCursor && !tiroLoading ? (
+          {tiroNextCursor && !tiroLoading && !tiroError ? (
             <div className="waka-adm-actions">
               <button
                 type="button"
