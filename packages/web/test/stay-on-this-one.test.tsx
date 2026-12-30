@@ -199,7 +199,7 @@ describe('what they did on another device', () => {
     await check(); expect(await all()).toEqual([A, C]);
   });
   it('a no pressed here is still there to take back after a check that leaves the line out', async () => {
-    await opens(1); vi.mocked(reactToLine).mockImplementation(async (_id, _words, kind) => ({ kind, at: new Date().toISOString(), days: [] }) as never);
+    await opens(1); await settle(6); /* the faces take no press while they come */ vi.mocked(reactToLine).mockImplementation(async (_id, _words, kind) => ({ kind, at: new Date().toISOString(), days: [] }) as never);
     await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-feel-one[data-feel="no"]')!.click()); await settle(6);
     HAS.rows = [row('a', A, 0), row('c', C, 1)]; await check(2);
     expect(sentence()).toBe(B); expect(world.container.querySelector('.waka-felt')).not.toBeNull();

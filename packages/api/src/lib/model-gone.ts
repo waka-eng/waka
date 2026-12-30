@@ -1,12 +1,14 @@
 /**
- * A MODEL THAT IS GONE FAILS EVERYBODY, NOT ONE PERSON.
+ * A MODEL THAT CANNOT BE REACHED ANY MORE FAILS EVERYBODY, NOT ONE PERSON.
+ * It is gone, or no provider that our privacy settings allow has it: the router
+ * answers 404 to both.
  *
  * From 2026-12-01 to 12-30 the voice model answered 404 to every recording. Each
  * ended as "unavailable", which is an ordinary outcome, and the general
  * `provider_failure` fault said no more than on any other day. So this has its
  * own code on the same series, said once a day by each running copy with the
- * model's name, and the daily run tells the organizer in words
- * (`deliverModelGoneNotice`).
+ * model's name, and the daily run tells the organizer in words,
+ * one notice for each kind of work (`deliverModelGoneNotice`).
  */
 import { recordOperationalFault } from './operational-fault.js';
 

@@ -328,6 +328,13 @@ without a word said what it was: the cog, the "<", the search, the ⋯, the tool
 press has its own name as its tooltip; a dimmed one's tooltip is the reason.
 **Held by** `desk-walk`. **Look next** at any new press drawn as an icon.
 
+### January 10 walked again: three presses that did not do what they said (2026-12-30)
+
+Once a face was pressed on a guess, no dot under WAKA did anything. The microphone
+on a talk's page led to an empty note. 내 영감 opened the program they last looked at.
+Each was a part that worked alone and failed one press after another, so a walk goes
+on past the press that worked.
+
 ## Law 2 — Every surface you can enter has a visible way out, and it costs one press
 
 > *"after I click on it, I feel like I'm lost how to go back to the previous screen"*
@@ -2632,6 +2639,36 @@ phone the keyboard is never raised by it.
 **Held by** `desk-walk`, `home-navigation`, `settings-panel`, `signup-way-on`,
 `onboarding-regressions`. **Look next** at any control turned off while it waits:
 that drops its focus too.
+
+### An answer comes in under words that stay still (2026-12-30)
+
+*"이거 이후에 갑자기 답이 갑자기 나타나서 좀 i felt disoriented for a sec"*, *"it should load the
+message"*, *"not show the full message from 0 to 1"*. MEASURED at 1728x993: in one
+frame a whole answer, what it came from and two questions were there, what they had
+just said went up 286px, and WAKA went 620px, because it was two bodies. The page was
+held by its END, so whatever grew moved everything above it.
+**The rule:** *what arrives takes room that was already made.* Their press makes it
+(they move the page); from then on the page is held by their words. A thing that is
+said begins where the wait for it stood, comes a few words at a time in lines already
+laid out, and is followed only down to its own first line, never under somebody who
+scrolled, touched or typed. One WAKA, by its newest words. Help, and an answer to
+something hard, is never held back; nor is one opened again.
+Filmed and left: by line (blocks), light over dim words (the whole of it is there at
+once, which was the complaint), a sentence at a time with WAKA walking down (it walks
+while they read); WAKA back at the top, and WAKA gone small.
+What to ask next ends the thread now: over the bar it lay across the inspirations.
+REPLACES: the thread put at its end whenever it grew.
+**Held by** `answer-comes.test.tsx`. **Where else to look:** any list held by its end
+(`scrollTop = scrollHeight`), any second body of WAKA shown as the first is hidden, any
+`calc` that sets room under `* { transition-duration: 1ms }` and reads it back in the
+same frame. Home's thought, the one after a save and last night's already come a phrase
+at a time with WAKA still (`BreathWords`). **Still to do:** on an opened inspiration
+WAKA and what it says come together, whole, when the read is slow.
+
+*"text size maybe too big...?"*, the same page: 17px is a phone's reading size. On a
+laptop a chat (theirs, WAKA's, the field) is 15px. Home's bubble, an opened inspiration
+and a principle are a few words alone on a page, and stay 17.
+**Held by** `walk-two`.
 
 ## Law 7 — A ruling is applied to the class, not the instance it was pointed at
 

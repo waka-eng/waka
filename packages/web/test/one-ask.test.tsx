@@ -10,7 +10,7 @@
  * WHAT THIS MOCKS, AND WHY (gate G6): what is waiting is the server's word, so it is given
  * by `lib/data` (the reading), `lib/api` (the guess, the patterns, a pair, somebody to agree
  * to), `lib/api/principles` and `lib/api/brought-back`; `lib/season-film` and `lib/notices`
- * say whether their offers stand. `lib/auth-context` is a signed-in owner, through
+ * say whether their offers stand, and `useBroadcastFeed` of `lib/use-together-door` what came in for a list. `lib/auth-context` is a signed-in owner, through
  * `helpers/render-home`, and `helpers/canvas-stub` stands in for drawing. Whether WAKA rests
  * is told to the shipped `lib/resting`. Home, its dots and every rule are the shipped ones.
  */
@@ -23,12 +23,14 @@ import en from '../src/lib/i18n/messages/en-US.json';
 import { heardResting } from '../src/lib/resting';
 
 const FACTS = vi.hoisted(() => ({ inspirations: Array.from({ length: 8 }, (_, i) => ({ id: `kept-${i}`, text: `Something ${i}`, daysAgo: i + 1 })) }));
-const HAS = vi.hoisted(() => ({ entries: [] as unknown[], hunch: null as unknown, claims: [] as unknown[], principles: [] as unknown[], back: null as unknown, pair: null as unknown, intro: null as unknown, film: false, notices: false }));
+const HAS = vi.hoisted(() => ({ entries: [] as unknown[], hunch: null as unknown, claims: [] as unknown[], principles: [] as unknown[], back: null as unknown, pair: null as unknown, intro: null as unknown, shared: [] as unknown[], late: null as unknown, says: { phase: 'none' } as unknown, film: false, notices: false }));
 vi.mock('../src/lib/data', async original => ({ ...await original<typeof import('../src/lib/data')>(), ...dataMockFrom(FACTS),
   loadTopOfMind: async () => ({ id: 'reading', version: 1, reason: 'initial', createdMs: Date.now(), entries: HAS.entries }) }));
 vi.mock('../src/lib/api', async original => ({ ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS),
   fetchHunch: async () => HAS.hunch, listClaims: async () => ({ claims: HAS.claims, more: false }), fetchPrinciples: async () => HAS.principles,
-  fetchPairToFind: async () => HAS.pair, fetchIntroductions: async () => HAS.intro, fetchUnsaidReaction: async () => null, fetchSaveReaction: async () => ({ phase: 'none' }) }));
+  fetchPairToFind: async () => HAS.pair, fetchIntroductions: async () => HAS.intro, fetchUnsaidReaction: async () => HAS.late, fetchSaveReaction: async () => HAS.says, markReactionSaid: async () => undefined }));
+vi.mock('../src/lib/use-together-door', async original => ({ ...await original<typeof import('../src/lib/use-together-door')>(),
+  useBroadcastFeed: () => ({ shared: HAS.shared, archived: [], settled: true, heard: true, refresh: () => undefined, markSavedLocally: () => undefined }) }));
 vi.mock('../src/lib/api/principles', async original => ({ ...await original<typeof import('../src/lib/api/principles')>(),
   fetchPrincipleRead: async () => ({ principles: HAS.principles, status: { phase: 'ready', eligible: false } }) }));
 vi.mock('../src/lib/api/brought-back', async original => ({ ...await original<typeof import('../src/lib/api/brought-back')>(),
@@ -38,7 +40,7 @@ vi.mock('../src/lib/notices', async original => ({ ...await original<typeof impo
 vi.mock('../src/lib/auth-context', async original => ({ ...await original<typeof import('../src/lib/auth-context')>(),
   useOptionalAuth: () => ({ status: 'authenticated', account: { id: 'owner', email: 'owner@example.test' }, profile: { id: VIEWER_ID, type: 'human', name: 'Owner', preferredLocale: 'en-US' } }) }));
 
-const SAID = { reading: 'You are after small rooms.', guess: 'You keep places with one other person in them.', pattern: 'You go the long way for a sound.', principle: 'Three is where a dinner turns into one talk.', month: 'A bench by the canal.' };
+const SAID = { list: 'A quiet hour before the day begins.', save: 'A table keeps people late.', reading: 'You are after small rooms.', guess: 'You keep places with one other person in them.', pattern: 'You go the long way for a sound.', principle: 'Three is where a dinner turns into one talk.', month: 'A bench by the canal.' };
 const at = '2026-10-01T00:00:00.000Z';
 const WAITS = {
   reading: () => { HAS.entries = [{ id: 'e1', type: 'pattern', body: SAID.reading, belief: null, prompt: null, locked: false, pinned: false, dismissed: false, sortOrder: 0, citedSignals: [], groundSaves: [], asks: [], chatId: null, createdMs: 1 }]; },
@@ -51,6 +53,10 @@ const WAITS = {
   consent: () => { HAS.intro = { available: true, consent: { enabled: false, answered: false }, offerConsent: true, introduction: null }; },
   pair: () => { const one = (id: string, words: string) => ({ id, words, photoId: null, savedAt: at }), lit = [{ text: 'Something', on: true }];
     HAS.pair = { own: one('kept-0', 'Something 0'), pair: { save: { ...one('kept-1', 'Something 1'), lit, ownLit: lit }, why: 'Both are about staying.' }, other: one('kept-2', 'Something 2'), asks: [] }; },
+  /* yesterday's save, and what WAKA said of it: the guess of the day is that same sentence */
+  'guess of a save': () => { WAITS.guess(); WAITS['said of a save'](); HAS.says = { phase: 'ready', outcome: null, link: null, thought: SAID.guess, ask: null }; HAS.late = { inspirationId: 'kept-2', text: 'Something 2', thought: SAID.guess }; },
+  'said of a save': () => { HAS.late = { inspirationId: 'kept-2', text: 'Something 2', thought: SAID.save }; HAS.says = { phase: 'ready', outcome: null, link: null, thought: SAID.save, ask: null }; },
+  list: () => { HAS.shared = [{ id: 's1', listId: 'l', listTitle: 'Talk', groupId: 'g', groupName: 'Tuesday group', position: 0, kind: 'text', body: SAID.list, secondaryText: null, attribution: null, url: null, revision: 1, saveTimes: 0, publishedAt: at, dismissedAt: null }]; },
   film: () => { HAS.film = true; },
   notices: () => { HAS.notices = true; },
   resting: () => heardResting(VIEWER_ID, true),
@@ -60,7 +66,7 @@ type Waits = keyof typeof WAITS;
 
 /** What a dot says, by its words. One that ends in "?" waits for an answer. */
 const NAMES: readonly (readonly [string, string])[] = [
-  [SAID.reading, 'reading'], [SAID.guess, 'guess'], [SAID.pattern, 'pattern?'], [SAID.principle, 'principle?'], [SAID.month, 'month?'],
+  [SAID.reading, 'reading'], [SAID.guess, 'guess'], [SAID.save, 'said of a save'], [SAID.list, 'list'], [SAID.pattern, 'pattern?'], [SAID.principle, 'principle?'], [SAID.month, 'month?'],
   [en.backWeekHomeAsk, 'week?'], ['You kept what people said late.', 'week read?'], [en.pairAsk, 'pair?'], [en.wakaRests, 'rests'], [en.worldNothingToSayToday, 'nothing today'],
 ];
 let world: MountedWorld | undefined;
@@ -78,7 +84,7 @@ const everyDot = async (waits: readonly Waits[]) => {
   return seen;
 };
 beforeAll(() => { installCanvasStub(); setViewport(390, 844); (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
-beforeEach(() => { localStorage.clear(); sessionStorage.clear(); Object.assign(HAS, { entries: [], hunch: null, claims: [], principles: [], back: null, pair: null, intro: null, film: false, notices: false }); heardResting(VIEWER_ID, false);
+beforeEach(() => { localStorage.clear(); sessionStorage.clear(); Object.assign(HAS, { entries: [], hunch: null, claims: [], principles: [], back: null, pair: null, intro: null, shared: [], late: null, says: { phase: 'none' }, film: false, notices: false }); heardResting(VIEWER_ID, false);
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); });
 afterEach(() => { world?.unmount(); world = undefined; heardResting(VIEWER_ID, false); vi.useRealTimers(); });
 vi.setConfig({ testTimeout: 90_000 });
@@ -115,6 +121,17 @@ const TABLE: readonly (readonly [readonly Waits[], readonly string[]])[] = [
   [['reading', 'month', 'pair'], ['reading', 'month?']],
   [['reading', 'month', 'notices'], ['reading', 'month?']],
 ];
+/* THE FIRST ONE IS THEIR OWN (founder, 2026-12-30: "the first one should always say top of mind"). */
+const OWN_FIRST: typeof TABLE = [
+  [['reading', 'list'], ['reading', 'list']],
+  [['guess', 'list'], ['guess', 'list']],
+  [['guess of a save', 'list'], ['guess', 'list']],
+  [['said of a save', 'list'], ['nothing today', 'said of a save', 'list']],
+  [['pattern', 'list'], ['pattern?', 'list']],
+  [['list'], ['nothing today', 'list']],
+  [['guess of a save', 'list', 'month'], ['guess', 'list', 'month?']],
+];
+it.each(OWN_FIRST.map(([waits, dots]) => [waits.join(' + '), waits, dots] as const))('what came in from others is behind their own: %s', async (_, waits, dots) => { expect(await everyDot(waits)).toEqual(dots); });
 describe('what is waiting, and what each dot says', () => {
   it.each(TABLE.map(([waits, dots]) => [waits.join(' + ') || 'nothing', waits, dots] as const))('%s', async (_, waits, dots) => {
     expect(dots.filter(one => one.includes('?')).length, 'the table itself holds two questions').toBeLessThan(2);

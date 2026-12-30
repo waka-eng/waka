@@ -143,7 +143,7 @@ import { dropOldTyped, keepTyped, readTyped, typedOfSave } from "../lib/typed-an
 import { lineBeingAnswered } from "../lib/line-being-answered";
 import { dropConversationDrafts, leftUnsent } from "../lib/conversation-drafts";
 import { useTopOfMindRefresh } from "../lib/use-top-of-mind-refresh";
-import { useProfileListViews } from '../lib/list-view-state';
+import { atTheirOwn, useProfileListViews } from '../lib/list-view-state';
 import { useInspirationProcessing } from '../lib/use-inspiration-processing';
 import { useAuthoredSave, type AuthoredSaveIntent } from '../lib/use-authored-save';
 import { useInspirationDraft } from '../lib/use-inspiration-draft';
@@ -173,7 +173,7 @@ import { isHard } from '../lib/hard-words';
 import { useLineFromBefore } from '../lib/line-from-before';
 import { readingOf, SaidBack, SaidWhole } from '../components/SaidBack';
 import { DUR, prefersStillness } from '../lib/motion';
-import { BreathWords } from '../components/BreathWords';
+import { BreathWords, heldTogether } from '../components/BreathWords';
 import { toolName } from '../lib/tool-name';
 import { ReviewEvidence } from '../components/ReviewEvidence';
 import type { ApiSignalReviewEvidence } from '../lib/api/signals';
@@ -1606,7 +1606,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const saidOf = (row: Entry, reading: string | null): readonly Entry[] | null => row.from && atWall.kind === 'self' ? homeHeard.current.answers ? homeHeard.current.entries : null : reading === null || reading === topOfMind?.id ? notes : olderHeard.get(reading) ?? null;
   /** Among what the server says now, or `in` an answer of it. */
   const saidStill = (row: Entry, of: readonly Entry[] | null = notes) => (of ?? []).flatMap(one => [one, ...(one.also ?? []), ...(one.states ? [one.states] : [])]).some(one => ('body' in one ? one.body : one.text) === row.body);
-  const putRight = (row: Entry, reading: string | null): Entry | null => { const own = saidOf(row, reading);
+  const inTheirWords = (row: Entry, reading: string | null): Entry | null => { const own = saidOf(row, reading);
     if (!own || row.from === 'nothing' || saidStill(row, own)) return null;
     const theirs = own.find(one => row.from ? false : one.id === row.id || one.old === row.body); if (theirs) return theirs;
     const also = own.flatMap(one => [...(one.also ?? []), ...(one.states ? [one.states] : [])]).find(one => one.old === row.body);
@@ -1615,10 +1615,10 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   /** They said no to it here or elsewhere, or what it rests on was changed or deleted; on a quiet day, whatever the server says no more. Held never beats these. A no pressed here stands to be taken back until they leave. */
   const lineTaken = (row: Entry, reading: string | null) => { if (row.from === 'nothing') return false;
     const own = saidOf(row, reading), noHere = feltHere.of(row.body, row.reaction)?.kind === 'no';
-    return own !== null && answerKnows(row) && !noHere && !saidStill(row, own) && !putRight(row, reading) || (saysHere || topOfMind?.supportChanged === true) && !saidStill(row) && !putRight(row, reading)
+    return own !== null && answerKnows(row) && !noHere && !saidStill(row, own) && !inTheirWords(row, reading) || (saysHere || topOfMind?.supportChanged === true) && !saidStill(row) && !inTheirWords(row, reading)
       || !row.pinned && !row.locked && !row.old && isTheSameSentence(row.body, refusedWords)
       || deletedHere.current.size > 0 && (row.saveIds ?? (row.groundSaves ?? []).map(save => save.inspirationId)).some(id => deletedHere.current.has(id)) && !saidStill(row); };
-  const { first: heldFirst, behind: linesBehind, allRead, of: linesOf } = useHeldReading(standingNotes, { reading: topOfMind?.id ?? null, heard: homeHeard.current.answers, right: putRight, owner: promptScope, presses: presses.current, saves: savesMade.current, gone: lineTaken, taken: firstTaken.current, scope: atWall.kind === 'self' ? storageScope?.profileId ?? null : null, asked: readingRefresh.phase === 'changed',
+  const { first: heldFirst, behind: linesBehind, allRead, of: linesOf } = useHeldReading(standingNotes, { reading: topOfMind?.id ?? null, heard: homeHeard.current.answers, right: inTheirWords, owner: promptScope, presses: presses.current, saves: savesMade.current, gone: lineTaken, taken: firstTaken.current, scope: atWall.kind === 'self' ? storageScope?.profileId ?? null : null, asked: readingRefresh.phase === 'changed',
     moving: notQuite !== null || readingRefresh.phase !== 'idle' || readingActionsPendingRef.current > 0 || Date.now() - readingOwnMoveAtRef.current < 20_000 });
   /* Asked when a newer reading comes and each time the newest is heard again, then in turn with the check of the one that is here (`verify`). */
   const olderIds = atWall.kind === 'self' ? [...new Set([heldFirst, ...linesBehind].flatMap(row => { const of = row && !row.from ? linesOf.get(row.id) : null; return row && of && of !== topOfMind?.id && !saidStill(row) ? [of] : []; }))] : [];
@@ -2208,13 +2208,16 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     /* What the first line says already is not said again behind it. An early guess
        has no name to keep, so what they are reading keeps its place there. */
     const says = keptStands.filter(row => !hasLead || !firstSaid || !sameWords(momentSays(row.moment!), firstSaid));
-    const next = says.filter(row => !row.after).map(keptKey);
-    if (refusedAlone) return ['refused', ...next];
-    return [...(asksFirst ? ['review' as const] : keptIsFirstLine && !hasLead ? [] : ['reading' as const]), ...(refused ? ['refused' as const] : []), ...(leadSharedItem ? ['broadcast' as const] : []), ...(bringsBack ? ['back' as const] : []), ...next, ...(saysLastNight ? ['last-night' as const] : []), ...(offersFilm ? ['film' as const] : []), ...(offersHomeScreen && !bringsBack && next.length ? ['home-screen' as const] : []), ...(asksOfMonths ? ['months' as const] : []),
+    if (refusedAlone) return ['refused', ...says.filter(row => !row.after).map(keptKey)];
+    /* THEIR OWN FIRST THOUGHT IS BEFORE ANYTHING THAT CAME IN FROM OTHERS (founder, 2026-12-30: "the first one should
+       always say top of mind"). Where a save's thought stands for the first line, the list's line had stood over it. */
+    const ownKept = asksFirst || hasLead || hunch && !keptIsFirstLine ? undefined : says.find(row => firstSaid && sameWords(momentSays(row.moment!), firstSaid)) ?? says.find(row => !row.after) ?? says[0];
+    const own = ownKept ? [keptKey(ownKept)] : [], next = says.filter(row => !row.after && row !== ownKept).map(keptKey);
+    return [...(asksFirst ? ['review' as const] : keptIsFirstLine && !hasLead ? [] : ['reading' as const]), ...own, ...(refused ? ['refused' as const] : []), ...(leadSharedItem ? ['broadcast' as const] : []), ...(bringsBack ? ['back' as const] : []), ...next, ...(saysLastNight ? ['last-night' as const] : []), ...(offersFilm ? ['film' as const] : []), ...(offersHomeScreen && !bringsBack && own.length + next.length ? ['home-screen' as const] : []), ...(asksOfMonths ? ['months' as const] : []),
       ...(atWall.kind === 'self' ? linesBehind.filter(row => !keptWordsSaid.some(said => sameWords(row.body, said))).map(row => `line:${row.id}` as const) : []), ...nearLines.map(nearKey),
-      ...says.filter(row => row.after).map(keptKey), ...(visits && !doorWaits ? ['visit' as const] : []), ...(asksPrinciple && oneAsk === 'asked' ? ['asked' as const] : []),
-      ...(oneAsk === 'review' && !asksFirst ? ['review' as const] : []), ...(ownPrinciple ? ['principles' as const] : []), ...(pairAsks && !bringsBack ? ['pair' as const] : []), ...(offersHomeScreen && !bringsBack && !next.length ? ['home-screen' as const] : []), ...(offersNotices && !bringsBack ? ['notices' as const] : [])];
-  }, [correcting, refused, refusedAlone, leadSharedItem, oneAsk, asksFirst, bringsBack, doorWaits, nearLines, ownPrinciple, pairAsks, linesBehind, atWall.kind, keptStands, keptIsFirstLine, keptWordsSaid, hasLead, firstSaid, visits, asksPrinciple, asksOfMonths, offersHomeScreen, offersNotices, offersFilm, saysLastNight, stillDays, saysHere]);
+      ...says.filter(row => row.after && row !== ownKept).map(keptKey), ...(visits && !doorWaits ? ['visit' as const] : []), ...(asksPrinciple && oneAsk === 'asked' ? ['asked' as const] : []),
+      ...(oneAsk === 'review' && !asksFirst ? ['review' as const] : []), ...(ownPrinciple ? ['principles' as const] : []), ...(pairAsks && !bringsBack ? ['pair' as const] : []), ...(offersHomeScreen && !bringsBack && !(own.length + next.length) ? ['home-screen' as const] : []), ...(offersNotices && !bringsBack ? ['notices' as const] : [])];
+  }, [correcting, refused, refusedAlone, leadSharedItem, oneAsk, asksFirst, bringsBack, doorWaits, nearLines, ownPrinciple, pairAsks, linesBehind, atWall.kind, keptStands, keptIsFirstLine, keptWordsSaid, hasLead, hunch, firstSaid, visits, asksPrinciple, asksOfMonths, offersHomeScreen, offersNotices, offersFilm, saysLastNight, stillDays, saysHere]);
   /* THE DOTS KEEP THEIR ORDER (founder, 2026-12-30). A film's evening and what came in for a
      list wait behind a dot like anything else: they came up over what was being read. */
   const chosen = promptChoice.scope === promptScope ? promptChoice.kind : 'reading';
@@ -6618,6 +6621,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
      that made it, so where the browser wants the microphone started inside a
      gesture it stands ready in the note's bar instead, as it does after a
      wind back (`sayIntoNewNote`). */
+  const openedOverRef = useRef<string | null>(null);
   const handedRef = useRef({ screenshotIntoNewNote, sayIntoNewNote, startNewInspiration });
   useEffect(() => {
     if (!savedAsItEnded.current || phase !== 'ready' || !composerDraft.ready) return;
@@ -6629,6 +6633,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     if (phase !== 'ready' || !composerDraft.ready) return;
     const press = takeHandedToHome();
     if (!press) return;
+    if (appliedViewKey.current !== latestViewKey.current) openedOverRef.current = latestViewKey.current;
     if (press.groupId) setNoteCohortId(press.groupId);
     if (press.kind === 'photos') handedRef.current.screenshotIntoNewNote(press.files);
     else if (press.kind === 'say') handedRef.current.sayIntoNewNote();
@@ -9116,7 +9121,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
     linkedReflectionRef.current = null;
     setReflectOpen(false); setSelectedId(null); setDetachedInspiration(null);
     setSeek(desired.find ? viewNavigation.query : null);
-    setMouthOpen(desired.compose);
+    /* THE ARRIVAL A HANDED PRESS OPENED THE NOTE OVER CLOSES NOTHING (January 10 walked, 2026-12-30).
+       Home ready and its draft ready in one turn, this pass ran after the press and shut the note it had just
+       opened; the note came back a moment later, but a closed note stops the microphone, so a voice pressed in
+       a talk was an empty page. */
+    if (desired.compose || openedOverRef.current !== key) setMouthOpen(desired.compose);
+    openedOverRef.current = null;
     const finish = () => { if (current()) { appliedViewKey.current = key; appliedViewHref.current = hrefAt; restoringViewRef.current = false; canonicalizeViewRef.current = true; setViewSettled((value) => value + 1); } };
     const run = async () => {
       if (!current()) return;
@@ -9960,7 +9970,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
      over the dimmed home, growing out of whatever was pressed
      (`SavesOverlay`). */
   const savesOpen = viewNavigation.view?.open === 'saves';
-  const openSheet = useCallback(() => { raiseSheet(() => openOverHome('saves'), '.waka-days-card'); feel('light'); }, [openOverHome]);
+  const openSheet = useCallback(() => { atTheirOwn(listViews.inspirations); raiseSheet(() => openOverHome('saves'), '.waka-days-card'); feel('light'); }, [openOverHome, listViews.inspirations]);
 
   /* ═══ THE NOTE BAR'S PARTS (design E3, Writing, PhotoNote) ═══════════════
      They stood in the dock's middle group; the notepad draws them now, in a
@@ -12567,7 +12577,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                      prompt the user to chat more about it, not save it, end."
                      So a save with words is answered with a question, and
                      the act under it is the chat about it. */
-                  savedUp && keptReaction ? <span key={keptReaction} className="jar-char-bubble-reaction" lang={textLang(keptReaction)}>{keptReaction}</span> : savedUp ? savedWord : companionLine}</span></>}
+                  savedUp && keptReaction ? <span key={keptReaction} className="jar-char-bubble-reaction" lang={textLang(keptReaction)}>{heldTogether(keptReaction)}</span> : savedUp ? savedWord : companionLine}</span></>}
                 {savedUp && keptAsk ? <span className="jar-char-bubble-ask" lang={textLang(keptAsk.question)}>{keptAsk.question}</span> : null}
                 {/* ═══ CHAT WHEN THERE IS SOMETHING, SAVE WHEN THERE IS NOT ══
                     Founder, of "Quiet lately — Let's talk about it":
