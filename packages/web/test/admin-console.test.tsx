@@ -1099,16 +1099,17 @@ describe("unified Admin Console (/admin*)", () => {
     expect(mocks.broadcastToAdminCohorts.mock.calls.at(-1)![0]).toEqual(firstSent);
   });
 
-  it("hides Choose from Tiro when Tiro is off, and supports workspace selection, title filtering, pagination, and direct extraction when Tiro is on", async () => {
-    // 1. Default ({ tiro: false }) hides the Tiro button completely
+  it("hides Import from Tiro when Tiro is off, and auto-loads Tiro talks in a distinct source tab when Tiro is on", async () => {
+    // 1. Default ({ tiro: false }) hides the Tiro source switcher completely
     await renderAt("/admin/send");
     await flush();
     await act(async () => {
       host.querySelector<HTMLButtonElement>('[data-act="toggle-extract"]')!.click();
     });
-    expect(host.querySelector('[data-act="extract-choose-tiro"]')).toBeNull();
+    expect(host.querySelector('[data-act="extract-source-tiro"]')).toBeNull();
+    expect(host.querySelector('[data-act="extract-choose-file"]')).not.toBeNull();
 
-    // 2. When { tiro: true }, picker loads workspaces + recordings, filters, paginates, and extracts directly
+    // 2. When { tiro: true }, From a talk opens on Import from Tiro by default and auto-loads talks
     mocks.fetchAdminBroadcastSources.mockResolvedValue({ tiro: true });
     mocks.fetchTiroWorkspaces.mockResolvedValue([
       { id: "ws_1", name: "SNUTI Main" },
@@ -1136,15 +1137,24 @@ describe("unified Admin Console (/admin*)", () => {
     await act(async () => {
       host.querySelector<HTMLButtonElement>('[data-act="toggle-extract"]')!.click();
     });
-    const tiroBtn = host.querySelector<HTMLButtonElement>('[data-act="extract-choose-tiro"]');
-    expect(tiroBtn).not.toBeNull();
-
-    await act(async () => { tiroBtn!.click(); });
     await flush();
 
-    // Multiple workspaces renders workspace dropdown and first page of recordings
+    // Source tabs separate Import from Tiro vs Upload file or paste, and Tiro talks auto-loaded immediately
+    expect(host.querySelector('[data-act="extract-source-tiro"]')?.getAttribute("aria-selected")).toBe("true");
+    expect(host.querySelector('[data-act="extract-choose-file"]')).toBeNull();
     expect(host.querySelector("[data-tiro-workspace-select]")).not.toBeNull();
     expect(host.querySelectorAll("[data-tiro-recording]")).toHaveLength(2);
+
+    // Switching to Upload file or paste shows file upload & hides Tiro list, and switching back restores Tiro list
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-act="extract-source-file"]')!.click();
+    });
+    expect(host.querySelector('[data-act="extract-choose-file"]')).not.toBeNull();
+    expect(host.querySelector("[data-tiro-picker]")).toBeNull();
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-act="extract-source-tiro"]')!.click();
+    });
+    expect(host.querySelector("[data-tiro-picker]")).not.toBeNull();
 
     // Load more appends page 2
     await act(async () => {
