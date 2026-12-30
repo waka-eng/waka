@@ -27,7 +27,11 @@
  * gone already omg why switched so fast?"). The line that stands first stands three days
  * of being opened (`STANDS_DAYS`), over a newer reading and over the turns above. What
  * would have stood is the first dot behind it, so home still has something new each day.
- * It goes sooner only by their own act: a no, a line taken away, a reading asked for
+ * AND NOT PAST SOMETHING NEW OF THEIRS (2026-12-30). The days are days of opening WAKA, so
+ * whoever comes seldom kept an old line longest: day 3's stood on day 12, over a reading of
+ * what they saved on day 8. From the day after it first stood, a line of the newest reading
+ * that rests on a later save goes first (`since`). Never on that first day itself: that was "so fast".
+ * It goes sooner otherwise only by their own act: a no, a line taken away, a reading asked for
  * again, or a save under it that is gone. Then the server no longer sends it.
  *
  * OR AS THEY FELT AT IT (`line-reactions`; `placeFor`). One that moved them stands longer,
@@ -41,6 +45,7 @@ import type { Entry } from './data';
 import { asksOrOffers } from './line-asks';
 import { askBeyond } from './same-thought';
 import { placeFor } from './line-reactions';
+import { openingDay } from './opening-day';
 import { sameWords } from './same-words';
 import { standsFirstOver, statedFor } from './stated-for';
 
@@ -50,6 +55,9 @@ const BEHIND = 2;
 const NOTHING_STATED = 'nothing-stated';
 /** They felt something at it, so they read it, on whichever device: before any day this one knows. */
 const READ = '0';
+
+/** When the newest save under a line was made; 0 when it is not known. */
+const savedLast = (row: Entry) => Math.max(0, ...(row.groundSaves ?? []).map(save => Date.parse(save.savedAt) || 0));
 
 /** What stands in for a line that asks: the server's choice, or this page's own with an older server. */
 function insteadOf(entry: Entry, bodies: readonly string[]): Entry | null {
@@ -73,10 +81,11 @@ function said(entry: Entry, chosen: ApiStates): Entry | null {
     its place to one that was not, or was longer ago, and stands behind it; one they
     pinned gives its place to nothing. A question they pinned is the first of those behind.
     `stands`: whether a line is the one that stands first now (`standsOn`); one they pinned still goes before it.
+    `since`: the day the one that stands first stood, so a newer save's line can end it.
     `day`: today, as home counts it, for what a reaction makes of a line's place.
     `behind`: the others, in the reading's own order, after one not read yet that waits for its turn.
     `allRead`: whatever of this reading can stand first was read on an earlier day. */
-export function homeLines(entries: readonly Entry[] | null, read?: (body: string) => string | null, stands?: (row: Entry) => boolean, day?: string): { first: Entry | null; behind: Entry[]; allRead?: boolean } {
+export function homeLines(entries: readonly Entry[] | null, read?: (body: string) => string | null, stands?: (row: Entry) => boolean, day?: string, since?: string | null): { first: Entry | null; behind: Entry[]; allRead?: boolean } {
   const order = [...(entries ?? [])].sort((a, b) => Number(b.pinned) - Number(a.pinned) || a.sortOrder - b.sortOrder);
   if (!order.length) return { first: null, behind: [] };
   const bodies = order.map(row => row.body), stated = order.filter(row => !asksOrOffers(row.body)), says = stated.map(row => row.body);
@@ -93,9 +102,11 @@ export function homeLines(entries: readonly Entry[] | null, read?: (body: string
   const back = can.find(row => places.get(row) === 'back'), today = back && back.reaction!.days.includes(day!) ? back : undefined;
   /* A reaction has said how long: this device's own count does not begin again after it. */
   const counted = (row: Entry) => !day || row.reaction?.kind !== 'moved' && row.reaction?.kind !== 'think';
-  const stood = stands && (kept[0] ?? today ?? can.find(row => counted(row) && stands(row)));
+  const standing = stands && can.find(row => counted(row) && stands(row));
+  const newer = standing && day && since && day > since ? stated.find(row => row !== standing && !rests(row) && savedLast(row) > savedLast(standing) && openingDay(savedLast(row)) >= since && askBeyond(standing.body, [row.body]) !== null) : undefined;
+  const stood = stands && (kept[0] ?? today ?? (newer ? undefined : standing));
   const returns = !stood && back && turns[0] && when.get(turns[0]) !== '' ? back : undefined;
-  const first: Entry = (stated[0]?.pinned ? stated[0] : stood ?? returns ?? turns[0])
+  const first: Entry = (stated[0]?.pinned ? stated[0] : stood ?? newer ?? returns ?? turns[0])
     ?? { ...order[0]!, id: NOTHING_STATED, from: 'nothing', body: '', belief: null, prompt: null, locked: false, pinned: false, citedSignals: [], groundSaves: [], asks: [], chatId: null, reaction: undefined };
   /* A newer reading can say the line that stands again in other words: that is not something new behind it. */
   const again = (row: Entry) => first === stood && row.body !== first.body && askBeyond(first.body, [row.body]) === null;

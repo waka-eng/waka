@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Entry } from './data';
 import { homeLines } from './home-lines';
 import { lineMark } from './line-mark';
-import { readBefore, standsOn } from './lines-read';
+import { readBefore, standsOn, standsSince } from './lines-read';
 import { openingDay } from './opening-day';
 
 /**
@@ -57,7 +57,7 @@ const sameLines = (left: Entry[], right: Entry[]) => left.length === right.lengt
  */
 export function useHeldReading(entries: readonly Entry[] | null, state: { away: boolean; moving: boolean; asked?: boolean; scope?: string | null }): Lines {
   const scope = state.scope ?? null, day = openingDay(), asked = state.asked === true;
-  const latest = useMemo(() => homeLines(entries, scope ? readBefore(scope, day) : undefined, scope && !asked ? standsOn(scope, day) : undefined, scope ? day : undefined), [entries, scope, day, asked]);
+  const latest = useMemo(() => homeLines(entries, scope ? readBefore(scope, day) : undefined, scope && !asked ? standsOn(scope, day) : undefined, scope ? day : undefined, scope && !asked ? standsSince(scope) : null), [entries, scope, day, asked]);
   const shown = useRef(latest);
   const movedAt = useRef(Number.NEGATIVE_INFINITY);
   const leftWindow = useRef(false);

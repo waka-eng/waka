@@ -102,3 +102,14 @@ it('home names it when it reads, and a server from before that is asked as befor
   expect(await fetchTopOfMind({ profile: ME, stands: LIKED.id })).toBeNull();
   expect(asked.map(url => url.split('?')[1])).toEqual([`profile=${ME}&stands=e1`, `profile=${ME}`]);
 });
+/* Found by walking twelve quiet days (2026-12-30): day 3's line on day 12, over a reading of what was saved on day 8. */
+it('a reading of something saved since goes first, whatever days it was opened on, and never on the first day itself', async () => {
+  const on = (day: number, hour = 12) => ({ groundSaves: [{ inspirationId: `s${day}`, preview: '', quote: null, attachments: [], savedAt: new Date(2026, 5, day, hour).toISOString() }] });
+  const liked = { ...LIKED, ...on(1, 9) }, again = { ...was(LIKED), ...on(1, 9) };
+  expect(await open(1, 20, reading(liked, ASK))).toBe(LIKED.body);
+  expect(await open(1, 22, reading({ ...NEXT, ...on(1, 21), also: [again] })), 'switched the same evening').toBe(LIKED.body);
+  expect(await open(9, 8, reading({ ...NEXT, ...on(8), also: [again] })), 'an old line over what they saved since').toBe(NEXT.body);
+  expect(await open(10, 8, reading({ ...NEXT, ...on(8), also: [again] })), 'and it has its own days').toBe(NEXT.body);
+  localStorage.clear(); await open(9, 8, reading(liked));
+  expect(await open(10, 8, reading(liked, { ...NEXT, ...on(8) })), 'two lines of one reading: neither is newer').toBe(LIKED.body);
+});
