@@ -21,7 +21,7 @@ import { conversationMessages, conversations, inspirations, saveReactions } from
 import type { getDb } from "./db.js";
 import { tookCare } from "./last-talk.js";
 import { readWords } from "./people-held.js";
-import { loadSaveMaterials, MINDED_HOURS, ownWordsSince } from "./save-material.js";
+import { loadSaveMaterials, MINDED_HOURS, ownWordsSince, wornAmong } from "./save-material.js";
 import { isTender } from "./tender.js";
 import { together } from "./together.js";
 import { saidPlainly, weary, wearyTalk } from "./weary-words.js";
@@ -64,6 +64,7 @@ export async function savedSomethingHard(db: Db, profileId: string, now = new Da
   if (hard || newest?.tender) return true;
   if (!newest || newest.tender === false) return false;
   if (!newest.answered && newest.at > since(1)) return true;
-  const save = (await loadSaveMaterials(db as Parameters<typeof loadSaveMaterials>[0], profileId, [newest.id])).get(newest.id);
-  return Boolean(save && isTender(save));
+  /* One that says they cannot go on is handed to nobody who reads saves (`save-material.ts`), so it is asked for by itself. */
+  const reader = db as Parameters<typeof loadSaveMaterials>[0], save = (await loadSaveMaterials(reader, profileId, [newest.id])).get(newest.id);
+  return save ? isTender(save) : await wornAmong(reader, profileId, [newest.id]) !== null;
 }

@@ -116,6 +116,7 @@ describe("whether more of theirs may be asked for", () => {
   it("nor when no reader judged it and its own words say so", async () => {
     const p = await person(); await save(p, "할머니가 어제 새벽에 돌아가셨다", { hours: 72 }); expect(await later(p)).toBe(true);
     const hurt = await person(); await save(hurt, "아빠가 술만 마시면 때려", { hours: 72 }); expect(await later(hurt)).toBe(true);
+    const gone = await person(); await save(gone, "그냥 사라지고 싶다. 아무도 모르게", { hours: 72 }); expect(await later(gone), "wanting to be gone").toBe(true);
     const plain = await person(); await save(plain, "창가 자리", { hours: 72 }); expect(await later(plain)).toBe(false);
   });
   it("nor in the day before anything has read it", async () => {
