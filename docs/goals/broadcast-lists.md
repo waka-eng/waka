@@ -48,6 +48,11 @@ transcript's seven days.
 - **The evening** (`lib/program-evening.ts`, `GET /api/lists/evening`). After a student's last session of the day, two or
   three picked lines from their own sessions, once. It takes the place of the one-at-a-time line for everything picked
   from a talk. Its screen is not built: the drawing waits for the founder to try it.
+- **Their own comes first: home never has two.** While home has something of theirs to bring back (`lib/brought-back.ts`),
+  and for the rest of a night they answered it, `GET /api/lists/evening` answers null: the lines stand in the program's
+  place. On a program's last evening nothing is brought before the program's own last talk ends, whoever that talk was
+  for, because only then is it known whether something of theirs will stand. A line they saw before they saved the first
+  thing that could be brought back is the one way both can come in one night, and then one after the other.
 - **The phrase they pressed** (`lib/pressed-phrase.ts`, `PUT /api/lists/items/:id/pressed`) is kept with the save, is read
   first when a thought is made of it, is in their export, and goes with the save. It is told to nobody:
   `routes/pressed-phrase.test.ts` names every file that may touch it.

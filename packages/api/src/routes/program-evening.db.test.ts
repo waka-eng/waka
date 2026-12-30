@@ -15,6 +15,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vite
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
 const fake = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock('../lib/db.js', () => ({ getDb: () => fake.db }));
+import { readBroughtBack } from '../lib/brought-back.js';
 import { listSaveRequestId } from '../lib/broadcast-lists.js';
 import type { AuthEnv } from '../lib/middleware.js';
 import { readProgramEvening, type ProgramEvening } from '../lib/program-evening.js';
@@ -112,6 +113,8 @@ it('a session of another team, or of one they have not named, is not theirs', as
 
 it('the line nearest their own writing is the one brought from its session, and no other student\'s writing counts', async () => {
   const [owner, kim, lee] = [await person(), await person(), await person()]; const of = await program(owner, kim, lee);
+  /* not the last evening: on that one what they wrote themselves comes instead */
+  await t.sql`INSERT INTO group_moments (group_id, title, starts_at, ends_at) SELECT id, '내일 강연', ${at(9, '2027-01-13').toISOString()}, ${at(10, '2027-01-13').toISOString()} FROM groups`;
   await said(of, 0, ['돛은 바람을 고르지 않아요', LAMP]); await said(of, 1, [ROPE]);
   await t.sql`INSERT INTO inspirations (profile_id, text, source, created_at) VALUES (${kim.profile.id}, '등대 같은 사람이 되고 싶다', 'app', ${at(10).toISOString()})`;
   expect(words(await evening(kim))).toEqual([LAMP, ROPE]);
@@ -135,6 +138,27 @@ it('brought once: shown is kept, and a line they added or passed is not brought'
   vi.stubEnv('WAKA_COHORTS', '0'); expect((await send(lee, 'POST', '/lists/evening/shown', { night })).status).toBe(404);
 });
 
+it('what is their own comes first: on the last evening no line is brought beside it, nor after it was answered', async () => {
+  const [owner, kim, lee, park] = [await person(), await person(), await person(), await person()], of = await program(owner, kim, lee, park);
+  await said(of, 0, [BOAT]); await said(of, 1, [LAMP]);
+  const [bus] = await t.sql`INSERT INTO cohort_groupings (group_id, kind, label) VALUES (${of.groupId}, 'team', '파란 조') RETURNING id`;
+  /* the program's last talk is somebody else's, at seven: until it ends nobody knows what of theirs will stand */
+  const [late] = await t.sql`INSERT INTO group_moments (group_id, title, starts_at, ends_at, grouping_id) VALUES (${of.groupId}, '파란 조 모임', ${at(18).toISOString()}, ${at(19).toISOString()}, ${bus!.id}) RETURNING id`;
+  for (const one of [kim, lee]) await t.sql`INSERT INTO inspirations (profile_id, text, source, created_at) VALUES (${one.profile.id}, '동네에 작은 책방을 하나 열고 싶다', 'app', ${at(13).toISOString()})`;
+  expect(words(await evening(park, at(16)))).toBeNull(); expect(words(await evening(park))).toHaveLength(2);
+  expect(await readBroughtBack(t.db as never, kim.profile.id, { today: at(0), now: EVENING, programs: true })).toMatchObject({ kind: 'evening' });
+  expect(await evening(kim)).toBeNull();
+  /* picked, or passed: that was the evening's one thing */
+  for (const [one, answer] of [[kim, 'picked'], [lee, 'passed']] as const) {
+    const [own] = await t.sql`SELECT id FROM inspirations WHERE profile_id = ${one.profile.id}`;
+    await t.sql`INSERT INTO brought_back (profile_id, group_id, inspiration_id, kind, answer, shown_at, answered_at) VALUES (${one.profile.id}, ${of.groupId}, ${own!.id}, 'evening', ${answer}, ${EVENING.toISOString()}, ${EVENING.toISOString()})`;
+    expect(await readBroughtBack(t.db as never, one.profile.id, { today: at(0), now: at(21), programs: true })).toBeNull();
+    expect(await evening(one, at(21))).toBeNull();
+  }
+  /* an evening that is not the last is the lines' own */
+  await t.sql`DELETE FROM brought_back`; await t.sql`UPDATE group_moments SET starts_at = starts_at + interval '1 day', ends_at = ends_at + interval '1 day' WHERE id = ${late!.id}`;
+  expect(words(await evening(kim, at(16)))).toHaveLength(2);
+});
 it('none for two days after words like these', async () => {
   const [owner, kim] = [await person(), await person()]; const of = await program(owner, kim);
   await said(of, 0, [BOAT]); await said(of, 1, [LAMP]);

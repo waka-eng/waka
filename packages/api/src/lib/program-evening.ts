@@ -13,6 +13,11 @@
  *   NONE    before the day's last session ends, after five the next morning,
  *           where fewer than two sessions have a line, once it was shown, and
  *           on the days home asks for nothing (`still-days.ts`).
+ *   WAITS   for what is their own. While home has something of theirs to bring
+ *           back (`brought-back.ts`), and for the rest of the night they answered
+ *           it, no line is brought: the lines stand in the program's place. On
+ *           the program's last evening that is only known once its last talk has
+ *           ended, whoever it was for, so nothing is brought before then.
  *
  * It is the only place home offers a line of a talk: the lines handed one at a
  * time (`readBroadcastFeedForProfile`) leave them out.
@@ -20,6 +25,7 @@
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
 
 import { broadcastItemDismissals, broadcastItems, broadcastItemSaves, broadcastLists, groupMoments, inspirations, programEvenings } from '../db/index.js';
+import { theirOwnFirst } from './brought-back.js';
 import { whoseMoments } from './cohort-groupings.js';
 import type { getDb } from './db.js';
 import { overlapSpans } from './shared-words.js';
@@ -48,12 +54,15 @@ export interface EveningLine {
 }
 export interface ProgramEvening { night: string; lines: EveningLine[] }
 
-interface Day { groupId: string; night: string; sessions: Array<{ id: string; startsAt: Date; endsAt: Date }> }
+interface Day { groupId: string; night: string; /** Midnight where the program is, and the five in the morning its day began at. */ today: Date; began: Date; /** The program's own last talk is still to end this evening. */ waits: boolean; sessions: Array<{ id: string; startsAt: Date; endsAt: Date }> }
 
 /** The program of theirs whose day ended last, once all of theirs in it has. A day runs to five the next morning, where the program is. */
 async function dayThatEnded(db: Db, profileId: string, now: Date): Promise<Day | null> {
-  const rows = await db.execute<{ groupId: string; night: string; id: string; startsAt: string; endsAt: string; groupingId: string | null }>(sql`
-    SELECT p.id AS "groupId", p.night::text AS night, m.id, m.starts_at AS "startsAt", m.ends_at AS "endsAt", m.grouping_id AS "groupingId"
+  const rows = await db.execute<{ groupId: string; night: string; id: string; startsAt: string; endsAt: string; groupingId: string | null; today: string; began: string; waits: boolean }>(sql`
+    SELECT p.id AS "groupId", p.night::text AS night, date_trunc('day', ${now.toISOString()}::timestamptz AT TIME ZONE p.zone) AT TIME ZONE p.zone AS today,
+        (p.night + time '05:00') AT TIME ZONE p.zone AS began,
+        EXISTS (SELECT 1 FROM (SELECT max(e.ends_at) AS ends FROM group_moments e WHERE e.group_id = p.id AND e.removed_at IS NULL) over_all
+          WHERE over_all.ends > ${now.toISOString()}::timestamptz AND ((over_all.ends - interval '5 hours') AT TIME ZONE p.zone)::date = p.night) AS waits, m.id, m.starts_at AS "startsAt", m.ends_at AS "endsAt", m.grouping_id AS "groupingId"
       FROM (SELECT g.id, coalesce(g.timezone, 'Asia/Seoul') AS zone, ((${now.toISOString()}::timestamptz - interval '5 hours') AT TIME ZONE coalesce(g.timezone, 'Asia/Seoul'))::date AS night
         FROM group_members gm JOIN groups g ON g.id = gm.group_id AND g.kind = 'cohort' WHERE gm.profile_id = ${profileId}::uuid AND gm.role = 'member') p
       JOIN group_moments m ON m.group_id = p.id AND m.removed_at IS NULL
@@ -66,12 +75,12 @@ async function dayThatEnded(db: Db, profileId: string, now: Date): Promise<Day |
       if (!whose.has(row.groupId)) whose.set(row.groupId, await whoseMoments(db, row.groupId, profileId));
       if (whose.get(row.groupId)!(row.groupingId) !== true) continue;
     }
-    const day = days.get(row.groupId) ?? { groupId: row.groupId, night: row.night, sessions: [] };
+    const day = days.get(row.groupId) ?? { groupId: row.groupId, night: row.night, today: new Date(row.today), began: new Date(row.began), waits: row.waits, sessions: [] };
     day.sessions.push({ id: row.id, startsAt: new Date(row.startsAt), endsAt: new Date(row.endsAt) });
     days.set(row.groupId, day);
   }
   const last = (day: Day) => Math.max(...day.sessions.map((one) => one.endsAt.getTime()));
-  return [...days.values()].filter((day) => last(day) <= now.getTime()).sort((a, b) => last(b) - last(a))[0] ?? null;
+  return [...days.values()].filter((day) => last(day) <= now.getTime() && !day.waits).sort((a, b) => last(b) - last(a))[0] ?? null;
 }
 
 export async function readProgramEvening(db: Db, input: { profileId: string; cohortsOn: boolean; now?: Date }): Promise<ProgramEvening | null> {
@@ -81,7 +90,7 @@ export async function readProgramEvening(db: Db, input: { profileId: string; coh
   const day = await dayThatEnded(db, profileId, now);
   if (!day) return null;
   const moments = day.sessions.map((one) => one.id);
-  const [[shown], said, still] = await together(
+  const [[shown], said, still, theirs] = await together(
     () => db.select({ night: programEvenings.night }).from(programEvenings).where(and(eq(programEvenings.profileId, profileId), eq(programEvenings.night, day.night))),
     () => db.select({ id: broadcastItems.id, listId: broadcastLists.id, revision: broadcastItems.revision, body: broadcastItems.body, original: broadcastItems.secondaryText, attribution: broadcastItems.attribution,
       phrases: broadcastItems.phrases, session: groupMoments.id, title: groupMoments.title, startsAt: groupMoments.startsAt, endsAt: groupMoments.endsAt })
@@ -91,8 +100,9 @@ export async function readProgramEvening(db: Db, input: { profileId: string; coh
       .where(and(inArray(broadcastItems.saidIn, moments), isNull(broadcastItems.removedAt), eq(broadcastLists.groupId, day.groupId), eq(broadcastLists.audience, 'cohort'),
         eq(broadcastLists.status, 'published'), isNotNull(broadcastLists.publishedAt), isNotNull(broadcastLists.speakerYesAt), isNull(broadcastItemSaves.itemId), isNull(broadcastItemDismissals.itemId)))
       .orderBy(asc(broadcastLists.publishedAt), asc(broadcastLists.id), asc(broadcastItems.position), asc(broadcastItems.id)),
-    () => homeIsStill(db, profileId, now));
-  if (shown || still || new Set(said.map((line) => line.session)).size < FEWEST) return null;
+    () => homeIsStill(db, profileId, now),
+    () => theirOwnFirst(db, profileId, { today: day.today, began: day.began, now }));
+  if (shown || still || theirs || new Set(said.map((line) => line.session)).size < FEWEST) return null;
 
   const own = await db.select({ text: inspirations.text, createdAt: inspirations.createdAt }).from(inspirations)
     .where(and(eq(inspirations.profileId, profileId), eq(inspirations.source, 'app'), or(isNull(inspirations.arrivedVia), eq(inspirations.arrivedVia, 'chat')),

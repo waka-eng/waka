@@ -163,6 +163,12 @@ export async function readBroughtBack(db: Reader, profileId: string, { today, no
   return anybody ? alone(db, profileId, today, now) : null;
 }
 
+/** Whether home has one of their own to bring now, or had this evening's answered since `began`: the program's lines wait for it (`program-evening.ts`). */
+export async function theirOwnFirst(db: Reader, profileId: string, { today, began, now }: { today: Date; began: Date; now: Date }): Promise<boolean> {
+  if (await readBroughtBack(db, profileId, { today, now, programs: true })) return true;
+  return (await db.select({ kind: broughtBack.kind }).from(broughtBack).where(and(eq(broughtBack.profileId, profileId), eq(broughtBack.kind, 'evening'), gte(broughtBack.shownAt, began))).limit(1)).length > 0;
+}
+
 async function ofProgram(db: Reader, profileId: string, program: Program, daysHome: number, today: Date, now: Date): Promise<BroughtBackView | null> {
   const kind = daysHome < 0 ? 'evening' : daysHome < WEEK_UNTIL_DAY ? 'week' : daysHome >= STAYED_FROM_DAY ? 'stayed' : daysHome >= QUIET_AFTER_DAYS ? 'quiet' : null;
   if (!kind) return null;
