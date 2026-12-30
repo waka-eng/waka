@@ -232,7 +232,7 @@ own, write it down.
 | They opened the link again, "이미 참여했어요" | Nothing is wrong. Press **WAKA로 가기**. |
 | They pressed 나중에 and changed their mind | Open the same link again. The notice is there to read. |
 | Someone arrives late | The same link. They see what is public now, and nothing from before that was taken back. |
-| They want one shared save back | 설정 → **프로그램** → the talk → under 내가 저장한 것, press **공개**: it is **비공개** again. The same inspiration opened from 내 영감 does not say it is public and has no such press; there, **⋯** → **삭제** takes it off the others' pages at once. Brought back from **휴지통**, it is private. |
+| They want one shared save back | 설정 → **프로그램** → the talk → under 내가 저장한 것, press **공개**: it is **비공개** again. The same inspiration opened from 내 영감 does not say it is public and has no such press; there, **더 보기** → **삭제** takes it off the others' pages at once. Brought back from **휴지통**, it is private. |
 | They want to leave the program and keep WAKA | 설정 → **프로그램** → **사람들** (top right) → **프로그램 나가기**, then **나가고 내 메모는 비공개로**. Their saves stay theirs. |
 | The program's page is opened with no network | The talk and its field are there and what they write waits. What others made public comes in when the network is back. |
 | "화면을 일부 불러오지 못했어요." | With no network: wait, it opens by itself when it is back. With one: **다시 시도**. |
