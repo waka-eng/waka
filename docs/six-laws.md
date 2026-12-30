@@ -4332,6 +4332,24 @@ bytes, never a clock: `late-piece`, `asked-ahead`, `pages-ahead`,
 `words-before-light`, `waiting-stays`. **Look next** at both languages' words,
 which still travel together, and at any part home waits to hear back from.
 
+### Law 12, again: the hello waits for nothing but itself (2026-12-29)
+
+Measured as a hall of newcomers on one line (400 kbit/s, 400 ms); no founder
+words. The same class one door earlier: eleven sentences, a creature and a press
+stood behind the whole app, both languages and the typeface, nine seconds. Now
+the document sends a newcomer the hello alone, in rules the build cuts from the
+app's own sheet and letters cut from the typeface, and the app comes in behind
+it unseen. The press is where they change places, and what follows the account
+is fetched while they make it. Two of the fixes would each have broken Law 6:
+the next page came before its letters and its bubble stood a line taller, then
+moved, so those letters now come with it;
+and the small first file renamed most of the app at every release, two seconds
+for everybody who was already here, until what does not change had files of its
+own (`STEADY`). **Held by** `HELLO_BUDGET`, which stops
+the build, and by `first-hello`, `hello-only`, `pages-ahead`. **Look next** at a
+press made before the app is there, which waits, and at both languages' words,
+which still travel together in the app.
+
 ### Law 6, again: WAKA faces what it is attending to (2026-12-29)
 
 Founder: "keep auditing design and exploring broadly to design the most

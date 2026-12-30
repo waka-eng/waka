@@ -40,7 +40,7 @@ import { useCallback, useEffect, useLayoutEffect, useId, useRef, useState, type 
 
 import { OWNER_BEING, type Being } from "../character/body";
 import { FLARE_REACH, FLARE_SECONDS, FLARE_SPREAD, GLASS_EASE_MS, REST_BLEED, coolRamp, lavenderRamp, restPose } from "../character/raster";
-import { formatMessage, normalizeSupportedLocale, readStoredLocale } from "../lib/locales";
+import { formatMessage, normalizeSupportedLocale, readStoredLocale } from "../lib/i18n";
 import { onViewportSettle, renderScale } from "../canvas/scale";
 import { MACHINE_CELLS, pixelate, rampFromCss, rasterGrain } from "../canvas/palette";
 import { onStillnessChange, prefersStillness } from "../lib/motion";
