@@ -31,6 +31,7 @@ const READ_BY: Record<string, 'its owner' | 'nobody' | 'their pod'> = {
   relateTwin: 'nobody', askReviewQuestion: 'its owner', deriveReviewAnswer: 'its owner', extractSignalCandidates: 'its owner', assessSignalSupport: 'nobody',
   judgeSignalMatch: 'nobody', distillPrinciples: 'its owner', assessPrincipleGrounding: 'nobody', judgePrincipleRelation: 'nobody', routeDeclaration: 'nobody',
   synthesizeTopOfMind: 'its owner', reviewTopOfMind: 'nobody', judgeTopOfMindCandidates: 'nobody',
+  extractBroadcastCards: 'its owner', // reads only the admin's own supplied talk text/recording into an unsent draft; never reads any person's saves
   writePodStep: 'their pod',
 };
 

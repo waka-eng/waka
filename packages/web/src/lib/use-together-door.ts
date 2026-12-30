@@ -22,23 +22,6 @@ import { listItemsWaiting, watchOutbox } from "./week-outbox";
 const VISIBILITY_REFRESH_MS = 5_000;
 const feedInFlight = new Map<string, Promise<ApiReaderBroadcastFeed>>();
 const feedListeners = new Set<(profileId?: string) => void>();
-const setAsideByScope = new Map<string, Set<string>>();
-
-/** Remember that the person moved off this broadcast item on Home for this page load. */
-export function setAsideBroadcast(scopeKey: string, itemId: string): void {
-  if (!scopeKey || !itemId) return;
-  let set = setAsideByScope.get(scopeKey);
-  if (!set) {
-    set = new Set();
-    setAsideByScope.set(scopeKey, set);
-  }
-  set.add(itemId);
-}
-
-/** True when the person already moved off this exact lead item on Home during this page load. */
-export function isBroadcastSetAside(scopeKey: string, itemId: string): boolean {
-  return Boolean(setAsideByScope.get(scopeKey)?.has(itemId));
-}
 
 function loadFeed(profileId: string, fresh = false): Promise<ApiReaderBroadcastFeed> {
   if (fresh) feedInFlight.delete(profileId);
@@ -65,7 +48,6 @@ export function forgetTogetherLists(profileId?: string): void {
     feedInFlight.delete(profileId);
   } else {
     feedInFlight.clear();
-    setAsideByScope.clear();
   }
 }
 

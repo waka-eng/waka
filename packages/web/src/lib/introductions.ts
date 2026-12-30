@@ -65,6 +65,8 @@ const WAITING_POLL_MS = 45_000;
 
 export interface Introductions {
   stage: IntroductionStage | null;
+  /** They turned it off: nothing of it stands. */
+  off: boolean;
   /** This person's own handle for the introduction on screen, or null. */
   id: string | null;
   /** The approved line on shared and chat, the previewed one on preview; null for light only. */
@@ -296,6 +298,7 @@ export function useIntroductions(profileId: string | null): Introductions {
 
   return {
     stage,
+    off: Boolean(shown && !shown.consent.enabled && !shown.offerConsent),
     id: intro?.id ?? null,
     line: stage === "preview" ? preview?.line ?? null : intro?.stage === "shared" ? intro.line : null,
     ended: intro?.stage === "ended" ? { by: intro.by, off: intro.off, shared: intro.shared } : null,

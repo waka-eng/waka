@@ -5991,6 +5991,26 @@ the bubble at five sizes, three text sizes and two languages.
 
 **Held by** `bubble-holds-its-words`. **Look next** at a page or a sheet whose words are in a box with a set height.
 
+### The world never moves unless the user moved it: the thought they are reading (2026-12-30)
+
+*"아니 2번째꺼 이거 읽는데 자꾸 1번으로 넘어가ㅡㅡ 그러지마."* On a laptop, on the second dot, twice in half a
+minute. Two of our own rules did it, and neither needed anything new to happen:
+
+- **A timer took them home.** Six seconds after a press, home went back to its first line by itself. The rule
+  was from November, when what stood behind the dots was a passing remark. It is gone.
+- **Looking away for a moment let the reading go.** Another window in front, or a page opened and closed, and the
+  newest reading was taken up. Its first line was the one they were reading on the second dot, so the same words
+  came back under another name and on another dot.
+
+**The rule:** what stands on a dot, its words, its name and its place are held for the visit. What is new waits
+behind the dots and comes when they press on, save, or open WAKA anew (a load, or a later day). A film's evening
+and what came in for a list wait there too. Held never beats their own no: what they answered, deleted or refused
+goes at once, and so does everything that is quiet on the days nothing is asked.
+
+**Held by** `lib/stay-on-line`, `lib/held-lead` and `stay-on-this-one.test`, which changes each source under
+somebody on the second, the third and the last dot. **Look next** at pages with an address of their own (together,
+lists, days, the card): home is begun again after them, and opens on its first line.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

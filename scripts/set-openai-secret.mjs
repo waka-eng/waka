@@ -5,10 +5,11 @@ import {classifyPreviewFailure} from './production-preview-diagnostics.mjs';
 /** SST3.19.3 secret set reads stdin when value is omitted. Never put the key
  * in argv or inherit child output (which could contain a credential on error). */
 async function setRuntimeSecret({key,stage,secret,launch=spawn}){
- const label=secret==='OpenAiApiKey'?'OpenAI':'Turnstile';
+ const label=secret==='OpenAiApiKey'?'OpenAI':secret==='TiroApiKey'?'Tiro':'Turnstile';
  if(!['development','dev','production'].includes(stage))throw new Error(`${label} secret setter requires an explicit development/dev/production stage`);
- if(typeof key!=='string'||!key.trim()||key.length>4096||key!==key.trim()||/[\r\n\0]/.test(key)||secret==='TurnstileSecret'&&(!/^[\x21-\x7e]{10,256}$/.test(key)||stage==='production'&&/^[123]x0/.test(key)))throw new Error(`${label} key is missing or malformed`);
- const env={...process.env};for(const name of ['OPENAI_API_KEY','OPENAI_API_KEY_DEVELOPMENT','OPENAI_API_KEY_PRODUCTION','SST_SECRET_OpenAiApiKey','WAKA_TURNSTILE_SECRET','TURNSTILE_SECRET_PRODUCTION','SST_SECRET_TurnstileSecret'])delete env[name];
+ if(secret==='TiroApiKey'&&(key===undefined||key===''))return {stage,secret,passed:true,skipped:true,credentialInArgv:false};
+ if(typeof key!=='string'||!key.trim()||key.length>4096||key!==key.trim()||/[\r\n\0]/.test(key)||secret==='TurnstileSecret'&&(!/^[\x21-\x7e]{10,256}$/.test(key)||stage==='production'&&/^[123]x0/.test(key))||secret==='TiroApiKey'&&!/^[\x21-\x7e]{1,128}\.[\x21-\x7e]{8,512}$/.test(key))throw new Error(`${label} key is missing or malformed`);
+ const env={...process.env};for(const name of ['OPENAI_API_KEY','OPENAI_API_KEY_DEVELOPMENT','OPENAI_API_KEY_PRODUCTION','SST_SECRET_OpenAiApiKey','WAKA_TURNSTILE_SECRET','TURNSTILE_SECRET_PRODUCTION','SST_SECRET_TurnstileSecret','TIRO_API_KEY','TIRO_API_KEY_DEVELOPMENT','TIRO_API_KEY_PRODUCTION','SST_SECRET_TiroApiKey'])delete env[name];
  let child;
  try{child=launch('pnpm',['sst','secret','set',secret,'--stage',stage],{env,stdio:['pipe','pipe','pipe'],timeout:120000});}
  catch{throw new Error(`${label} secret setup: child_start_failed`);}
@@ -25,10 +26,12 @@ async function setRuntimeSecret({key,stage,secret,launch=spawn}){
 }
 export const setOpenAiSecret=input=>setRuntimeSecret({...input,secret:'OpenAiApiKey'});
 export const setTurnstileSecret=input=>setRuntimeSecret({...input,secret:'TurnstileSecret'});
+export const setTiroSecret=input=>setRuntimeSecret({...input,secret:'TiroApiKey'});
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  try{
-  const args=process.argv.slice(2);if(args.length>1||args.length===1&&args[0]!=='--turnstile')throw new Error('Secret setup: unsupported operation');
-  console.log(JSON.stringify(await (args.length?setTurnstileSecret({key:process.env.WAKA_TURNSTILE_SECRET,stage:process.env.SST_STAGE}):setOpenAiSecret({key:process.env.OPENAI_API_KEY,stage:process.env.SST_STAGE}))));
+  const args=process.argv.slice(2);if(args.length>1||args.length===1&&!['--turnstile','--tiro'].includes(args[0]))throw new Error('Secret setup: unsupported operation');
+  const runner=args[0]==='--turnstile'?setTurnstileSecret({key:process.env.WAKA_TURNSTILE_SECRET,stage:process.env.SST_STAGE}):args[0]==='--tiro'?setTiroSecret({key:process.env.TIRO_API_KEY,stage:process.env.SST_STAGE}):setOpenAiSecret({key:process.env.OPENAI_API_KEY,stage:process.env.SST_STAGE});
+  console.log(JSON.stringify(await runner));
  }
  catch(error){console.error(error.message);process.exitCode=1;}
 }

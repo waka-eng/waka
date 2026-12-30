@@ -15,10 +15,11 @@ import type { InspirationDetail } from './data';
  *            is the one after their top of mind, which is always the first and
  *            always what home opens on (founder, 2026-12-29)
  *   join     it came by itself: one more line behind, taking nothing's place
- *   clear    they left home another way, or began to write
  *   changed  a save was edited, left out or deleted. A line about a deleted one
  *            goes; every other is read again and stays only if the server still
  *            says the same
+ *   look     home was come back to: one the server no longer says goes when they press
+ *            on (`pressedOn`), never from under them (founder, 2026-12-30)
  *   passDay  a later day: what was SEEN on an earlier one is over. What was
  *            never on a screen they were looking at is not
  *
@@ -29,7 +30,7 @@ export type KeptSave = { owner: string; id: string; text: string; /** The person
   attachments: InspirationDetail['attachments']; /** Its "Saved" says that what waited is saved. */ came?: true };
 export type KeptLine = KeptSave & { /** Which saying of it this is: the same save may be said twice. */ beat: number;
   moment: SavedMoment | null; done: boolean; /** It landed while they were away: the next dot, never what home opens on, and nothing is looked for. */ late?: true; /** The server asks for quiet over it: "Saved", and none of their words back. */ quiet?: true;
-  /** It came by itself, or too late: behind the lines that were there. */ after?: true; /** The day it was first in front of them. */ seenOn?: string };
+  /** It came by itself, or too late: behind the lines that were there. */ after?: true; /** The day it was first in front of them. */ seenOn?: string; /** No longer said by the server: it goes when they press on. */ over?: true };
 export type KeptKey = `kept:${string}`;
 export const keptKey = (line: { id: string }): KeptKey => `kept:${line.id}`;
 
@@ -51,7 +52,6 @@ export function useKeptLines(state: { owner: string | null; profileId: string | 
 
   const put = useCallback((line: KeptSave & Partial<KeptLine>) => change(() => [fresh(line)]), [change]);
   const join = useCallback((line: KeptSave) => change(lines => [...lines.filter(row => row.id !== line.id && (stands(row) || waits(row))), fresh({ ...line, after: true })]), [change]);
-  const clear = useCallback(() => change(lines => lines.length ? [] : lines), [change]);
   /** Whether a line is being read or awaited: nothing that comes by itself is said over it. */
   const holds = useCallback(() => now.current.some(row => stands(row) || waits(row)), []);
   const seen = useCallback((id: string, day: string) => {
@@ -60,16 +60,18 @@ export function useKeptLines(state: { owner: string | null; profileId: string | 
   const passDay = useCallback((day: string) => { change(lines => lines.filter(row => waits(row) || stands(row) && (!row.seenOn || row.seenOn >= day))); return now.current.length > 0; }, [change]);
 
   const ask = (id: string) => fetchSaveReaction(id, profile.current ? { profile: profile.current } : {});
-  const changed = useCallback((id: string, gone = false) => {
+  const pressedOn = useCallback((stays: string | null) => change(lines => lines.some(row => row.over && row.id !== stays) ? lines.filter(row => !row.over || row.id === stays) : lines), [change]);
+  const again = useCallback((id: string, gone: boolean, later: boolean) => {
     if (gone) change(lines => lines.filter(row => row.id !== id && !(row.moment?.kind === 'link' && row.moment.save.id === id)));
     for (const line of now.current.filter(stands)) {
-      const drop = () => change(lines => lines.filter(row => row.beat !== line.beat));
+      const drop = () => change(lines => later ? lines.map(row => row.beat === line.beat ? { ...row, over: true as const } : row) : lines.filter(row => row.beat !== line.beat));
       void ask(line.id).then(answer => {
         const moment = savedMoment(answer);
         if (!momentSettled(answer) || !moment || momentSays(moment) !== momentSays(line.moment!)) drop();
       }).catch((error: { status?: number }) => { if (error?.status === 404) drop(); /* not known: it stays as it was */ });
     }
   }, [change]);
+  const changed = useCallback((id: string, gone = false) => again(id, gone, false), [again]), look = useCallback(() => again('', false, true), [again]);
 
   const lines = useMemo(() => all.filter(row => row.owner === state.owner), [all, state.owner]);
   /** One at a time, in order. */
@@ -103,5 +105,5 @@ export function useKeptLines(state: { owner: string | null; profileId: string | 
 
   /** What stands, each thing said once. */
   const standing = useMemo(() => lines.filter(stands).filter((row, at, rows) => rows.findIndex(other => other === row || sameWords(momentSays(other.moment!), momentSays(row.moment!))) === at), [lines]);
-  return { lines, standing, looking, /** The one "Saved" is about. */ newest: lines.find(row => !row.after) ?? null, put, join, clear, holds, seen, passDay, changed };
+  return { lines, standing, looking, /** The one "Saved" is about. */ newest: lines.find(row => !row.after) ?? null, put, join, holds, seen, passDay, changed, look, pressedOn };
 }
