@@ -74,6 +74,11 @@ interface Stage {
 const StageContext = createContext<Stage | null>(null);
 let nextId = 1;
 
+/** It has heard: the two bounces and the flare, once, as `heard` becomes so. */
+export function useHeard(heard: boolean): void {
+  const stage = useContext(StageContext), before = useRef(heard);
+  useEffect(() => { if (heard && !before.current) stage?.acknowledge(); before.current = heard; }, [heard, stage]);
+}
 
 /** Where the creature should stand, and how — rendered by each screen. */
 export function CreatureSlot({ size, eyes = "open", motion, glasses = false, place, className = "", style }: SlotLook & {

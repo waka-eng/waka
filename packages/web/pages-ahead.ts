@@ -27,6 +27,8 @@ import { helloOnly } from './hello-only';
 
 /** Where the device keeps who was here (`lib/auth-context.tsx`). */
 export const VIEWER_KEY = 'waka.auth.viewer';
+/** The language chosen on this device (`lib/i18n`). */
+export const LOCALE_KEY = 'waka.ui.locale';
 /** Whether anybody ever signed in here (`lib/auth-context.tsx`), and a sign-in window on its way back (`lib/auth-popup.ts`). */
 export const SEEN_KEY = 'waka.auth.seenHere', POPUP_KEY = 'waka.auth.popup';
 /**
@@ -45,7 +47,7 @@ const LETTERS = 'first-face.woff2';
 const PAGES = { app: 'src/main.tsx', home: 'src/pages/Home.tsx', week: 'src/pages/Week.tsx', welcome: 'src/components/onboarding/Welcome.tsx', hello: 'src/first-hello.tsx' } as const;
 
 interface Asset { type: 'asset'; fileName: string; names: string[]; source: string | Uint8Array }
-interface Chunk { type: 'chunk'; fileName: string; code: string; isEntry: boolean; facadeModuleId: string | null; imports: string[]; viteMetadata?: { importedCss?: Set<string> } }
+interface Chunk { type: 'chunk'; fileName: string; moduleIds?: string[]; code: string; isEntry: boolean; facadeModuleId: string | null; imports: string[]; viteMetadata?: { importedCss?: Set<string> } }
 
 /** What each page reads first, in the very words its client asks in
     (`test/asked-ahead.test.ts` holds the two together): `lib/home-ahead.ts` for
@@ -85,14 +87,16 @@ export const STEADY = [
   { name: 'loads', test: /vite\/preload-helper/, priority: 4 },
   { name: 'react', test: /node_modules[\\/](?:react|react-dom|scheduler)[\\/]/, priority: 3 },
   { name: 'router', test: /node_modules[\\/]react-router/, priority: 2 },
-  { name: 'words', test: /i18n[\\/]messages[\\/](?:en-US|ko-KR)\.json/, priority: 1 },
+  { name: 'words-en', test: /i18n[\\/]messages[\\/]en-US\.json/, priority: 1 },
+  { name: 'words-ko', test: /i18n[\\/]messages[\\/]ko-KR\.json/, priority: 1 },
 ];
 
 export function pagesAhead(budget = HELLO_BUDGET): Plugin {
-  let api = '/api', hellos = { name: '', css: '' };
+  let api = '/api', hellos = { name: '', css: '' }, cuts: Array<{ name: string; css: string }> = [];
   return {
     name: 'waka-pages-ahead', apply: 'build', enforce: 'post',
-    config: () => ({ build: { rolldownOptions: { output: { codeSplitting: { groups: STEADY } } } } }),
+    /* The words as they are: each one named for import by itself made a language half as big again. */
+    config: () => ({ json: { namedExports: false }, build: { rolldownOptions: { output: { codeSplitting: { groups: STEADY } } } } }),
     configResolved(config) { api = `${String(config.env.VITE_API_URL ?? '').replace(/\/$/, '')}/api`; },
     transformIndexHtml: {
       order: 'post',
@@ -105,13 +109,27 @@ export function pagesAhead(budget = HELLO_BUDGET): Plugin {
           if (!chunk) throw new Error(`pages-ahead: ${source} is not a file of its own any more`);
           return [page, filesOf(chunk, bundle, html).map((file) => `/${file}`)];
         }));
+        /* The language this device reads (`readStoredLocale`), and not the other (`lib/i18n/words.ts`). */
+        const words = Object.fromEntries((['en-US', 'ko-KR'] as const).map((locale) => {
+          const chunk = chunks.find((one) => one.moduleIds?.some((id) => id.endsWith(`messages/${locale}.json`)));
+          if (!chunk || files.app!.includes(`/${chunk.fileName}`)) throw new Error(`pages-ahead: the words of ${locale} are not a file of their own any more`);
+          return [locale, `/${chunk.fileName}`];
+        }));
         /* A page asks for what the app has not. */
         for (const page of ['home', 'week', 'welcome']) files[page] = files[page]!.filter((file) => !files.app!.includes(file));
-        /* THE HELLO'S SHEET is cut from the app's (`hello-only.ts`), by what its own code can say. */
+        /* THE HELLO'S SHEET is cut from the app's (`hello-only.ts`), by what its own code can say.
+           And THE DOOR'S, by what the app says before any page of its own file: a third of the
+           whole, which comes after the page a press on the hello opens (`src/lib/dress.ts`). */
         const text = (file: string) => { const one = bundle[file.slice(1)] as unknown as Chunk | Asset; return one.type === 'chunk' ? one.code : one.source; };
-        const said = files.hello!.filter((file) => /\.js$/.test(file)).map(text).join('\n');
-        const css = files.app!.filter((file) => /\.css$/.test(file)).map((file) => helloOnly(String(text(file)), said)).join('\n');
-        hellos = { name: `/assets/hello-${createHash('sha256').update(css).digest('hex').slice(0, 8)}.css`, css };
+        const js = (file: string) => /\.js$/.test(file), whole = files.app!.filter((file) => /\.css$/.test(file)).map((file) => String(text(file)));
+        const cut = (name: string, by: string[]) => {
+          const said = by.filter(js).map(text).join('\n'), css = whole.map((sheet) => helloOnly(sheet, said)).join('\n');
+          return { name: `/assets/${name}-${createHash('sha256').update(css).digest('hex').slice(0, 8)}.css`, css };
+        };
+        hellos = cut('hello', files.hello!);
+        const door = cut('door', [...files.hello!, ...files.app!, ...files.welcome!]);
+        cuts = [hellos, door];
+        files.next = [...new Set([...files.app!, ...files.welcome!].filter(js))].filter((file) => !files.hello!.includes(file));
         const letters = assets.find((one) => one.names.includes(LETTERS));
         if (!letters) throw new Error(`pages-ahead: ${LETTERS} is not a file of its own any more`);
         files.hello!.push(`/${letters.fileName}`);
@@ -128,23 +146,24 @@ export function pagesAhead(budget = HELLO_BUDGET): Plugin {
            own code held back the first thing drawn by half a second on a slow
            phone. When only the last few are still coming, it is asked for, and
            follows them with no trip between. */
-        const wait = Math.max(0, (slim.match(/<link\b[^>]*\brel="(?:modulepreload|preload|stylesheet)"/g) ?? []).length + files.app!.length - LAST_FEW);
-        const script = `(function(f,w,g,q,b,c){var n='',d=0,h=false;try{var p=location.pathname,v=JSON.parse(localStorage.getItem(${JSON.stringify(VIEWER_KEY)})||'null'),k=!!(v&&v.account&&v.account.onboardingCompletedAt),r=!v&&(p==='/'||p==='/onboarding');n=k?(p==='/'?'home':p==='/week'?'week':''):r?'welcome':'';h=r&&!location.search&&!location.hash&&!localStorage.getItem(${JSON.stringify(SEEN_KEY)})&&!sessionStorage.getItem(${JSON.stringify(POPUP_KEY)});var o=v&&v.profile&&v.profile.type==='human'&&encodeURIComponent(v.profile.id),s={};window.__wakaAsked={at:performance.now(),sent:s};(['/auth/me'].concat((o&&q[n]||[]).map(function(u){return u.replace('{profile}',o)}))).forEach(function(u){(s[b+u]=fetch(b+u,{method:'GET',credentials:'include',headers:{Accept:'application/json'}})).catch(function(){})})}catch(e){}function none(){}function link(x,rel,as,low,then){var l=document.createElement('link');l.rel=rel;if(as)l.as=as;l.crossOrigin='';if(low)l.fetchPriority='low';l.onload=function(){then(true)};l.onerror=function(){then(false)};l.href=x;document.head.appendChild(l)}function ask(a,then,now){var c=a.length;if(!c)then();a.forEach(function(x){var t=/\\.css$/.test(x)?'style':/\\.woff2$/.test(x)?'font':'';link(x,t?'preload':'modulepreload',t,!now,function(){if(!--c)then()})})}function faces(){ask(g,none)}if(h){window.__wakaHello={dressed:new Promise(function(y){link(c,'stylesheet','',false,y)}),faces:faces};ask(f.hello,none,true);return}function go(){ask(f[n]||[],faces)}function on(e){if(e.target.tagName==='LINK'&&++d>=w){document.removeEventListener('load',on,true);document.removeEventListener('error',on,true);go()}}if(w){document.addEventListener('load',on,true);document.addEventListener('error',on,true)}ask(f.app,none,true);if(!w)go()})(${JSON.stringify(files)},${wait},${JSON.stringify(faces)},${JSON.stringify(FIRST_READS)},${JSON.stringify(api)},${JSON.stringify(hellos.name)})`;
+        const wait = Math.max(0, (slim.match(/<link\b[^>]*\brel="(?:modulepreload|preload|stylesheet)"/g) ?? []).length + files.app!.length + 1 - LAST_FEW);
+        const script = `(function(f,w,g,q,b,c,t,e){var n='',d=0,h=false,u='en-US';try{var m=localStorage.getItem(${JSON.stringify(LOCALE_KEY)});u=t[m]?m:((navigator.languages||[]).concat(navigator.language).map(function(a){return {ko:'ko-KR',en:'en-US'}[String(a).split('-')[0].toLowerCase()]}).filter(Boolean)[0]||u)}catch(e){}try{var p=location.pathname,v=JSON.parse(localStorage.getItem(${JSON.stringify(VIEWER_KEY)})||'null'),k=!!(v&&v.account&&v.account.onboardingCompletedAt),r=!v&&(p==='/'||p==='/onboarding');n=k?(p==='/'?'home':p==='/week'?'week':''):r?'welcome':'';h=r&&!location.search&&!location.hash&&!localStorage.getItem(${JSON.stringify(SEEN_KEY)})&&!sessionStorage.getItem(${JSON.stringify(POPUP_KEY)});var o=v&&v.profile&&v.profile.type==='human'&&encodeURIComponent(v.profile.id),s={};window.__wakaAsked={at:performance.now(),sent:s};(['/auth/me'].concat((o&&q[n]||[]).map(function(u){return u.replace('{profile}',o)}))).forEach(function(u){(s[b+u]=fetch(b+u,{method:'GET',credentials:'include',headers:{Accept:'application/json'}})).catch(function(){})})}catch(e){}function none(){}function link(x,rel,as,low,then){var l=document.createElement('link');l.rel=rel;if(as)l.as=as;l.crossOrigin='';if(low)l.fetchPriority='low';l.onload=function(){then(true)};l.onerror=function(){then(false)};l.href=x;document.head.appendChild(l)}function ask(a,then,now){var c=a.length;if(!c)then();a.forEach(function(x){var t=/\\.css$/.test(x)?'style':/\\.woff2$/.test(x)?'font':'';link(x,t?'preload':'modulepreload',t,!now,function(){if(!--c)then()})})}function faces(){ask(g,none)}if(h){window.__wakaHello={dressed:new Promise(function(y){link(c,'stylesheet','',false,y)}),faces:faces,sheets:f.app.filter(function(x){return /\\.css$/.test(x)}),door:e,ahead:function(){ask(f.next.concat(t[u]),none)}};ask(f.hello,none,true);return}function go(){ask(f[n]||[],faces)}function on(e){if(e.target.tagName==='LINK'&&++d>=w){document.removeEventListener('load',on,true);document.removeEventListener('error',on,true);go()}}if(w){document.addEventListener('load',on,true);document.addEventListener('error',on,true)}ask(f.app.concat(t[u]),none,true);if(!w)go()})(${JSON.stringify(files)},${wait},${JSON.stringify(faces)},${JSON.stringify(FIRST_READS)},${JSON.stringify(api)},${JSON.stringify(hellos.name)},${JSON.stringify(words)},${JSON.stringify(door.name)})`;
         /* Before any stylesheet: a script after one waits for it to arrive. */
         const at = slim.search(/<link\b|<script\b/);
         const page = `${slim.slice(0, at)}<script>${script}</script>\n    ${slim.slice(at)}`;
         const named = [...slim.matchAll(/(?:src|href)="(\/assets\/[^"]+\.js)"/g)].map((one) => one[1]!);
-        const weights = [['the document', onTheLine('.html', page)], [hellos.name, onTheLine('.css', css)], ...[...new Set([...named, ...files.hello!])].map((file) => [file, onTheLine(file, text(file))])] as Array<[string, number]>;
+        const weights = [['the document', onTheLine('.html', page)], [hellos.name, onTheLine('.css', hellos.css)], ...[...new Set([...named, ...files.hello!])].map((file) => [file, onTheLine(file, text(file))])] as Array<[string, number]>;
         const weight = weights.reduce((sum, [, one]) => sum + one, 0);
         if (weight > budget) throw new Error(`pages-ahead: the hello weighs ${weight} bytes and may weigh ${budget} (HELLO_BUDGET). Heaviest first:\n${weights.sort((a, b) => b[1] - a[1]).map(([file, one]) => `  ${one} ${file}`).join('\n')}`);
         return page;
       },
     },
     writeBundle(options) {
-      if (!hellos.name) return;
-      const file = resolve(options.dir ?? 'dist', `.${hellos.name}`);
-      mkdirSync(dirname(file), { recursive: true });
-      writeFileSync(file, hellos.css);
+      for (const one of cuts) {
+        const file = resolve(options.dir ?? 'dist', `.${one.name}`);
+        mkdirSync(dirname(file), { recursive: true });
+        writeFileSync(file, one.css);
+      }
     },
   };
 }
