@@ -28,3 +28,12 @@ it('goes up by what is missing, stays there for the next thought, and what is as
 it('where there is room, nothing moves', async () => {
   const acts = put(96); act(() => root.render(<Stand acts={acts} least={0} />)); await settle(); expect(steps).not.toHaveBeenCalled();
 });
+it('with larger text WAKA stays: the way on waits while the faces are out, where it would lie on the bar', async () => {
+  document.documentElement.style.fontSize = '32px';
+  try {
+    const acts = put(152); acts.insertAdjacentHTML('afterend', '<span class="waka-feel"></span>'); act(() => root.render(<Stand acts={acts} least={0} />)); await settle();
+    const under = acts.parentElement!; expect(steps).not.toHaveBeenCalled(); expect(under.hasAttribute('data-way-waits')).toBe(true);
+    under.querySelector('.waka-feel')!.setAttribute('data-felt', 'me'); put(92); await settle(); expect(under.hasAttribute('data-way-waits'), 'it took its first place again').toBe(true);
+    under.querySelector('.waka-feel')!.removeAttribute('data-felt'); put(80); await settle(); expect(under.hasAttribute('data-way-waits')).toBe(false);
+  } finally { document.documentElement.style.fontSize = ''; }
+});

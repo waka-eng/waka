@@ -5656,8 +5656,8 @@ of seven marks over the bar read as a second bar. **The rule, for every bubble o
   WAKA's two hands went the same afternoon: the next entry.)
 - **It is not a second bar** because the bar is a straight row of plates and this is a curve with no plates, in WAKA's
   light, quieter than the thought.
-- **The faces are WAKA's own** (`Face`), where they were the phone's emoji. They are named until they have been pressed
-  on two different days, and always to a reader.
+- **The faces are WAKA's own** (`Face`), where they were the phone's emoji. Each has its
+  word under it, always (it went after two days, and that was wrong: below).
 - **Every bubble says its kind in one small line**, by what the code knows: 요즘 드는 생각, 또 드는 생각, 생각해 볼 질문,
   한번 해 볼 것, 저장한 걸 보고 든 생각, 이어진 두 메모, 떠오른 지난 메모, 내 원칙, 짝 맞추기, WAKA가 묻는 것, 가져온 것. A guess is
   still called a guess. Without one: what only reports on the app itself ("Saved", looking, offline, a save that did
@@ -5704,7 +5704,7 @@ had pressed to say (`lib/chat-opener.ts`). **Held by** `chat-back-to-past-chats`
 "문장 전체 보기" opened a sentence that was already whole; "아직 확인 중이에요" stood above the memos it was about; "다른
 말로 찾기" only put the cursor in the field above it; and the star beside WAKA had no word at all. **The class: words
 written for one state and shown in another.** The first says 열기, the second is said only with no memo to show, the
-third is gone, and the star is named until it has been pressed on two different days. **Held by** `line-page`,
+third is gone, and the star has its name, always. **Held by** `line-page`,
 `saves-rows`, `home-navigation`. **Look next** where one label is chosen for several states.
 
 ### Law 6, again: words that belong together stay together (2026-12-30)
@@ -5926,10 +5926,10 @@ saying how much later.
 
 ### Law 1, again: the way on lay over the words of the faces (2026-12-30)
 
-Seen on home in a first week: "이어서 대화하기" lay over "나잖아", "해볼래" and "글쎄". The faces have words only until one has
+Seen on home in a first week: "이어서 대화하기" lay over "나잖아", "해볼래" and "글쎄". The faces had words only until one had
 been pressed, and the place under them had been measured without any. **The class: a state that lasts a few days, looked
-at by nobody who has used it longer.** It stands under the words; on a phone too short for both, it waits until they go.
-**Held by** the measure in `under-waka.css`. **Look next** at every first-days word with something under it.
+at by nobody who has used it longer.** It stands under the words; where the bar is
+too near, WAKA steps up. **Held by** the measure in `under-waka.css` and `room-under`. **Look next** at every first-days word with something under it.
 
 ### Law 4, again: home said a guess and the chat beside it was silent (2026-12-30)
 
@@ -6011,3 +6011,22 @@ they have been broken, so the first two catch most of it.
 When a new complaint arrives, **find its law first** — then fix it everywhere
 that law applies, in that commit. Fixing it on the reported screen alone is
 what produced this document.
+
+### Law 1, again: a face with no word (2026-12-30)
+
+> *"이뫁콘만 있으니깐 뭐가 뭔지 모르렜음"* (five faces under WAKA, on the phone, the words gone)
+
+The words went once a face had been pressed on two different days, as if a press were proof of knowing all of them.
+**The class: a name taken away because somebody is thought to have learned it.** A mark that is WAKA's own means nothing
+by itself, on any day. **The rule: what is WAKA's own mark has its word, always, for everybody.**
+
+- **Under every face**, at every size, and beside the face on the bubble's corner, where it says what they pressed.
+- **The star has its word**, with larger text too. The days that were counted for both are no longer kept.
+- **Among past thoughts** the face beside a day has its word.
+- **Room is made for the words, and they are never dropped for it.** On a short phone WAKA steps up once, by what is
+  missing. With the largest text on the smallest phone the bubble needs that room, so a button waits for the press.
+- **The dots could not be pressed on a short phone**: the middle face stood on them. It stands clear.
+
+What a line does was also lost as a reading was read, so every thought still had the same faces. **Held by**
+`line-reactions-home`, `room-under`, `api`. **Look next** at the list mark in home's bar, which opens 내 영감 and is named
+only once, and at "open as a page" and "paste" in the notepad, on a desk.

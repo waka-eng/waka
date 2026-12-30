@@ -327,10 +327,11 @@ describe('whose it is', () => {
   });
   it('only these files read the table, and all but the counting one by one person\'s id', () => {
     const root = path(import.meta.dirname, '..'), reads: string[] = [];
+    /* The queue has a mark of the same name in a job, in quotes: that is not this table. */
     const walk = (dir: string) => { for (const file of readdirSync(dir, { withFileTypes: true })) {
       const at = path(dir, file.name);
       if (file.isDirectory()) walk(at);
-      else if (/\.ts$/u.test(file.name) && !/\.test\.ts$/u.test(file.name) && /\bbrought_back\b|\bbroughtBack\b/u.test(readFileSync(at, 'utf8'))) reads.push(at.slice(root.length + 1));
+      else if (/\.ts$/u.test(file.name) && !/\.test\.ts$/u.test(file.name) && /\bbrought_back\b|(?<!')\bbroughtBack\b/u.test(readFileSync(at, 'utf8'))) reads.push(at.slice(root.length + 1));
     } };
     walk(root);
     expect(reads.sort()).toEqual(['db/schema-brought-back.ts', 'lib/brought-back.ts', 'lib/profile-export.ts', 'lib/program-month-on.ts']);

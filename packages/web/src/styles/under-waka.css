@@ -89,6 +89,8 @@
 /* At 200% the bubble reaches up to the gear: the face stands inside its corner. */
 [data-larger] .waka-felt { top: -4px; inset-inline-end: -10px; }
 [data-larger] .waka-felt > small { font-size: min(var(--t-ui), 15px); }
+/* MEASURED at 320x568 and 200%: the face and its word lay on the end of the line that says its kind. */
+@media (max-width: 359px) { [data-larger] .jar-char-bubble-body:has(> .waka-felt) .jar-char-bubble-of { align-self: flex-start; } }
 [data-larger] .waka-feel-one { font-size: min(var(--t-ui), 15px); }
 /* MEASURED at 390x664 and 200%: under faces that are back, three rows of it reached 10px into the bar. */
 [data-larger] .waka-under:has(> .waka-feel:not([data-felt])) > .waka-feel-says:has(> span) { font-size: min(var(--t-body), 20px); }
@@ -109,6 +111,10 @@
 .waka-under:has(> .waka-feel:not([data-felt])):has(> .waka-feel-says:not([data-gone]) > span) > .waka-under-acts > .jar-char-bubble-acts,
 [data-larger] .waka-under:has(> .waka-feel-says:not([data-gone]) > span) > .waka-under-acts > .jar-char-bubble-acts { opacity: 0; visibility: hidden; }
 @media (max-height: 500px) and (min-width: 600px) { .waka-under:has(> .waka-feel-says:not([data-gone]) > span) > .waka-under-acts > .jar-char-bubble-acts { opacity: 0; visibility: hidden; } }
+
+/* Larger text, and no room for it under the faces (`lib/room-under`): it waits for the press, and has their place. */
+.waka-under[data-way-waits]:has(> .waka-feel:not([data-felt])) > .waka-under-acts > .jar-char-bubble-acts { visibility: hidden; }
+.waka-under.waka-under[data-way-waits]:has(> .waka-feel-says > span) > .waka-under-acts > .jar-char-bubble-acts { top: calc(100px - var(--lift) / 2); }
 
 /* A page that is not home keeps the same place in its own flow, after WAKA. */
 .waka-under-flow { position: relative; z-index: 1; display: grid; justify-items: center; pointer-events: none; }
