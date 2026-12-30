@@ -23,11 +23,13 @@ import { reactToLine } from '../src/lib/api/top-of-mind';
 import { ApiError } from '../src/lib/api/http';
 
 const FACTS = vi.hoisted(() => ({ inspirations: Array.from({ length: 5 }, (_, i) => ({ id: `kept-${i}`, text: `Something ${i}`, daysAgo: i + 1 })) }));
-const HAS = vi.hoisted(() => ({ before: {} as Record<string, unknown[]>, asked: [] as string[], newest: 0, down: false, deleted: [] as string[], version: 1, changed: false, rows: [] as unknown[], claims: [] as unknown[], principles: [] as unknown[], pair: null as unknown, late: null as unknown, says: { phase: 'none' } as unknown, intro: null as unknown,
+const HAS = vi.hoisted(() => ({ standIns: null as null | Record<string, unknown>, stands: [] as Array<string | undefined>, before: {} as Record<string, unknown[]>, asked: [] as string[], newest: 0, down: false, deleted: [] as string[], version: 1, changed: false, rows: [] as unknown[], claims: [] as unknown[], principles: [] as unknown[], pair: null as unknown, late: null as unknown, says: { phase: 'none' } as unknown, intro: null as unknown,
   film: false, night: null as unknown, notices: false, shared: [] as unknown[] }));
 const reading = vi.hoisted(() => () => ({ id: `r${HAS.version}`, version: HAS.version, reason: 'initial', createdMs: Date.now(), supportChanged: HAS.changed, entries: HAS.rows }));
 vi.mock('../src/lib/data', async original => ({ ...await original<typeof import('../src/lib/data')>(), ...dataMockFrom(FACTS),
-  loadTopOfMind: async () => { HAS.newest += 1; return reading(); }, loadTopOfMindVersion: async (id: string) => { HAS.asked.push(id); if (HAS.down) throw new Error('offline');
+  /* As the server does: of the lines that stand in from elsewhere it promises to name one, the one it is asked for by `stands`. */
+  loadTopOfMind: async (profile?: string) => { HAS.newest += 1; const now = reading(), { standingId } = await import('../src/lib/lines-read'), id = standingId(profile), named = id && HAS.standIns?.[id]; HAS.stands.push(id);
+    return named ? { ...now, entries: (now.entries as Array<{ also?: unknown[] }>).map((one, index) => index ? one : { ...one, also: [named, ...(one.also ?? [])] }) } : now; }, loadTopOfMindVersion: async (id: string) => { HAS.asked.push(id); if (HAS.down) throw new Error('offline');
     return { ...reading(), id, ...(id === `r${HAS.version}` ? {} : { supportChanged: false, entries: HAS.before[id] ?? [] }) }; },
   loadInspiration: async (id: string) => { if (HAS.deleted.includes(id)) throw new ApiError({ status: 404, message: 'gone' }); return { id, preview: id, text: id, attachments: [], updatedMs: 1, capturedMs: 1 }; } }));
 vi.mock('../src/lib/api', async original => ({ ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS),
@@ -77,7 +79,7 @@ const everythingLooksAgain = async () => {
 };
 beforeAll(() => { installCanvasStub(); setViewport(1728, 993); (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
 beforeEach(() => { localStorage.clear(); sessionStorage.clear(); vi.mocked(reactToLine).mockClear();
-  Object.assign(HAS, { before: {}, asked: [], newest: 0, down: false, deleted: [], version: 1, changed: false, rows: three(), claims: [], principles: [], pair: null, late: null, says: { phase: 'none' }, intro: null, film: false, night: null, notices: false, shared: [] });
+  Object.assign(HAS, { standIns: null, stands: [], before: {}, asked: [], newest: 0, down: false, deleted: [], version: 1, changed: false, rows: three(), claims: [], principles: [], pair: null, late: null, says: { phase: 'none' }, intro: null, film: false, night: null, notices: false, shared: [] });
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] }); });
 afterEach(() => { world?.unmount(); vi.restoreAllMocks(); vi.useRealTimers(); });
 vi.setConfig({ testTimeout: 60_000 });
@@ -204,7 +206,9 @@ describe('what they did on another device', () => {
   });
   it('put right: their words stand in its place, on its dot', async () => {
     await opens(1); HAS.rows = [row('a', A, 0), row('b', 'I trust whoever stays late.', 1, { old: B }), row('c', C, 2)];
-    await check(); expect(says().dot).toBe(1); expect(sentence()).toContain('I trust whoever stays late.'); expect(world.container.querySelector('.jar-char-bubble s, .jar-char-bubble del')?.textContent ?? B).toContain(B);
+    await check(); expect(says().dot).toBe(1); expect(sentence()).toContain('I trust whoever stays late.'); 
+    const saysOld = [...world.container.querySelectorAll('*')].filter(node => [...node.childNodes].some(one => one.nodeType === 3 && one.textContent!.includes(B)));
+    expect(saysOld.map(node => node.className), 'the old words stand crossed out beside theirs, and nowhere else').toEqual(['waka-reading-old']);
   });
   it('put right, and the reading written again since', async () => {
     await opens(1); lands([row('n', NEW, 0)]); HAS.before.r1 = [row('a', A, 0), row('b', 'I trust whoever stays late.', 1, { old: B }), row('c', C, 2)];
@@ -240,5 +244,25 @@ describe('what they did on another device', () => {
     HAS.shared = [shared('s1', 'A quiet hour before the day begins')]; await opens(1); expect(says().words).toContain('A quiet hour');
     HAS.shared = [shared('s2', 'Another hour')]; await everythingLooksAgain(); expect(world.container.textContent).not.toContain('A quiet hour');
     expect(says().words).toContain(A); expect(await all()).toContain('Another hour');
+  });
+
+  /* Review, the same day: a stand-in that the newest answer does not name was taken for one taken back. */
+  const PATTERN = 'You keep the evening for one person.', EARLIER = 'You finish what others leave.', ASKS = 'Which evening would you keep?';
+  const moved = { reaction: { kind: 'moved', at, days: [] } }, states = { states: { signalId: 's1', text: PATTERN, groundSaves: [] } };
+  const reads = async (words: string) => { for (let dot = 0; dot < dots().length && !sentence().includes(words); dot += 1) await press(dot); expect(sentence()).toBe(words); return says().dot; };
+  const comesBack = async () => { await check(); await looksAway(31_000); await settle(4); await check(); };
+  it('a pattern under a question, read behind the first: a newer reading that does not name it leaves it', async () => {
+    await opens(0, [row('a', A, 0, moved), row('q', ASKS, 1, states)]); const dot = await reads(PATTERN); expect(dot).toBeGreaterThan(0);
+    lands([row('n', NEW, 0), row('q3', 'Which door?', 1)]); await comesBack(); expect([says().dot, sentence()]).toEqual([dot, PATTERN]);
+  });
+  it('an earlier line, read behind the first: a newer reading that offers others leaves it', async () => {
+    await opens(0, [row('a', A, 0, { ...moved, also: [{ entryId: 'e1', text: EARLIER, groundSaves: [] }] }), row('c', C, 1)]); const dot = await reads(EARLIER); expect(dot).toBeGreaterThan(0);
+    lands([row('n', NEW, 0, { also: [{ entryId: 'e2', text: 'You lend books twice.', groundSaves: [] }] }), row('q3', 'Which door?', 1)]); await comesBack(); expect([says().dot, sentence()]).toEqual([dot, EARLIER]);
+  });
+  it('one that stands first is asked for: named, it stays; no more named, it was taken back', async () => {
+    HAS.standIns = { s1: { signalId: 's1', text: PATTERN, groundSaves: [] } };
+    await opens(0, [row('q', ASKS, 0, states), row('q2', 'Whom would you call?', 1)]); await settle(20); expect(sentence()).toBe(PATTERN);
+    lands([row('n', NEW, 0), row('q3', 'Which door?', 1)]); await comesBack(); expect(HAS.stands.at(-1), 'it was not asked for').toBe('s1'); expect(sentence()).toBe(PATTERN);
+    HAS.standIns = {}; await comesBack(); expect(world.container.textContent).not.toContain(PATTERN); expect(sentence()).toBe(NEW);
   });
 });

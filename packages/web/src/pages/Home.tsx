@@ -39,7 +39,7 @@ import { correctAsked, leftPrinciple, markAskedSaid, type ApiAsked } from '../li
 import { LINE_MET_MS, useLineMet, useQuestionShown, whenInFront } from '../lib/line-met';
 import { dayKey } from '../lib/archive-days';
 import { useAllRead } from '../lib/all-read';
-import { keepRead, stoodToday, useLineRead } from '../lib/lines-read';
+import { keepRead, standingId, stoodToday, useLineRead } from '../lib/lines-read';
 import { openingDay } from '../lib/opening-day';
 import { useFirstDays } from '../lib/first-days';
 import { usePastThoughts } from '../lib/past-thoughts';
@@ -1069,15 +1069,18 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     readingMountedRef.current = true;
     return () => { readingMountedRef.current = false; readingMutationRef.current += 1; };
   }, []);
+  const askedFor = useRef(new WeakMap<TopOfMind, string>());
   const loadPersonalReading = useCallback(async (signal?: AbortSignal) => {
     const mutation = readingMutationRef.current;
     if (readingActionsPendingRef.current) throw new Error("Reading is being updated");
+    const stands = standingId(storageScope?.profileId);
     const tom = await loadTopOfMind(storageScope?.profileId, signal);
+    if (tom && stands) askedFor.current.set(tom, stands);
     if (!readingMountedRef.current || mutation !== readingMutationRef.current || readingActionsPendingRef.current) throw new Error("Reading request superseded");
     return tom;
   }, [storageScope?.profileId]);
   /** The newest reading as it was last heard, with what it lets stand in, and how often that was. */
-  const homeHeard = useRef<{ answers: number; entries: readonly Entry[] }>({ answers: 0, entries: [] });
+  const homeHeard = useRef<{ answers: number; entries: readonly Entry[]; /** The line it was asked whether it still stands. */ asked?: string }>({ answers: 0, entries: [] });
   /** The earlier readings some of what stands is from, and how to read one of them again. */
   const olderReadings = useRef<{ ids: readonly string[]; turn: number; ask: (id: string, signal?: AbortSignal) => Promise<void> }>({ ids: [], turn: 0, ask: async () => undefined });
   /** When the person last changed the reading themselves: a new line that
@@ -1596,8 +1599,9 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   /* A question or a suggestion is never the first thing it says (`lib/home-lines`). */
   /* WHAT WAS TAKEN BACK ON ANOTHER DEVICE GOES FROM THIS ONE (2026-12-30). A newer reading that merely lacks a
      line says nothing of it. The line's own reading does: read again, it leaves out what they said no to, what
-     rested on something deleted or now tender, and has their words where they put it right. One that stands in
-     from elsewhere stands while the newest answer still names it. Not known, it stays. */
+     rested on something deleted or now tender, and has their words where they put it right. Of the lines that stand
+     in from elsewhere the newest answer is asked for one, the first (`standingId`): only that one, not named, is
+     gone. It is not asked of a guess, nor answered beside a pinned line. Not known, it stays. */
   const [olderHeard, setOlderHeard] = useState<ReadonlyMap<string, readonly Entry[]>>(() => new Map());
   const saidOf = (row: Entry, reading: string | null): readonly Entry[] | null => row.from && atWall.kind === 'self' ? homeHeard.current.answers ? homeHeard.current.entries : null : reading === null || reading === topOfMind?.id ? notes : olderHeard.get(reading) ?? null;
   /** Among what the server says now, or `in` an answer of it. */
@@ -1607,10 +1611,11 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     const theirs = own.find(one => row.from ? false : one.id === row.id || one.old === row.body); if (theirs) return theirs;
     const also = own.flatMap(one => [...(one.also ?? []), ...(one.states ? [one.states] : [])]).find(one => one.old === row.body);
     return also ? { ...row, body: also.text, old: also.old } : null; };
+  const answerKnows = (row: Entry) => !row.from || row.from !== 'guess' && row.id === homeHeard.current.asked && !homeHeard.current.entries.some(one => one.pinned);
   /** They said no to it here or elsewhere, or what it rests on was changed or deleted; on a quiet day, whatever the server says no more. Held never beats these. A no pressed here stands to be taken back until they leave. */
   const lineTaken = (row: Entry, reading: string | null) => { if (row.from === 'nothing') return false;
     const own = saidOf(row, reading), noHere = feltHere.of(row.body, row.reaction)?.kind === 'no';
-    return own !== null && !noHere && !saidStill(row, own) && !putRight(row, reading) || (saysHere || topOfMind?.supportChanged === true) && !saidStill(row) && !putRight(row, reading)
+    return own !== null && answerKnows(row) && !noHere && !saidStill(row, own) && !putRight(row, reading) || (saysHere || topOfMind?.supportChanged === true) && !saidStill(row) && !putRight(row, reading)
       || !row.pinned && !row.locked && !row.old && isTheSameSentence(row.body, refusedWords)
       || deletedHere.current.size > 0 && (row.saveIds ?? (row.groundSaves ?? []).map(save => save.inspirationId)).some(id => deletedHere.current.has(id)) && !saidStill(row); };
   const { first: heldFirst, behind: linesBehind, allRead, of: linesOf } = useHeldReading(standingNotes, { reading: topOfMind?.id ?? null, heard: homeHeard.current.answers, right: putRight, owner: promptScope, presses: presses.current, saves: savesMade.current, gone: lineTaken, taken: firstTaken.current, scope: atWall.kind === 'self' ? storageScope?.profileId ?? null : null, asked: readingRefresh.phase === 'changed',
@@ -3955,7 +3960,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   /* `again`: the reading that is here already, read once more by its id. That answer leaves out what may stand in from elsewhere. */
   const absorbBoard = useCallback((tom: TopOfMind | null, again = false) => {
     if (!acceptsReadingSnapshot(latestReadingRef.current, tom, storageScope?.profileId)) return false;
-    if (!again) homeHeard.current = { answers: homeHeard.current.answers + 1, entries: tom?.entries ?? [] };
+    if (!again) homeHeard.current = { answers: homeHeard.current.answers + 1, entries: tom?.entries ?? [], asked: tom ? askedFor.current.get(tom) : undefined };
     if (tom?.supportChanged && atWallRef.current.kind === "self") {
       setProv((current) => current && !tom.entries.some((entry) => entry.body === current.lead && !entry.supportChanged) ? null : current);
     }
