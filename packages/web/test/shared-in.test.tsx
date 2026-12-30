@@ -6,8 +6,9 @@
  * WHAT THIS MOCKS, AND WHY (gate G6): `lib/platform`, because its other half is a
  * phone: the app's folder is a list here, with what was taken out of it recorded.
  * `lib/auth-context` states who is signed in to `/share`. Left real: `ShareArrival`,
- * the router, `shares-waiting`, `shared-pictures` over `fake-indexeddb`, and signing
- * out (`draft-eviction`). `Blob` and `File` are Node's, which can be stored.
+ * the router, `shares-waiting`, `shared-pictures`, and signing out (`draft-eviction`).
+ * `indexedDB` is `fake-indexeddb`, a real engine; `Blob` and `File` are Node's, which
+ * can be stored in it.
  */
 import { act, useState } from 'react';
 import { Blob, File } from 'node:buffer';
