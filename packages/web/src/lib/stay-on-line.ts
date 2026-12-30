@@ -15,7 +15,7 @@ import { useEffect, useRef } from 'react';
  * asked (`still-days`) nothing is held.
  */
 export interface Stays {
-  /** What stands in a place: the newest until something stood, then that. `gone`: what it rests on was taken away by them. */
+  /** What stands in a place: the newest until something stood, then that. `gone`: what it rests on was taken away; it goes, and what comes next is a dot of its own. */
   one: <Row>(place: string, now: Row | null, key: string, gone?: boolean) => Row | null;
   /** The dots, in the order they stood; one that is new comes behind the one being read. */
   order: <Kind extends string>(now: readonly Kind[], at: Kind) => Kind[];
@@ -45,7 +45,8 @@ export function useStays(owner: string, free: boolean): Stays {
   return useRef<Stays>({
     one: (place, now, key, gone) => {
       const { rows, spent } = held.current, was = rows.get(place);
-      if (was && was.key !== key && !gone && !open.current && !spent.has(place)) return was.row as typeof now;
+      if (was && gone) { rows.delete(place); return null; }
+      if (was && was.key !== key && !open.current && !spent.has(place)) return was.row as typeof now;
       if (now === null) rows.delete(place); else rows.set(place, { key, row: now });
       return now;
     },

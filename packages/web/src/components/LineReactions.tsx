@@ -21,6 +21,9 @@ import { Face } from './Face';
  * five are held out again. REPLACES, of that morning, the lit face among four quiet ones.
  *
  * WAKA'S OWN FACES (`Face`). The name is what is kept and what is read aloud (`lib/line-reactions`).
+ *
+ * ITS WORD STANDS UNDER EACH, ALWAYS (founder, 2026-12-30: "이뫁콘만 있으니깐 뭐가 뭔지 모르렜음"). It went
+ * after presses on two different days, and a face alone does not say what pressing it does.
  */
 export const FELT: Record<LineReactionKind, { word: MessageKey; says: MessageKey }> = {
   moved: { word: 'feelMoved', says: 'feelMovedSays' },
@@ -34,7 +37,6 @@ export const FELT: Record<LineReactionKind, { word: MessageKey; says: MessageKey
 const IN_MS = 260;
 
 interface Feel { felt?: LineReactionKind | null; onFeel: (kind: LineReactionKind | null) => void; locale: SupportedLocale;
-  /** Named under each, until they have pressed one on two different days. */ words?: boolean;
   /** A press would not arrive. */ unheard?: boolean }
 
 /** `of`: the words they are held out for; null while nothing said can be felt. The last ones go back in before these come out. */
@@ -52,7 +54,7 @@ export function FeelFive({ of, ...now }: Feel & { of: string | null }) {
   return shown === null ? null : <Five key={shown} {...(leaving ? stood.current : now)} leaving={leaving} />;
 }
 
-function Five({ felt = null, onFeel, locale, words, unheard, leaving }: Feel & { leaving: boolean }) {
+function Five({ felt = null, onFeel, locale, unheard, leaving }: Feel & { leaving: boolean }) {
   const [group, setGroup] = useState<HTMLElement | null>(null), from = useRef<DOMRect | null>(null), back = useRef<LineReactionKind | null>(null);
   /* One that was felt before today's visit has none to put away. */
   const [away, setAway] = useState(felt !== null);
@@ -67,7 +69,7 @@ function Five({ felt = null, onFeel, locale, words, unheard, leaving }: Feel & {
     {felt && away ? null : LINE_REACTIONS.map(kind => { const word = t(locale, FELT[kind].word);
       return <button key={kind} type="button" className="waka-feel-one" data-feel={kind} data-pressed={felt === kind ? '' : undefined} aria-label={word} title={word} disabled={unheard || leaving || felt !== null}
         onClick={event => { from.current = event.currentTarget.querySelector('.waka-face')!.getBoundingClientRect(); onFeel(kind); }}>
-        <Face of={kind} play={0} />{words ? <small aria-hidden="true">{word}</small> : null}
+        <Face of={kind} play={0} /><small aria-hidden="true">{word}</small>
       </button>; })}
     {felt && !leaving && group ? <FeltMark key={felt} kind={felt} locale={locale} from={from} beside={group} unheard={unheard} onTakeBack={() => { back.current = felt; onFeel(null); }} /> : null}
   </span>;
