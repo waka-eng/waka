@@ -9455,7 +9455,7 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 .waka-page .waka-line-says > .waka-line-bubble.waka-ground-bubble, .waka-page .waka-line-says > .waka-line-bubble > .jar-char-bubble-of.jar-char-bubble-of { animation: none; }
 .waka-line-bubble > .waka-line-said { color: inherit; text-shadow: none; text-wrap: balance; overflow-wrap: anywhere; }
 /* WAKA's box is mostly its light: only the body has room here. */
-.waka-line-waka { position: relative; width: 100%; height: calc(var(--sp-56) + var(--sp-12)); margin-top: var(--sp-4); pointer-events: none; }
+.waka-line-waka { position: relative; width: 100%; height: calc(var(--sp-56) + var(--sp-12)); margin-top: var(--sp-4); }
 .waka-line-waka > .waka-companion { position: absolute; left: 50%; top: 56%; margin: 0; translate: -50% -50%; }
 .waka-line-theirs { flex: none; display: flex; flex-direction: column; gap: var(--sp-12); width: min(360px, 100%); margin-top: var(--sp-16); }
 .waka-line-theirs > :is(.waka-line-title, .waka-line-common) { padding: 0; }

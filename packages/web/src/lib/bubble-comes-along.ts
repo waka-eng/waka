@@ -14,9 +14,9 @@ import { prefersStillness } from './motion';
 
 /** How long it stands before it goes: the veil's own time (`--veil-ms`). */
 export const STANDS_MS = 260;
-export const GOES_MS = 460;
+const GOES_MS = 460;
 /** The page's WAKA is there this much before home's goes: over the same spot, one is seen, and never none. */
-export const BEFORE_MS = 40;
+const BEFORE_MS = 40;
 
 /** Home's bubble as it stands now, to be handed to the page it opens. */
 export function bubbleNow(): DOMRect | null {
