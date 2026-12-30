@@ -85,5 +85,7 @@
 	</array>
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>
+	<key>WakaShareGroup</key>
+	<string>$(WAKA_SHARE_GROUP)</string>
 </dict>
 </plist>
