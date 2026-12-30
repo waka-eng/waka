@@ -65,6 +65,8 @@ export interface ProviderIdentity {
   preferredLocale?: SupportedLocale;
   /** the admission a NEW account needs; throws `SignupAdmissionError` when missing */
   admission: () => SignupGrant | null;
+  /** the code of the program link they came with (`program-invite.ts`) */
+  invite?: string | null;
 }
 export type ProviderRefusal = 'account_conflict' | 'upsert_failed' | 'signup_verification_required' | SignupAdmissionError['code'];
 /** The account at a proven address whose password nobody proved, as it was
@@ -172,7 +174,7 @@ export async function resolveProviderAccount(db: Db, identity: ProviderIdentity)
   let admission: SignupGrant | null;
   try {
     admission = identity.admission();
-    await beginSignupCreation(db, admission, identity.provider);
+    await beginSignupCreation(db, admission, identity.provider, { invite: identity.invite });
   } catch (error) {
     return { ok: false, reason: error instanceof SignupAdmissionError ? (error.code === 'signup_verify_required' ? 'signup_verification_required' : error.code) : 'signup_outcome_unknown' };
   }
