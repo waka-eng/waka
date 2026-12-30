@@ -184,6 +184,15 @@ describe('what they said stays where it is', () => {
     at.resize(answer, 420); stay.settle(); expect(at.top(mine)).toBe(stood);
     at.window(500); stay.settle(); expect(at.top(mine)).toBe(stood);
   });
+  /* 2026-12-30: one line of WAKA's was cut through its letters at the top, over an empty page. */
+  it('keeps what they answered whole over theirs when it is short, and lets a long one go up', () => {
+    const first = page(520, [['assistant', 60], ['user', 40]]); first.end(); new TheirWordsStay(first.node).pressed('책방 얘기');
+    expect(first.top(first.thread.firstElementChild!), 'the first line was cut').toBeGreaterThanOrEqual(0);
+    const at = page(520, [['user', 200], ['assistant', 400], ['user', 60], ['assistant', 60], ['user', 40]]); at.end(); new TheirWordsStay(at.node).pressed('책방 얘기');
+    const [said, mine] = [...at.thread.children].slice(-2); expect(at.top(said!), 'under the fade').toBeGreaterThanOrEqual(56); expect(520 - at.top(mine!) - 40).toBeGreaterThanOrEqual(240);
+    const long = page(520, [['user', 200], ['assistant', 400], ['user', 40]]); long.end(); new TheirWordsStay(long.node).pressed('책방 얘기');
+    expect(long.top(long.thread.lastElementChild!)).toBeLessThan(80);
+  });
   it('leaves nothing to scroll to but what there is', () => {
     const at = page(800, [['user', 40]]); const stay = new TheirWordsStay(at.node); stay.pressed('책방 얘기'); expect(at.longer()).toBe(0);
     at.add('assistant', 200); stay.settle(); expect(at.longer()).toBe(0);

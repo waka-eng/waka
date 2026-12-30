@@ -25,6 +25,8 @@ const SPACE = 500;
 const FOOT = 36, HEAD = 56;
 /** The fade over the bar (`chat.css`), and how far the page goes on so that nothing pressable is cut by it. */
 const FADE = 28, PEEK = 12;
+/** A short line said before theirs stays whole over it while this much is left for the answer. */
+const LEAST = 240;
 /** Of a long message, this much of its end stays in sight. */
 const TAIL = 120;
 const GLIDE = 520;
@@ -65,9 +67,17 @@ export class TheirWordsStay {
       const seen = Math.min(here.height, TAIL), space = Math.min(SPACE, tall - seen - HEAD);
       this.at = Math.min(here.top - box.top, tall - here.height);
       /* the end of what they said, and the room under it */
-      this.to = Math.round(Math.min(this.at, Math.max(HEAD - here.height + seen, tall - space - here.height)));
+      this.to = Math.round(Math.min(this.at, Math.max(HEAD - here.height + seen, tall - space - here.height, this.before(mine, here, tall))));
     }
     this.glide();
+  }
+  /** WHAT THEY ANSWERED STAYS WHOLE (2026-12-30): one line of WAKA's was cut through its letters at the top, over an
+      empty page. Where theirs may stand so that the whole of it is over them; a long one goes up as before. */
+  private before(mine: HTMLElement, here: DOMRect, tall: number): number {
+    const all = [...this.node.querySelectorAll<HTMLElement>('.chat-message')], at = all.indexOf(mine), said = all[at - 1]; if (!said) return 0;
+    const box = said.getBoundingClientRect(), clear = at > 1 ? HEAD : Math.min(HEAD, box.top - (this.page?.getBoundingClientRect().top ?? box.top));
+    const whole = Math.round(clear + here.top - box.top);
+    return box.height <= TAIL && tall - whole - here.height >= LEAST ? whole : 0;
   }
   /** Drawn again under its new address: the same words, where they were. */
   resumes(words: string): boolean {
