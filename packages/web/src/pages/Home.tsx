@@ -9368,7 +9368,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     if (own) { passedOver.current.add(own.id); if (own.asks?.length) chatOnPrinciple(own); else chatOn({}, own.id); return; }
     /* Saves, no thought from them yet and no talk before: WAKA says that it has none, and
        hands it over. Not where an earlier talk stands and is not asked about: it may be a hard one. Nor after
-       something hard they saved: the chat opens silent, and once that week is over with nothing else saved it says hello and asks nothing. */
+       something hard they saved: the chat opens silent, and once that week is over with nothing ordinary saved it says hello and asks nothing. */
     if (!offline && !standingAsAgent && !earlierChat && !notes?.length && !lead && !hunch && inspirations?.length && (mayAskForMore || onlyGreets)) { chatOn({ empty: true, greets: { line: onlyGreets ? 'worldTalkHello' : 'worldTalkNothingYet' } }); return; }
     if (another) chatOn({ empty: true }); else openTalk(null); };
   /** The answers to "이어서 할까요?". That very chat, or what a new one brings today. */
