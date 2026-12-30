@@ -5269,6 +5269,16 @@ round Chat opened on WAKA and an empty field, as if they had never spoken.
 they were here. Held by `talk-goes-on`, `conversations-last.db`, `only-an-answer`. **Look next** at a message
 further back than the last: it can no longer be saved from the chat.
 
+### What they post is read by somebody else, small and in silence (2026-12-29)
+
+Found by putting the film's last picture in a story, at the size a friend holds it: the line it was all for
+was smaller than WAKA, and `waka.im` could not be read. **The class: a picture to post judged at the size it
+was made.** Now the line is as large as a story holds and WAKA looks over it, inside what Instagram leaves
+free. Two more were found on the way. Large words one after another on black can hurt somebody with
+photosensitive epilepsy, so no more than three changes start in a second and nothing goes black between. And
+a hand put right above a letter changes it (a dot over 제 is 체), so WAKA's hands look for an empty place.
+Held by `film-last-shot`. **Look next** at every other picture they can send, in a story, at arm's length.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
