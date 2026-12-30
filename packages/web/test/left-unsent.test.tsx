@@ -65,7 +65,7 @@ it('the line was deleted meanwhile: the words are still theirs, and WAKA says wh
   vi.mocked(prepareConversationOpening).mockRejectedValue(new ApiError({ status: 409, code: 'conversation_opening_unavailable', message: 'gone' }));
   await open();
   expect(field().value).toBe(WORDS); expect(host.textContent).not.toContain(LINE);
-  await act(async () => host.querySelector<HTMLButtonElement>('.chat-gone button')!.click());
+  await act(async () => host.querySelector<HTMLButtonElement>('.waka-under-flow button')!.click());
   expect(field().value).toBe(WORDS); expect(host.querySelector('.chat-gone')).toBeNull();
 });
 it('a chat about a principle brings back only what was written about it', async () => {

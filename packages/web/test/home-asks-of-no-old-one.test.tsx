@@ -56,7 +56,7 @@ afterEach(() => { world?.unmount(); vi.clearAllMocks(); vi.unstubAllGlobals(); }
 const settle = async () => { await act(async () => { await new Promise(done => setTimeout(done, 330)); }); await world.step(5); };
 const press = async (node: HTMLElement) => { await act(async () => node.click()); await settle(); };
 const creature = () => world.container.querySelector<HTMLButtonElement>('.jar-char-press')!;
-const button = (text: string) => [...world.container.querySelectorAll<HTMLButtonElement>('.jar-pick button')].find(one => one.textContent?.trim() === text)!;
+const button = (text: string) => [...world.container.querySelectorAll<HTMLButtonElement>('.waka-under button')].find(one => one.textContent?.trim() === text)!;
 const card = () => world.container.querySelector('.jar-pick');
 const ASKS = [t('ko-KR', 'worldInspirationReviewQuestion'), t('en-US', 'worldInspirationReviewQuestion')];
 const lifted = () => { const says = document.body.textContent ?? ''; return ASKS.some(ask => says.includes(ask)) || OLD.some(row => card()?.textContent?.includes(row.text)); };
@@ -74,7 +74,7 @@ it('asks what was picked, then what WAKA reads, and none of them between or afte
   vi.mocked(listHarvest).mockResolvedValue([pick] as never); vi.mocked(listClaims).mockResolvedValue({ claims: [claim(1), claim(2), claim(3), claim(4), claim(5)], more: false });
   world = await mountWorld(FACTS); await diveIntoReview(world.container, world.step);
   const seen: string[] = [];
-  for (let turn = 0; turn < 9 && card(); turn += 1) { seen.push(card()!.textContent ?? ''); expect(lifted()).toBe(false); await press(card()!.querySelector<HTMLButtonElement>('[data-answer="yes"]')!);
+  for (let turn = 0; turn < 9 && card(); turn += 1) { seen.push(card()!.textContent ?? ''); expect(lifted()).toBe(false); await press(world.container.querySelector<HTMLButtonElement>('.waka-under [data-answer="yes"]')!);
     if (!card()) for (let look = 0; look < 4 && !card(); look += 1) await press(creature()); }
   expect(seen[0]).toContain(pick.text); expect(seen[1]).toContain(claim(1).statement);
   expect(seen, 'five at the most, all of them these').toHaveLength(5);

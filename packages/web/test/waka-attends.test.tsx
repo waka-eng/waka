@@ -121,7 +121,7 @@ it.each([['yes', 'yes'], ['no', 'no']] as const)('answers a %s to "Is this you?"
   server.rows = [row('held', false), row('a', true)];
   world = await mountWorld(FACTS); await settle();
   const told = looks(), feel = vi.spyOn(sim(), 'feel');
-  await act(async () => world!.container.querySelector<HTMLButtonElement>(`.jar-char-bubble [data-answer="${answer}"]`)!.click());
+  await act(async () => world!.container.querySelector<HTMLButtonElement>(`.waka-under [data-answer="${answer}"]`)!.click());
   expect(feel.mock.calls.map(call => call[0])).toEqual([feeling]);
   await settle(100, 10); expect(feel).toHaveBeenCalledTimes(1); expect(told.filter(Boolean)).toEqual([]);
 });

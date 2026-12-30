@@ -53,7 +53,7 @@ it.each([['a line of an earlier reading', EARLIER, FROM.earlier], ['a pattern', 
 
 it.each([['a line of an earlier reading', EARLIER, FROM.earlier], ['a pattern', PATTERN, FROM.pattern]])('the page of %s has one way on, to a chat about it', async (_name, states, source) => {
   await open(states);
-  await press('.jar-char-bubble-act');
+  await press('.jar-char-bubble-reading');
   const ways = [...page().querySelectorAll<HTMLButtonElement>('button')].filter(one => one.textContent === 'Tell me more');
   expect(ways).toHaveLength(1);
   await act(async () => ways[0]!.click()); await settle();
@@ -62,7 +62,7 @@ it.each([['a line of an earlier reading', EARLIER, FROM.earlier], ['a pattern', 
 
 it('one that has its chat goes on there, and is not brought as new', async () => {
   await open({ ...EARLIER, chatId: CHAT });
-  await press('.jar-char-bubble-act');
+  await press('.jar-char-bubble-reading');
   expect(page().textContent).toContain('Keep talking'); expect(page().textContent).not.toContain('Tell me more');
   world!.unmount(); await open({ ...EARLIER, chatId: CHAT });
   await press('.waka-home-bar-chat');
@@ -71,7 +71,7 @@ it('one that has its chat goes on there, and is not brought as new', async () =>
 
 it('a line of this reading with no question written for it has a way on too', async () => {
   STATE.asked = null; STATE.body = SAID; await open(null as never);
-  await press('.jar-char-bubble-act');
+  await press('.jar-char-bubble-reading');
   expect(page().textContent).toContain('Tell me more');
 });
 

@@ -16,12 +16,20 @@ export function spaceForWords(slot: HTMLElement): number | null {
   return Math.ceil((parseFloat(getComputedStyle(slot).paddingTop) || 0) + tall);
 }
 
+/** From a bubble's foot to the lowest thing under WAKA (`styles/under-waka.css`): WAKA itself, and the smile. */
+const UNDER_WAKA = 232;
+const lowest = () => {
+  const bar = document.querySelector('.waka-feel') && document.querySelector('.waka-home-bar')?.getBoundingClientRect();
+  return bar && bar.top > UNDER_WAKA ? bar.top - UNDER_WAKA : Infinity;
+};
+
 /**
  * LARGER TEXT, AND WAKA STANDS LOWER (2026-12-29; docs/six-laws.md, Law 5). At
  * twice the text size home's bubble showed a line or two, over a third of a
  * screen with nothing in it. The words get that room. It takes the lowest place
  * any line so far has needed and keeps it, so a dot turns the line and not the
- * page; a window of another size starts again.
+ * page; a window of another size starts again. Never so low that what is under
+ * WAKA would lie on the bar (2026-12-30): words past that open whole at a press.
  */
 export function useSpaceForWords(place: RefObject<HTMLElement | null>, here: boolean, way: MakeWay) {
   const most = useRef(0);
@@ -39,7 +47,7 @@ export function useSpaceForWords(place: RefObject<HTMLElement | null>, here: boo
       const body = slot.querySelector('.jar-char-bubble-body')!;
       if (body !== seen) { if (seen) sizes.unobserve(seen); seen = body; sizes.observe(body); }
       most.current = Math.max(most.current, need); asked = true;
-      way(most.current, true);
+      way(Math.min(most.current, lowest()), true);
     };
     const soon = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(fit); };
     const sizes = new ResizeObserver(soon), drawn = new MutationObserver(soon);
