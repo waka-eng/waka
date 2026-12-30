@@ -6300,7 +6300,7 @@ Found by walking the whole of it at 320, 390 and 1728, in both languages and at 
 
 - **One thing, two names.** The person's own principle stood under "요즘 드는 생각" on a quiet day, and one sentence about
   one save was "저장한 걸 보고 든 생각" today and "아직은 짐작" tomorrow, with other faces and another button. **The class: a
-  name given by the place it stands in.** **The rule: the name, the faces and the way on belong to the sentence.** What a
+  name given by the place it stands in.** And a principle that was there before the reading had two dots; it has one. **The rule: the name, the faces and the way on belong to the sentence.** What a
   line does travels with it from every read (`does`, `asks`).
 - **Asked about something that could not be read.** At twice the size a question lost its third row through the letters,
   and an old 메모 ended in "…" on the widest desk. **The rule: what is asked, and what it is asked about, are there whole.**
@@ -6308,14 +6308,14 @@ Found by walking the whole of it at 320, 390 and 1728, in both languages and at 
 - **"그 주를"**: which one, and what of it. The question names the program and says "저장한 것들".
 - **Correcting a line** was two small words afloat on an empty page, and what the line came from was gone after it. The
   sentence is the field, in its own bubble; 저장 is the one outlined press; the saves stay beside it, during and after,
-  because a line in somebody's own words came from the same saves. Beside it were tried 저장 over 취소 (it pushed a save off
-  the page) and 저장 in the foot, which the keys cover.
+  because a line in somebody's own words came from the same saves. Tried beside it: 저장 over 취소, which pushed a save off
+  the page.
 - **A mark with no word**, again (*"이모콘만 있으니깐 뭐가 뭔지 모르겠음"*): share and ⋯ on a line's page say theirs. Tried: the word alone
-  (then nothing says it is a menu) and the word under the mark (11px).
+  (then nothing says it is a menu) and the word under the mark.
 - **Light cut square.** A lit word's glow was clipped by its own row, which drew a box behind it.
 - **WAKA's line cut through its letters** after a message was sent, over an empty page. A short one stays whole over theirs.
 - **A bar with one side.** Somebody invited to a program had 내 영감 and nothing across from it until the first save. Three
-  places from the start. Tried: the two of them centred, and then the pill moved with the first save.
+  places from the start. Tried: the two of them centred, where the pill would move at the first save.
 - **English**: "Inspirations" lay on the ends of its button, and "New" said new of nothing. It is "Save".
 
 **Held by** `hunch-bubble`, `top-of-mind-first`, `heard-and-large`, `brought-back`, `line-page`, `answer-comes`,
