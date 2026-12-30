@@ -9,7 +9,7 @@ import { useState } from "react";
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
 import type { AnalyticsCount, ApiAdminDailyPoint } from "../../lib/api/admin-analytics";
-import { t, type SupportedLocale } from "../../lib/i18n";
+import { formatMessage, t, type SupportedLocale } from "../../lib/i18n";
 
 export function formatDuration(ms: number, locale: SupportedLocale): string {
   const sec = Math.max(0, Math.round(ms / 1000));
@@ -123,22 +123,32 @@ export function SaveMixChart({
   locale: SupportedLocale;
 }): JSX.Element {
   const maxVisible = Math.max(...items.map((item) => item.value ?? 0), 1);
+  const ownItems = items.filter((item) => !item.fromList);
+  const listItems = items.filter((item) => item.fromList);
+
+  const renderRow = (item: SaveMixDatum) => (
+    <div key={item.key} className="waka-adm-funnel-row">
+      <span className="waka-adm-kv-label">{item.label}</span>
+      <MeterBar
+        valuePct={item.value === null ? null : item.value > 0 ? Math.round((item.value / maxVisible) * 100) : 0}
+        suppressed={item.value === null}
+        tone={item.fromList ? "silver" : "warm"}
+      />
+      <span className="waka-adm-funnel-val">
+        {item.value === null ? <HeldPill locale={locale} /> : item.value}
+      </span>
+    </div>
+  );
 
   return (
     <div className="waka-adm-stack-sm" data-save-mix-chart>
-      {items.map((item) => (
-        <div key={item.key} className="waka-adm-funnel-row">
-          <span className="waka-adm-kv-label">{item.label}</span>
-          <MeterBar
-            valuePct={item.value === null ? null : item.value > 0 ? Math.round((item.value / maxVisible) * 100) : 0}
-            suppressed={item.value === null}
-            tone={item.fromList ? "silver" : "warm"}
-          />
-          <span className="waka-adm-funnel-val">
-            {item.value === null ? <HeldPill locale={locale} /> : item.value}
-          </span>
-        </div>
-      ))}
+      {ownItems.map(renderRow)}
+      {listItems.length > 0 ? (
+        <>
+          <div className="waka-adm-divider" aria-hidden="true" />
+          {listItems.map(renderRow)}
+        </>
+      ) : null}
     </div>
   );
 }
@@ -160,39 +170,43 @@ export function TruthfulnessBar({
   const tPct = total > 0 ? Math.round((trueCount! / total) * 100) : 0;
   const pPct = total > 0 ? Math.round((partlyCount! / total) * 100) : 0;
   const nPct = total > 0 ? Math.max(0, 100 - tPct - pPct) : 0;
+  const goodPct = tPct + pPct;
 
   return (
     <div className="waka-adm-stack-sm">
       {suppressed ? (
         <HeldBar tall />
+      ) : total === 0 ? (
+        <p className="waka-adm-card-meta">{say("adminTruthNoAnswers")}</p>
       ) : (
-        <div className="waka-adm-seg-wrap">
+        <>
+          <div className="waka-adm-status-chips">
+            <span className={`waka-adm-pill${goodPct >= 60 ? " waka-adm-pill--ok" : " waka-adm-pill--warm"}`}>
+              {formatMessage(locale, "adminTruthTargetGood", { pct: goodPct })}
+            </span>
+            <span className={`waka-adm-pill${nPct <= 20 ? " waka-adm-pill--ok" : " waka-adm-pill--warm"}`}>
+              {formatMessage(locale, "adminTruthTargetLow", { pct: nPct })}
+            </span>
+          </div>
           <div className="waka-adm-seg-bar" role="img" aria-label={`${say("adminAnalyticsTrue")} ${tPct}%, ${say("adminAnalyticsPartly")} ${pPct}%, ${say("adminAnalyticsNotTrue")} ${nPct}%`}>
-            {total > 0 ? (
-              <>
-                <div className="waka-adm-seg-true" style={{ width: `${tPct}%` }} />
-                <div className="waka-adm-seg-partly" style={{ width: `${pPct}%` }} />
-                <div className="waka-adm-seg-not" style={{ width: `${nPct}%` }} />
-              </>
-            ) : null}
+            <div className="waka-adm-seg-true" style={{ width: `${tPct}%` }} />
+            <div className="waka-adm-seg-partly" style={{ width: `${pPct}%` }} />
+            <div className="waka-adm-seg-not" style={{ width: `${nPct}%` }} />
           </div>
-          <div className="waka-adm-gate-tick" style={{ left: "60%" }}>
-            <span className="waka-adm-gate-label">{say("adminChartGate60")}</span>
-          </div>
-          <div className="waka-adm-gate-tick" style={{ left: "80%" }}>
-            <span className="waka-adm-gate-label">{say("adminChartGate20")}</span>
-          </div>
-        </div>
+        </>
       )}
 
       <div className="waka-adm-seg-legend">
         <span>
+          <i className="waka-adm-dot waka-adm-dot--true" aria-hidden="true" />
           {say("adminAnalyticsTrue")}: {trueCount === null ? <HeldPill locale={locale} /> : `${trueCount} (${tPct}%)`}
         </span>
         <span>
+          <i className="waka-adm-dot waka-adm-dot--partly" aria-hidden="true" />
           {say("adminAnalyticsPartly")}: {partlyCount === null ? <HeldPill locale={locale} /> : `${partlyCount} (${pPct}%)`}
         </span>
         <span>
+          <i className="waka-adm-dot waka-adm-dot--not" aria-hidden="true" />
           {say("adminAnalyticsNotTrue")}: {notTrueCount === null ? <HeldPill locale={locale} /> : `${notTrueCount} (${nPct}%)`}
         </span>
       </div>
@@ -315,22 +329,38 @@ export function DailyTrendChart({
     { id: "newAccounts", label: say("adminTrendNewAccounts") },
   ];
 
+  const visibleNums = points.map((pt) => pt[series]).filter((v): v is number => v !== null);
+  const peakVal = visibleNums.length > 0 ? Math.max(...visibleNums) : null;
+  const sumVal = !hasSuppressed ? visibleNums.reduce((acc, v) => acc + v, 0) : null;
+  const lastVal = points[points.length - 1]?.[series] ?? null;
+  const summaryText =
+    series === "activeUsers"
+      ? peakVal !== null && lastVal !== null
+        ? formatMessage(locale, "adminTrendActiveSummary", { peak: peakVal, yesterday: lastVal })
+        : null
+      : sumVal !== null && peakVal !== null
+        ? formatMessage(locale, "adminTrendSummary", { total: sumVal, peak: peakVal })
+        : null;
+
   return (
     <div className="waka-adm-stack-sm" data-daily-trend-chart>
-      <div className="waka-adm-chips" role="tablist" aria-label={say("adminTrendTitle")}>
-        {tabs.map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            role="tab"
-            aria-selected={series === tab.id}
-            className={`waka-adm-chip${series === tab.id ? " waka-adm-chip--active" : ""}`}
-            data-trend-series={tab.id}
-            onClick={() => setSeries(tab.id)}
-          >
-            {tab.label}
-          </button>
-        ))}
+      <div className="waka-adm-trend-bar">
+        <div className="waka-adm-chips" role="tablist" aria-label={say("adminTrendTitle")}>
+          {tabs.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={series === tab.id}
+              className={`waka-adm-chip${series === tab.id ? " waka-adm-chip--active" : ""}`}
+              data-trend-series={tab.id}
+              onClick={() => setSeries(tab.id)}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+        {summaryText ? <span className="waka-adm-card-meta">{summaryText}</span> : null}
       </div>
 
       <div className="waka-adm-trend-box">

@@ -5,8 +5,8 @@
  * goal `admin-console`, Phase 3).
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): `lib/auth-context` (verified admin
- * session), `lib/api/admin-analytics`, `lib/api/lists`, and `lib/api/admin-members`
- * (HTTP client layer).
+ * session), `lib/api/admin-analytics`, `lib/api/lists`, `lib/api/admin-members`,
+ * and `lib/api/people-reports` (HTTP client layer).
  * Mocking at the API client boundary lets this jsdom suite drive every UI state
  * — cohorts off, isolated section failures, null/Held back rendering, owner-only
  * `runs` gating, draft reload/key isolation, 409 non-rearming, and unknown-outcome
@@ -40,6 +40,7 @@ const mocks = vi.hoisted(() => ({
   addAdminCohortMembers: vi.fn(),
   addAdminCohortMembersByProfileIds: vi.fn(),
   removeAdminCohortMember: vi.fn(),
+  fetchReportsWaiting: vi.fn(),
 }));
 
 vi.mock("../src/lib/auth-context", () => ({
@@ -52,6 +53,10 @@ vi.mock("../src/lib/auth-context", () => ({
 vi.mock("../src/lib/api/admin-analytics", () => ({
   fetchAdminAnalyticsStatus: (...args: unknown[]) => mocks.fetchAdminAnalyticsStatus(...args),
   fetchAdminAnalytics: (...args: unknown[]) => mocks.fetchAdminAnalytics(...args),
+}));
+
+vi.mock("../src/lib/api/people-reports", () => ({
+  fetchReportsWaiting: (...args: unknown[]) => mocks.fetchReportsWaiting(...args),
 }));
 
 vi.mock("../src/lib/api/lists", async () => {
@@ -250,6 +255,7 @@ beforeEach(() => {
   mocks.fetchAdminAnalytics.mockResolvedValue(SAMPLE_ANALYTICS);
   mocks.fetchAdminCohorts.mockResolvedValue(SAMPLE_COHORTS);
   mocks.fetchAdminUsersDirectory.mockResolvedValue({ users: [], nextCursor: null, totalMatching: 0 });
+  mocks.fetchReportsWaiting.mockResolvedValue(null);
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -321,13 +327,14 @@ describe("unified Admin Console (/admin*)", () => {
     const kpiText = host.querySelector("[data-core-kpis]")?.textContent ?? "";
     expect(kpiText).toContain("Total users");
     expect(kpiText).toContain("48");
+    expect(kpiText).toContain("31% of users");
     expect(kpiText).toContain("Last 4 weeks28");
-    expect(kpiText).toContain("Returning this week8");
-    expect(kpiText).toContain("Signed-out guests14");
+    expect(kpiText).toContain("Returning (prior 3 wks)8");
+    expect(kpiText).toContain("Active guest trials14");
     const guestText = host.querySelector("[data-guest-metrics]")?.textContent ?? "";
-    expect(guestText).toContain("23 saved");
-    expect(guestText).toContain("Saved an inspiration8");
-    expect(guestText).toContain("Started yesterday6");
+    expect(guestText).toContain("Guest inspirations23");
+    expect(guestText).toContain("Guests who saved8 · 57%");
+    expect(guestText).toContain("New guest visits yesterday6");
     expect(host.querySelector("[data-daily-trend-chart]")).not.toBeNull();
     expect(host.querySelector('[data-trend-series="activeUsers"]')?.getAttribute("aria-selected")).toBe("true");
     await act(async () => {
@@ -335,6 +342,7 @@ describe("unified Admin Console (/admin*)", () => {
     });
     expect(host.querySelector('[data-trend-series="savedInspirations"]')?.getAttribute("aria-selected")).toBe("true");
     expect(host.querySelector('[data-analytics-held-note]')?.textContent).toContain("held back");
+    expect(host.querySelector('[data-admin-alert]')?.textContent).toContain("Needs a look: Failed work.");
     expect(host.querySelector('[data-number-group="running"]')?.textContent).toContain("Needs a look: Failed work.");
     expect(host.querySelector('[data-number-group="running"]')?.textContent).toContain("None late");
     expect(host.querySelector('[data-number-group="running"]')?.textContent).toContain("8 s · slowest tenth 41 s");
@@ -343,7 +351,7 @@ describe("unified Admin Console (/admin*)", () => {
     expect(kpiText).toContain("New accounts (this week)12");
     expect(kpiText).toContain("New accounts yesterdayHeld back");
     const peopleText = host.querySelector('[data-number-group="people"]')?.textContent ?? "";
-    expect(peopleText).toContain("Finished days (Seoul): 2027-01-13 to 2027-01-19");
+    expect(peopleText).toContain("Signups 2027-01-13 → 2027-01-18 (full first day)");
     expect(peopleText).toContain("Got a first line on day oneHeld back");
 
     // Program links ONLY appear for runs === true; below-floor card still explains Under 5
@@ -382,10 +390,11 @@ describe("unified Admin Console (/admin*)", () => {
     await flush();
     const okKpi = host.querySelector("[data-core-kpis]")?.textContent ?? "";
     expect(okKpi).toContain("420");
-    expect(okKpi).toContain("Own 62 · Lists 24");
-    expect(okKpi).toContain("74");
-    expect(okKpi).toContain("Confirmed principles14");
+    expect(okKpi).toContain("This week: Own 62 · Lists 24");
+    expect(okKpi).toContain("74Messages");
+    expect(okKpi).toContain("Avg per chatter6.2");
     const layersText = host.querySelector("[data-memory-layers]")?.textContent ?? "";
+    expect(layersText).toContain("36 (75%)");
     expect(layersText).toContain("95 patterns");
     expect(layersText).toContain("14 principles");
     expect(layersText).toContain("45 MCP reads");

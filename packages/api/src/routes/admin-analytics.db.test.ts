@@ -300,10 +300,18 @@ describe('/api/admin/analytics seeded metrics, privacy allow-list, Seoul boundar
       await t.sql`
         INSERT INTO signals (profile_id, statement, status, created_at)
         VALUES (${p.profileId}, ${`${secretWords} retired signal ${i}`}, 'retired', '2027-01-17T04:00:00.000Z')`;
-      // Layer 3 (1 live top of mind)
-      await t.sql`
-        INSERT INTO top_of_minds (profile_id, version, status, reason, created_at)
-        VALUES (${p.profileId}, 1, 'live', 'initial', '2027-01-17T05:00:00.000Z')`;
+      // Layer 3: earlierStudents[0] refreshed today (v1 superseded Jan 17 + v2 live Jan 20 post-midnight) -> MUST still count!
+      if (i === 0) {
+        await t.sql`
+          INSERT INTO top_of_minds (profile_id, version, status, reason, created_at)
+          VALUES
+            (${p.profileId}, 1, 'superseded', 'initial', '2027-01-17T05:00:00.000Z'),
+            (${p.profileId}, 2, 'live', 'regenerated', '2027-01-19T16:30:00.000Z')`;
+      } else {
+        await t.sql`
+          INSERT INTO top_of_minds (profile_id, version, status, reason, created_at)
+          VALUES (${p.profileId}, 1, 'live', 'initial', '2027-01-17T05:00:00.000Z')`;
+      }
       // Layer 4 (1 confirmed held principle + 1 unconfirmed minted proposal after PRINCIPLE_ASK_SINCE that must NOT count)
       await t.sql`
         INSERT INTO principles (profile_id, statement, rank, state, origin, held_since, created_at)
@@ -361,10 +369,16 @@ describe('/api/admin/analytics seeded metrics, privacy allow-list, Seoul boundar
       await t.sql`UPDATE broadcast_item_saves SET saved_at = '2027-01-19T06:00:00.000Z' WHERE profile_id = ${p.profileId}`;
     }
 
-    // 2 post-midnight (Jan 20 Seoul) accounts + activity -> must NOT appear in finished-day People/Active!
+    // 2 post-midnight (Jan 20 Seoul) accounts + activity + cohort join -> must NOT appear in finished-day People/Active/Programs!
     for (let i = 0; i < 2; i += 1) {
       const todayPerson = await seedPerson(`TodayStudent_${i}`, { createdAt: new Date('2027-01-19T16:00:00.000Z') });
       await t.sql`INSERT INTO account_activity_days (account_id, day) VALUES (${todayPerson.accountId}, '2027-01-20')`;
+      await t.sql`
+        INSERT INTO group_members (group_id, profile_id, role, created_at)
+        VALUES (${bigCohort.id}, ${todayPerson.profileId}, 'member', '2027-01-19T16:05:00.000Z')`;
+      await t.sql`
+        INSERT INTO group_consents (group_id, profile_id, notice_version, locale, accepted_at)
+        VALUES (${bigCohort.id}, ${todayPerson.profileId}, ${COHORT_NOTICE_VERSION}, 'en-US', '2027-01-19T16:05:00.000Z')`;
     }
 
     // 4 real students + 1 allowlisted admin seated as a regular member in Tiny Pilot (= 5 rows, ONLY 4 eligible students!)
@@ -622,7 +636,7 @@ describe('/api/admin/analytics seeded metrics, privacy allow-list, Seoul boundar
     // a retry MUST preserve frozen `people` while atomically merging the remaining sections!
     await t.sql`
       UPDATE admin_analytics_snapshots
-      SET payload = jsonb_build_object('version', 1, 'people', payload->'people')
+      SET payload = jsonb_build_object('version', payload->'version', 'people', payload->'people')
       WHERE cohorts_on = true`;
     const partialRetryRes = await appFor(admin).request('/api/admin/analytics');
     expect(partialRetryRes.status).toBe(200);
@@ -701,6 +715,21 @@ describe('/api/admin/analytics seeded metrics, privacy allow-list, Seoul boundar
       expect(expired.memory).toEqual({ state: 'failed' });
       expect(expired.sharedLists).toEqual({ state: 'failed' });
       expect(expired.programs).toEqual({ state: 'failed' });
+      // Unlimited signup mode falls back to eligible accounts created in the last 24h instead of returning 0
+      for (let i = 0; i < 5; i += 1) {
+        await seedPerson(`UnlimitedSignup_${i}`, { createdAt: new Date('2027-01-20T02:10:00.000Z') });
+      }
+      const unlimitedResult = await readAdminAnalytics(singleDb as never, {
+        now: NOW,
+        cohortsOn: false,
+        adminProfileId: admin.profileId,
+        signupConfig: { mode: 'off' },
+        bypassSnapshot: true,
+      });
+      expect(unlimitedResult.running.state).toBe('ok');
+      if (unlimitedResult.running.state === 'ok') {
+        expect(unlimitedResult.running.signups).toEqual({ mode: 'unlimited', busiestHour: 5, limit: null });
+      }
     } finally {
       await singleClient.end({ timeout: 5 });
     }

@@ -1006,7 +1006,11 @@ export async function countListReach(
     .from(groupMembers)
     .innerJoin(profiles, eq(profiles.id, groupMembers.profileId))
     .innerJoin(accounts, eq(accounts.id, profiles.accountId))
-    .where(inArray(groupMembers.groupId, groupIds));
+    .where(
+      opts?.before
+        ? and(inArray(groupMembers.groupId, groupIds), lt(groupMembers.createdAt, opts.before))
+        : inArray(groupMembers.groupId, groupIds),
+    );
 
   const studentsByGroup = new Map<string, Set<string>>();
   for (const row of memberRows) {

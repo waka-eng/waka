@@ -773,24 +773,44 @@ async function readRunningSection(
 
   const signupInfo = signupLimitInfo(opts.signupConfig ?? signupConfiguration());
   const stageFilter = signupInfo.stage ? sql`AND stage = ${signupInfo.stage}` : sql``;
-  const [signupRow] = rowsOf<{ busiest: number }>(
-    await tx.execute(sql`
-      WITH hourly AS (
-        SELECT count(*) OVER (
-          ORDER BY creation_started_at
-          RANGE BETWEEN interval '1 hour' PRECEDING AND CURRENT ROW
-        ) AS in_hour
-        FROM signup_admissions
-        WHERE flow <> 'guest'
-          AND creation_started_at IS NOT NULL
-          AND creation_started_at >= ${since24hIso}::timestamptz
-          AND creation_started_at <= ${nowIso}::timestamptz
-          ${stageFilter}
-      )
-      SELECT coalesce(max(in_hour), 0)::int AS busiest
-      FROM hourly
-    `),
-  );
+  // When signup admission gating is off (`unlimited`), `signup_admissions` is not populated;
+  // fall back to non-guest account creations so the 24h peak reflects actual signups.
+  const [signupRow] =
+    signupInfo.mode === 'unlimited'
+      ? rowsOf<{ busiest: number }>(
+          await tx.execute(sql`
+            WITH eligible AS (${eligible}),
+            hourly AS (
+              SELECT count(*) OVER (
+                ORDER BY created_at
+                RANGE BETWEEN interval '1 hour' PRECEDING AND CURRENT ROW
+              ) AS in_hour
+              FROM eligible
+              WHERE created_at >= ${since24hIso}::timestamptz
+                AND created_at <= ${nowIso}::timestamptz
+            )
+            SELECT coalesce(max(in_hour), 0)::int AS busiest
+            FROM hourly
+          `),
+        )
+      : rowsOf<{ busiest: number }>(
+          await tx.execute(sql`
+            WITH hourly AS (
+              SELECT count(*) OVER (
+                ORDER BY creation_started_at
+                RANGE BETWEEN interval '1 hour' PRECEDING AND CURRENT ROW
+              ) AS in_hour
+              FROM signup_admissions
+              WHERE flow <> 'guest'
+                AND creation_started_at IS NOT NULL
+                AND creation_started_at >= ${since24hIso}::timestamptz
+                AND creation_started_at <= ${nowIso}::timestamptz
+                ${stageFilter}
+            )
+            SELECT coalesce(max(in_hour), 0)::int AS busiest
+            FROM hourly
+          `),
+        );
   const signups: AdminRunningSection['signups'] = {
     mode: signupInfo.mode,
     busiestHour: heldBack(Number(signupRow?.busiest ?? 0)),
@@ -998,7 +1018,7 @@ async function readPeopleSection(
   );
 
   const guestStage =
-    process.env.WAKA_STAGE && ['development', 'dev', 'production'].includes(process.env.WAKA_STAGE)
+    process.env.WAKA_STAGE && ['development', 'dev', 'production', 'local'].includes(process.env.WAKA_STAGE)
       ? process.env.WAKA_STAGE
       : null;
   const guestStageFilter = guestStage ? sql`AND gs.stage = ${guestStage}` : sql``;
@@ -1142,6 +1162,7 @@ async function readMemorySection(
   );
 
   const [layerRow] = rowsOf<{
+    people_with_inspirations: number;
     people_with_signals: number;
     active_signals: number;
     people_with_top_of_mind: number;
@@ -1151,6 +1172,11 @@ async function readMemorySection(
     await tx.execute(sql`
       WITH eligible AS (${eligible})
       SELECT
+        -- Layer 1 includes any non-excluded save (including Day-1 imports) so Layer 1 is a true superset of Layers 2-4.
+        (SELECT count(DISTINCT i.profile_id)::int
+          FROM inspirations i
+          JOIN eligible e ON e.profile_id = i.profile_id
+          WHERE i.memory_excluded_at IS NULL AND i.created_at < ${toIso}::timestamptz) AS people_with_inspirations,
         (SELECT count(DISTINCT s.profile_id)::int
           FROM signals s
           JOIN eligible e ON e.profile_id = s.profile_id
@@ -1159,10 +1185,11 @@ async function readMemorySection(
           FROM signals s
           JOIN eligible e ON e.profile_id = s.profile_id
           WHERE s.status = 'active' AND s.created_at < ${toIso}::timestamptz) AS active_signals,
+        -- Do not require status = 'live' on historical rows: a refresh after Seoul midnight supersedes the earlier version.
         (SELECT count(DISTINCT tom.profile_id)::int
           FROM top_of_minds tom
           JOIN eligible e ON e.profile_id = tom.profile_id
-          WHERE tom.profile_id IS NOT NULL AND tom.status = 'live' AND tom.created_at < ${toIso}::timestamptz) AS people_with_top_of_mind,
+          WHERE tom.profile_id IS NOT NULL AND tom.created_at < ${toIso}::timestamptz) AS people_with_top_of_mind,
         (SELECT count(DISTINCT pr.profile_id)::int
           FROM principles pr
           JOIN eligible e ON e.profile_id = pr.profile_id
@@ -1247,7 +1274,7 @@ async function readMemorySection(
       FROM (
         SELECT i.profile_id,
           CASE
-            WHEN i.text ~ '(^|\n)>' THEN 'chat'
+            WHEN i.arrived_via = 'chat' OR i.text ~ '(^|\n)>' THEN 'chat'
             WHEN EXISTS (SELECT 1 FROM attachments a WHERE a.inspiration_id = i.id AND a.type = 'link') THEN 'link'
             WHEN EXISTS (SELECT 1 FROM attachments a WHERE a.inspiration_id = i.id AND a.type = 'image') THEN 'photo'
             WHEN EXISTS (SELECT 1 FROM attachments a WHERE a.inspiration_id = i.id AND a.type = 'audio') THEN 'voice'
@@ -1369,7 +1396,7 @@ async function readMemorySection(
       fromListsWeekSavers: Number(inspRow?.from_lists_week_savers ?? 0),
     },
     layers: {
-      peopleWithInspirations: Number(inspRow?.all_time_savers ?? 0),
+      peopleWithInspirations: Number(layerRow?.people_with_inspirations ?? 0),
       peopleWithSignals: Number(layerRow?.people_with_signals ?? 0),
       activeSignals: Number(layerRow?.active_signals ?? 0),
       peopleWithTopOfMind: Number(layerRow?.people_with_top_of_mind ?? 0),
@@ -1538,7 +1565,12 @@ async function readSharedListsSection(
 
 async function readProgramsSection(
   tx: Tx,
-  opts: { adminProfileId: string; adminEmails: readonly string[]; deadline?: { startedAt: number; limitMs: number } },
+  opts: {
+    bounds: SeoulDayBounds;
+    adminProfileId: string;
+    adminEmails: readonly string[];
+    deadline?: { startedAt: number; limitMs: number };
+  },
 ): Promise<AdminProgramsSection> {
   const cohortRows = await tx
     .select({ id: groups.id, name: groups.name })
@@ -1572,6 +1604,7 @@ async function readProgramsSection(
     const outcomes = await readOutcomesReport(tx, cohort.id, {
       excludeAdminEmails: opts.adminEmails,
       requireConsent: true,
+      before: opts.bounds.todayStart,
     });
     rows.push({
       id: cohort.id,
@@ -1586,7 +1619,7 @@ async function readProgramsSection(
   return { rows };
 }
 
-const SNAPSHOT_SCHEMA_VERSION = 1;
+const SNAPSHOT_SCHEMA_VERSION = 2;
 
 interface FrozenDailySnapshot {
   version: number;
@@ -1774,7 +1807,8 @@ export async function readAdminAnalytics(db: Db, opts: ReadAdminAnalyticsOptions
       ? await runSection(
           db,
           'programs',
-          opts.readers?.programs ?? ((tx) => readProgramsSection(tx, { adminProfileId: opts.adminProfileId, adminEmails, deadline })),
+          opts.readers?.programs ??
+            ((tx) => readProgramsSection(tx, { bounds, adminProfileId: opts.adminProfileId, adminEmails, deadline })),
           deadline,
         )
       : { state: 'off' });

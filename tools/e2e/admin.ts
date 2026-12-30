@@ -90,7 +90,8 @@ async function main() {
 
   try {
     step("seed verified admin, 3 programs (1 large with 6 students, 2 small with 1 student each)");
-    // Clean any leftover admin account and E2E groups from an interrupted run
+    // Clean any leftover admin account, E2E groups, and daily snapshot from an interrupted run
+    await sql`TRUNCATE TABLE admin_analytics_snapshots`;
     await sql`DELETE FROM groups WHERE name IN ('E2E Alpha', 'E2E Beta', 'E2E Gamma')`;
     await sql`DELETE FROM accounts WHERE lower(email) = lower(${ADMIN_EMAIL})`;
     const admin = await signUp({ baseUrl, email: ADMIN_EMAIL, password: ADMIN_PASSWORD, name: "E2E Admin" });
@@ -130,8 +131,10 @@ async function main() {
     for (let i = 0; i < 6; i += 1) {
       const s = await joinAs(`Alpha Student ${i + 1}`, p1.joinCode);
       alphaStudents.push(s);
-      // Seed finished-day account creation & activity so Analytics shows real numbers
+      // Seed finished-day account creation, cohort consent, & activity so Analytics shows real numbers
       await sql`UPDATE accounts SET created_at = now() - interval '3 days' WHERE id = ${s.accountId}`;
+      await sql`UPDATE group_members SET created_at = now() - interval '3 days' WHERE group_id = ${p1.id} AND profile_id = ${s.profileId}`;
+      await sql`UPDATE group_consents SET accepted_at = now() - interval '3 days' WHERE group_id = ${p1.id} AND profile_id = ${s.profileId}`;
       await sql`INSERT INTO account_activity_days (account_id, day) VALUES (${s.accountId}, ((now() AT TIME ZONE 'Asia/Seoul')::date - 1)) ON CONFLICT DO NOTHING`;
       await sql`INSERT INTO inspirations (profile_id, text, source, created_at) VALUES (${s.profileId}, ${`Alpha thought ${i}`}, 'app', now() - interval '2 days')`;
     }
