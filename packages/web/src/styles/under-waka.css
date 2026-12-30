@@ -83,13 +83,13 @@
 
 /* One small movement each, at the press and never by itself. */
 @media (prefers-reduced-motion: no-preference) {
-  .waka-face[data-face="moved"][data-play] .wf-body { animation: wf-beat 620ms ease-out; }
-  .waka-face[data-face="me"][data-play] .wf-hand { animation: wf-up 560ms ease-out; }
-  .waka-face[data-face="me"][data-play] .wf-eyes { animation: wf-glance 560ms ease-in-out; }
-  .waka-face[data-face="try"][data-play] .wf-body { animation: wf-leap 560ms ease-out; }
-  .waka-face[data-face="think"][data-play] .wf-body { animation: wf-sway 700ms ease-in-out; }
-  .waka-face[data-face="think"][data-play] .wf-eyes { animation: wf-aside 700ms ease-in-out; }
-  .waka-face[data-face="no"][data-play] .wf-body { animation: wf-shake 560ms ease-in-out; transform-origin: 50% 50%; }
+  .waka-face[data-face="moved"][data-play] .wf-body { animation: wf-beat 620ms var(--ease-settle); }
+  .waka-face[data-face="me"][data-play] .wf-hand { animation: wf-up 560ms var(--ease-settle); }
+  .waka-face[data-face="me"][data-play] .wf-eyes { animation: wf-glance 560ms var(--ease-settle); }
+  .waka-face[data-face="try"][data-play] .wf-body { animation: wf-leap 560ms var(--ease-settle); }
+  .waka-face[data-face="think"][data-play] .wf-body { animation: wf-sway 700ms var(--ease-settle); }
+  .waka-face[data-face="think"][data-play] .wf-eyes { animation: wf-aside 700ms var(--ease-settle); }
+  .waka-face[data-face="no"][data-play] .wf-body { animation: wf-shake 560ms var(--ease-settle); transform-origin: 50% 50%; }
 }
 @media (prefers-reduced-motion: reduce) { .waka-feel-one, .waka-feel-one > .waka-face, .jar .waka-under { transition: none; } }
 }
