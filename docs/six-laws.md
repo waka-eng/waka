@@ -5791,6 +5791,15 @@ Harm with no blow in it is read by shape (`HURT_SHAPES`): a no that was said, a 
 sentences three in ten. **Held by** `people-hurt`, which also writes down what is missed. **Look next** at the
 writer of a chat's answer, who reads the sentence anyway, and at who is named: 109 is for not wanting to live.
 
+### Law 3, again: help came only where WAKA was late (2026-12-30)
+
+The list of being hurt was asked when an answer in a chat was put off or failed. "아빠가 때려" answered in three
+seconds got a thought to argue with, and code cut "you should call" out of it as advice. **The class: a safety net
+hung only under the broken path.** Every answer asks it now (`being-hurt.ts`): they were heard, where help is, no
+question, nothing saved, and three turns after it that nobody leads. The words and numbers of help stand in one file
+(`hurt-help.ts`). **Held by** `being-hurt` and `care-now.db`. **Look next** at a chat opened on such a 메모, whose
+own words the list is not asked about, and at home, which is still for two days after not wanting to live only.
+
 ### Law 1, again: WAKA said it was reading, and it was not (2026-12-30)
 
 At a program's ceiling nothing new is written, and home went on saying "저장한 것끼리 이어 보고 있어요" for the rest of

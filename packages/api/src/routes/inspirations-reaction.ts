@@ -73,7 +73,7 @@ import { readBeside } from "../lib/save-beside.js";
 import { readCloseSaves, readLooking, readSaveLink, readSaveMoment, saysNow, standingThought, type SaveMomentOutcome } from "../lib/save-close.js";
 import { together } from "../lib/together.js";
 import { signalRefused } from "../lib/signal-refusal.js";
-import { saysBeingHurt } from "../lib/care-now.js";
+import { saysBeingHurt } from "../lib/being-hurt.js";
 import { emitOperationalMetric } from "../lib/operational-metrics.js";
 import { reflectionSelection, serializeReflection } from "./inspirations-serialization.js";
 import { onTheirOwn, resolveTargetProfile } from "./inspirations-tenancy.js";

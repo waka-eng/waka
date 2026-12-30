@@ -164,6 +164,12 @@ function hurtBySomebody(ways: { ko: Read[]; en: Read[] }): boolean {
     || said(ways.en, (line) => !NOT_EN.test(line) && (HURT_EN.some((one) => one.test(line)) || shapedEn(line)));
 }
 
+/** Only that somebody hurts them, apart from every word about not wanting to live. */
+export function readHurt(words: string): boolean {
+  const read = plainly(spelled(words.normalize("NFC"))), ways = { ko: both(korean(read)), en: both(read).map(english) };
+  return hitsOf(HELP, ways).length > 0 || hurtBySomebody(ways);
+}
+
 export type HeldBy = HeldList | "link";
 /** `links`: whether this one may send a link here. A link is nobody's hate, so beside pain it goes. `help` stands beside `held`: whoever refuses shows it too. */
 export function readWords(words: string, links = true): { held: HeldBy | null; help: boolean } {
