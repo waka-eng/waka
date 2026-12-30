@@ -29,7 +29,8 @@ import { dateWords } from '../lib/words';
 import { ChatBar } from './ChatBar';
 import { DialogSurface } from './DialogSurface';
 import { Emoji, FELT } from './LineReactions';
-import { photoSpoken, SaveWords, type GroundSaveCard } from './GroundSaves';
+import { photoSpoken, type GroundSaveCard } from './GroundSaves';
+import { SaveWords } from './SaveWords';
 import { SavedPhoto } from './SavedPhoto';
 import { useNativeBack } from './SurfaceHeader';
 
