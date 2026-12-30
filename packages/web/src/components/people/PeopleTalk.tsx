@@ -19,7 +19,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { createPortal } from "react-dom";
 
 import {
-  answerPeopleAsk, blockPerson, leavePeopleChat, mutePeopleChat, reportPerson, sayOfPeoplePlan, showMyName, takeAnswerBack, takeMessageBack,
+  answerPeopleAsk, blockPerson, closePeopleLink, leavePeopleChat, mutePeopleChat, renewPeopleLink, reportPerson, sayOfPeoplePlan, showMyName, takeAnswerBack, takeMessageBack,
   type ApiPeopleAnswer, type ApiPeopleAsk, type ApiPeopleChat, type ApiPeopleMessage, type ApiPeoplePerson, type ApiPeopleReason,
 } from "../../lib/api/people";
 import { dayKey } from "../../lib/archive-days";
@@ -41,6 +41,7 @@ import { PeopleMark } from "./PeopleMark";
 import { PeopleMore } from "./PeopleMore";
 import { PeopleReasons } from "./PeopleReasons";
 import { PeopleSeats } from "./PeopleSeats";
+import { PeopleStart, type PeopleMade } from "./PeopleStart";
 import "../../styles/people.css";
 
 const MESSAGE_MAX = 500, ANSWER_MAX = 200;
@@ -77,10 +78,10 @@ function withLinks(body: string): ReactNode {
   return body.split(/(https?:\/\/[^\s<>"']+)/gi).map((part, at) => (at % 2 ? <a key={at} href={part} target="_blank" rel="noreferrer noopener nofollow ugc">{part}</a> : part));
 }
 
-export function PeopleTalk({ id, locale, onClose }: { id: string; locale: SupportedLocale; onClose: () => void }): JSX.Element {
+export function PeopleTalk({ id, locale, onClose, onTalk }: { id: string; locale: SupportedLocale; onClose: () => void; /** To another talk, from this one. */ onTalk?: (id: string) => void }): JSX.Element {
   const say = peopleSay(locale), talk = usePeopleTalk(id), { chat } = talk;
   const [draft, setDraftNow] = useState(() => half.get(id) ?? ""), [says, setSays] = useState<string | null>(null), [aside, setAside] = useState<ReadonlySet<string>>(new Set());
-  const [more, setMore] = useState(false), [telling, setTelling] = useState(false), [pick, setPick] = useState<null | { for: "back" } | { for: "report"; person: string; reason: ApiPeopleReason }>(null), [reading, setReading] = useState(false);
+  const [more, setMore] = useState(false), [telling, setTelling] = useState(false), [asking, setAsking] = useState<null | "new" | PeopleMade>(null), [pick, setPick] = useState<null | { for: "back" } | { for: "report"; person: string; reason: ApiPeopleReason }>(null), [reading, setReading] = useState(false);
   const page = useRef<HTMLDivElement>(null), scroller = useRef<HTMLDivElement>(null), field = useRef<HTMLTextAreaElement>(null), dots = useRef<HTMLButtonElement>(null), atEnd = useRef(true), up = useRef<number | null>(null), stood = useRef(""), stepUp = useRef<() => boolean>(() => false);
   const setDraft = (text: string) => { setDraftNow(text); if (text) half.set(id, text); else half.delete(id); };
   usePageFollowsKeyboard(page);
@@ -126,6 +127,11 @@ export function PeopleTalk({ id, locale, onClose }: { id: string; locale: Suppor
     const done = await talk.act(() => reportPerson(id, pick.person, pick.reason, message));
     setPick(null); wentAway(done, "reported");
   };
+  const newLink = async () => {
+    let token = "";
+    const done = await talk.act(async () => { token = (await renewPeopleLink(id)).link.token; return { ok: true }; });
+    if (done === "too_many_today") { setMore(false); setSays(say("tooManyLinks")); } else { if (done !== true) setMore(false); if (did(done)) setAsking({ id, topic: chat!.topic ?? "", colour: chat!.me.colour, token }); }
+  };
   /** Apart now. Between two the talk is over, and says so itself. */
   const wentAway = (done: true | string, well: PeopleWord) => { setMore(false); did(done, well); talk.read(); };
 
@@ -155,7 +161,8 @@ export function PeopleTalk({ id, locale, onClose }: { id: string; locale: Suppor
       {chat?.over && talk.state !== "gone" ? <span className="waka-people-over-acts">
         {chat.canTell ? <button type="button" className="waka-people-row" data-people-act="report-over" disabled={talk.busy} onClick={() => { setSays(null); setTelling(true); }}>{say("report")}</button> : null}
         <button type="button" className="waka-people-row" data-people-act="take-off" disabled={talk.busy} onClick={() => void talk.act(() => leavePeopleChat(id)).then((done) => { if (did(done)) onClose(); })}>{say("overTake")}</button></span> : null}</div></>;
-  else if (more) inside = <PeopleMore chat={chat} locale={locale} busy={talk.busy} nameAsked={two && names ? { mine: names.mine?.yes === true } : null} onBack={leaveMore} stepUp={stepUp}
+  else if (more) inside = <PeopleMore chat={chat} locale={locale} busy={talk.busy} nameAsked={two && names ? { mine: names.mine?.yes === true } : null} onBack={leaveMore} stepUp={stepUp} onOthers={onTalk ? () => setAsking("new") : undefined} onNewLink={() => void newLink()}
+    onCloseLink={() => void talk.act(async () => { await closePeopleLink(id); return { ok: true }; }).then((done) => { setMore(false); did(done, "linkOff"); talk.read(); })}
     onName={() => void talk.act(() => (two && names ? names.mine?.yes ? takeAnswerBack(id, names.id) : answerPeopleAsk(id, names.id, { yes: true }) : showMyName(id, !chat.me.name))).then((done) => did(done))}
     onMute={() => void talk.act(() => mutePeopleChat(id, !chat.muted)).then((done) => did(done))}
     onTakeBack={() => { setMore(false); setSays(null); setPick({ for: "back" }); }}
@@ -177,7 +184,7 @@ export function PeopleTalk({ id, locale, onClose }: { id: string; locale: Suppor
         {chat.older ? <button type="button" className="waka-people-row" data-people-act="older" onClick={() => { up.current = scroller.current?.scrollHeight ?? null; void talk.older().catch(() => { up.current = null; setSays(say("notReached")); }); }}>{say("older")}</button> : null}
         {turns.map((turn, at) => <div key={turn.key} data-old={at < bright ? "" : undefined}>
           {days && (at === 0 || dayKey(Date.parse(turns[at - 1]!.at)) !== dayKey(Date.parse(turn.at))) ? <p className="waka-people-day">{dayWords(Date.parse(turn.at), locale)}</p> : null}
-          {turn.ask ? <PeopleAnswers ask={turn.ask} me={chat.me} people={chat.people} locale={locale} /> : <Said turn={turn} locale={locale} pick={mayPick} busy={talk.busy} onPick={(message) => void chosen(message)} />}
+          {turn.ask ? <PeopleAnswers ask={turn.ask} titled={chat.topic === turn.ask.text} me={chat.me} people={chat.people} locale={locale} /> : <Said turn={turn} locale={locale} pick={mayPick} busy={talk.busy} onPick={(message) => void chosen(message)} />}
         </div>)}
         {ask ? <PeopleAsk key={ask.id} ask={ask} me={chat.me.colour} group={!two} them={name} locale={locale} busy={talk.busy} onAnswer={(value) => void answer(value)}
           onBack={() => void talk.act(() => takeAnswerBack(id, ask.id)).then((done) => { if (did(done) && ask.mine?.text && !draft) setDraft(ask.mine.text); })} onAside={() => setAside(new Set([...aside, ask.id]))} /> : null}
@@ -192,7 +199,7 @@ export function PeopleTalk({ id, locale, onClose }: { id: string; locale: Suppor
         {pick.for === "report" ? <button type="button" className="waka-people-row" data-people-act="report-none" disabled={talk.busy} onClick={() => void chosen(null)}>{say("reportNone")}</button> : null}
         <button type="button" className="waka-people-row" data-people-act="unpick" onClick={() => setPick(null)}>{say("cancel")}</button>
       </div> : <ChatBar locale={locale} onBack={onClose} action={<button type="button" className="chat-send chat-pebble waka-note-bar-action" data-people-act="send" aria-label={say("send")} title={say("send")}
-          disabled={talk.busy || !draft.trim()} data-ready={draft.trim() ? "1" : undefined} onClick={() => void send()}><HomeActionIcon kind="send" /></button>}>
+          disabled={talk.busy || !draft.trim()} data-ready={draft.trim() ? "1" : undefined} onMouseDown={(event) => event.preventDefault() /* the keyboard stays, and the button under the finger with it */} onClick={() => void send()}><HomeActionIcon kind="send" /></button>}>
         <label className="chat-input-label"><span>{answering ? ask!.text : say("message")}</span><textarea ref={field} rows={1} dir="auto" lang={textLang(draft)} value={draft} maxLength={answering ? ANSWER_MAX : MESSAGE_MAX} placeholder={say(answering ? "answerHint" : "message")}
           onChange={(event) => { setDraft(event.target.value); setSays(null); }}
           onPaste={(event) => { if (event.clipboardData.files.length && !event.clipboardData.getData("text")) { event.preventDefault(); setSays(say("noPhoto")); } }}
@@ -203,6 +210,7 @@ export function PeopleTalk({ id, locale, onClose }: { id: string; locale: Suppor
   }
   return createPortal(<div className="waka-page waka-people-over">
     <DialogSurface ref={page} className="waka-people-talk" focusFirst={false} escapeLeavesAsModal={false} aria-label={name || say("message")} onClose={back} data-jar-chrome="1" data-jar-interactive="1" data-people-talk={chat?.kind ?? ""}>{inside}</DialogSurface>
+    {asking ? <PeopleStart locale={locale} made={asking === "new" ? null : asking} onClose={() => setAsking(null)} onMade={(made) => { setAsking(null); setMore(false); if (made === id) talk.read(); else onTalk?.(made); }} /> : null}
   </div>, document.body);
 }
 

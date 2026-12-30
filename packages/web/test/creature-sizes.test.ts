@@ -27,6 +27,7 @@ function files(dir: string): string[] {
    pair or control (`sizes.ts`). Each is named here, so a new number has to
    be argued for rather than typed. */
 const SIZED_BY_SOMETHING_ELSE: Record<string, string[]> = {
+  'components/people/PeopleAround.tsx': ['size={size}'], // whoever asks, beside WAKA
   'components/people/PeopleDoor.tsx': ['size={guest}'], // a guest beside yours
   'components/people/PeopleSeats.tsx': ['size={seat}', 'size={waka}'], // up to seven in one row, WAKA the largest
   'components/ListeningView.tsx': ['size={size}'],                     // one of the two, by the height there is, held below

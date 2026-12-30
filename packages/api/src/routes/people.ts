@@ -23,7 +23,7 @@
  *   POST   /chats/:id/link           a new link; the one before stops
  *   DELETE /chats/:id/link
  *   POST   /links/open               { token }                     with or without an account
- *   POST   /links/join               { token, as, night? }
+ *   POST   /links/join               { token, as, night?, answer? }   the answer to its question, given as they come in
  *   PUT    /device                   { installation, platform, token, night? }
  *   DELETE /device                   { installation }
  *
@@ -83,7 +83,7 @@ const BODIES = {
   block: z.object({ person: z.string().uuid() }).strict(),
   report: z.object({ person: z.string().uuid(), message: z.string().uuid().nullish().transform((value) => value ?? null), ...report }).strict(),
   open: z.object({ token: z.string().max(200) }).strict(),
-  join: z.object({ token: z.string().max(200), as, night }).strict(),
+  join: z.object({ token: z.string().max(200), as, night, answer: z.string().max(1000).nullish().transform((value) => value?.trim() || null) }).strict(),
   device: z.object({ installation: z.string().uuid(), platform: z.enum(["ios", "android"]), token: z.string().min(8).max(4096), night }).strict(),
   forget: z.object({ installation: z.string().uuid() }).strict(),
 };
@@ -242,8 +242,11 @@ export function createPeopleRoutes(deps: PeopleRouteDependencies = {}): Hono<Aut
     const input = await body(c, BODIES.join);
     if (!input) return invalid(c);
     if (!(await countTry(db(), `open:profile:${me(c)}`, now(), LINK_TRIES_PER_HOUR))) return c.json({ error: "Too many tries. Wait a little.", code: "slow_down" }, 429);
-    const done = await joinByLink(db(), me(c), { token: input.token, as: input.as, nightFrom: input.night }, now());
-    return done.ok ? chat(c, done.chatId) : refuse(c, done);
+    const done = await joinByLink(db(), me(c), { token: input.token, as: input.as, nightFrom: input.night, answer: input.answer }, now());
+    if (!done.ok) return refuse(c, done, input.answer);
+    /* They are in. An answer that was not taken after all is said, and is still theirs to press again. */
+    const given = input.answer && done.ask ? await giveAnswer(db(), me(c), done.chatId, done.ask, { text: input.answer }, turn()) : null;
+    return chat(c, done.chatId, null, given?.ok ? await helpFor(c, given, input.answer) : {});
   });
 
   routes.delete("/lines/:id", async (c) => {
