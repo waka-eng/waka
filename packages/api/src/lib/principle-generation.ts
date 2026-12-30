@@ -42,6 +42,7 @@ import {
   profiles,
   principleGenerationSteps,
   inspirations,
+  feedback,
   saveReactions,
 } from "../db/index.js";
 import { getDb } from "./db.js";
@@ -52,7 +53,8 @@ import { loadOwnedReadingOriginals, READING_ORIGINAL_LIMIT } from './reading-ori
 import { readingSourceFingerprint } from './top-of-mind-quality.js';
 import {FIRST_PRINCIPLE_EXCERPT_LIMITS,PRINCIPLE_COMPARISON_LIMITS,PRINCIPLE_DISTILL_CONTEXT_MAX,PRINCIPLE_GROUNDING_LIMITS,PRINCIPLE_INPUT_LIMITS,PRINCIPLE_SAVE_LIMITS,selectPrincipleInput,renderPrincipleDistillContext,renderPrincipleGroundingContext} from './principle-input.js';
 import { PRINCIPLE_GATE_VERSION, principleGateTexts, principleRepairInput, principleVoiceIssue, type PrincipleGateSource, type PrincipleVoiceIssue } from './principle-quality.js';
-import { hasSaveMaterial, loadSaveMaterials, renderSaveMaterial } from './save-material.js';
+import { hasSaveMaterial, renderSaveMaterial } from './save-material.js';
+import { groundNotTender, loadLiftable } from './tender.js';
 import {parseDistilledPrinciples,parsePrincipleRelation,parsePrincipleGrounding,principleDistillInstruction,principleGroundingInstruction,PRINCIPLE_RELATION_JUDGE_SYSTEM_INSTRUCTION,PRINCIPLE_GROUNDING_SYSTEM_INSTRUCTION} from '../queue/gemini.js';
 import {principleMaterialKey} from './principle-material-key.js';
 import {principleWork} from './principle-work.js';
@@ -482,7 +484,7 @@ async function addDistillSaves(
   const materials = await db.transaction(async tx => {
     const current = await readGenerationRevision(tx, { profileId: revision.profileId });
     if (current?.revision !== revision.revision) throw new Error('Generation inputs changed; retry current inputs');
-    return loadSaveMaterials(tx, revision.profileId, [...linked.keys()]);
+    return loadLiftable(tx, revision.profileId, [...linked.keys()]);
   }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
   // Their own budget, and never into the room the one repair's notes need.
   const budget = Math.min(renderPrincipleDistillContext(input).length + PRINCIPLE_SAVE_LIMITS.promptCharacters,
@@ -605,7 +607,7 @@ export async function refreshPrinciplesForProfile(
     ? await db
         .select()
         .from(topOfMindEntries)
-        .where(eq(topOfMindEntries.topOfMindId, liveTom.id))
+        .where(and(eq(topOfMindEntries.topOfMindId, liveTom.id), groundNotTender(input.profileId, topOfMindEntries.groundSaveIds)))
     : [];
   /* A line the person said no to is not "current": it is still stored on
      the live version (fading never deletes) but the proposer must not read
@@ -1127,7 +1129,9 @@ export async function reconcilePrinciplesAfterSignalLoss(
      can no longer be found from the signal id. */
   input: { profileId: string; signalIds: string[]; principleIds?: string[]; now?: Date;
     /** The loss is an answer, not evidence going: nothing is deleted for it. */
-    keepWritten?: boolean },
+    keepWritten?: boolean;
+    /** One they answered is kept, out of view as far as its evidence is gone: their yes or no is theirs (`tender.ts`). */
+    keepAnswered?: boolean },
 ): Promise<{ demoted: string[]; removed: string[] }> {
   const now = input.now ?? new Date();
   const demoted: string[] = [];
@@ -1172,6 +1176,8 @@ export async function reconcilePrinciplesAfterSignalLoss(
          it: the row is out of view (`personalPrincipleReadable`) and nothing
          is deleted, so a later yes to that pattern brings it back whole. */
       if (action === "remove" && (input.keepWritten || (row.evidenceStands && barMet))) return;
+      if (action === "remove" && input.keepAnswered && (await tx.select({ id: feedback.id }).from(feedback)
+        .where(and(eq(feedback.profileId, input.profileId), eq(feedback.targetType, "principle"), eq(feedback.targetId, principleId))).limit(1)).length) return;
 
       if (action === "demote") {
         await tx.update(principles).set({

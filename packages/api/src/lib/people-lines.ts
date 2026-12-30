@@ -30,9 +30,9 @@ const THOUGHT_STANDS = sql`EXISTS (SELECT 1 FROM top_of_mind_entries e JOIN top_
     AND NOT EXISTS (SELECT 1 FROM top_of_mind_entry_signals c JOIN signals s ON s.id = c.signal_id WHERE c.entry_id = e.id AND (s.dismissed_at IS NOT NULL OR ${signalRefused("s")}))
     AND CASE WHEN jsonb_typeof(e.ground_save_ids) = 'array' AND jsonb_array_length(e.ground_save_ids) > 0 THEN
       NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(e.ground_save_ids) g(id) WHERE NOT EXISTS (SELECT 1 FROM inspirations i
-        WHERE i.id::text = g.id AND i.profile_id = f.profile_id AND i.memory_excluded_at IS NULL))
+        WHERE i.id::text = g.id AND i.profile_id = f.profile_id AND i.memory_excluded_at IS NULL AND i.tender IS NOT TRUE))
     ELSE NOT EXISTS (SELECT 1 FROM top_of_mind_entry_signals c WHERE c.entry_id = e.id AND NOT EXISTS (SELECT 1 FROM signal_evidence ev JOIN inspirations i ON i.id = ev.inspiration_id
-        WHERE ev.signal_id = c.signal_id AND i.profile_id = f.profile_id AND i.memory_excluded_at IS NULL)) END)`;
+        WHERE ev.signal_id = c.signal_id AND i.profile_id = f.profile_id AND i.memory_excluded_at IS NULL AND i.tender IS NOT TRUE)) END)`;
 const STANDS = sql`(f.line IS NOT NULL AND (f.entry_id IS NULL OR ${THOUGHT_STANDS}))`;
 
 /** The lines that may be shown to somebody else now. Somebody with none is not in it. */

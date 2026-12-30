@@ -29,6 +29,7 @@ import {attachmentNote,readMessageAttachments} from './conversation-attachments.
 import {once,together,type AlreadyRead} from './together.js';
 import {createConversationTiming,createConversationApiTiming,type ConversationAdmissionObserver} from './conversation-timing.js';
 import {measurePerformanceStage} from './performance-stages.js';
+import {loadLiftable} from './tender.js';
 type Db=ReturnType<typeof getDb>;
 type Tx=Parameters<Parameters<Db['transaction']>[0]>[0];
 type Reader=Pick<Db,'select'|'execute'>;
@@ -575,7 +576,9 @@ export async function openerSavesFor(db:Reader,profileId:string,pinned:Conversat
      asked about from the saves it rests on, and even one of those is enough. */
   const witnessed=supports.length<2&&pinned.kind==='top_of_mind_entry'?await lineWitnesses(db,profileId,pinned.id):pinned.kind==='principle'?await principleWitnesses(db,profileId,pinned.id):[];
   const near=supports.length+witnessed.length>=(pinned.kind==='principle'?1:2)?[]:(await readConversationContext(db,profileId,pinned.text)).inspirations;
-  return [...(pinned.kind==='inspiration'?[pinned]:[]),...supports,...witnessed,...near];
+  /* None WAKA leaves alone (`tender.ts`): it is not what a question is asked from. */
+  const found=[...supports,...witnessed,...near],lifted=await loadLiftable(db,profileId,found.map(row=>row.id));
+  return [...(pinned.kind==='inspiration'?[pinned]:[]),...found.filter(row=>lifted.has(row.id))];
 }
 async function openerInputFor(db:Reader,profileId:string,conversation:typeof conversations.$inferSelect){
   if(conversation.perspective!=='mine')return null;
@@ -586,6 +589,8 @@ async function openerInputFor(db:Reader,profileId:string,conversation:typeof con
   const pinned=bound[0]??(conversation.initialPrincipleId?(await readConversationContext(db,profileId,'',[{kind:'principle',id:conversation.initialPrincipleId,hash:'opener'}])).principles[0]
     :conversation.initialInspirationId?(await readConversationContext(db,profileId,'',[{kind:'inspiration',id:conversation.initialInspirationId,hash:'opener'}])).inspirations[0]:undefined);
   if(!pinned)return null;
+  /* A chat they open on something WAKA leaves alone begins with their words, and WAKA waits. */
+  if(pinned.kind==='inspiration'&&!(await loadLiftable(db,profileId,[pinned.id])).has(pinned.id))return null;
   return openerWork(pinned,await openerSavesFor(db,profileId,pinned,bound),conversation.createdAt.getTime(),owner?.locale,undefined,
     opening?.available&&pinned.kind==='inspiration'&&opening.binding.kind==='source'&&(opening.binding.reaction||opening.binding.hunch)?opening.ask:undefined);
 }
