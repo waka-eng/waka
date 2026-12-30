@@ -3378,7 +3378,11 @@ alone as `thought` when no line why stands. Whether there is a link is decided i
    `readCurrentHunch`): the words they rest on ride on a question the reader
    already asks, only for a line with that wording, so no page makes another
    trip. A yes, or any reaction but "no", keeps a line said; one resting on
-   something gone, or on more than twelve, is not judged. A new talk about an
+   something gone, or on more than twelve, is not judged. A stored line is
+   taken back for less than a new one is refused for (`lendsFeeling`): only
+   where one of them shows the feeling and the other does not. Where neither
+   names it ("the coat and the empty chair hold the same grief") it is WAKA's
+   reading of what is shown, and it stays. A new talk about an
    inspiration opens without its thought when that is untrue; one already
    begun goes on. The evening's line (`judgeTonightLine`) is held to all
    three, and WAKA's first question in a talk (`gateConversationOpener`) to

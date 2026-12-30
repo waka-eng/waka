@@ -89,6 +89,11 @@ it('an honest line about the same two is said', async () => {
   expect(await said(who, await withPast(who, LINE), LINE)).toEqual(EVERYWHERE);
 });
 
+it('is said where neither names the feeling: that is a reading of what is shown', async () => {
+  const who = await person(['One soup a day, and the ferry leaves at noon.', 'A launch with only one feature.']);
+  expect(await said(who, await withPast(who))).toEqual(EVERYWHERE);
+});
+
 it('stays theirs once they said yes, also as a new row', async () => {
   const who = await person(), id = await withPast(who);
   await createFeedbackForProfile(t.db as never, { profileId: who.profileId, targetType: 'top_of_mind_entry', targetId: id, value: 'true' });

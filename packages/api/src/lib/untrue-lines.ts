@@ -9,12 +9,12 @@
  * anything at but "no" (`line_reactions`), is said whatever it claims, and by
  * its words, since a line carried into a newer reading is a new row.
  *
- * A DOUBT IS LEFT TO THE LINE: one resting on nothing that can be read, on a
+ * A DOUBT IS LEFT TO THE LINE: one over things none of which names the feeling, one resting on nothing that can be read, on a
  * save since deleted, or on more than a few is not judged.
  */
 import { sql, type SQL } from 'drizzle-orm';
 
-import { borrowsFeeling } from './borrowed-feeling.js';
+import { lendsFeeling } from './borrowed-feeling.js';
 
 /** More than this many, and two of them will show nearly any feeling. */
 const JUDGED_OVER = 12;
@@ -42,4 +42,4 @@ export const lineIsTheirs = (profileId: string): SQL<boolean> => sql<boolean>`(c
   OR EXISTS (SELECT 1 FROM line_reactions felt LEFT JOIN top_of_mind_entries felt_at ON felt_at.id = felt.entry_id LEFT JOIN signals seen ON seen.id = felt.signal_id LEFT JOIN hunches guessed ON guessed.id = felt.hunch_id
     WHERE felt.profile_id = ${profileId}::uuid AND felt.kind <> 'no' AND felt.body_revision = coalesce(felt_at.body_revision, seen.statement_revision, 1) AND coalesce(felt_at.body, seen.statement, guessed.body) = ${LINE.body}))`;
 
-export const isUntrue = (line: string, words: readonly string[] | null | undefined): boolean => Array.isArray(words) && borrowsFeeling(line, words);
+export const isUntrue = (line: string, words: readonly string[] | null | undefined): boolean => Array.isArray(words) && lendsFeeling(line, words);

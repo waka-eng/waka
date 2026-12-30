@@ -28,7 +28,7 @@ interface Feeling { /** What the line calls it. */ ko: string; en: string; /** W
 
 const WORRY = /걱정|불안|두려|두렵|무서|무섭|겁이|겁나|초조|조바심|염려|긴장|떨려|떨리|떨렸|떨린|망설|막막|부담|자신 ?없|자신이 없|어떡|어쩌|못 ?하면|안 ?되면|안 ?오면|(?:까|을까) ?봐|괜찮을까|늦은 (?:거|것|걸)|큰일|위험|잠이 안|worr|afraid|fear|scar[eyi]|anxi|nervous|unsure|not sure|doubt|dread|panic|stress|hesita|terrif|what if (?:i|we|it|they)|too late|too thin|not good enough|can(?:'|’)?t sleep|risk|threat|danger|concern/iu;
 const DILEMMA = /고민|망설|갈등|할까|할지|갈까|갈지|될까|될지|을까|을지|말까|어느 쪽|결정|dilemma|torn|decid|decision|should i|should we|whether|or not|not sure|unsure|stuck|hesita|struggl/iu;
-const LONGING = /그립|그리워|그리운|그리움|보고 ?싶|생각나|생각난|향수|옛날|그때|떠나|떠난|떠났|miss(?:ed|es|ing)?\b|longing|long for|homesick|nostalg|used to|back then|back home|far from/iu;
+const LONGING = /그립|그리워|그리울|그리우|그리운|그리움|보고 ?싶|생각나|생각난|향수|옛날|그때|떠나|떠난|떠났|miss(?:ed|es|ing)?\b|longing|long for|homesick|nostalg|used to|back then|back home|far from/iu;
 const LONELY = /외로|외롭|쓸쓸|혼자|아무도|고독|lonel|alone|by myself|nobody|no one|left out|isolat/iu;
 const SAD = /슬프|슬퍼|슬픔|슬픈|눈물|울었|울고|우는|아프|아팠|아픈|잃|서러|서럽|속상|\bsad|grief|griev|\bcr(?:y|ied|ying)\b|tears|hurt|\blos[st]\b|heartbr|painful|died/iu;
 const REGRET = /후회|미련|아쉽|아쉬|미안|할걸|을걸|했어야|죄책|부끄|창피|regret|guilt|sorry|should(?:n(?:'|’)?t)? have|ashamed|wish i had|embarrass/iu;
@@ -63,7 +63,7 @@ const carries = (feeling: Pick<Feeling, 'shows'>, text: string) => LETTERS.test(
 /* THE PLAIN FORMS. `F` is where the feeling's own word goes. */
 const TEXT_KO = '글|텍스트|문장|게시물|게시글|캡처|스크린샷|기사', TEXT_EN = 'text|post|article|screenshot|caption|quote|piece|page';
 const SHARED_KO = ['(?:같은|똑같은|비슷한|닮은|하나의) (?:[가-힣]+ )?(?:F)(?![가-힣]*(?:으로|로) )(?!(?:이|은|는|가)? ?(?:아니|아닌|아닐|없)|이라기보다|이라고 하기)', '(?:F)(?:이|가|은|는|도|과|와)? ?(?:서로 |결이 )?(?:똑?같[아은다]|닮|비슷|통해요|통하|이어져|이어지|맞닿|겹쳐|겹치)', '둘 다 (?:[가-힣]+ )?(?:F)(?:이에요|예요|이네요|네요|을|를|이|가|에서)'];
-const SHARED_EN = ['\\b(?:same|similar|shared|identical) (?:[a-z]+ )?(?:F)\\b', '\\bshares? (?:a|an|one) (?:[a-z]+ )?(?:F)\\b', '\\b(?:holds?|carr(?:y|ies)|echo(?:es)?|mirrors?) (?:a|an|the|that|this|one|your)? ?(?:[a-z]+ )?(?:F)\\b', '\\btwo (?:sides|halves|versions) of (?:one|the same|a) (?:[a-z]+ )?(?:F)\\b', '\\b(?:both|each) (?:[a-z]+ )?(?:about |of |from |with |in )?(?:the |a |an )?(?:F)\\b', '\\b(?:F) (?:is|are) (?:the same|alike|one and the same|close to|similar)\\b'];
+const SHARED_EN = ['\\b(?:same|similar|shared|identical) (?:[a-z]+ )?(?:F)\\b', '\\bshares? (?:a|an|one) (?:[a-z]+ )?(?:F)\\b', '\\b(?:holds?|carr(?:y|ies)|echo(?:es)?|mirrors?) (?:a|an|the|that|this|one|your)? ?(?:[a-z]+ )?(?:F)\\b', '\\btwo (?:sides|halves|versions) of (?:one|the same|a) (?:[a-z]+ )?(?:F)\\b', '\\b(?:both|each) (?:(?:are|is|were|speak|talk|tell|sing|full|filled) )?(?:about|of|from|with|in) (?:the |a |an )?(?:[a-z]+ )?(?:F)\\b', '\\b(?:both|each) (?:holds?|carr(?:y|ies)|shares?|shows?|ha(?:ve|s)|feels?) (?:the |a |an |some )?(?:[a-z]+ )?(?:F)\\b', '\\b(?:F) (?:is|are) (?:the same|alike|one and the same|close to|similar)\\b'];
 const HELD_BY_TEXT_KO = [`(?:이|그|저) (?:${TEXT_KO})(?:의|에 담긴|에 있는|이 말하는|에서 느껴지는) (?:[가-힣]+ )?(?:F)`];
 const HELD_BY_TEXT_EN = [`\\b(?:this|that|the) (?:${TEXT_EN})(?:'|’)s (?:[a-z]+ )?(?:F)\\b`, `\\b(?:F) (?:in|of|behind|under) (?:this|that|the) (?:${TEXT_EN})\\b`];
 const shape = (ko: readonly string[], en: readonly string[], feeling: Feeling) => new RegExp([...ko.map(row => row.replace(/F/gu, feeling.ko)), ...en.map(row => row.replace(/F/gu, feeling.en))].join('|'), 'iu');
@@ -71,6 +71,17 @@ const SHAPES = FEELINGS.map(feeling => ({ feeling, shared: shape(SHARED_KO, SHAR
 
 /* "Does not carry the worry" says the opposite. */
 const DENIED = /\b(?:not|never|no longer|without|isn(?:'|’)?t|aren(?:'|’)?t|doesn(?:'|’)?t|don(?:'|’)?t) (?:(?:the|a|an|really|quite|share|carry|hold|have|echo|mirror|feel|like) )*(?:(?:same|similar|shared) )?(?:[a-z]+ )?[a-z]+/giu;
+
+/* 닮은 게 아니라, 같은 걱정은 아니지만, 비슷하지 않아요: said not to be so. "않을까요" says that it is. */
+const ANY_KO = FEELINGS.map(row => row.ko).join('|');
+const DENIED_KO = new RegExp(`(?:(?:같은|똑같은|비슷한|닮은|하나의) (?:[가-힣]+ )?(?:${ANY_KO})[가-힣]*(?: [가-힣]+){0,2}?|(?:${ANY_KO})(?:이|가|은|는|도|과|와)? ?(?:[가-힣]+ ){0,3}?(?:똑?같|닮|비슷|통하|이어|맞닿|겹)[가-힣]*) ?(?:(?:게|건|것은|것이|거) ?)?(?:아니|아닌|아닐|않(?!을까)|(?:말|보|부르)[가-힣]*기(?:는|가|엔|에는)? ?(?:어렵|어려|힘들|그래))[가-힣]*`, 'gu');
+/* The wind has the same word as a wish. */
+const WIND = /(?:부는|불던|불어오는|찬|차가운|시원한|봄|가을|겨울|바닷|밤|산) ?바람|바람(?=(?:이|은|도|을|에)? (?:[가-힣]+ ){0,3}(?:불|부는|부네|분다|맞))/gu;
+/* Over the older one, where the feeling is: "they mirror a feeling you wrote down", "적어 둔 걱정과 닮았어요". */
+const LEFT_WHERE_SAID = new RegExp(`\\b(?:echo(?:es)?|mirrors?) (?:a|an|the|that) (?:[a-z]+ )?(?:${FEELINGS.map(row => row.en).join('|')}) (?:that )?you (?:once |had )?(?:wrote|written|said|put|noted|named|described)\\b|(?:적은|적어 ?둔|쓴|썼던|적었던|말한|말했던) (?:[가-힣]+ )?(?:${ANY_KO})(?:과|와|이랑|랑) (?:닮|이어|통하|맞닿)`, 'giu');
+
+/* Said of one alone, or as something to do: "only one of them carries guilt", "the log could hold the worry for you". */
+const ONE_ALONE = /\bonly (?:one|the [a-z]+)(?: of [a-z]+)? (?:holds?|carr(?:y|ies)|has|shows?)\b(?! the same)|\b(?:could|can|might|may|will|let [a-z]+) (?:hold|carry) (?!(?:the|a) (?:same|similar))/giu;
 
 /* THE LOOSER WORDINGS (2026-12-30): one feeling "is there too", or something "is scared of the same thing".
    Read only where the whole line stops at that: "ask who else was scared of the same thing" goes on. */
@@ -89,18 +100,26 @@ const LOOSE = FELT.map(({ ko, en, doing, shows }) => ({ shows, shape: new RegExp
 
 const unquoted = (line: string) => line.normalize('NFC').replace(/"[^"]*"|“[^”]*”|「[^」]*」|‘[^’]*’(?!\p{L})/gu, ' ').replace(/\s+/gu, ' ').trim();
 
-/** Whether the line gives a feeling to one of these that nothing in it shows. `texts`: all each one holds. */
-export function borrowsFeeling(line: string, texts: readonly string[]): boolean {
-  if (!texts.length) return false;
-  const said = unquoted(line).replace(DENIED, ' ');
-  const few = (feeling: Pick<Feeling, 'shows'>) => texts.filter(text => carries(feeling, text)).length < Math.min(2, texts.length);
+type Shown = Pick<Feeling, 'shows'>;
+/** Whether the line says that a feeling is in more than one of these, and `few` of them show it. */
+function says(line: string, few: (feeling: Shown) => boolean): boolean {
+  const said = unquoted(line).replace(DENIED, ' ').replace(DENIED_KO, ' ').replace(WIND, ' ').replace(ONE_ALONE, ' ').replace(LEFT_WHERE_SAID, ' ');
   if (!GOES_ON.test(said) && LOOSE.some(row => row.shape.test(said) && few(row))) return true;
   return SHAPES.some(({ feeling, shared, held }) => {
     if (!shared.test(said) && !held.test(said)) return false;
-    /* With three it may be about two of them; with one known, that one. */
     return few(feeling);
   });
 }
+
+/** Whether the line gives a feeling to one of these that nothing in it shows. `texts`: all each one holds.
+    With three it may be about two of them; with one known, that one. For a NEW line, which is asked for again. */
+export const borrowsFeeling = (line: string, texts: readonly string[]): boolean =>
+  texts.length > 0 && says(line, feeling => texts.filter(text => carries(feeling, text)).length < Math.min(2, texts.length));
+/** The same of a STORED line, which nothing replaces (2026-12-30): only where one of them shows the feeling and it is
+    handed to another that does not. Where NONE names it ("아버지 외투랑 빈 의자가 같은 슬픔을 말해요") it is WAKA's reading of
+    what is shown, and can be the best kind of line there is. */
+export const lendsFeeling = (line: string, texts: readonly string[]): boolean =>
+  texts.length > 1 && says(line, feeling => texts.filter(text => carries(feeling, text)).length === 1);
 
 /** Whether the line has the wording at all, whatever it is about. Only then are the words worth reading. */
 export const claimsFeeling = (line: string): boolean => borrowsFeeling(line, ['', '']);
