@@ -5038,6 +5038,13 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
   letter-spacing: normal;
   color: color-mix(in srgb, var(--waka-on-light) 60%, transparent);
 }
+/* The way to where it came from (`BubbleOf`): the name itself, with the mark of a row that opens. Its press is 44
+   high, and reaches up and to the sides, so the words under it keep theirs. */
+.jar-char-bubble-door { appearance: none; -webkit-appearance: none; position: relative; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; cursor: pointer; pointer-events: auto; }
+.jar-char-bubble-door::after { content: ""; position: absolute; inset: -16px -24px -4px; border-radius: var(--r-pill); }
+.jar-char-bubble-door > svg { width: 1em; height: 1em; margin-inline: 1px -1em; vertical-align: -0.14em; }
+.jar-char-bubble-door:focus-visible { outline: none; }
+.jar-char-bubble-door:focus-visible::after { outline: 2px solid currentColor; outline-offset: -2px; }
 /* THE SITE A SHARED PAGE IS FROM, under its quoted words: quieter still,
    and a long address breaks rather than widening the bubble. */
 /* Under "Saved" while the reply is being written: the creature thinking
@@ -6670,7 +6677,7 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
 /* MEASURED at 390: the way back and the pair are 278px together (English), and at 320 with a third place kept for balance they ran past the edge. Past 480 the pair sits on WAKA's own line. */
 @media (max-width: 480px) { .waka-picture-bar { --picture-third: none; } }
 .jar .waka-under { transition: opacity 200ms var(--ease-settle); }
-.jar[data-picture] .waka-under { opacity: 0; visibility: hidden; transition: none; }
+.jar[data-picture] :is(.waka-under, .waka-felt) { opacity: 0; visibility: hidden; transition: none; }
 @media (prefers-reduced-motion: reduce) {
   .jar .waka-under, .jar :is(.waka-corners, .jar-char-lines),
   .jar[data-picture] :is(.waka-corners, .jar-topbar, .jar-personal-shortcuts, .jar-char-lines), .waka-picture-act { transition: none; }
@@ -9487,10 +9494,14 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 @media (min-width: 900px) and (pointer: fine) {
   .waka-line-more.jar-note-actions > .waka-add-menu.jar-draft-menu { top: calc(100% + var(--sp-8)); bottom: auto; left: auto; right: 0; }
 }
+/* Sending it stands before the ⋯, the same round; with none, in its place. */
+.waka-line-share:has(+ .waka-line-more) { position: absolute; right: calc(100% + var(--sp-8)); }
 /* MEASURED at 1000x700 (390x664 keeps both at the foot): "<" stands at the top there, so its ⋯ stands across from it. */
 @media (min-width: 900px) {
   .waka-line-more.jar-note-actions { position: fixed; z-index: 66; top: var(--sp-16); right: var(--back-edge); }
-  .waka-line-more > .waka-home-bar-round { width: var(--sp-44); height: var(--sp-44); }
+  .waka-line-more > .waka-home-bar-round, .waka-line-share.waka-line-share { width: var(--sp-44); height: var(--sp-44); }
+  .waka-line-share.waka-line-share { position: fixed; z-index: 66; top: var(--sp-16); right: var(--back-edge); }
+  .waka-line-share:has(+ .waka-line-more) { right: calc(var(--back-edge) + var(--sp-44) + var(--sp-8)); }
 }
 /* Opened, the light comes to stand between them and their shared words light,
    then what it made of them: once, because they asked to see it. */
@@ -9663,7 +9674,6 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   /* What can be done stands under the words it is about: in WAKA's column it made that as wide as its three answers,
      and the week's sentence ran to five lines over them (2026-12-30). */
   .waka-ground-hero > .waka-under-flow.waka-under-flow { grid-column: 2; grid-row: 2; justify-self: start; display: flex; align-items: center; gap: var(--sp-8); }
-  .waka-ground-hero > .waka-under-flow.waka-under-flow > .waka-hand { position: static; order: 1; flex: none; width: auto; }
   .waka-ground-hero > .waka-under-flow.waka-under-flow > .jar-char-bubble-acts { flex: none; width: auto; flex-wrap: nowrap; }
   .waka-principles > .waka-held-hero:not(:has(> .waka-ground-bubble)) ~ * { grid-column: 2; grid-row: 1; }
   /* It keeps its place as the list goes by. */

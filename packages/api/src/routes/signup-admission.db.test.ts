@@ -10,7 +10,7 @@ import {drizzle} from 'drizzle-orm/postgres-js';
 import {afterAll,afterEach,beforeAll,beforeEach,expect,it,vi} from 'vitest';
 import {createTestDatabase,type TestDatabase} from '../../test/helpers/index.js';
 import type {getDb} from '../lib/db.js';
-import {verifySignupAdmission,signupAdmissionResponse,readSignupGrant,beginSignupCreation,consumeSignupAdmission,serverSignupGrant,signupConfiguration} from '../lib/signup-admission.js';
+import {PROGRAM_PLACES,verifySignupAdmission,signupAdmissionResponse,readSignupGrant,beginSignupCreation,consumeSignupAdmission,serverSignupGrant,signupConfiguration} from '../lib/signup-admission.js';
 const state=vi.hoisted(()=>({db:undefined as unknown as ReturnType<typeof getDb>}));
 vi.mock('../lib/db.js',()=>({getDb:()=>state.db}));
 import {insertHumanProfile} from '../lib/new-human-profile.js';
@@ -61,8 +61,8 @@ async function grant(flow:'password'|'google'){
  const n=await nonce(flow),v=await verify(flow,n);expect(v.response.status).toBe(200);return {cookie:v.cookie,n,token:v.token};
 }
 const signup=(cookie:string,email=randomUUID()+'@example.test')=>request('signup',cookie,{email,password:'synthetic-password-123',name:'Synthetic human'});
-async function googleStart(cookie='',mobile=false){
- const r=await request('google/login'+(mobile?'?mobile=1':''),cookie);expect(r.status).toBe(302);return {cookie:jar(r,cookie),state:new URL(r.headers.get('location')!).searchParams.get('state')!};
+async function googleStart(cookie='',mobile=false,returnTo=''){
+ const r=await request('google/login'+(mobile?'?mobile=1':returnTo?'?returnTo='+encodeURIComponent(returnTo):''),cookie);expect(r.status).toBe(302);return {cookie:jar(r,cookie),state:new URL(r.headers.get('location')!).searchParams.get('state')!};
 }
 const callback=(s:Awaited<ReturnType<typeof googleStart>>)=>request('callback/google?code=synthetic-code&state='+encodeURIComponent(s.state),s.cookie);
 
@@ -172,7 +172,7 @@ it('gives the place back when an account was not made, by password and by Google
 it('refuses what the database cannot hold before a password is hashed or a place is taken',async()=>{
  productionSignupWithoutChallenge();const hashed=vi.spyOn(passwords,'hashPassword');
  const good={email:'whole@example.test',password:'synthetic-password-123',name:'Synthetic human'};
- for(const [field,value] of [['name','Syn\0thetic'],['name','\0'],['email','a\0b@example.test'],['password','synthetic\0password-123'],['password','synthetic-\ud800-password']])
+ for(const [field,value] of [['name','Syn\0thetic'],['name','\0'],['email','a\0b@example.test'],['password','synthetic\0password-123'],['password','synthetic-\ud800-password'],['invite','ABCD\0EFG']])
   expect((await request('signup','',{...good,[field!]:value})).status,field).toBe(400);
  expect(hashed).not.toHaveBeenCalled();expect(await t.sql`SELECT 1 FROM signup_admissions`).toHaveLength(0);
  /* half of an emoji is stored as the mark for an unknown character: nobody is refused for it */
@@ -199,6 +199,52 @@ it('keeps the place of an account that was made though the answer was lost',asyn
  state.db=new Proxy(real,{get(target,key,receiver){if(key==='transaction')return async(...args:Parameters<typeof real.transaction>)=>{await real.transaction(...args);throw Error('synthetic commit ACK lost');};return Reflect.get(target,key,receiver);}});
  expect((await signup('')).status).toBe(503);state.db=real;
  expect(await t.sql`SELECT id FROM accounts`).toHaveLength(1);expect(await t.sql`SELECT state FROM signup_admissions`).toEqual([{state:'consumed'}]);
+});
+
+/* THE PROGRAM'S OWN PLACES (January 23, 2026-12-30): 150 people hold one link, and the hour lets fifty in. */
+const CODE='ABCDEFGH';
+async function program(){
+ vi.stubEnv('WAKA_COHORTS','1');
+ const [made]=await t.sql`INSERT INTO groups(name,kind,join_code) VALUES('Synthetic program','cohort',${CODE}) RETURNING id`;return made!.id as string;
+}
+const places=(count:number,invited:string|null,ago='1 minute')=>t.sql`INSERT INTO signup_admissions(nonce_hash,token_hash,stage,flow,state,created_at,expires_at,creation_started_at,invited_to)
+ SELECT h,h,'production','google','creating',clock_timestamp()-${ago}::interval,clock_timestamp()+interval '1 minute',clock_timestamp()-${ago}::interval,${invited}::uuid
+ FROM (SELECT md5(random()::text||i)||md5(random()::text||i) AS h FROM generate_series(1,${count}) i) x`;
+const invited=(invite:string,email=randomUUID()+'@example.test')=>request('signup','',{email,password:'synthetic-password-123',invite});
+it('lets number 51 and number 150 in with the program\'s link, by email and by Google, and leaves everybody\'s hour as it was',async()=>{
+ productionSignupWithoutChallenge();const id=await program();
+ await places(49,null);await places(49,id);
+ expect((await invited(CODE)).status).toBe(201);
+ await places(98,id);
+ expect(new URL((await callback(await googleStart('',false,'/join/'+CODE.toLowerCase()))).headers.get('location')!).pathname).toBe('/join/'+CODE.toLowerCase());
+ expect((await t.sql`SELECT flow,invited_to FROM signup_admissions WHERE state='consumed' ORDER BY flow`)).toEqual([{flow:'google',invited_to:id},{flow:'password',invited_to:id}]);
+ expect((await signup('')).status,'the fiftieth of everybody\'s hour is still there').toBe(201);
+ expect((await signup('')).status).toBe(429);
+ expect((await invited(CODE)).status,'with the hour full the link still opens').toBe(201);
+});
+it('counts a link that is nobody\'s invitation like no link at all',async()=>{
+ productionSignupWithoutChallenge();const id=await program();await places(50,null);
+ await t.sql`INSERT INTO groups(name,kind,join_code) VALUES('Synthetic pod','pod','PODCODE2')`;
+ for(const code of ['ABCDEFGX','PODCODE2',"' OR 1=1 --"])expect((await invited(code)).status,code).toBe(429);
+ vi.stubEnv('WAKA_COHORTS','0');expect((await invited(CODE)).status,'programs are off').toBe(429);
+ expect(await t.sql`SELECT 1 FROM signup_admissions WHERE invited_to=${id}`).toHaveLength(0);
+});
+it('stops a leaked link at the program\'s places, and then counts it in everybody\'s hour',async()=>{
+ productionSignupWithoutChallenge();const id=await program();await places(PROGRAM_PLACES,id,'2 days');
+ expect((await invited(CODE)).status).toBe(201);
+ expect((await t.sql`SELECT invited_to FROM signup_admissions WHERE state='consumed'`)).toEqual([{invited_to:null}]);
+ await places(49,null);expect((await invited(CODE)).status).toBe(429);
+});
+it('gives no places once that many people are in the program',async()=>{
+ productionSignupWithoutChallenge();const id=await program();await places(50,null);
+ await t.sql`WITH a AS (INSERT INTO accounts(email) SELECT 'm'||i||'@example.test' FROM generate_series(1,${PROGRAM_PLACES}) i RETURNING id),
+  p AS (INSERT INTO profiles(account_id,type,name) SELECT id,'human','m' FROM a RETURNING id) INSERT INTO group_members(group_id,profile_id) SELECT ${id}::uuid,id FROM p`;
+ expect((await invited(CODE)).status).toBe(429);
+});
+it('a crowd with one link and five places gets exactly five, whoever presses together',async()=>{
+ productionSignupWithoutChallenge();const id=await program();await places(PROGRAM_PLACES-5,id);await places(50,null);
+ const answers=await Promise.all(Array.from({length:12},()=>invited(CODE)));
+ expect(answers.filter(r=>r.status===201)).toHaveLength(5);expect(answers.filter(r=>r.status===429)).toHaveLength(7);
 });
 
 it('keeps creation capacity across a Turnstile rollback without charging server reservations as verifications',async()=>{

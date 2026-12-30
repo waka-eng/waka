@@ -79,7 +79,7 @@ async function settle(turns = 10) { for (let turn = 0; turn < turns; turn += 1) 
 const tiles = () => [...document.querySelectorAll<HTMLElement>('.waka-ground-save, .waka-ground-saves, .waka-linked-save, .jar-char-bubble-close-to, .jar-char-bubble [data-ground-save]')];
 const sentence = () => world!.container.querySelector<HTMLElement>('.jar-char-bubble .jar-char-bubble-reading')!;
 const bubble = () => world!.container.querySelector<HTMLElement>('.jar-char-bubble .jar-char-bubble-body')!;
-const rows = () => [...world!.container.querySelectorAll<HTMLButtonElement>('.waka-under :is(.waka-hand, .jar-char-bubble-act)')];
+const rows = () => [...world!.container.querySelectorAll<HTMLButtonElement>('.jar-char-bubble-door, .waka-under .jar-char-bubble-act')];
 /** The page a line opens. */
 const page = () => document.querySelector<HTMLElement>('.waka-over--line');
 const froms = () => [...page()!.querySelectorAll<HTMLElement>('.waka-line-from')];
@@ -103,7 +103,7 @@ it('the top of mind stands alone, however long home is left; a press opens its p
   await settle(20);
   expect(drawn(), 'the bubble changed at rest').toEqual(['jar-char-bubble-of', 'waka-reading-preview']);
   /* where it came from, and home as a picture (2026-12-29), at WAKA's hands */
-  expect(rows().map(row => row.getAttribute('aria-label')), 'the question stood beside the thought').toEqual(['See where this came from', 'Share as a picture']);
+  expect(rows().map(row => row.title), 'the question stood beside the thought').toEqual(['See where this came from']);
 
   for (const opens of [() => press(sentence()), () => press(rows()[0]!)]) {
     await opens(); await settle(2);
@@ -166,7 +166,7 @@ it('an early guess offers their next question on its page, and the chat opens on
   STATE.reading = false;
   STATE.hunch = { id: 'h1', body: 'You seem to guard your evenings.', inspirationIds: ['six', 'founders'], status: 'pending', asks: ['What are the evenings for?', 'Who gets the mornings?'], chatId: null };
   world = await mountWorld(FACTS); await settle();
-  expect(rows().map(row => row.getAttribute('aria-label'))).toEqual(['See where this came from', 'Share as a picture']);
+  expect(rows().map(row => row.title)).toEqual(['See where this came from']);
   await press(rows()[0]!); await settle(2);
   expect(ask()?.textContent).toBe('What are the evenings for?');
   await act(async () => ask()!.click()); await settle(3);
@@ -195,10 +195,10 @@ it('the page says once whose they are, in words', async () => {
   world = await mountWorld(FACTS); await settle();
   await press(sentence()); await settle(2);
   const title = page()!.querySelector<HTMLElement>('.waka-line-title')!;
-  expect(title.textContent).toBe('Your inspirations');
+  expect(title.textContent).toBe('From these inspirations');
   expect(title.querySelector('svg')).toBeNull();
-  expect(page()!.textContent!.match(/Your inspirations/g), 'a label on each one').toHaveLength(1);
-  expect(page()!.getAttribute('aria-label')).toBe('Your inspirations');
+  expect(page()!.textContent!.match(/From these inspirations/g), 'a label on each one').toHaveLength(1);
+  expect(page()!.getAttribute('aria-label')).toBe('From these inspirations');
 });
 
 it('what answers a line is behind the page’s ⋯, the menu every row in the product has', async () => {
@@ -209,7 +209,8 @@ it('what answers a line is behind the page’s ⋯, the menu every row in the pr
   expect([more.getAttribute('aria-haspopup'), more.getAttribute('aria-label')]).toEqual(['menu', 'More']);
   await act(async () => more.click());
   const items = [...page()!.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
-  expect(items.map(row => row.textContent)).toEqual(['Not quite', 'Edit', 'Share']);
+  expect(items.map(row => row.textContent)).toEqual(['Not quite', 'Edit']);
+  expect(page()!.querySelector('.waka-line-share')?.getAttribute('aria-label'), 'sending it is behind a menu').toBe('Share');
   expect(document.activeElement).toBe(items[0]);
   /* one layer at a time: Escape puts the menu away, and the page stays */
   await act(async () => { items[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); }); await settle(1);

@@ -138,8 +138,8 @@ it('a line that asks is answered by its row, and its words open the page it can 
   STATE.lines = [SECOND];
   await mount(); await click(dots()[1]); await settle(10);
   expect([label(), sentence()!.textContent, actName(row()!)]).toEqual(['A question for you', SECOND.body, 'Answer']);
-  expect([sentence()!.getAttribute('role'), sentence()!.getAttribute('aria-label'), sentence()!.tabIndex]).toEqual(['button', `${SECOND.body} See where this came from`, 0]);
-  await act(async () => { sentence()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); }); await settle(3);
+  expect(world!.container.querySelector('.jar-char-bubble-door')?.getAttribute('aria-label')).toBe('A question for you. See where this came from');
+  await act(async () => { sentence()!.click(); }); await settle(3);
   expect(said()).toBe(SECOND.body);
   expect(page()!.querySelectorAll('[data-ground-save]')).toHaveLength(2);
   expect(page()!.querySelector('.waka-line-ask')?.textContent).toBe('Answer');

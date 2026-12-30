@@ -369,6 +369,7 @@ export async function stopConversationReply(db:Db,profileId:string,id:string,req
   return db.transaction(async tx=>{
     await lockConversation(tx,profileId,id);
     await tx.update(conversationReplyRequests).set({status:'stopped',failureCode:null,finishedAt:new Date()}).where(and(eq(conversationReplyRequests.profileId,profileId),eq(conversationReplyRequests.conversationId,id),eq(conversationReplyRequests.id,requestId),inArray(conversationReplyRequests.status,['pending','running'])));
+    await careInTransaction(tx,profileId,id,true);
     return replyState(tx,profileId,id);
   });
 }
