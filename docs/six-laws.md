@@ -5296,6 +5296,15 @@ round Chat opened on WAKA and an empty field, as if they had never spoken.
 they were here. Held by `talk-goes-on`, `conversations-last.db`, `only-an-answer`. **Look next** at a message
 further back than the last: it can no longer be saved from the chat.
 
+### Law 3, again: what they copied goes in with one press (2026-12-30)
+
+Somebody back from another app with a thing copied had to open More to find 붙여 넣기, or know to press and hold.
+A line on the empty paper was drawn and refused: the paper says 영감 저장 and nothing else. So a press stands in the
+bar **while the paper is empty**, last of the tools, and goes with the first letter; nothing beside it moves. WAKA
+looks at the clipboard only when it is pressed. **The mark is a sheet coming off a board**, as phones draw it: the
+board with two lines read as a page once it stood without its word. More keeps 붙여 넣기 too, where the mark has its
+word. **Look next** at an iPhone, which shows its own 붙여넣기 over it once before it gives the copy.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
