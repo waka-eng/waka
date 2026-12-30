@@ -19,11 +19,12 @@
  *
  * Guests are not made here: deployed stages keep the first visit off.
  */
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import { currentKeep, endKeep, useHeldAnswersVersion } from "../../lib/onboarding-answers";
 import { useAuth } from "../../lib/auth-context";
+import { letIn, useWayThrough } from "../../lib/front-door";
 import { t } from "../../lib/locales";
 import { markIntroSeenBeforeAccount } from "../../lib/onboarding-progress";
 import { readStoredLocale, writeStoredLocale, type SupportedLocale } from "../../lib/locales";
@@ -44,6 +45,11 @@ export function Welcome(): JSX.Element {
 
   const chooseLocale = (next: SupportedLocale) => { setLocale(next); writeStoredLocale(next); };
   const afterIntro = () => { markIntroSeenBeforeAccount(); setPhase({ kind: "account" }); };
+  /* Begin was pressed on the hello that stood here first (`first-hello.tsx`):
+     the page it opens is drawn, and takes that one's place in the same frame. */
+  const through = useWayThrough();
+  useLayoutEffect(() => { if (through === "account") { setLocale(readStoredLocale()); afterIntro(); } }, [through]);
+  useLayoutEffect(() => { if (through === "account" && phase.kind === "account") letIn(); }, [through, phase]);
   /* the sign-in screen keeps any destination this visit was bounced with */
   const signIn = () => navigate({ pathname: "/login", search: location.search }, { state: location.state });
 

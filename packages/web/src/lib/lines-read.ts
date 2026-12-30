@@ -1,8 +1,8 @@
 import { useEffect } from 'react';
 
-import { dayKey } from './archive-days';
 import { lineMark } from './line-mark';
 import { LINE_MET_MS, whenInFront } from './line-met';
+import { openingDay } from './opening-day';
 
 /**
  * ═══ WHICH LINES WERE READ, AND ON WHAT DAY (2026-12-28) ══════════════════
@@ -32,10 +32,6 @@ import { LINE_MET_MS, whenInFront } from './line-met';
 const KEPT = 60;
 /** How many days of opening WAKA the first line stands. */
 const STANDS_DAYS = 3;
-/** The hour a day begins at, for what home says first. */
-const DAY_BEGINS_HOUR = 4;
-/** The day a moment belongs to, for what home says first. */
-export const openingDay = (ms = Date.now()): string => { const at = new Date(ms); at.setHours(at.getHours() - DAY_BEGINS_HOUR); return dayKey(at.getTime()); };
 const key = (scope: string, first = false) => `waka:lines-${first ? 'first' : 'read'}:${scope}`;
 type Read = [mark: string, day: string, before?: string];
 function stored(at: string): Read[] {

@@ -161,7 +161,10 @@ export function PrincipleShare({scope,id,name,locale,onClose,onChoose}:{scope:Pr
           <ShareLooks appearance={draft.value.appearance} format={draft.value.format} disabled={busy} locale={locale}
             onChange={look=>update({...draft.value,...look})}/>
           <label className="jar-share-name"><input type="checkbox" checked={draft.value.showName} disabled={busy||!name} onChange={event=>update({...draft.value,showName:event.target.checked})}/>{say('worldShareName')}{name?` · ${name}`:''}</label>
-          <details className="jar-share-customize" open={customizing} onToggle={event=>setCustomizing(event.currentTarget.open)}><summary>{say('worldShareCustomize')}</summary>
+          <details className="jar-share-customize" open={customizing} onToggle={event=>{const fold=event.currentTarget;
+            /* It opens under the foot on a phone, and the press looked as if it did nothing (walked 2026-12-30). */
+            if(fold.open&&!customizing)fold.querySelector('textarea,select')?.scrollIntoView?.({block:'center'});
+            setCustomizing(fold.open);}}><summary>{say('worldShareCustomize')}</summary>
           {/* ONE FOLD (2026-12-28): "Edit" and "Customize" were two folds, two
               rules and two words for one act, changing this card. The words
               come first, because they are what most people change. */}

@@ -64,9 +64,11 @@ afterEach(() => { world?.unmount(); world = undefined; vi.restoreAllMocks(); vi.
 async function settle(turns = 6) { for (let turn = 0; turn < turns; turn += 1) { await world!.step(100); await act(async () => { await vi.advanceTimersByTimeAsync(100); }); } }
 const q = <T extends HTMLElement = HTMLElement>(selector: string) => world!.container.querySelector<T>(selector) ?? document.querySelector<T>(selector);
 const mark = () => q<HTMLButtonElement>('.jar-char-bubble-act--picture');
+/** The one way back on screen: the bar's under a picture, the page's own under the rows. */
+const goBack = () => { const all = [...document.querySelectorAll<HTMLButtonElement>('.waka-picture :is(.waka-back, .waka-home-bar-back)')]; expect(all, 'one way back').toHaveLength(1); return all[0]; };
 const mode = () => q('.waka-picture');
-/** What sends it, wherever it is on screen: `data-away` keeps only its place (claims.css). */
-const acts = () => [...document.querySelectorAll<HTMLButtonElement>('.waka-home-bar-pill:not([data-away]) > .waka-picture-act')];
+/** What sends it. */
+const acts = () => [...document.querySelectorAll<HTMLButtonElement>('.waka-home-bar-pill > .waka-picture-act')];
 const home = async () => { world = await mountWorld(FACTS); await settle(8); };
 /** The world is waited for up to STILL_BY_MS of frames; jsdom has no layout to come to rest. */
 const until = async (ready: () => boolean) => { const by = Date.now() + 6000; while (!ready() && Date.now() < by) await settle(1); expect(ready(), 'it never came').toBe(true); };
@@ -296,8 +298,11 @@ describe('with their own words in it', () => {
     await dress(); await press(row(BUS)); await stands();
     await press(way('Other words')); await until(() => rows().length === 2);
     expect(acts(), 'a picture could be sent from the rows').toHaveLength(0);
+    /* Their rows are a page, so the way back is the page's, in the place every page has it (2026-12-30). */
+    expect(goBack()!.matches('.waka-surface-foot > .waka-bar-line > .waka-back:only-child'), 'it stood in the middle, over a row').toBe(true);
+    expect(q('.waka-picture-bar')).toBeNull();
     /* The way back is to what stood. */
-    await press(q<HTMLButtonElement>('.waka-picture-bar .waka-home-bar-back')!);
+    await press(goBack()!);
     expect([rows().length, lines()]).toEqual([0, [BUS]]);
     await press(way('Other words')); await until(() => rows().length === 2); await press(row(EMPTY)); await stands();
     expect(lines()).toEqual([EMPTY]);
@@ -305,7 +310,7 @@ describe('with their own words in it', () => {
     expect(rows().map(button => button.textContent), 'one that stands already is offered again').toEqual([BUS]);
     await press(row(BUS)); await stands();
     expect(lines().sort()).toEqual([BUS, EMPTY]);
-    await press(q<HTMLButtonElement>('.waka-picture-bar .waka-home-bar-back')!);
+    await press(goBack()!);
     drawn.mockReset();
     await press(q('.waka-dress-ask')!); await until(() => rows().length === 2); await settle(10);
     none('what they chose last time was put back for them');
@@ -360,7 +365,7 @@ describe('with their own words in it', () => {
     await press(q<HTMLButtonElement>('.waka-phrase-none-ask')!); await stands();
     expect([opened, way('One more line')?.textContent]).toEqual([['p2'], 'One more line']);
     /* Opened afresh, its own photo comes with it. */
-    await press(q<HTMLButtonElement>('.waka-picture-bar .waka-home-bar-back')!); await press(q('.waka-dress-ask')!); await until(() => rows().length === 4);
+    await press(goBack()!); await press(q('.waka-dress-ask')!); await until(() => rows().length === 4);
     await press(row('Nobody was in the pool.')); await stands();
     expect(opened).toEqual(['p2', 'p1']);
   });
@@ -379,10 +384,10 @@ describe('with their own words in it', () => {
   });
   it('goes back to the plain picture, as it was, from the rows and from the picture', async () => {
     await dress();
-    await press(q<HTMLButtonElement>('.waka-picture-bar .waka-home-bar-back')!);
+    await press(goBack()!);
     expect([q('.waka-phrases'), Boolean(q('.waka-picture-view'))]).toEqual([null, true]);
     await press(q('.waka-dress-ask')!); await until(() => rows().length === 2); await press(row(BUS)); await stands();
-    await press(q<HTMLButtonElement>('.waka-picture-bar .waka-home-bar-back')!);
+    await press(goBack()!);
     expect([q('.waka-phrases'), Boolean(q('.waka-picture-view'))]).toEqual([null, true]);
     await act(async () => acts()[0]!.click());
     expect((share.mock.calls[0]![0] as { files: File[] }).files[0]!.size).toBe(PICTURE.size);

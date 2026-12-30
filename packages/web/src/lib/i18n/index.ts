@@ -1,5 +1,3 @@
-import enUsMessages from "./messages/en-US.json";
-import koKrMessages from "./messages/ko-KR.json";
 
 /**
  * The product speaks English and Korean (founder, 2026-08-31, reversing the
@@ -67,24 +65,30 @@ export function writeStoredLocale(locale: SupportedLocale): void {
   }
 }
 
-export type MessageKey = keyof typeof enUsMessages;
+export type MessageKey = keyof typeof import("./messages/en-US.json");
 
-type ExactCatalog<T extends Record<MessageKey, string>> = T & Record<Exclude<keyof T, MessageKey>, never>;
+/**
+ * WHAT WAKA CAN SAY IS HANDED IN, NOT IMPORTED (2026-12-29). Both languages are
+ * forty-six kilobytes on the line, and the first screen says eleven sentences
+ * of them. So this file holds the words it is given: all of them wherever
+ * `lib/locales` is imported (`whole.ts`), and only the first screen's own on
+ * the first screen (`hello-words.ts`).
+ */
+export const messageCatalogs: Record<SupportedLocale, Record<MessageKey, string>> = {
+  "en-US": {} as Record<MessageKey, string>,
+  "ko-KR": {} as Record<MessageKey, string>,
+};
 
-function exactCatalog<T extends Record<MessageKey, string>>(catalog: ExactCatalog<T>): T {
-  return catalog;
+/** Adds words; what is held already stays. */
+export function holdWords(locale: SupportedLocale, words: Partial<Record<MessageKey, string>>): void {
+  Object.assign(messageCatalogs[locale], words);
 }
-
-export const messageCatalogs = {
-  "en-US": exactCatalog(enUsMessages),
-  "ko-KR": exactCatalog(koKrMessages),
-} satisfies Record<SupportedLocale, Record<MessageKey, string>>;
 
 
 /** Whether a stored string is a catalogue key — for values written to disk
     as keys, where an older copy may still hold the sentence itself. */
 export function isMessageKey(value: unknown): value is MessageKey {
-  return typeof value === "string" && Object.prototype.hasOwnProperty.call(enUsMessages, value);
+  return typeof value === "string" && Object.prototype.hasOwnProperty.call(messageCatalogs[DEFAULT_LOCALE], value);
 }
 
 export function t(locale: unknown, key: MessageKey): string {

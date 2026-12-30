@@ -24,7 +24,7 @@ const PAST = set('다 던 고 지만 는데 어요 어 을 으면 다고 다는 
 /** 리 + 어 is 려, 꾸 + 어 is 꿔, 하 + 여 is 해, 보내 + 어 is 보내. */
 const UNJOINED: Record<number, number[]> = { 0: [0, 18], 1: [1], 4: [4, 18], 5: [5], 6: [20, 6], 9: [8], 10: [11], 14: [13] };
 /** Verbs that hold up another verb, or fit anything: two texts with one share nothing. */
-const ANYBODYS = set('그러 이러 저러 어떠 그렇 이렇 어떻 가지 나오 나가 들어가 들어오 지나 보이 말하 생각하 못하 안하 아니 시작하 좋아하 느끼 만하 듯하 계시 버리 주시 때문 '
+const ANYBODYS = set('그러 이러 저러 어떠 그렇 이렇 어떻 가지 나오 나가 들어가 들어오 지나 보이 말하 생각하 못하 안하 아니 시작하 좋아하 느끼 만하 듯하 계시 버리 주시 때문 만들 만드 '
   /* and one spelling that is two verbs: to call and to be full, to dry and to stop someone */
   + '부르 이르 고르 바르 따르 말리 가리 걸리 빠지 울리 치르 배우');
 const RIEUL = 5, IEUNG = 11, HIEUT = 18;
@@ -33,12 +33,13 @@ const RIEUL = 5, IEUNG = 11, HIEUT = 18;
     (기다린, and also 전환 beside 전화); `soft`: its ending is also a particle a
     noun may carry (기다리는, 전화는); `sure`: nothing else ends so. */
 type Form = 'bare' | 'soft' | 'sure';
+const FORMS: readonly Form[] = ['bare', 'soft', 'sure'];
 const SOFT = set('는 은 을 이 지 요 도 야 라');
 
-function stems(word: string): Map<string, Form> {
+function stems(word: string, anybodys = false): Map<string, Form> {
   const out = new Map<string, Form>();
   if (![...word].every(isSyllable)) return out;
-  const add = (stem: string, tail: string, past = false) => { if (stem.length >= 2 && !ANYBODYS.has(stem) && !out.has(stem)) out.set(stem, past ? 'sure' : !tail ? 'bare' : SOFT.has(tail) ? 'soft' : 'sure'); };
+  const add = (stem: string, tail: string, past = false) => { if (stem.length >= 2 && ANYBODYS.has(stem) === anybodys && !out.has(stem)) out.set(stem, past ? 'sure' : !tail ? 'bare' : SOFT.has(tail) ? 'soft' : 'sure'); };
   for (let at = 1; at <= word.length; at += 1) {
     const before = word.slice(0, at - 1), last = split(word[at - 1]!), tail = word.slice(at);
     if (tail && PLAIN.has(tail)) add(word.slice(0, at), tail);
@@ -53,6 +54,14 @@ function stems(word: string): Map<string, Form> {
     if (held?.close === 8 && last.first === RIEUL && (last.vowel === 0 || last.vowel === 4)) add(`${before.slice(0, -1)}${join(held.first, held.vowel)}르`, tail, past || tail === '요');
   }
   return out;
+}
+
+/** Whether a form is of one of these: then the very same form in two texts says no
+    more than two endings of it do (2026-12-30: 보여 beside 보여, 만들던 beside 만들던). */
+export function fitsAnything(word: string): boolean {
+  const plainly = (anybodys: boolean) => Math.max(-1, ...[...stems(word, anybodys).values()].map(form => FORMS.indexOf(form)));
+  const as = plainly(true);
+  return as >= 0 && as >= plainly(false);
 }
 
 /** A stem that ends as a verb's does and a noun's hardly ever (멈추, 고치, 담그). */

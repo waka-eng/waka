@@ -44,7 +44,7 @@ function Few<Item>({ few, bring, ended, title, first, children }: {
 }
 
 export function ChooseLine({ reader, without, locale, onPress, pressed, title, first, bare = false, failed = false }: {
-  /** Null until the list is here. */ reader: PhraseReader | null; /** Those that stand somewhere else on this page already. */ without: readonly string[]; locale: SupportedLocale; onPress: (line: OwnPhrase) => void;
+  /** Null until the list is here. */ reader: Pick<PhraseReader, 'ready' | 'ended' | 'photoOf'> | null; /** Those that stand somewhere else on this page already. */ without: readonly string[]; locale: SupportedLocale; onPress: (line: OwnPhrase) => void;
   /** Where more than one may be pressed: which are, and they light. */ pressed?: readonly string[];
   title?: string; first?: ReactNode; /** No photo beside a line. */ bare?: boolean; /** The list did not come. */ failed?: boolean;
 }) {
