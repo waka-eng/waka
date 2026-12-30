@@ -52,7 +52,7 @@ import { useDockMenu } from "../lib/use-dock-menu";
 import { useMediaQuery } from "../lib/use-media-query";
 import { HomeActionIcon } from "./HomeActionIcon";
 import { textLang } from "../lib/text-lang";
-import { useListFilters, useListScroll, type ListViewState } from '../lib/list-view-state';
+import { useListFilters, useListScroll, useNothingFound, type ListViewState } from '../lib/list-view-state';
 import { ThreadDay } from "./ArchiveDays";
 
 /** How far a row is pulled before its menu opens, and how long it is held. */
@@ -152,6 +152,7 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
   const [more, setMore] = useState<"idle" | "loading" | "failed">("idle");
   const asked = useRef(search); asked.current = search;
   const listScroll = useListScroll(memory, phase === 'ready' && search === query.trim(), query, topRequest);
+  useNothingFound(memory, phase === 'ready' && rows.length === 0 && Boolean(search));
   /**
    * ERASING ONE: IN THE ROW'S OWN ⋯, NEVER ON THE ROW'S PRESS (founder,
    * 2026-12-27, on a desktop with a mouse: "삭제 위치도 좀 이상하고").

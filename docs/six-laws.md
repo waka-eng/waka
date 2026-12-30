@@ -5480,6 +5480,34 @@ wrote: who says it, and does the sentence turn after it.
 The same day: home, still for two days, could open on "오늘 저녁 8시에 알람 하나만 맞춰요.", which Korean writes as
 a statement. On those days a line that gives them something to do stands aside (`tellsToDo`).
 
+### Every press is answered, again: ten pictures, and not a word (2026-12-30)
+
+January 10 walked line by line by five made-up people. "오늘 찍은 것 열 개를 한 번에 넣어 보세요": the three
+lights for pictures coming in had one place, the bubble, and only when nothing else stood in it. By the
+second save WAKA's own thought always does, so ten pictures were answered by nothing, for over a minute on a
+slow phone. **The class: a state with one place to be said, and that place taken.** The line stays, and the
+bar says "가져오는 중이에요…", then "저장했어요". Held by `day-one-import`. The same walk found the bubble of a
+week being written drawn as a foot with no sentence over it: the lights are what is said there, in a bubble
+their own size.
+
+Found and left to the founder: since 2026-12-29 nothing in WAKA leads to a program's page, where last night's
+line, the week, taking a 공개 line back and leaving all are. **Look next** at anything else said only in the bubble.
+
+### Law 1, again: nothing found is not nothing saved (2026-12-30)
+
+Found by photographing every screen in order: a word that found nothing was searched, home was visited, and 내 영감
+opened on "검색 결과가 없어요." with the whole list gone. **The class: a state that outlives the question it answered.**
+A search that found something is still kept, because they come back to go on reading it; one that found nothing is
+over when its list is left, in both lists. **Held by** `list-view-state`.
+
+### Law 4, again: one day, one name, and a thing said once (2026-12-30)
+
+The same walk: what was saved today was 오늘 on the thought's own page and 12월 30일 in 그동안 든 생각; a principle in
+their own words said 직접 쓴 문장 and, right under it, 직접 쓴 문장은 그대로예요; and what they chose for today opened a
+quotation mark that a narrow row cut off before it closed. **The class: a line written without the line beside it.**
+**Held by** `past-thoughts`. **Look next** at pictures: one page says 다운로드 and another 이미지 다운로드.
+
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
