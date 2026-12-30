@@ -123,7 +123,6 @@ import { InspirationSearch } from '../components/InspirationSearch';
 import { useDismissAway } from "../lib/dismiss";
 import { isEditableTarget } from "../lib/surface-input";
 import type { Heap } from "../lib/give-to-waka";
-import { atADesk } from "../lib/desk-focus";
 import { useJustStart, wordsAreComing } from "../lib/just-start";
 import { plainListText } from "../lib/pasted-list";
 import { profileStorageKey, readProfileText, writeProfileText, type ProfileStorageScope } from "../lib/profile-storage";
@@ -399,8 +398,6 @@ const CREATURE_PULL = 56;
 const IMPORT_FLIGHT_MS = 1100;
 /** On this device, per person: the list was named. */
 const LIST_NAMED = 'list:named';
-/** They have begun a note by typing on home (`lib/just-start`). */
-const JUST_TYPED = 'home:just-typed';
 /** How long a save may hold the note before it goes on by itself in the
     outbox (`week-outbox`) and the next one can be written. */
 const DIRECT_SAVE_MS = 3_000;
@@ -9922,13 +9919,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /* AT A DESK A LETTER BEGINS A NOTE (2026-12-30, `lib/just-start`): a page of
      its own, as the picture button and the microphone open; a draft begun
      before is set aside and comes back when this one is done. */
-  /* THE BAR SAYS SO UNTIL IT WAS DONE ONCE, in the door's own place: a thing
-     nobody can see is a thing nobody finds. Never where it is not true (a phone). */
-  const [canType] = useState(atADesk), [hasTyped, setHasTyped] = useState(false);
-  const justType = canType && atWall.kind === 'self' && !hasTyped && readProfileText(storageScope, JUST_TYPED) === '';
   useJustStart({
     here: takesDrop && homeChromeShown && !backgroundHidden && !settingsUp && composerDraft.ready, busy: preparingInspiration,
-    begin: () => { writeProfileText(storageScope, JUST_TYPED, '1'); setHasTyped(true); setCharSay(''); freshNoteFromHome(); startNewInspiration(); return draftRef.current; },
+    begin: () => { setCharSay(''); freshNoteFromHome(); startNewInspiration(); return draftRef.current; },
     onWords: words => { draftRef.current = words; setDraft(words); },
     onFind: () => openSeekRef.current(), label: say('worldBarKeepThought'),
   });
@@ -13810,7 +13803,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
              not one of those gets no pill. The notepad then reads
              "Saving to {agent} · {date}". */
           save={!canWriteHere ? undefined : {
-            onWrite: startNewInspiration, justType,
+            onWrite: startNewInspiration,
             /* THE WORDS OPEN THE NOTEPAD (founder, 2026-12-27: "이거 커지기
                보다 그냥 노트 화면 열던게 나았던거 같음"). Nothing is typed in
                the bar; a picture and the microphone land in the notepad too,

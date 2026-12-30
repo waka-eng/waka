@@ -65,8 +65,6 @@ export function HomeBar(props: {
     /** Opens the notepad with the caret ready. Omitted on a live talk page
         where words go into the talk's note and the bar holds photo + mic. */
     onWrite?: () => void;
-    /** A letter alone begins one here (`lib/just-start`), and they have not done it yet: the door says so. */
-    justType?: boolean;
     onPhotos: (files: File[]) => void;
     onSay: () => void;
     /** False when this browser can neither transcribe nor record. */
@@ -181,8 +179,8 @@ export function HomeBar(props: {
             {/* A BUTTON, NEVER A FIELD (founder, 2026-12-27): the press opens
                 the notepad; nothing is typed here and the pill does not grow. */}
             {save.onWrite ? (
-              <button type="button" className="waka-home-bar-door waka-home-bar-field" aria-label={save.justType ? `${say('worldBarKeepThought')}, ${say('worldBarJustType')}` : say('worldBarKeepThought')} onClick={save.onWrite}>
-                <span>{say(save.justType ? 'worldBarJustType' : 'worldBarThoughtPrompt')}</span>
+              <button type="button" className="waka-home-bar-door waka-home-bar-field" aria-label={say('worldBarKeepThought')} onClick={save.onWrite}>
+                <span>{say('worldBarThoughtPrompt')}</span>
               </button>
             ) : null}
             {/* THE PICKER OPENS INSIDE THE PRESS: a file input may only be
