@@ -394,6 +394,8 @@ export async function createTestDatabase(): Promise<TestDatabase> {
    * a future test mutates `search_path` mid-run.
    */
   const truncatableTables = [
+    "admin_analytics_snapshots",
+    "admin_directory_reads",
     "signup_admissions",
     "apple_used_nonces",
     "guest_starts",

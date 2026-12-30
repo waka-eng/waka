@@ -641,7 +641,12 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
     if (!available()) return c.json(NOT_AVAILABLE, 404);
     const membership = await organizer(c);
     if (!membership) return c.json(NOT_FOUND, 404);
-    return c.json(await readOutcomesReport(getDatabase(), membership.groupId, { excludeAdminEmails: [...getAdminEmailAllowlist()] }));
+    return c.json(
+      await readOutcomesReport(getDatabase(), membership.groupId, {
+        excludeAdminEmails: [...getAdminEmailAllowlist()],
+        requireConsent: true,
+      }),
+    );
   });
 
   routes.get('/:groupId/meeting-totals', async (c) => {
