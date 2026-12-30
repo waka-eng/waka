@@ -124,7 +124,7 @@ export function AdminSend({
   } | null>(null);
   /* The talk's own lines stay in memory: a reload keeps the marks on the cards and lets the lines go. */
   const [origins, setOrigins] = useState<ReadonlyMap<string, ApiBroadcastCardCheck>>(() => new Map());
-  const [made, setMade] = useState<{ leftOut: number; locked: number } | null>(null);
+  const [made, setMade] = useState<{ leftOut: number; locked: number; spare: NonNullable<ApiBroadcastExtractionResult["spare"]> } | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>(() => restored?.selectedIds ?? []);
   const [requestId, setRequestId] = useState<string>(() => restored?.requestId || makeRequestId());
   const [pendingPayload, setPendingPayload] = useState<BroadcastToCohortsPayload | null>(
@@ -156,6 +156,7 @@ export function AdminSend({
     setExtractOpen(false);
     setSourceKind(next?.sourceKind ?? "manual");
     setUndoSnapshot(null);
+    setMade(null);
     setSelectedIds(next?.selectedIds ?? []);
     setRequestId(next?.requestId || makeRequestId());
     setPendingPayload(next?.pendingPayload ?? null);
@@ -325,7 +326,7 @@ export function AdminSend({
     setDetailsOpen(true);
   };
 
-  const toDraftRows = ({ items, checks, leftOut, locked }: ApiBroadcastExtractionResult) => {
+  const rowsFromTalk = (items: ApiBroadcastExtractionResult["items"], checks: ApiBroadcastExtractionResult["checks"]) => {
     const rows = items.map((item, index) => ({
       key: nextDraftRowKey(),
       ...(checks?.[index]?.look.length ? { look: checks[index]!.look } : {}),
@@ -336,8 +337,23 @@ export function AdminSend({
       url: item.kind === "link" ? item.url ?? "" : "",
     }));
     setOrigins((prev) => new Map([...prev, ...rows.flatMap((row, index) => (checks?.[index] ? [[row.key, checks[index]!] as const] : []))]));
-    setMade({ leftOut: (leftOut?.notInTalk ?? 0) + (leftOut?.unusable ?? 0), locked: locked ?? 0 });
     return rows;
+  };
+
+  const toDraftRows = ({ items, checks, spare, leftOut, locked }: ApiBroadcastExtractionResult) => {
+    setMade({ leftOut: (leftOut?.notInTalk ?? 0) + (leftOut?.unusable ?? 0), locked: locked ?? 0, spare: spare ?? [] });
+    return rowsFromTalk(items, checks);
+  };
+
+  /** One more card from the same talk, after the ones that are there. */
+  const handleAddSpare = (one: NonNullable<ApiBroadcastExtractionResult["spare"]>[number]) => {
+    const existing = mergeBroadcastRowsWithBulk(editor.items, bulkRaw).filter((row) => !isBroadcastRowBlank(row));
+    if (existing.length >= 50) return;
+    const [row] = rowsFromTalk([one.item], [one.check]);
+    setEditor((prev) => ({ ...prev, items: [...existing, row!] }));
+    setBulkRaw("");
+    setMade((prev) => (prev ? { ...prev, spare: prev.spare.filter((other) => other !== one) } : prev));
+    setPreviewIdx(existing.length);
   };
 
   const handleExtractReplace = (extracted: ApiBroadcastExtractionResult) => {
@@ -918,6 +934,29 @@ export function AdminSend({
                 onToggleExtract={openExtractMode}
                 onApplyBulk={applyBulk}
               />
+
+              {made && made.spare.length > 0 && !extractOpen && !bulkOpen ? (
+                <div className="waka-adm-spare" data-extract-spare>
+                  <h3 className="waka-adm-field-label">{say("adminExtractSpare")}</h3>
+                  <ul>
+                    {made.spare.map((one, index) => (
+                      <li key={`${index}-${one.item.body}`}>
+                        <span lang={textLang(one.item.body ?? "")}>{one.item.body}</span>
+                        <button
+                          type="button"
+                          className="waka-adm-btn waka-adm-btn--sm"
+                          data-act="add-spare"
+                          aria-label={`${say("adminExtractSpareAdd")}: ${one.item.body ?? ""}`}
+                          disabled={busy || locked || combinedPreview.length >= 50}
+                          onClick={() => handleAddSpare(one)}
+                        >
+                          {say("adminExtractSpareAdd")}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
             </section>
 
             {errorText ? (

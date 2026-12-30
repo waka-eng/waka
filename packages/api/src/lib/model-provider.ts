@@ -883,11 +883,17 @@ export interface RawExtractedBroadcastCard {
   url: string | null;
   at: number;
   anchor: string;
+  /** The idea in a few words: two cards with one idea are one card. */
+  idea?: string;
+  /** 1 to 5, the model's own judgement. Unsaid counts as 3. */
+  strength?: number;
 }
 export interface BroadcastExtractionModelResult {
   title: string;
   intro: string | null;
   cards: RawExtractedBroadcastCard[];
+  /** Cards in the answer that could not be read. */
+  misshapen?: number;
 }
 
 export interface ModelProvider {
