@@ -57,7 +57,7 @@ learn({
     const u = clamp01(t / 360), g = arc(u);
     return { bulge: g * 0.09, bulgeY: -0.08 + 0.42 * u, sx: 1 - g * 0.05, sy: 1 + g * 0.05, lid: g * 0.95 };
   }),
-  offer: { ms: () => Infinity, still: () => 400, at: (t) => {
+  offer: { ms: () => Infinity, stays: 600, still: () => 400, at: (t) => {
     const u = smoothstep(t / 300);
     return { held: u, heldY: 0.24, lx: 0.2 * u, rx: -0.2 * u, ly: 0.02 * u, ry: 0.02 * u, front: u };
   } },
@@ -77,7 +77,7 @@ learn({
     return { lx: 0.18 * c, rx: -0.18 * c, ly: (-0.27 + peek * 0.2) * c, ry: (-0.27 + peek * 0.13) * c, front: clamp01(c * 3), sx: 1 + c * 0.09, sy: 1 - c * 0.12, lookX: peek * 0.3 };
   }),
   nod: for_(420, 0, (t) => ({ lift: arc(t / 400) * 0.02, sx: 1 + arc(t / 400) * 0.02, sy: 1 - arc(t / 400) * 0.05, lid: arc((t - 60) / 260), lookY: arc(t / 400) * 0.5 })),
-  lean: { ms: () => Infinity, still: () => 600, at: (t) => {
+  lean: { ms: () => Infinity, stays: 600, still: () => 600, at: (t) => {
     const u = along(t, [0, 0], [520, 1, back]);
     return { rot: 0.17 * u, skew: 0.06 * u, dx: -0.06 * u, lookX: -0.62 * u, lookY: 0.2 * u, rx: 0.01 * u, ry: -0.36 * u };
   } },
