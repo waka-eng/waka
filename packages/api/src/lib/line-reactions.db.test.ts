@@ -220,6 +220,13 @@ describe('a guess and a pattern are thoughts too (2026-12-30)', () => {
     await me.take(me.ids[0]!, GUESS);
     expect((await home(me.profileId)).also.map(row => row.text)).not.toContain(GUESS);
   });
+  it('🔥 on a guess holds its place for a day over a newer one, or what they chose would go with it', async () => {
+    const me = await early([GUESS, OLD]);
+    await me.give(me.ids[0]!, GUESS, 'try');
+    expect(await me.now()).toMatchObject({ id: me.ids[0], reaction: { kind: 'try' } });
+    await t.sql`UPDATE line_reactions SET created_at = created_at - make_interval(hours => 25) WHERE profile_id=${me.profileId}`;
+    expect((await me.now())!.body).toBe(OLD);
+  });
   it('🙅 on a guess: not said, not written again, another is asked for; taken back, said', async () => {
     const me = await early();
     await me.give(me.ids[0]!, GUESS, 'no');

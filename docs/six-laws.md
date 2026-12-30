@@ -5224,8 +5224,8 @@ in one light. **A word that fits any two things joins none of them**: 만들던,
 everybody's, and the list that says so for other forms (`shared-verbs`) let these past because it
 looked at stems it had built wrongly. They stay lit inside a phrase that says something, as in
 손으로 만든. **And light is only ever a reason**: every row under a thought rests at the quiet step, and
-nothing but a shared word is bright, so a row that shares nothing cannot win by being plain. **The
-class: brightness by default.** The two places inspirations are listed under a thought have it now.
+nothing but a shared word is bright, so a row that shares nothing cannot win by being plain. A counted thing is lit
+with its number, "네 명이면" and never "명이면". **The class: brightness by default.** The two places inspirations are listed under a thought have it now.
 **Held by** `shared-words`, `lit-contrast`.
 
 ### Law 6, again: the way back stands where it always stands (2026-12-30)
@@ -5233,7 +5233,11 @@ class: brightness by default.** The two places inspirations are listed under a t
 Choosing the line for the picture of home, "<" floated over the last row at 390 and over two of them
 at 320: the picture's own bar had been taken away and its button left behind. **The class: a control
 kept when the thing that held it went.** The way back is on the foot every page has, the same one,
-and the list ends above it with room for the largest text. **Held by** `picture-of-home`.
+and the list ends above it with room for the largest text. The same on the page a principle or a
+save is shared from: in English at 320 with large text "Share" stood on "<" and "Download image" ran
+off the edge; the acts stand beside it now. There "Customize" opened wholly under the foot, so the
+press looked as if it did nothing: what it opens is brought into view. **Held by** `picture-of-home`,
+`principle-share`.
 
 ### Law 10, again: they chose, and it asked them to choose again (2026-12-30)
 
@@ -5241,8 +5245,8 @@ and the list ends above it with room for the largest text. **Held by** `picture-
 them to choose. Pressed, it began a second talk that knew nothing of the first; the next day it stood there still.
 **The class: a control that starts something, and goes on offering to start it.** An offer that was taken says what
 came of it and leads there. The row says "오늘은 “화분에 물 주기”", in the words they said it in, and opens that talk; with
-nothing chosen yet it goes on with it. It is today's one thing, so tomorrow it is gone, and the 🔥 on the thought is
-not. No words are claimed for them: a nod, a question or a no is not a choice, and a talk that turned to something hard is
+nothing chosen yet it goes on with it. It is today's one thing, so for today the thought stands though a newer
+one is written, and tomorrow the row is gone, and the 🔥 on the thought is not. No words are claimed for them: a nod, a question or a no is not a choice, and a talk that turned to something hard is
 led back to and never quoted as a thing to do. It is read from the talk itself, so
 another phone says the same. The row is one line however long they said it: the thought does not move up for it. Two such talks also stood under one name in 지난 대화, our own sentence; each is called by
 what they said now. **Held by** `line-reactions-home`, `tried-today`, `line-reactions.db`. **Look next** at every

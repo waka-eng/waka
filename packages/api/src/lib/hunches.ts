@@ -235,15 +235,17 @@ export async function feltGuesses(db: Pick<Db, 'select'>, profileId: string, fel
   return ids.flatMap(id => rows.find(row => row.id === id && !isRefused(row.body, no)) ?? []);
 }
 
-/** The hunch the creature says now, while no reading is live: one that moved them, for its days; else the newest
-    pending one. One they are thinking over comes back once the newest is a day old: by then it was read. */
+/** The hunch the creature says now, while no reading is live: one that moved them, for its days, or that they are
+    trying today; else the newest pending one. One they are thinking over comes back once the newest is a day old: by then it was read. */
 export async function readCurrentHunch(db: Pick<Db, 'select' | 'execute'>, profileId: string): Promise<HunchView | null> {
   if (await hasLiveReading(db, profileId)) return null;
   const [[newest], no, felt] = await together(() => db.select({ ...guessRow, createdAt: hunches.createdAt })
     .from(hunches).where(and(eq(hunches.profileId, profileId), eq(hunches.status, 'pending')))
     .orderBy(desc(hunches.createdAt)).limit(1), () => saidNo(db, profileId), () => readLineReactions(db, profileId));
   const kept = await feltGuesses(db, profileId, felt, no), read = !newest || Date.now() - newest.createdAt.getTime() > 86_400_000;
-  const row = kept.find(one => felt.get(one.body)?.kind === 'moved') ?? (read ? kept[0] : undefined) ?? newest;
+  /* Whose today it is only their phone knows; a day from the press is never less than theirs. */
+  const stays = (one: { body: string }) => { const given = felt.get(one.body); return given?.kind === 'moved' || given?.kind === 'try' && Date.now() - Date.parse(given.at) < 86_400_000; };
+  const row = kept.find(stays) ?? (read ? kept.find(one => felt.get(one.body)?.kind === 'think') : undefined) ?? newest;
   if (!row || isRefused(row.body, no)) return null;
   const [opening] = await readStandingOpenings(db, profileId, [openingSubjectHash('hunch', '', row.body)]);
   const chats = await standingChatFor(db, profileId, [{ kind: 'hunch', id: row.id, text: row.body }]), reaction = felt.get(row.body);

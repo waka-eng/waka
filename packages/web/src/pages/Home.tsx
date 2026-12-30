@@ -31,7 +31,8 @@ import { correctAsked, markAskedSaid, type ApiAsked } from '../lib/api/top-of-mi
 import { LINE_MET_MS, useLineMet, useQuestionShown, whenInFront } from '../lib/line-met';
 import { dayKey } from '../lib/archive-days';
 import { useAllRead } from '../lib/all-read';
-import { openingDay, keepRead, stoodToday, useLineRead } from '../lib/lines-read';
+import { keepRead, stoodToday, useLineRead } from '../lib/lines-read';
+import { openingDay } from '../lib/opening-day';
 import { usePastThoughts } from '../lib/past-thoughts';
 import { withoutRefused } from '../lib/just-refused';
 import { bodyAnswers } from '../lib/body-answer';

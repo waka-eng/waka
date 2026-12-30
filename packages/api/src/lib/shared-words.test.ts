@@ -246,6 +246,13 @@ describe('the saves a statement stands on', () => {
     expect(lit[0]!.from).toBe('overlap');
     expect(lit[2]).toEqual({ lit: [], from: null });
   });
+  it('a counted thing is lit with its number, never the counter alone (2026-12-30)', () => {
+    const a = '네 명이면 저녁 하나를 다 채운다', b = '우리 동네에도 네 명이면 된다고 했다', shared = overlapSpans(a, b);
+    expect(exact(a, shared.a)[0]).toMatch(/^네 명이면/u);
+    expect(exact(b, shared.b)).toEqual(['네 명이면']);
+    const walk = overlapSpans('산책을 한 바닷가', '바닷가에서 자랐다');
+    expect(walk.a.map(one => one.text)).toEqual(['바닷가']);
+  });
   it('a quote keeps its place and shared words take the room left, never more than the cap', () => {
     const saves = [{ displayed: '도서관 구석 자리에서 쓴 편지', quote: '구석 자리' }, { displayed: '편지는 도서관에서 쓴다' }];
     const lit = litGroup(saves);

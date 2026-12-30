@@ -4,7 +4,8 @@ import { reactToLine, reportReactionDay } from './api/top-of-mind';
 import type { Entry } from './data';
 import { LINE_MET_MS, whenInFront } from './line-met';
 import { placeFor, type LineReaction, type LineReactionKind } from './line-reactions';
-import { daysStood, openingDay } from './lines-read';
+import { daysStood } from './lines-read';
+import { openingDay } from './opening-day';
 
 /**
  * WHAT THEY FELT AT A LINE, AS THIS PAGE KNOWS IT (founder, 2026-12-29: "so reacting is
@@ -72,7 +73,8 @@ export function useFeltHere(scope: string | null, notes: Entry[] | null, onLost:
 /** A line a reaction keeps, or brought back, was in front of them today: said once, so every device counts the same days. */
 export function useReactionDay(id: string | null, reaction: LineReaction | null): void {
   const day = openingDay(), place = placeFor(reaction, day);
-  const wants = id !== null && (place === 'stays' || place === 'back') && !reaction!.days.includes(day);
+  /* 🔥 is for its own day, and nothing is counted. */
+  const wants = id !== null && reaction?.kind !== 'try' && (place === 'stays' || place === 'back') && !reaction!.days.includes(day);
   const told = useRef('');
   useEffect(() => {
     if (!wants || told.current === `${id}:${day}`) return undefined;

@@ -31,7 +31,7 @@
  * again, or a save under it that is gone. Then the server no longer sends it.
  *
  * OR AS THEY FELT AT IT (`line-reactions`; `placeFor`). One that moved them stands longer,
- * on every device, and first of all. One they are thinking over gives its place at once,
+ * on every device, and first of all; one they are trying stands that day. One they are thinking over gives its place at once,
  * is not behind another either, and comes back for one day once nothing stands and
  * nothing is unread. It is the same for one that asks (2026-12-30), which is never first:
  * what is said of it is true of its place behind.

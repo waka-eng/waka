@@ -23,7 +23,8 @@ import { useFeltHere, useReactionDay } from '../src/lib/felt-here';
 import { useHeldReading } from '../src/lib/held-lead';
 import { homeLines } from '../src/lib/home-lines';
 import { LINE_REACTIONS, MOVED_DAYS, THINK_DAYS, type LineReaction, type LineReactionKind } from '../src/lib/line-reactions';
-import { openingDay, useLineRead } from '../src/lib/lines-read';
+import { useLineRead } from '../src/lib/lines-read';
+import { openingDay } from '../src/lib/opening-day';
 
 const API = vi.hoisted(() => ({ react: vi.fn(), day: vi.fn() }));
 vi.mock('../src/lib/api/top-of-mind', async original => ({ ...await original<typeof import('../src/lib/api/top-of-mind')>(), reactToLine: API.react, reportReactionDay: API.day }));
@@ -90,6 +91,15 @@ describe('the press', () => {
     await show(reading({ ...A, reaction: felt('try', new Date()) }));
     expect(said.felt).toBe('try');
   });
+});
+
+it('🔥 holds its place that day over a newer reading, and no longer; nothing is counted (2026-12-30)', async () => {
+  await open(1, reading(A)); await feel('try');
+  const given = felt('try', new Date(2026, 5, 1, 9)), next = reading({ ...B, also: [was(A, given)] });
+  /* on another phone, which has counted no days of its own */
+  localStorage.clear(); expect(await open(1, next, 20)).toBe(A.body);
+  localStorage.clear(); expect(await open(2, next)).toBe(B.body);
+  expect(API.day).not.toHaveBeenCalled();
 });
 
 describe('💓 stays longer', () => {

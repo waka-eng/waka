@@ -245,10 +245,18 @@ const wholeOf = (displayed: string, token: Token) => cleanEdges(displayed, token
     (손으로 만든) it is part of the phrase. */
 const says = (one: LitSpan) => tokens(one.text).some(token => !fitsAnything(token.raw));
 
+/** A counted thing is lit with its number: "네 명이면", never "명이면", which says nothing.
+    한 is left out: in "산책을 한 저녁" it is no number. */
+const NUMBER_BEFORE = /(?:^|[\s“‘"'(])((?:[두세네몇]|\d{1,3}) )$/u;
+function withItsNumber(displayed: string, one: LitSpan): LitSpan {
+  const number = HANGUL.test(one.text.charAt(0)) ? NUMBER_BEFORE.exec(displayed.slice(Math.max(0, one.start - 6), one.start))?.[1] : undefined;
+  return number ? span(displayed, one.start - number.length, one.end) : one;
+}
+
 /** In reading order, with spans that only whitespace separates joined into
     one phrase, and at most `LIT_MAX_SPANS` of them. */
 function settle(displayed: string, spans: LitSpan[]): LitSpan[] {
-  const ordered = [...spans].sort((a, b) => a.start - b.start || b.end - a.end);
+  const ordered = spans.map(one => withItsNumber(displayed, one)).sort((a, b) => a.start - b.start || b.end - a.end);
   const joined: LitSpan[] = [];
   for (const next of ordered) {
     const last = joined[joined.length - 1];
