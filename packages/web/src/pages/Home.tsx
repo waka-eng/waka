@@ -166,6 +166,7 @@ import { IntroductionBubble, IntroductionChat, IntroductionPreview, Introduction
 import { HOME_FIRST_PAGE } from '../lib/home-ahead';
 import { useIntroductions } from '../lib/introductions';
 import { answerHunch, fetchHunch, type ApiHunch } from '../lib/api';
+import { newestGuess, putRight, useGuess } from '../lib/guess-turns';
 import { feel } from '../lib/haptics';
 import { createInspiration, declineHarvest, keepHarvest, listClaims, listHarvest, updateInspiration, type ApiClaim, type ApiHarvestCandidate, type HarvestReason } from '../lib/api';
 import { wordsCanStand } from '../lib/note-words';
@@ -1924,8 +1925,8 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      9): "Which principles are guiding you lately?" with none held was a
      question the person could only answer by feeling behind. */
   const [heardHunch, setHunch] = useState<ApiHunch | null>(null);
-  /* One they said no to is not said again, and the next one takes its place. */
-  const hunch = heardHunch && isTheSameSentence(heardHunch.body, refusedWords) ? null : heardHunch;
+  /* Which of the guesses that still hold is said (`guess-turns`). One they said no to is not said again, and the next one takes its place. */
+  const hunch = useGuess(heardHunch, { scope: storageScope?.profileId ?? null, away: leadAway, busy: hunchStep !== null, refused: refusedWords, feltAt: row => feltHere.of(row.body, row.reaction) });
   const holdsPrinciples = principles.length > 0;
   const holdsPrinciplesRef = useRef(holdsPrinciples); holdsPrinciplesRef.current = holdsPrinciples;
   /* ONE OF THEIRS, NOT A QUESTION ABOUT THEM (founder, 2026-12-28, "사용자에게
@@ -2453,7 +2454,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
       }
       void orStalled(correctSaveReaction(save, asked.old, text, { profile: storageScope?.profileId })).then(() => { if (asked.about) keepTyped(storageScope, asked.about, null); keptRef.current.changed(save); pairGone(save);
         /* An early guess can be that very thought. */
-        setHunch(was => was?.body === asked.old ? { ...was, body: text, old: asked.old } : was); })
+        setHunch(was => putRight(was, asked.old, text)); })
         .catch(() => setNotQuite(was => was && { ...asked, unsent: text }));
       return;
     }
@@ -2520,7 +2521,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const heardGuess = useRef(() => {});
   heardGuess.current = () => {
     if (hunchStep?.phase !== 'thinking') return;
-    if (hunchStep.closer) setHunch(was => was && { ...was, body: hunchStep.closer!, old: hunchStep.old });
+    if (hunchStep.closer) setHunch(was => putRight(was, hunchStep.old, hunchStep.closer!));
     setHunchStep(null);
   };
   const pollHunch = useCallback((notId: string | null, tries = 12) => {
@@ -2536,7 +2537,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
          the guess then took its place. */
       void fetchHunch({ profile: hunchProfile }).then(next => {
         if (run !== hunchPolls.current) return;
-        if (next && next.id !== notId) { if (guessRead.current) nextGuess.current = next; else { nextGuess.current = null; setHunch(next); setHunchStep(null); } return; }
+        if (next && (notId === null || newestGuess(next) !== null && newestGuess(next) !== notId)) { if (guessRead.current) nextGuess.current = next; else { nextGuess.current = null; setHunch(next); setHunchStep(null); } return; }
         if (!next && notId === null) setHunch(null);
         again();
       }).catch(again).finally(() => setHunchAsked(true));
@@ -2584,10 +2585,11 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     if (savedCount === 0) { countSeen.current = 0; return; }
     const grew = countSeen.current !== null && savedCount > countSeen.current;
     countSeen.current = savedCount;
-    pollHunch(hunchRef.current?.id ?? null, grew || hunchRef.current ? 12 : 1);
+    pollHunch(newestHunch.current, grew || hunchRef.current ? 12 : 1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hunchProfile, savedCount, Boolean(lead)]);
   const hunchRef = useRef(hunch); hunchRef.current = hunch;
+  const newestHunch = useRef<string | null>(null); newestHunch.current = newestGuess(heardHunch);
   /* A reading arriving ends the hunch: the reading is what the creature says. */
   useEffect(() => { if (lead) { hunchPolls.current += 1; setHunch(null); setHunchStep(null); } }, [lead]);
   const sendHunchCorrection = useCallback((text: string) => {
@@ -2595,7 +2597,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     if (!current || !hunchProfile) return;
     setHunchStep({ phase: 'thinking', old: current.body, closer: text });
     void orStalled(answerHunch(current.id, { answer: 'not_quite', correction: text }, { profile: hunchProfile }))
-      .then(() => { keepTyped(storageScope, `guess:${current.id}`, null); pollHunch(current.id, 24); })
+      .then(() => { keepTyped(storageScope, `guess:${current.id}`, null); pollHunch(newestHunch.current ?? current.id, 24); })
       .catch(() => setHunchStep(was => was && { phase: 'asking', old: current.body, unsent: text }));
   }, [hunchProfile, pollHunch, storageScope]);
   useEffect(() => {
@@ -6364,7 +6366,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       setImportRun(landed ? 'reading' : null); setImportLanded(landed > 0);
       /* AND ASK FOR THE HUNCH THE WAY A SAVE DOES, with its retries, however
          the count's own watcher saw these land. */
-      if (landed && !lead) pollHunch(hunchRef.current?.id ?? null);
+      if (landed && !lead) pollHunch(newestHunch.current);
       if (landed) importTimers.current.push(window.setTimeout(() => setImportRun(run => run === 'reading' ? null : run), IMPORT_READING_MS));
       /* THE ONE PHOTO THEY START WITH IS ANSWERED AS ONE THEY WRITE IS
          (2026-12-28): the bubble says Saved, looks, and says WAKA's thought
@@ -6440,7 +6442,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         if (pastedSave.current?.words !== words) pastedSave.current = { words, id: crypto.randomUUID() };
         landImported(await bringInWords(words, { profile: storageScope.profileId, requestId: pastedSave.current.id }));
         pastedSave.current = null;
-        if (!lead) pollHunch(hunchRef.current?.id ?? null);
+        if (!lead) pollHunch(newestHunch.current);
       },
       onSaves: () => openOverHome('saves'),
     } : undefined,

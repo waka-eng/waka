@@ -9,7 +9,7 @@
  * person files on a signal) and asks for the reading at once. Not quite keeps
  * what the person said instead and asks for a new hunch that honours it.
  */
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { Hono, type MiddlewareHandler } from "hono";
 import { z } from "zod";
 
@@ -71,7 +71,7 @@ export function createHunchRoutes(deps: HunchRouteDependencies = {}): Hono<AuthE
         // Stamped with the clock under the hunch lock: a run's answer mark is always earlier.
         .set(body.data.answer === "yes" ? { status: "affirmed", updatedAt: sql`clock_timestamp()` }
           : { status: "declined", correction: body.data.correction, updatedAt: sql`clock_timestamp()` })
-        .where(and(eq(hunches.id, id.data), eq(hunches.profileId, profileId), eq(hunches.status, "pending")))
+        .where(and(eq(hunches.id, id.data), eq(hunches.profileId, profileId), inArray(hunches.status, ["pending", "replaced"])))
         .returning({ id: hunches.id, body: hunches.body, inspirationIds: hunches.inspirationIds });
       if (!row) return null;
       if (body.data.answer === "yes") await enqueueTopOfMindRefresh(profileId, "manual", tx);

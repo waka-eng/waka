@@ -10,6 +10,7 @@ import { Hono } from 'hono';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
 import { loadHunchInput, readCurrentHunch, writeHunchForProfile } from './hunches.js';
+import { setLineReaction } from './line-reactions.js';
 import { createHunchRoutes } from '../routes/hunches.js';
 import type { AuthEnv } from './middleware.js';
 import type { HunchInput } from './model-provider.js';
@@ -243,5 +244,21 @@ describe('answering a hunch', () => {
     const [row] = await t.sql`SELECT id FROM hunches`;
     expect((await (await routed(stranger)).answer(row!.id, { answer: 'yes' })).status).toBe(409);
     expect((await t.sql`SELECT status FROM hunches`)[0]!.status).toBe('pending');
+  });
+});
+
+/* Found by walking twelve quiet days (2026-12-30): 🤔 said "a few days", and the guess stood there the next morning. */
+describe('a guess they are thinking over', () => {
+  it('gives its place at once to another that still holds, and comes back when its days are over', async () => {
+    const p = await person(), db = t.db as never;
+    const one = await save(p.profileId, 'A call I ask about twice.', null, new Date(Date.now() - 60_000)), two = await save(p.profileId, 'Her voice on the machine.');
+    await writeHunchForProfile(db, writer('A call you ask about twice is one to write down.', () => [one]), { profileId: p.profileId });
+    await writeHunchForProfile(db, writer('A voice goes first, so you hurry to keep it.', () => [two]), { profileId: p.profileId });
+    const said = await readCurrentHunch(db, p.profileId);
+    expect(said).toMatchObject({ body: 'A voice goes first, so you hurry to keep it.', newest: said!.id, others: [{ body: 'A call you ask about twice is one to write down.', inspirationIds: [one] }] });
+    await setLineReaction(db, { accountId: p.accountId, profileId: p.profileId, entryId: said!.id, line: said!.body, kind: 'think' });
+    expect(await readCurrentHunch(db, p.profileId), 'it stands there again').toMatchObject({ body: 'A call you ask about twice is one to write down.', newest: said!.id });
+    await t.sql`UPDATE line_reactions SET created_at = now() - interval '8 days'`; await t.sql`UPDATE hunches SET created_at = created_at - interval '8 days'`;
+    expect(await readCurrentHunch(db, p.profileId)).toMatchObject({ body: 'A voice goes first, so you hurry to keep it.' });
   });
 });

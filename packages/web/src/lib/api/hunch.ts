@@ -13,6 +13,8 @@ export interface ApiHunch { id: string; body: string; inspirationIds: string[]; 
   asks?: string[]; chatId?: string | null;
   /** What they felt at it (`line-reactions`). */
   reaction?: LineReaction | null;
+  /** Of the one the server would say: the newest one written, and the others that still hold; absent on an older server (`guess-turns`). */
+  newest?: string | null; others?: ApiHunch[];
   /** Home's own: the guess they put right, once no other came. `body` is then their words. */
   old?: string }
 
