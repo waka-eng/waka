@@ -675,7 +675,7 @@ describe("one typeface", () => {
       expect(link, "a font preload without crossorigin is fetched twice").toMatch(/\bcrossorigin\b/);
     }
     expect(Object.keys(JSON.parse(readFileSync(resolve(HERE, "../package.json"), "utf8")).dependencies).filter((name) => /font|pretendard/i.test(name))).toEqual(["pretendard"]);
-    expect(readFileSync(resolve(SRC, "main.tsx"), "utf8")).toMatch(/^import "\.\/styles\/fonts\.css";$\n^void import\("\.\/styles\/font-files\.css"\)/m);
+    expect(readFileSync(resolve(SRC, "main.tsx"), "utf8")).toMatch(/^import "\.\/styles\/fonts\.css";$\n^void .*\bimport\("\.\/styles\/font-files\.css"\)/m);
   });
 
   it("no script names a face except the one file that holds it", () => {

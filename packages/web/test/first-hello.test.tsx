@@ -3,7 +3,8 @@
  * app only when the app has drawn what was pressed.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6). `fetch`, which never answers, so nobody is signed in
- * while the page after the hello is read. Nothing of WAKA's own. jsdom stands in for the
+ * while the page after the hello is read. Nothing of WAKA's own; `helpers/whole-words` only puts
+ * every word in where the page after the hello is read. jsdom stands in for the
  * browser; it loads no fonts, so the letters are checked against the ranges the
  * sheet names. */
 // @vitest-environment jsdom
@@ -46,17 +47,17 @@ for (const [locale, whole] of [['en-US', en], ['ko-KR', ko]] as const) {
     const { host, done } = await drawn(<Hello onWay={() => undefined} />);
     expect(host.textContent).toContain(whole.onboardingBegin);
     expect(host.innerHTML).not.toContain('undefined');
-    expect(lacking(host.textContent!, first)).toEqual([]);
+    expect(lacking(host.textContent!, first), 'letters the hello lacks: run scripts/cut-hello.py').toEqual([]);
     await done();
   });
   it(`the page its press opens has its letters too (${locale})`, async () => {
-    await import('../src/lib/i18n/whole');
+    await import('./helpers/whole-words');
     const { RememberScreen } = await import('../src/components/onboarding/EntryScreens');
     const { AuthProvider } = await import('../src/lib/auth-context');
     vi.stubGlobal('fetch', () => new Promise(() => undefined));
     const { host, done } = await drawn(<MemoryRouter><AuthProvider><RememberScreen locale={locale} onBack={() => undefined} /></AuthProvider></MemoryRouter>);
     expect(host.textContent).toContain(whole.onboardingRememberAsk);
-    expect(lacking(host.textContent!, first, next)).toEqual([]);
+    expect(lacking(host.textContent!, first, next), 'letters the page after the hello lacks: name its sentence in NEXT and run scripts/cut-hello.py').toEqual([]);
     await done(); vi.unstubAllGlobals();
   });
 }
@@ -71,7 +72,34 @@ it('a press is kept, shown and not taken twice', async () => {
   await act(async () => begin.click()); await act(async () => begin.click());
   expect(went).toEqual(['account']);
   expect(begin.getAttribute('aria-busy')).toBe('true');
+  expect(begin.textContent).toBe(en.onboardingBegin); // still says what it is, and the lights stand in it
+  expect(begin.querySelectorAll('.chat-thinking-dots i')).toHaveLength(3);
+  expect(host.querySelectorAll('.chat-thinking-dots')).toHaveLength(1);
   for (const button of host.querySelectorAll<HTMLButtonElement>('button.onb-peb, button.onb-quiet')) expect(button.disabled).toBe(true);
+  await done();
+});
+
+it('says when what was pressed cannot be had, and tries the same way again', async () => {
+  const { Hello } = await import('../src/first-hello');
+  const went: string[] = [], { host, done } = await drawn(<Hello onWay={async (way) => { went.push(way); return false; }} />);
+  await act(async () => host.querySelector<HTMLButtonElement>('.onb-quiet')!.click());
+  expect(host.querySelector('[role="alert"]')!.textContent).toBe(en.notReached);
+  const act_ = host.querySelector<HTMLButtonElement>('.onb-peb--lit')!;
+  expect(act_.textContent).toBe(en.worldRetry); expect(act_.disabled).toBe(false);
+  await act(async () => act_.click());
+  expect(went).toEqual(['sign-in', 'sign-in']);
+  await done();
+});
+it('a press brought over a reload is pressed once, and is forgotten after', async () => {
+  const { carried, Hello } = await import('../src/first-hello');
+  sessionStorage.setItem('waka.hello.pressed', `account|${Date.now()}`);
+  const going = carried();
+  expect(going).toBe('account'); expect(carried()).toBeNull();
+  sessionStorage.setItem('waka.hello.pressed', `account|${Date.now() - 120_000}`);
+  expect(carried()).toBeNull();
+  const went: string[] = [], { host, done } = await drawn(<Hello going={going} onWay={(way) => { went.push(way); }} />);
+  expect(went).toEqual(['account']);
+  expect(host.querySelector('.onb-peb--lit')!.getAttribute('aria-busy')).toBe('true');
   await done();
 });
 

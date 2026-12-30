@@ -17,7 +17,8 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { fetchStill } from './api/still';
 import { readProfileText, writeProfileText, type ProfileStorageScope } from './profile-storage';
 
-const still = new Set<string>(), hears = new Set<() => void>();
+/** `another`: home goes on, and asks for more of theirs another day. */
+const still = new Set<string>(), another = new Set<string>(), hears = new Set<() => void>();
 /** The newest question of each: only its answer counts. */
 const newest = new Map<string, number>(), waiting = new Set<string>(), heardAt = new Map<string, number>();
 const NOT = 'still:no';
@@ -30,7 +31,9 @@ const tell = () => hears.forEach(hear => hear());
 const hear = (on: () => void) => { hears.add(on); return () => { hears.delete(on); }; };
 
 /** What the server said. Late, if home had stood too long by then. */
-export function heardStill(profile: string, is: boolean, since: number | null = null): void {
+export function heardStill(profile: string, said: boolean | 'later', since: number | null = null): void {
+  const is = said === true;
+  if (said === 'later') another.add(profile); else another.delete(profile);
   waiting.delete(profile); late.delete(profile); heardAt.set(profile, Date.now());
   if (!is) still.delete(profile);
   else if (!still.has(profile) && since !== null && Date.now() - since > WAIT_MS) late.add(profile);
@@ -58,15 +61,16 @@ export const stillUnheard = (scope: ProfileStorageScope | null | undefined): boo
   Boolean(scope) && (late.has(scope!.profileId) || waiting.has(scope!.profileId) && readProfileText(scope!, NOT) !== '1');
 /** Something just read may bear on it (`still` of a save's or a talk's answer): asked, and not more than once a while. */
 export function mayBeStill(profile: string): void { if (!still.has(profile) && !waiting.has(profile) && Date.now() - (heardAt.get(profile) ?? 0) > 2_000) askStill(profile); }
-export function forgetStill(): void { still.clear(); newest.clear(); waiting.clear(); heardAt.clear(); late.clear(); tell(); }
+export function forgetStill(): void { still.clear(); another.clear(); newest.clear(); waiting.clear(); heardAt.clear(); late.clear(); tell(); }
 
 type Place = { open: unknown; conversationId: unknown; compose: boolean; sharePrinciple: boolean; principleId: unknown; inspirationId: string | null };
 export const homePlace = (view: Place | null): string | null =>
   view?.open || view?.conversationId || view?.compose || view?.sharePrinciple || view?.principleId ? null : view?.inspirationId ?? 'home';
-/** `at`: where on home they are, or null with something over it. `held`: never answered on this device, so what asks is not shown and then taken away. */
-export function useStillDays(scope: ProfileStorageScope | null, at: string | null): { still: boolean; held: boolean } {
+/** `more`: more of theirs may be asked for. Not before the server has said so on this visit.
+    `at`: where on home they are, or null with something over it. `held`: never answered on this device, so what asks is not shown and then taken away. */
+export function useStillDays(scope: ProfileStorageScope | null, at: string | null): { still: boolean; held: boolean; more: boolean } {
   const profile = scope?.profileId ?? null;
-  const is = useSyncExternalStore(hear, () => profile !== null && still.has(profile)), heard = useSyncExternalStore(hear, () => profile !== null && heardAt.has(profile));
+  const is = useSyncExternalStore(hear, () => profile !== null && still.has(profile)), heard = useSyncExternalStore(hear, () => profile !== null && heardAt.has(profile)), more = useSyncExternalStore(hear, () => profile !== null && heardAt.has(profile) && !another.has(profile));
   const knownNot = readProfileText(scope, NOT) === '1', [waited, setWaited] = useState<string | null>(null);
   useEffect(() => { const no = !is && !(scope && late.has(scope.profileId)); if (heard && scope && no !== knownNot) writeProfileText(scope, NOT, no ? '1' : ''); }, [heard, is, knownNot, scope]);
   useEffect(() => {
@@ -81,5 +85,5 @@ export function useStillDays(scope: ProfileStorageScope | null, at: string | nul
     document.addEventListener('visibilitychange', ask);
     return () => { document.removeEventListener('visibilitychange', ask); lookedAway(profile); };
   }, [profile, at]);
-  return { still: is, held: profile !== null && !heard && !knownNot && waited !== profile };
+  return { still: is, more, held: profile !== null && !heard && !knownNot && waited !== profile };
 }

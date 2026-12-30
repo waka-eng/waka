@@ -154,7 +154,8 @@ import { usePageMenu } from '../lib/page-menu';
 import { HomeActionIcon } from '../components/HomeActionIcon';
 import { HomeBar } from '../components/HomeBar';
 import { ReadingChanges } from '../components/ReadingChanges';
-import { shareIsDone, sharedText, sharesWaiting, takeSharesIn, type WaitingShare } from '../lib/shares-waiting';
+import { shareIsDone, sharedText, sharesWaiting, type WaitingShare } from '../lib/shares-waiting';
+import { takeSharesIn } from '../lib/shares-come-in';
 import { SharedPictures, readSharedOffer } from '../components/SharedPictures';
 import { inspirationShareTarget, type ShareTarget } from '../lib/share-target';
 import { type CreatureSpot } from '../components/CrossingCompanion';
@@ -1573,7 +1574,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   /* THEY SAID, OR SAVED, THAT THEY DO NOT WANT TO LIVE (2026-12-29; `lib/still-days`): that day and the
      next, home asks for nothing, offers nothing and plays no game. A thought may stand, with nothing
      under it, and WAKA says one thing, that it is here: under itself, or in the bubble when that is free. */
-  const { still: saysHere, held: stillHeld } = useStillDays(atWall.kind === 'self' ? storageScope : null, homePlace(viewNavigation.view));
+  const { still: saysHere, held: stillHeld, more: mayAskForMore } = useStillDays(atWall.kind === 'self' ? storageScope : null, homePlace(viewNavigation.view));
   /** Nothing that asks or offers is shown: it is so, or it is not known yet on this device. */
   const stillDays = saysHere || stillHeld;
   /* Then a line that gives them something to do stands aside, for a plain one of the same reading or for none. */
@@ -6267,7 +6268,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const lineBackShown = lineBack && readingPlaceFree && atNowView ? lineBack.id : null;
   const wasSaid = useRef(before.wasSaid); wasSaid.current = before.wasSaid;
   useEffect(() => lineBackShown ? whenInFront(SAID_MS, () => wasSaid.current()) : undefined, [lineBackShown]);
-  const askToImport = importSetAside || saveUnderway || lineBack || stillDays ? false : !importAnsweredHere && !importRun && phase === 'ready' && atWall.kind === 'self' && !standingAsAgent &&
+  const askToImport = importSetAside || saveUnderway || lineBack || stillDays || !mayAskForMore ? false : !importAnsweredHere && !importRun && phase === 'ready' && atWall.kind === 'self' && !standingAsAgent &&
     !offline && Boolean(storageScope) && savedCount !== null && savedCount < FEW_SAVES &&
     /* A READING OR A HUNCH IS ALREADY WHAT THE BUBBLE IS FOR: the ask waits
        behind them, since the reading is the product and the ask only hurries
@@ -7489,6 +7490,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
     setPromptChoice(promptChoiceRef.current);
     setCharSay('');
   }, [newestStands, charSay, promptScope, say, setCharSay]);
+  /* COME BACK TO, WHAT IS SAID IS ASKED ABOUT AGAIN: a reader may have judged one of them since. */
+  useEffect(() => {
+    const look = () => { if (document.visibilityState === 'visible') kept.changed(''); };
+    document.addEventListener('visibilitychange', look);
+    return () => document.removeEventListener('visibilitychange', look);
+  }, [kept.changed]);
   const heardMoment = savedUp ? visibleInspiration?.moment ?? null : null;
   /* With no network nothing is being looked for, and it does not say so. */
   const keptMoment = (offline || networkGone) && heardMoment?.kind === 'looking' ? null : heardMoment;
@@ -7504,8 +7511,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /* ═══ WAKA HEARD (2026-12-29; `lib/own-words`) ═══ On a person's first three,
      before and unless anything better is said: "Saved" stood alone for nine
      seconds, and then asked for one more. Words of pain are never shown back, on
-     any of them: that is "Saved" and nothing else. */
-  const hurts = useMemo(() => Boolean(savedUp && visibleInspiration && isHard(visibleInspiration.own)), [savedUp, visibleInspiration?.id, visibleInspiration?.own]);
+     any of them: that is "Saved" and nothing else. Which are, the lists know at once and
+     the server a moment later (`quiet`), and then they go. */
+  const hurts = useMemo(() => Boolean(savedUp && visibleInspiration && (visibleInspiration.quiet || isHard(visibleInspiration.own))), [savedUp, visibleInspiration?.id, visibleInspiration?.own, visibleInspiration?.quiet]);
   const theirWords = useMemo(() => savedUp && visibleInspiration && atWall.kind === 'self' ? { hard: hurts, words: ownWords(visibleInspiration.own) } : null, [savedUp, visibleInspiration?.id, visibleInspiration?.own, hurts, atWall.kind]);
   const nothingBetter = !keptMoment || keptMoment.kind === 'looking';
   const saysQuietly = Boolean(theirWords?.hard) && nothingBetter;
