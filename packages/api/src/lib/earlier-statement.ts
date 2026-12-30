@@ -159,12 +159,12 @@ export async function putRight(db: Db, profileId: string, standing: readonly str
 
 /** The principles they put first, of those they said yes to: declared, in their own words, or answered. One WAKA
     wrote before it asked was never said yes to, and one in conflict with another is not held. */
-export async function confirmedPrinciples(db: Db, profileId: string, standing: readonly string[], said: readonly string[], stands?: string): Promise<Array<{ id: string; statement: string }>> {
+export async function confirmedPrinciples(db: Db, profileId: string, standing: readonly string[], said: readonly string[], stands?: string, kept: readonly string[] = []): Promise<Array<{ id: string; statement: string }>> {
   const rows = await db.select({ id: principles.id, statement: principles.statement }).from(principles)
     .where(and(eq(principles.profileId, profileId), eq(principles.state, 'held'), personalPrincipleReadable(profileId, PRINCIPLE_MIN_SIGNALS),
       sql`(${principles.lockedAt} IS NOT NULL OR ${principles.origin} = 'declared' OR (${principles.heldSince} IS NOT NULL AND ${principles.createdAt} >= ${PRINCIPLE_ASK_SINCE}::timestamptz))`))
     .orderBy(asc(principles.rank), asc(principles.id)).limit(20);
-  return eachNew(rows, row => row.statement, standing, said, PRINCIPLES_OFFERED, [rows.find(row => row.id === stands)]);
+  return eachNew(rows, row => row.statement, standing, said, PRINCIPLES_OFFERED, [...new Set([stands, ...kept])].map(id => rows.find(row => row.id === id)));
 }
 
 /** The patterns that stand first on their device, or that a reaction keeps, when no question of the reading rests on them any more. */
