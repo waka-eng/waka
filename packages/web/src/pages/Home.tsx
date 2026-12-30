@@ -2671,7 +2671,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const profileNow = useRef(storageScope?.profileId); profileNow.current = storageScope?.profileId;
   const didNotGo = (asked: NonNullable<typeof notQuite>, text: string) => { if (profileNow.current !== storageScope?.profileId) return;
     const here = notQuiteRef.current?.entryId === asked.entryId, back = () => setNotQuite({ ...asked, unsent: text });
-    if (here && promptChoiceRef.current.kind === 'reading') { back(); return; }
+    if (here && promptChoiceRef.current.kind === 'reading' && !charSayRef.current) { back(); return; }
     if (here) setNotQuite(null);
     setNotGone({ profile: storageScope?.profileId, about: asked.entryId, back }); };
   const bringBack = notGone && !notQuite && !hunchStep && notGone.profile === storageScope?.profileId ? () => { setCharSay(''); setNotGone(null); notGone.back(); } : undefined;
@@ -2860,7 +2860,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
       .then(() => { keepTyped(storageScope, `guess:${current.id}`, null); pollHunch(newestHunch.current ?? current.id, 24); })
       .catch(() => {
         const back = () => { if (hunchRef.current?.id === current.id) setHunchStep({ phase: 'asking', old: current.body, unsent: text }); };
-        if (promptChoiceRef.current.kind === 'reading') { setHunchStep(was => was && { phase: 'asking', old: current.body, unsent: text }); return; }
+        if (promptChoiceRef.current.kind === 'reading' && !charSayRef.current) { setHunchStep(was => was && { phase: 'asking', old: current.body, unsent: text }); return; }
         setHunchStep(null); setNotGone({ profile: hunchProfile, about: current.id, back });
       });
   }, [hunchProfile, pollHunch, storageScope]);
