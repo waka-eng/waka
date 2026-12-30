@@ -9474,9 +9474,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /** Its one way on: the chat that stands on it, else their next question about
       it, which a press answers at once. None written yet: WAKA asks, as before. */
   const principleAsk = (pr: ApiPrinciple): LineContent["ask"] => {
-    const chat = chatOnSubject(storageScope?.profileId, pr.id, pr.chatId), said = askBeyond(pr.statement, pr.asks);
+    const chat = chatOnSubject(storageScope?.profileId, pr.id, pr.chatId);
     if (chat) return goOn(chat);
-    if (said) return { said, label: say("worldAskHear"), run: () => chatOnPrinciple(pr, said), about: aboutPrinciple(pr) };
     return askUnder(pr.statement, pr.asks, next => chatOnPrinciple(pr, next), aboutPrinciple(pr)) ?? { label: say("worldPrincipleTalk"), run: () => chatOn({}, pr.id) };
   };
   /** Where a yes leads: the day of theirs that went another way, else the principle's one way on. */
@@ -9484,8 +9483,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
     if (offline) return null;
     const pr = principleRows.find(row => row.id === asked.id) ?? asked, against = strainingSave(pr, principleSaves(pr, principleSaveCard));
     if (against) return { of: say("worldPrincipleAnotherWay"), says: against.words, row: { label: say("worldPrincipleSideBySide"), run: () => openLine(principleLine(pr)) } };
-    const next = principleAsk(pr)!;
-    return { says: next.said ?? pr.statement, row: { label: next.label, chat: true, run: next.run } };
+    /* In the bubble the question is what is said, so what is pressed under WAKA says what a press gives. */
+    const next = principleAsk(pr)!, theirs = chatOnSubject(storageScope?.profileId, pr.id, pr.chatId) ? null : askBeyond(pr.statement, pr.asks);
+    return { says: theirs ?? pr.statement, row: { label: theirs ? say("worldAskHear") : next.label, chat: true, run: next.run } };
   };
   const principleLine = (pr: ApiPrinciple, beside?: { above?: string; below?: string }): LineContent => {
     const move = (past: string) => { movePrinciple(pr.id, past); viewNavigation.closePrinciple(); };
@@ -12166,7 +12166,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                                 Yes / Not really already make it a question.
                                 Founder, 2026-11-12: "strip all unnecessary descriptive text across the experience". */}
                             <span className="jar-char-bubble-of">{say('worldPrincipleAsk')}</span>
-                            <span className="jar-char-bubble-reading"><BreathWords text={tentativeClaim.statement} /></span>
+                            <AskWords text={tentativeClaim.statement} locale={locale} from={pageFrom(claimLine(tentativeClaim))} />
                             <BubbleActs>
                               <button type="button" className="jar-char-bubble-act" disabled={answering}
                                 onClick={() => { void answerTentative(tentativeClaim, 'true'); }}>{say('worldBubbleYes')}</button>

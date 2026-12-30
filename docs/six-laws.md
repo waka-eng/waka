@@ -5691,6 +5691,15 @@ work.** It now says it is looking only while something of theirs is being read, 
 it. It's safe with me.", the same after every save, asking for nothing. **Held by** `home-reading-state`. **Look next** at
 any "-고 있어요" that no job stands behind.
 
+### Law 4, again: a question of theirs has one shape, and so has "Is this you?" (2026-12-30)
+
+On a principle's page the question they might ask next was plain words over "답 들어보기"; on a line's, a pair's and an
+inspiration's it was the button. And one of the three bubbles that ask "내 얘기 같아요?" had words that opened nothing.
+**The class: a shape made for one screen after the others had theirs.** On a page the question is the button. In a bubble
+the question is what WAKA says, so the button under it says what a press gives. All three askings open what the sentence
+came from. **Held by** `home-navigation`, `home-line-held`, `principle-question-home`. **Look next** at a page with two
+lines of words where the others have one.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

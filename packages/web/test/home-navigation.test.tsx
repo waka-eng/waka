@@ -661,8 +661,8 @@ it('an open principle asks one thing, and every act is behind its ⋯',async()=>
   expect(disputePrinciple).toHaveBeenCalledWith('principle-one','3',VIEWER_ID);
 });
 /* ITS NEXT QUESTION, WRITTEN AHEAD (2026-12-28), as a line's page has. The
-   question is shown as what they would say; the row says what a press gives. */
-it('an open principle shows their next question over a row that says what it gives, and one already talked about goes on',async()=>{
+   question is the row itself, as on every other page (2026-12-30; it had stood over a second line of words). */
+it('an open principle shows their next question as its one row, and one already talked about goes on',async()=>{
   for(const locale of ['en-US','ko-KR'] as const)expect(t(locale,'worldAskHear')).not.toMatch(/[?？]$/);
   const held={...principleState.rows[0]!,asks:['Should thought have room?','Who gets the empty hour?'],statement:'Thought should have room.'} as ApiPrinciple;
   principleState.rows=[held];
@@ -670,15 +670,14 @@ it('an open principle shows their next question over a row that says what it giv
   const page=()=>principlePage()!,row=()=>page().querySelector<HTMLButtonElement>('.waka-line-ask')!;
   for(const at of ['/principles/principle-one','/?open=line&line=principle-one']){
     await navigate(at);
-    expect(page().querySelector('.waka-line-next')?.textContent,'the principle again in other words').toBe('Who gets the empty hour?');
-    expect(page().querySelectorAll('.waka-line-next')).toHaveLength(1);
-    expect(row().textContent).toBe('Hear the answer');
+    expect(row().textContent,'the principle again in other words').toBe('Who gets the empty hour?');
+    expect(page().querySelectorAll('.waka-line-asks button')).toHaveLength(1);
   }
   await act(async()=>row().click());await settle();
   expect(location.pathname+location.search,'no chat opened').toContain('new');
   principleState.rows=[{...held,chatId:'33333333-3333-4333-8333-333333333333'}];
   world.unmount();world=await mountWorld(FACTS,{routerTools:<RouterTools/>});await settle();await navigate('/principles/principle-one');
-  expect(page().querySelector('.waka-line-next')).toBeNull();expect(row().textContent).toBe('Keep talking');
+  expect(row().textContent).toBe('Keep talking');
   await act(async()=>row().click());await settle();expect(location.pathname+location.search).toContain('33333333-3333-4333-8333-333333333333');
 });
 it('takes back a sentence they wrote only after it is asked in place, and Cancel is a no',async()=>{

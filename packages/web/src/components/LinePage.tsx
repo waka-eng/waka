@@ -49,9 +49,7 @@ export interface LineContent {
   /** The inspirations it was said of, the earliest first. */
   saves: readonly GroundSaveCard[];
   /** The person's own next question, or going on with the chat that stands. */
-  ask?: { label: string; run: () => void; /** What the chat it opens stands on, bound while the page is read (`opening-ahead.ts`). */ about?: OpeningSelection;
-    /** Their next question, shown over the row, which then says what a press gives (a principle, 2026-12-28). */
-    said?: string };
+  ask?: { label: string; run: () => void; /** What the chat it opens stands on, bound while the page is read (`opening-ahead.ts`). */ about?: OpeningSelection };
   /** ANOTHER OF THEIRS BESIDE THIS ONE (founder, 2026-12-29), when a line about
       the two is already written. It is then the page's row, and `ask` is the
       first thing behind the ⋯: one press that shows them something of theirs
@@ -113,7 +111,7 @@ export function LinePage({ content, arrives, locale, asking, gesture = null, onO
   }, [id]);
   /** A second press meant for "another" never lands on what took its place. */
   const settled = (run: () => void) => () => { if (!arriving.current) run(); };
-  const ask = content?.beside && !content.ask?.said ? undefined : content?.ask, held = content?.beside && !ask && content.ask ? [{ first: true, label: content.ask.label, run: content.ask.run, disabled: asking }] : [];
+  const ask = content?.beside ? undefined : content?.ask, held = content?.beside && !ask && content.ask ? [{ first: true, label: content.ask.label, run: content.ask.run, disabled: asking }] : [];
   const more: readonly LineAct[] = content?.field ? [] : content && edit ? [
     ...(content.acts ?? []).filter(act => act.first),
     { label: say('worldEditWording'), run: () => setEditing({ text: content.line, details: edit }) },
@@ -155,7 +153,6 @@ export function LinePage({ content, arrives, locale, asking, gesture = null, onO
           under them, and where they are taller than the window they scroll over it. */}
       {content && !content.field && !content.first && froms ? <div className="waka-line-made">{stem}{said}</div> : null}
       {content?.confirm && !content.field ? <div className="waka-line-asks">{content.confirm}</div> : !content?.field && content && (ask || content.beside || content.aside) ? <div className="waka-line-asks">
-        {ask?.said ? <p className="waka-line-next" lang={textLang(ask.said)}>{ask.said}</p> : null}
         {ask ? <button key="ask" type="button" className="waka-line-ask" lang={textLang(ask.label)} data-invites="chat" disabled={asking} onClick={settled(ask.run)}>{ask.label}</button>
           : content.beside ? <button key="beside" type="button" className="waka-line-ask" data-beside="" onClick={settled(() => { pressed.current = true; content.beside!(); })}>{say('worldLineBeside')}</button> : null}
         {content.aside ? <button type="button" className="waka-line-aside" onClick={content.aside.run}>{content.aside.label}</button> : null}

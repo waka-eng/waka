@@ -9455,8 +9455,6 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 .waka-line-old { max-width: 100%; margin-bottom: var(--sp-12); color: var(--ink-label); font-family: var(--waka-face); font-size: var(--t-ui); line-height: 1.4; text-align: center; text-wrap: balance; overflow-wrap: anywhere; }
 .waka-line-asks { flex: none; display: grid; justify-items: center; gap: var(--sp-4); padding: var(--sp-12) 0; }
 .waka-line-ask { box-sizing: border-box; max-width: 100%; min-height: var(--sp-44); margin: 0; padding: var(--ask-pad); border: 0; border-radius: var(--save-card-r); background: none; box-shadow: var(--ask-ring); color: var(--ink); font-family: var(--waka-face); font-size: var(--t-ui); line-height: 1.4; text-align: center; text-wrap: balance; cursor: pointer; }
-/* Their next question about a principle, in its own words; the row under it says what a press gives. */
-.waka-line-next { margin: var(--sp-6); color: var(--ink); font-family: var(--waka-face); font-size: var(--t-ui); line-height: 1.4; text-align: center; text-wrap: balance; }
 .waka-line-aside { min-height: var(--sp-44); margin: 0; padding: 0 var(--sp-16); border: 0; background: none; color: var(--ink-label); font-family: var(--waka-face); font-size: var(--t-ui); cursor: pointer; }
 .waka-line-aside:hover { color: var(--ink); }
 :is(.waka-line-ask, .waka-line-aside):focus-visible { outline: 2px solid var(--ink) !important; outline-offset: 2px; }
