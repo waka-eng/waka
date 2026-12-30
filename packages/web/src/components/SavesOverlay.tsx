@@ -95,7 +95,7 @@ import { anotherAccountHere } from "../lib/whose-session";
 import { finishInspirationDelete, readAfterInspirationDeletes, trackInspirationDelete } from '../lib/pending-inspiration-deletes';
 import { textLang } from "../lib/text-lang";
 import { wordsCanStand } from "../lib/note-words";
-import { useListFilters, useListScroll, type ListViewState } from '../lib/list-view-state';
+import { useListFilters, useListScroll, useNothingFound, type ListViewState } from '../lib/list-view-state';
 import { forgetFilmPick, useFilmIsThere } from '../lib/season-film';
 import { forgetCardLine } from '../lib/waka-card';
 import { useArchiveSearch } from '../lib/use-archive-search';
@@ -1393,6 +1393,7 @@ export function SavesOverlay({ cohort, broadcast, canReview, onRelevanceChanged,
     if (searching) return search.rows.filter(row => !hiddenSearchIds.has(row.id));
     return rows.filter((row) => !needle || row.preview.toLowerCase().includes(needle));
   }, [searching, search.rows, hiddenSearchIds, rows, needle]);
+  useNothingFound(memory, searching && search.phase === 'ready' && shown.length === 0);
   const foundRows = useMemo(() => {
     const near = new Set(search.meaning), of = (how: 'time' | 'words' | undefined) => shown.filter(row => row.foundBy === how && !near.has(row.id));
     const byId = new Map(shown.map(row => [row.id, row]));
