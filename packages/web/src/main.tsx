@@ -137,6 +137,7 @@ const WakaCard = import.meta.env.VITE_WAKA_CARD === "1" ? lazy(() => import("./p
 /* While somebody else holds the phone their card stands in front of every address. */
 const InFront = import.meta.env.VITE_WAKA_CARD === "1" ? CardGate : React.Fragment;
 const FilmTry = import.meta.env.VITE_FILM_TRY === "1" ? lazy(() => import("./pages/FilmTry")) : null;
+const SecretTry = import.meta.env.VITE_WAKA_SECRET === "1" ? lazy(() => import("./pages/SecretTry")) : null;
 const HomeScreen = lazy(() => import("./pages/HomeScreen"));
 const WelcomePage = lazy(() => import("./components/onboarding/Welcome").then((module) => ({ default: module.Welcome })));
 const PublicProfilePage = lazy(() => import("./pages/PublicProfile"));
@@ -348,6 +349,7 @@ if (returnPageAttempt() !== null) {
           {SeasonFilm ? <Route path="/season-film" element={<RequireAuth><SurfaceBoundary surface="the film of a season"><Suspense fallback={<LoadingHome />}><SeasonFilm /></Suspense></SurfaceBoundary></RequireAuth>} /> : null}
           {WakaCard ? <Route path="/card" element={<RequireAuth><SurfaceBoundary surface="their card"><Suspense fallback={<LoadingHome />}><WakaCard /></Suspense></SurfaceBoundary></RequireAuth>} /> : null}
           {FilmTry ? <Route path="/season-film/try" element={<SurfaceBoundary surface="trying the film on this phone"><Suspense fallback={<LoadingHome />}><FilmTry /></Suspense></SurfaceBoundary>} /> : null}
+          {SecretTry ? <Route path="/secret/try" element={<SurfaceBoundary surface="trying the secret on this phone"><Suspense fallback={<LoadingHome />}><SecretTry /></Suspense></SurfaceBoundary>} /> : null}
           <Route path="/week" element={<RequireAuth cohortPlace><SurfaceBoundary surface="the week"><Suspense fallback={<LoadingHome />}><Week /></Suspense></SurfaceBoundary></RequireAuth>} />
           <Route path="/together" element={<RequireAuth><SurfaceBoundary surface="together"><Suspense fallback={<LoadingHome />}><Together /></Suspense></SurfaceBoundary></RequireAuth>} />
           <Route path="/together/c/:groupId" element={<RequireAuth><SurfaceBoundary surface="together"><Suspense fallback={<LoadingHome />}><Together view="home" /></Suspense></SurfaceBoundary></RequireAuth>} />

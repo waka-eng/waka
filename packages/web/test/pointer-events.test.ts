@@ -123,6 +123,8 @@ const MUST_TAKE_A_PRESS: ReadonlyArray<readonly [string, string, readonly string
   /* AN INTRODUCTION ON HOME (2026-11-29): the pool and the guest are light,
      the pebbles under them (Say hello, Not now, Start a chat, Done) are not. */
   ["claims.css", ".waka-intro-scene", ["waka-intro-acts", "waka-intro-done"]],
+  /* WAKA'S SECRET (2026-12-30): "here, together" is a line; the way back is pressed. */
+  ["claims.css", ".waka-secret-foot", ["waka-secret-back"]],
   [
     "claims.css",
     ".waka-corners",

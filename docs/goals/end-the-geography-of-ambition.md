@@ -74,5 +74,11 @@ Never as measures: time in the app, days in a row, number of saves.
   the week of January 23 shows the lines are true of those four and nobody else.
 - 2026-12-29: **the card**: a code held up by WAKA; both say yes; one question for these
   two. Its questions are being written first.
+  - KEPT FOR THE YES (2026-12-30): when two people have each said yes to the other's card,
+    each phone shows half of one huge WAKA, an eye each, and laid side by side the two wink
+    together. It came out of drawing WAKA's secret, and was the best thing two phones can do
+    next to each other; it is not used there, because it belongs to two people who chose each
+    other. The body can already do it: `grow` in `packages/web/src/character/shapes.ts`, moved
+    half a screen aside. Which half a phone shows follows from who held up the code.
 - 2026-12-29, decided (the founder: "go ahead with ur rec for all"): a speaker's words
   leave the program only where that speaker agreed beforehand.

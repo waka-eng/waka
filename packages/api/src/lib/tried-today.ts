@@ -11,6 +11,7 @@ import { conversations } from '../db/index.js';
 import { openingSubjectHash } from './chat-openings.js';
 import { listedConversation } from './conversation-stands.js';
 import type { getDb } from './db.js';
+import { talkNotTender } from './tender.js';
 
 const RECENT_MS = 48 * 3_600_000;
 /** The press and the talk can reach the server the other way round. */
@@ -24,14 +25,15 @@ export async function triedToday(db: Pick<ReturnType<typeof getDb>, 'select'>, p
   /* A guess and a pattern are filed as a guess, a line as a line. */
   const hashes = (body: string) => [openingSubjectHash('top_of_mind_entry', '', body), openingSubjectHash('hunch', '', body)];
   const since = new Date(Math.min(...recent.map(row => row.at.getTime())) - TOGETHER_MS);
-  const rows = await db.select({ id: conversations.id, hash: conversations.subjectHash, at: conversations.createdAt,
+  const rows = await db.select({ id: conversations.id, hash: conversations.subjectHash, at: conversations.createdAt, sayable: talkNotTender(profileId),
     said: sql<string[]>`ARRAY(SELECT left(m.content, 400) FROM conversation_messages m WHERE m.profile_id = ${profileId}::uuid AND m.conversation_id = "conversations"."id" AND m.role = 'user' ORDER BY m.position LIMIT ${LOOKED_THROUGH})` })
     .from(conversations).where(and(listedConversation(profileId), gte(conversations.createdAt, since), inArray(conversations.subjectHash, recent.flatMap(row => hashes(row.body)))))
     .orderBy(desc(conversations.createdAt), desc(conversations.id)).limit(40);
   for (const { body, at } of recent) for (const row of rows) {
     if (found.has(body) || !hashes(body).includes(row.hash ?? '') || row.at.getTime() < at.getTime() - TOGETHER_MS) continue;
     const chose = whatTheyChose(row.said);
-    if (chose) found.set(body, { id: row.id, ...chose });
+    /* Begun on something WAKA leaves alone (`tender.ts`), it leads to the talk and says none of it, as one that turned hard. */
+    if (chose) found.set(body, { id: row.id, said: row.sayable ? chose.said : null });
   }
   return found;
 }

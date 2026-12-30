@@ -23,7 +23,7 @@ export interface BubbleRow { label: string; run: () => void; at?: 'from' | 'talk
  * REPLACES the question with ⋯ at its end and the cards it opened (earlier
  * the same day), the accordion before that, and the row of words before that.
  */
-export function ReadingBubbleText({ text, old, locale, row, page, onWhole, picture }: {
+export function ReadingBubbleText({ text, old, locale, row, page, onWhole, still, picture }: {
   picture?: ToPicture;
   text: string; locale: SupportedLocale; row?: BubbleRow;
   /** The line they put right, crossed out over `text`, which is their own words. */
@@ -33,6 +33,8 @@ export function ReadingBubbleText({ text, old, locale, row, page, onWhole, pictu
   page?: BubbleRow;
   /** A line with no row of its own, too long for its slot: opens the whole of it. */
   onWhole?: () => void;
+  /** Nothing stands under WAKA in these days (`still-days`): the words themselves open the whole. */
+  still?: boolean;
 }) {
   const words = useRef<HTMLSpanElement>(null);
   /* MORE BELOW, SAID IN LIGHT (founder, 2026-12-10). A read taller than its
@@ -53,7 +55,7 @@ export function ReadingBubbleText({ text, old, locale, row, page, onWhole, pictu
     if (node.firstElementChild) observer?.observe(node.firstElementChild);
     return () => { node.removeEventListener('scroll', check); observer?.disconnect(); };
   }, [text, old]);
-  const shown: BubbleRow | undefined = row ?? (onWhole && moreBelow ? { label: t(locale, 'worldLineWhole'), run: onWhole } : undefined);
+  const shown: BubbleRow | undefined = row ?? (onWhole && moreBelow ? { at: still ? 'words' : undefined, label: t(locale, 'worldLineWhole'), run: onWhole } : undefined);
   const opens = page?.run ?? (shown && !shown.disabled ? shown.run : undefined);
   /* What stands under WAKA says where the words go, unless it goes to the chat, or nothing does. */
   const own = page && shown?.chat ? page : shown?.at === 'words' ? shown : undefined;

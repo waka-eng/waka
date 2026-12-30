@@ -175,8 +175,8 @@ export function WeekSaid({ cohortId, profileId, locale, first = null, from = fal
     <>
     <div className="waka-ground-hero waka-ground-hero--ready waka-week-hero" data-week-said={line} style={{ ["--charge" as string]: 1, ["--being" as string]: `${CREATURE_PRESENT + 2}px` }}>
       {known ? <div className="jar-char-bubble-body waka-ground-bubble waka-week-says" hidden={!says} aria-busy={waiting}>
-        {waiting ? (
-          <span className="jar-pick-wait" role="status" data-reading-now><span className="chat-thinking-dots" aria-hidden="true"><i /><i /><i /></span><span className="sr-only">{say("backWeekReading")}</span></span>
+        {waiting ? ( /* no sentence stands over the lights, so they are what is said, not a foot under a line (2026-12-30) */
+          <span className="jar-char-bubble-reading jar-char-bubble-thinking" role="status" data-reading-now><span className="chat-thinking-dots" aria-hidden="true"><i /><i /><i /></span><span className="sr-only">{say("backWeekReading")}</span></span>
         ) : line === "ask" ? (
           <span className="waka-ask waka-ask--bubble" data-reading>
             {ask === "too_few" || ask === "unavailable" ? <span className="jar-char-bubble-reading" role="status" data-reading-wait>{say(ask === "too_few" ? "backWeekTooFew" : "backWeekLater")}</span> : null}

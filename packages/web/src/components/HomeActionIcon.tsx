@@ -92,7 +92,9 @@ export function HomeActionIcon({kind,className}:{kind:'home'|'saves'|'capture'|'
       /* `camera`, `paste`, `link` AND `quote` ARRIVED 2026-11-30 with the
          dump-anything page: its tool row and its "/" menu. */
       :kind==='camera'?<><path d="M4.5 8.5A1.5 1.5 0 0 1 6 7h2.2l1.4-2h4.8l1.4 2H18a1.5 1.5 0 0 1 1.5 1.5V17a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 17z"/><circle cx="12" cy="12.6" r="3.2"/></>
-      :kind==='paste'?<><rect x="6" y="5" width="12" height="15" rx="1.8"/><path d="M9.5 5V3.8h5V5"/><path d="M9 11h6M9 14.5h4"/></>
+      /* PASTE IS A SHEET COMING OFF THE BOARD (2026-12-30), the shape phones use for it. A board with two
+         lines read as a page of words at 20px, once it stood without its own word beside it. */
+      :kind==='paste'?<><path d="M9 19H6.3a1.8 1.8 0 0 1-1.8-1.8V6.3a1.8 1.8 0 0 1 1.8-1.8H8M13.5 4.5h1.7A1.8 1.8 0 0 1 17 6.3V8"/><rect x="8" y="3" width="5.5" height="3.2" rx="1.2"/><rect x="11.5" y="10.5" width="8.5" height="10.5" rx="1.6"/></>
       :kind==='link'?<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>
       :kind==='expand'?<path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/>
       :kind==='quote'?<path d="M7 7h4v6H5V9a2 2 0 0 1 2-2zM15 7h4v6h-6V9a2 2 0 0 1 2-2z"/>

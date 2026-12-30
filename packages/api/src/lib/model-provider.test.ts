@@ -223,7 +223,7 @@ describe("extractSignalCandidates", () => {
 
     await expect(
       createGeminiModelProvider().extractSignalCandidates(EXTRACTION_INPUT),
-    ).resolves.toEqual({ statements: [], category: null });
+    ).resolves.toEqual({ statements: [], category: null, tender: true });
   });
 
   it("throws on a malformed envelope — a malfunction is never recorded as nothing-to-learn", async () => {

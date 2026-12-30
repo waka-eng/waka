@@ -6,7 +6,7 @@
  *
  * WHICH WAY IT READS. Lying between two people one of them always reads upside down: so while it
  * lies flat the words face them, and held up they are upright for whoever holds it.
- * Where the phone does not say how it lies without a question (every iPhone), it is taken
+ * Where the phone says nothing of how it lies without a question (an iPhone), it is taken
  * to lie flat, and one press on 똑바로 keeps it upright for good. That press wins over
  * the sensor too. On a computer nothing lies between anybody, and it is upright.
  *
@@ -60,7 +60,7 @@ export default function HeldCard({ scope, locale }: { scope: ProfileStorageScope
   }, []);
 
   /* ── how it lies, and turning ── */
-  useEffect(() => lies && !upright ? watchFlat(setFlat) ?? undefined : undefined, [lies, upright]);
+  useEffect(() => lies && !upright ? watchFlat(setFlat) : undefined, [lies, upright]);
   const side = useRef<HTMLDivElement>(null), faced = useRef(facesThem), settled = useRef(false);
   useEffect(() => { const timer = window.setTimeout(() => { settled.current = true; }, SETTLED_MS); return () => window.clearTimeout(timer); }, []);
   useLayoutEffect(() => {

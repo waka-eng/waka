@@ -56,7 +56,7 @@ export default function HomeScreen(): JSX.Element {
       above={<ol className="onb-steps">
         {android ? <>
           <li><p>{say('homeScreenMenu')}</p></li>
-          <li><p>{say('homeScreenMenuAdd')}</p></li>
+          <li><p>{say(/SamsungBrowser/.test(agent) ? 'homeScreenMenuAddSamsung' : 'homeScreenMenuAdd')}</p></li>
         </> : <>
           <li><p>{say('homeScreenShare')} <HomeActionIcon kind="share" /></p><p className="onb-steps-where">{say(/CriOS/.test(agent) ? 'homeScreenShareChrome' : 'homeScreenShareSafari')}</p></li>
           <li><p>{say('homeScreenAdd')}</p></li>

@@ -12,6 +12,10 @@
  * save kept privately cannot be read here, compared or named. Its words are
  * joined only to that row, by id and owner, and never returned. The asking
  * student's own save must be in the cohort too: a private save asks nobody.
+ *
+ * NOTHING WAKA LEAVES ALONE (`tender.ts`, 2026-12-30). Two who each placed a save about a
+ * loss are not pointed out to each other for it: such a save asks nobody, names nobody and
+ * weighs nothing. It stays placed, and is seen in the cohort as its owner chose.
  * `who-else.db.test.ts` records every statement this runs and holds it to
  * that shape.
  */
@@ -21,6 +25,7 @@ import { sql } from 'drizzle-orm';
 import { noAnswerUnder, placedReadings, placedWords, type PlacedReading } from './placed-words.js';
 
 import type { getDb } from './db.js';
+import { notTender } from './tender.js';
 
 type Db = ReturnType<typeof getDb>;
 
@@ -126,14 +131,16 @@ export async function readWhoElseEach(db: Db, input: { inspirationIds: readonly 
       SELECT gi.group_id, gi.group_moment_id, gi.inspiration_id
       FROM group_inspirations gi
       JOIN groups g ON g.id = gi.group_id AND g.kind = 'cohort'
-      WHERE gi.inspiration_id IN (${sql.join(asked.map((id) => sql`${id}::uuid`), sql`, `)}) AND gi.profile_id = ${input.profileId}
+      JOIN inspirations own ON own.id = gi.inspiration_id AND own.profile_id = gi.profile_id
+      WHERE ${notTender('own')} AND gi.inspiration_id IN (${sql.join(asked.map((id) => sql`${id}::uuid`), sql`, `)}) AND gi.profile_id = ${input.profileId}
         ${input.groupId ? sql`AND gi.group_id = ${input.groupId}` : sql``}
     ),
     others AS (
       SELECT gi.profile_id, gi.inspiration_id, gi.group_moment_id
       FROM group_inspirations gi
       JOIN profiles p ON p.id = gi.profile_id
-      WHERE gi.group_id IN (SELECT group_id FROM mine) AND gi.profile_id <> ${input.profileId}
+      JOIN inspirations kept ON kept.id = gi.inspiration_id AND kept.profile_id = gi.profile_id
+      WHERE ${notTender('kept')} AND gi.group_id IN (SELECT group_id FROM mine) AND gi.profile_id <> ${input.profileId}
         AND p.account_id <> (SELECT account_id FROM profiles WHERE id = ${input.profileId})
         AND coalesce(btrim(p.name), '') <> ''
         AND NOT people_apart(p.id, ${input.profileId}::uuid)
@@ -160,7 +167,7 @@ export async function readWhoElseEach(db: Db, input: { inspirationIds: readonly 
       ${placedReadings('gi')}
     FROM group_inspirations gi
     JOIN inspirations i ON i.id = gi.inspiration_id AND i.profile_id = gi.profile_id
-    WHERE gi.group_id IN (SELECT group_id FROM mine) AND gi.profile_id = ${input.profileId}
+    WHERE gi.group_id IN (SELECT group_id FROM mine) AND gi.profile_id = ${input.profileId} AND ${notTender('i')}
   `) as unknown as Array<{ profile_id: string; name: string | null; inspiration_id: string; group_moment_id: string | null; text: string | null; arrived_via: string | null; links: string[] | null; readings: PlacedReading[] | null }>;
   const anchors = asked.flatMap((id) => placed.find((row) => row.profile_id === input.profileId && row.inspiration_id === id) ?? []);
   if (!anchors.length) return said;
@@ -207,7 +214,8 @@ export async function readWhoElseEach(db: Db, input: { inspirationIds: readonly 
     ),
     candidates AS (
       SELECT gi.profile_id, gi.inspiration_id FROM group_inspirations gi
-      WHERE gi.group_id IN (SELECT group_id FROM mine) AND EXISTS (SELECT 1 FROM my_vector)
+      JOIN inspirations i ON i.id = gi.inspiration_id AND i.profile_id = gi.profile_id
+      WHERE ${notTender('i')} AND gi.group_id IN (SELECT group_id FROM mine) AND EXISTS (SELECT 1 FROM my_vector)
         AND (gi.profile_id = ${input.profileId} OR gi.profile_id IN (SELECT profile_id FROM others))
       ORDER BY gi.created_at DESC LIMIT ${MEANING_CANDIDATES}
     )

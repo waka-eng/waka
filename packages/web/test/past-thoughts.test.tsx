@@ -97,6 +97,12 @@ it('is one press from the line home says, once there is something before it, and
   expect(vi.mocked(fetchPastThoughts)).toHaveBeenCalledTimes(1);
 });
 
+it('calls a thing saved today 오늘, as its own page does', async () => {
+  vi.mocked(fetchPastThoughts).mockResolvedValue({ thoughts: [{ ...NOW, movedBy: [{ ...SAVE('six', 'Saved this morning'), savedAt: new Date().toISOString(), talk: null }] as never }, THEN], next: null });
+  await mount(); await go('/?open=past');
+  expect(past()!.querySelector('.waka-past-moved .waka-line-day')!.textContent).toBe('Today');
+});
+
 it('has no way in and no empty page with one thought or none', async () => {
   vi.mocked(fetchPastThoughts).mockResolvedValue({ thoughts: [], next: null });
   await mount(); await click(row());

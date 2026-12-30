@@ -7,6 +7,9 @@
  * two it goes with before saying the sentence, so they see the link
  * themselves a beat before they are told.
  *
+ * NEVER OVER WHAT WAKA LEAVES ALONE: every card is one a reader judged and said
+ * no of (`tender.ts`). One nobody has judged yet is no card either.
+ *
  * Read only: nothing is asked of a model and nothing is written. The link is
  * `readSaveLink`'s, judged against both saves as they are now, so an edit, a
  * delete or a save left out of memory means that pair is not offered.
@@ -22,9 +25,9 @@
  * like the joined save on its face (a picture beside a picture, words of
  * about its length, in its script), so what a card looks like says nothing.
  */
-import { wearyAmong } from './weary-words.js';
+import { homeIsStill } from './still-days.js';
 import { createHash } from 'node:crypto';
-import { and, desc, eq, gt, inArray, isNull, lt, notInArray, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, lt, notInArray, sql } from 'drizzle-orm';
 
 import { inspirations, saveReactions, signalEvidence } from '../db/index.js';
 import { readReactionAsks } from './chat-openings.js';
@@ -32,7 +35,7 @@ import type { getDb } from './db.js';
 import { asShown, firstPhotos, nearest, readSaveLink, type CloseSave, type ShownSaveLink } from './save-close.js';
 import { readLineWords } from './line-words.js';
 import { lineWordsAvailable } from './line-words-flag.js';
-import { loadSaveMaterials } from './save-material.js';
+import { clearOfTender, loadLiftable, reactionSayable } from './tender.js';
 import { lineOverEarlier } from './save-thought.js';
 import { letters, overlapSpans } from './shared-words.js';
 
@@ -68,19 +71,19 @@ function unlike(a: CloseSave, b: CloseSave): number {
 /** `day`: the person's own date (YYYY-MM-DD), within a day of the server's. */
 export async function readPairToFind(db: Db, profileId: string, day: string, exclude: readonly string[]): Promise<PairToFind | null> {
   /* A game is not put in front of somebody who wrote of not going on, that day or the next (`weary-words.ts`). */
-  if (await wornLately(db, profileId)) return null;
+  if (await homeIsStill(db, profileId)) return null;
   const midnight = Date.parse(`${day}T00:00:00Z`);
   /* Held to the date and not the hour, so no save grows old enough during
      the day and moves the pick. One day more than the least, for zones. */
   const before = new Date(midnight - (PAIR_MIN_DAYS + 1) * DAY_MS);
   const rows = await db.select({ id: saveReactions.inspirationId, line: saveReactions.line, connectsTo: saveReactions.connectsTo, moment: saveReactions.moment })
     .from(saveReactions).innerJoin(inspirations, and(eq(inspirations.profileId, saveReactions.profileId), eq(inspirations.id, saveReactions.inspirationId)))
-    .where(and(eq(saveReactions.profileId, profileId), sql`cardinality(${saveReactions.connectsTo}) > 0`, isNull(saveReactions.closerAt), isNull(inspirations.memoryExcludedAt), eq(inspirations.source, 'app'),
+    .where(and(eq(saveReactions.profileId, profileId), sql`cardinality(${saveReactions.connectsTo}) > 0`, isNull(saveReactions.closerAt), isNull(inspirations.memoryExcludedAt), clearOfTender(), reactionSayable(profileId), eq(inspirations.source, 'app'),
       lt(inspirations.createdAt, before), ...(exclude.length ? [notInArray(saveReactions.inspirationId, [...exclude])] : [])))
     .orderBy(desc(inspirations.createdAt), desc(inspirations.id)).limit(PAIR_LINKS_READ);
   if (!rows.length) return null;
   const mine = await writtenByThem(db, profileId, rows.map(row => row.connectsTo[0]!));
-  const materials = await loadSaveMaterials(db, profileId, rows.flatMap(row => [row.id, ...(mine.has(row.connectsTo[0]!) ? [row.connectsTo[0]!] : [])]));
+  const materials = await loadLiftable(db, profileId, rows.flatMap(row => [row.id, ...(mine.has(row.connectsTo[0]!) ? [row.connectsTo[0]!] : [])]));
   const stand = byOrder(rows.filter(row => {
     const own = materials.get(row.id), earlier = mine.has(row.connectsTo[0]!) ? materials.get(row.connectsTo[0]!) : undefined;
     return own && earlier && lineOverEarlier(own, earlier, row.line);
@@ -95,25 +98,17 @@ export async function readPairToFind(db: Db, profileId: string, day: string, exc
   return other ? { own, pair: { save: link.save, why: link.why }, other, asks: await readReactionAsks(db, profileId, own.id, link.why) } : null;
 }
 
-const WORN_READ = 40;
-async function wornLately(db: Db, profileId: string): Promise<boolean> {
-  const since = sql`now() - interval '24 hours'`;
-  const saved = await db.select({ text: inspirations.text }).from(inspirations)
-    .where(and(eq(inspirations.profileId, profileId), gt(inspirations.createdAt, since))).orderBy(desc(inspirations.createdAt)).limit(WORN_READ);
-  return wearyAmong(saved.map(row => row.text)) !== null;
-}
-
 /** Which of these the person saved: an agent's keep is never part of it. */
 async function writtenByThem(db: Db, profileId: string, ids: string[]): Promise<Set<string>> {
   const rows = await db.select({ id: inspirations.id }).from(inspirations)
-    .where(and(eq(inspirations.profileId, profileId), inArray(inspirations.id, ids), eq(inspirations.source, 'app'), isNull(inspirations.memoryExcludedAt)));
+    .where(and(eq(inspirations.profileId, profileId), inArray(inspirations.id, ids), eq(inspirations.source, 'app'), isNull(inspirations.memoryExcludedAt), clearOfTender()));
   return new Set(rows.map(row => row.id));
 }
 
 async function fairOther(db: Db, profileId: string, own: CloseSave, joined: CloseSave, cited: readonly string[]): Promise<CloseSave | null> {
   const savedAt = new Date(own.savedAt), apart = (at: Date, from: string) => Math.abs(at.getTime() - Date.parse(from)) >= DAY_MS;
   const rows = (await db.select({ id: inspirations.id, createdAt: inspirations.createdAt }).from(inspirations)
-    .where(and(eq(inspirations.profileId, profileId), eq(inspirations.source, 'app'), isNull(inspirations.memoryExcludedAt), lt(inspirations.createdAt, savedAt),
+    .where(and(eq(inspirations.profileId, profileId), eq(inspirations.source, 'app'), isNull(inspirations.memoryExcludedAt), clearOfTender(), lt(inspirations.createdAt, savedAt),
       notInArray(inspirations.id, [own.id, joined.id, ...cited])))
     .orderBy(desc(inspirations.createdAt), desc(inspirations.id)).limit(PAIR_OTHERS_READ)).filter(row => apart(row.createdAt, own.savedAt) && apart(row.createdAt, joined.savedAt));
   if (!rows.length) return null;
@@ -129,7 +124,7 @@ async function fairOther(db: Db, profileId: string, own: CloseSave, joined: Clos
   const tied = new Set([...near ?? [], ...evidence.filter(row => signals.has(row.signalId)).map(row => row.id),
     ...lines.flatMap(row => row.id === joined.id ? row.connectsTo : row.connectsTo.some(id => pair.has(id)) ? [row.id] : [])]);
   const free = ids.filter(id => !tied.has(id));
-  const [materials, photos] = await Promise.all([loadSaveMaterials(db, profileId, free), firstPhotos(db, profileId, free)]);
+  const [materials, photos] = await Promise.all([loadLiftable(db, profileId, free), firstPhotos(db, profileId, free)]);
   const fair = free.flatMap(id => {
     const save = materials.get(id), card = save ? asShown(save, photos.get(id) ?? null) : null;
     return card && tells(card) && !overlapSpans(card.words, own.words).a.length ? [card] : [];

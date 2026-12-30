@@ -77,6 +77,9 @@ import {
   type SignalCandidateExtractionResult,
 } from "./model-provider.js";
 import { quoteForEvidence } from "./salience.js";
+import { loadSaveMaterials } from "./save-material.js";
+import { keepTender, listsSayTender, notTender } from "./tender.js";
+import { withdrawFromSignals } from "./withdraw-from-signals.js";
 import {
   MATCH_CANDIDATE_SCAN_LIMIT,
   RELATED_INSPIRATION_CONTEXT_LIMIT,
@@ -393,6 +396,20 @@ export async function deriveSignalsForInspiration(
     relatedInspirations,
   });
 
+  /* WHETHER IT SPEAKS OF SOMETHING WAKA LEAVES ALONE (`tender.ts`): kept here
+     for every save, the ones no line was written for too. When it does, WAKA
+     draws no pattern from it, and what it drew before is let go. */
+  const leftAlone = await db.transaction(async (tx) => {
+    await acquireSignalDerivationLock(tx, profileId);
+    await deps.beforeCommit?.(tx);
+    const own = (await loadSaveMaterials(tx, inspiration.profileId, [inspiration.id])).get(inspiration.id);
+    const kept = await keepTender(tx, { profileId: inspiration.profileId, inspirationId: inspiration.id, read: extraction.tender ?? null,
+      listed: Boolean(own && listsSayTender(own)), revision: material.identity.revision,
+      whole: material.attachmentRows.every((row) => row.status === "ready" || row.status === "unavailable") });
+    if (kept.yes) await withdrawFromSignals(tx, inspiration.profileId, inspiration.id, 'if_it_stood');
+    return kept.yes;
+  });
+
   /*
     THE QUOTE IS CHECKED BEFORE IT IS KEPT.
 
@@ -412,7 +429,7 @@ export async function deriveSignalsForInspiration(
     run it. See `salience.ts`; both orderings are wrong in the direction of
     attributing invented text to a person, which is why neither is inline.
   */
-  const statements = extraction.statements
+  const statements = (leftAlone ? [] : extraction.statements)
     .map((candidate) => ({
       statement: clip(candidate.statement, MAX_STATEMENT_LENGTH),
       reason: candidate.reason ? clip(candidate.reason, MAX_REASON_LENGTH) : null,
@@ -568,6 +585,7 @@ async function scanRelated(db: WakaDb, input: RelatedSearch) {
         eq(inspirationEmbeddings.dimensions,space.dimensions),
         eq(inspirationEmbeddings.inputScope, "personal"),
         isNull(inspirations.memoryExcludedAt),
+        notTender(),
         ...(input.savedBefore ? [lt(inspirations.createdAt, input.savedBefore)] : []),
       ),
     )
@@ -597,7 +615,7 @@ async function stillCurrent(db: WakaDb, input: RelatedSearch, ranked: Awaited<Re
       FROM ${reflections} WHERE ${reflections.profileId}=${input.profileId}::uuid AND ${reflections.inspirationId}=${parentId}),'[]'::jsonb)`,
     media:sql<CanonicalAttachmentInput[]>`coalesce((SELECT jsonb_agg(jsonb_build_object('type',${attachments.type},'enrichmentText',${effectiveAttachmentText}) ORDER BY ${attachments.createdAt},${attachments.id})
       FROM ${attachments} WHERE ${attachments.profileId}=${input.profileId}::uuid AND ${attachments.inspirationId}=${parentId}),'[]'::jsonb)`,
-  }).from(inspirations).where(and(eq(inspirations.profileId,input.profileId),isNull(inspirations.memoryExcludedAt),inArray(inspirations.id,ranked.map(item=>item.row.id))));
+  }).from(inspirations).where(and(eq(inspirations.profileId,input.profileId),isNull(inspirations.memoryExcludedAt),notTender(),inArray(inspirations.id,ranked.map(item=>item.row.id))));
   const byId=new Map(current.map(row=>[row.id,row]));
   return ranked.flatMap(({row})=>{
     const source=byId.get(row.id);if(!source)return [];

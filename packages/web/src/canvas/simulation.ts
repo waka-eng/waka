@@ -94,7 +94,7 @@ import { glowLayer as makeGlowLayer, vignetteLayer } from "./light-layers";
 import { mix, rgbCss, VIGNETTE } from "./sprites";
 import type { Measured } from "./measured";
 import { ANTICIPATE_MS, ANTICIPATE_SQ, HOP_MS, hopLift } from "../character/hop";
-import { brush, BodyPlayer, FOOT, GESTURE_EASE_MS, type BodyPose, type Feeling, type Gesture } from "../character/gesture";
+import { brush, BodyPlayer, FOOT, featureScale, GESTURE_EASE_MS, type BodyPose, type Feeling, type Gesture, type Shape } from "../character/gesture";
 import { HAND_NEAR, bentPath, bentRow, paintBody } from "../character/bend";
 import { SETTLE_IN_MS, glowAt, glowRamp, type GlowRamp } from "../character/walk";
 import { BODY_FLOOR, BODY_TIERS, EYE_INK, EYE_LON, EYE_R, EYE_SHUT, FLARE_REACH, FLARE_SECONDS, FLARE_SPREAD, FACE_R, GAZE_LAT, GLASS_MAGNIFY, LOOK_DOWN, LOOK_YAW, NUB_DIM, NUB_LIT, NUB_LON, NUB_R_DIM, NUB_R_LIT, NUB_X, NUB_Y, THINK_EYE_X, THINK_EYE_Y, THINK_SQUINT, drawGlasses, glassLenses, towards } from "../character/raster";
@@ -741,6 +741,8 @@ export interface SimApi {
   offer: (thing: HTMLCanvasElement | null) => void;
   /** They answered. `screen` is where its bubble is, to hide behind. Says which move it was. */
   feel: (feeling: Feeling, screen?: () => { top: number; bottom: number } | null) => Gesture;
+  /** Its secret: one shape with its whole body, held until null brings it back. */
+  shape: (kind: Shape | null) => void;
   /** The world stands still, eyes open, on one drawn frame; off, it goes on from there. */
   hold: (on: boolean) => void;
   /** That same frame drawn again at `scale`, cut to `area` (CSS px on screen):
@@ -2020,6 +2022,8 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
       body: new BodyPlayer(),
       /** What it has in its hands, drawn small once (`lib/give-to-waka`). */
       thing: null as HTMLCanvasElement | null,
+      /** The large shape that stands drawn: where, and how. */
+      heldAs: "",
       /** Its bubble, while it is behind it: asked where it is at every frame. */
       screen: null as (() => { top: number; bottom: number } | null) | null,
       /** Waiting on the moves to land (`settleMoves`). */
@@ -4414,13 +4418,16 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
         }
         companion.glowShown = fading;
       }
-      if (!asideRef.current && companion.y - cam.y > -companion.size * 2 && companion.y - cam.y < view.h + companion.size * 2) {
+      drawn: if (!asideRef.current && companion.y - cam.y > -companion.size * 2 && companion.y - cam.y < view.h + companion.size * 2) {
         /* the bob rides its own integrated phase: while the companion leads
            it quickens toward a walk, and at rest it is the hover it was */
         /* THE FLOAT BECOMES A TICK. A sine is how something alive hovers; a
            machine's body arrives on frames. Same amplitude, same rate — only
            the resolution of the movement changes, which is the whole idea. */
-        const bobRaw = view.reduced ? 0 : Math.sin(companion.bobPh) * 4 * stir.amp * settle;
+        const move = companion.body.pose(performance.now());
+        /* in a shape it does not breathe: it holds it */
+        const breath = 1 - (move?.whole ?? 0);
+        const bobRaw = view.reduced ? 0 : breath * Math.sin(companion.bobPh) * 4 * stir.amp * settle;
         /* the step grows with how far into the machine's mind we are: one
            pixel of quantisation at the boundary, four at the far side */
         const bobStep = 1 + mech * 3;
@@ -4432,7 +4439,6 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
            that is delighted, not one that is bouncing on a spring. */
         const hopT = companion.hopAt > 0 ? clamp01((performance.now() - companion.hopAt) / HOP_MS) : 0;
         const hop = hopLift(hopT, companion.size);
-        const move = companion.body.pose(performance.now());
         const cyC = companion.y + bob + companion.lift + hop + liftOf(move) + companion.asideNow;
         /* THE TRAVELER'S PLACE. The companion is screen-anchored — it is the
            one who travels, so the layout slides under it — and during a
@@ -4497,7 +4503,7 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
            bloom; this is the body, and a body may act.) */
         const sq = view.reduced
           ? 0
-          : (Math.sin(companion.bobPh + 1.5) *
+          : breath * (Math.sin(companion.bobPh + 1.5) *
               0.022 *
               Math.max(MOOD_BOB_FLOOR, 1 + companion.mood * MOOD_BOB) -
             companion.pitch * PITCH_STRETCH +
@@ -4577,8 +4583,16 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
            aura and the motes stay on the world: they are light, and soft by
            nature. Everything below is the same drawing it always was, on a
            different pen. */
-        const pen = creatureLayer.begin(charSX - cam.x, cyC - cam.y, companion.size, cam.x, cam.y) ?? ctx!;
+        const stretch = move ? Math.max(move.sx, move.sy) : 1;
+        /* A SHAPE THIS LARGE IS DRAWN ONCE. Every frame would clear and draw
+           the whole screen's worth of it again; it holds still, so only a
+           blink or a new place is a new drawing. */
+        const held = stretch > 1.6 && companion.body.resting(performance.now());
+        const as = held ? [charSX - cam.x, cyC - cam.y, companion.size, companion.blink * 6, view.w, view.h, view.dpr].map(Math.round).join() : "";
         drewBody = true;
+        if (held && as === companion.heldAs) break drawn;
+        companion.heldAs = as;
+        const pen = creatureLayer.begin(charSX - cam.x, cyC - cam.y, companion.size, cam.x, cam.y, stretch, !held) ?? ctx!;
         /* THE TURNAROUND. The companion is a round, lathe-symmetric form, so
            it turns like a PLANET: the silhouette never changes shape — it is
            never scaled, never squashed toward a card — and the features
@@ -4647,7 +4661,8 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
            dead — the nubs are anatomy, so there is no state in which they are
            not painted — and the constant was the only thing still implying
            otherwise. */
-        const nubR = companion.size * lerp(NUB_R_DIM, NUB_R_LIT, shownLit);
+        const ownScale = featureScale(move);
+        const nubR = companion.size * ownScale * lerp(NUB_R_DIM, NUB_R_LIT, shownLit);
         const nubRgb = mix(NUB_DIM, NUB_LIT, shownLit);
         const nubFront = rgbCss(nubRgb, 1);
         /* the far side of a form is darker than the near side */
@@ -4777,7 +4792,7 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
            foreshortens, and fades out over the last quarter-radian rather
            than popping off the edge. */
         pen.fillStyle = EYE_INK;
-        const er = companion.size * EYE_R;
+        const er = companion.size * ownScale * EYE_R;
         /* THE LOOK, AS LATITUDE. The eyes sit on the surface of a turning
            form, so looking up or down is a latitude offset in exactly the way
            the yaw is a longitude one: it moves them across the face, and it
@@ -4892,6 +4907,7 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
       ctx!.globalCompositeOperation = "source-over";
       if (!drewGlow) glowLayer.idle();
       if (!drewBody) creatureLayer.idle();
+      if (!drewBody) companion.heldAs = "";
     }
 
     /** Camera-following DOM: the volume and the HQ both ride at 1x. */
@@ -6044,7 +6060,7 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
     root.addEventListener("pointerdown", onDown, true);
     /* THE NEXT PRESS ENDS WHATEVER IT IS DOING, wherever it lands. What it
        holds out to them stays: that is theirs to answer. */
-    const endMove = () => { if (companion.body.kind && companion.body.kind !== "offer") { companion.body.settle(performance.now()); wake(); } };
+    const endMove = () => { if (companion.body.kind && companion.body.kind !== "offer" && !companion.body.shaped) { companion.body.settle(performance.now()); wake(); } };
     window.addEventListener("pointerdown", endMove, true);
     window.addEventListener("keydown", endMove, true);
     window.addEventListener("pointermove", onMove);
@@ -6223,6 +6239,12 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
         if (feeling === "yes") companion.flare = Math.max(companion.flare, 0.72);
         wake();
         return move;
+      },
+      shape: (kind) => {
+        const size = companion.size;
+        if (kind) companion.body.play(kind, performance.now(), { wide: view.w / size, tall: view.h / size, above: (companion.y + companion.lift + companion.asideNow - cam.y) / size, right: (view.w / 2 - companion.beside - companion.off) / size });
+        else if (companion.body.shaped) companion.body.settle(performance.now());
+        wake();
       },
       hold,
       still,

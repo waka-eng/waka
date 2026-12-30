@@ -174,6 +174,34 @@ describe('who else kept this', () => {
     });
   }
 
+  /* One WAKA leaves alone (`tender.ts`): two who each placed such a save are not pointed out to each other for it. */
+  it('two who placed a save judged tender are not named to each other for it, by talk, link, words or meaning, and both stay placed', async () => {
+    const { cohort, momentId } = await setUp();
+    const people = [await seedPerson('Ari'), await seedPerson('Bo')], bystanders = [await seedPerson('Cam'), await seedPerson('Dee'), await seedPerson('Fay')];
+    for (const p of [...people, ...bystanders]) expect((await join(p, cohort.joinCode)).status).toBe(200);
+    const theirs: string[] = [];
+    for (const p of people) {
+      const id = await save(p, 'The cardigan on the hallway hook'); await link(p, id, 'https://example.com/hook'); await vector(p, id, [1, 0, 0]);
+      expect((await keep(p, id, cohort.id, momentId)).status).toBe(200);
+      theirs.push(id);
+    }
+    for (const p of bystanders) { const id = await save(p, `a bicycle bell for ${p.profileId.slice(0, 4)}`); await vector(p, id, [0, 1, 0]); expect((await keep(p, id, cohort.id)).status).toBe(200); }
+    const names = async (at: 0 | 1) => (await whoElse(people[at]!, theirs[at]!)).body.people.map((p) => p.name);
+    expect([await names(0), await names(1)]).toEqual([['Bo'], ['Ari']]);
+    /* One of the two is enough. */
+    await t.sql`UPDATE inspirations SET tender=true, tender_revision=1 WHERE id=${theirs[1]!}`;
+    expect([await names(0), await names(1)]).toEqual([[], []]);
+    await t.sql`UPDATE inspirations SET tender=true, tender_revision=1 WHERE id=${theirs[0]!}`;
+    expect([await names(0), await names(1)]).toEqual([[], []]);
+    /* What they placed stays placed, and is seen as they chose. */
+    const field = await appFor(bystanders[0]!).request(`/api/groups/${cohort.id}/field`);
+    expect(field.status).toBe(200);
+    const seen = JSON.stringify(await field.json());
+    for (const id of theirs) expect(seen).toContain(id);
+    await t.sql`UPDATE inspirations SET tender=false WHERE id = ANY(${theirs})`;
+    expect([await names(0), await names(1)]).toEqual([['Bo'], ['Ari']]);
+  });
+
   it('a private save asks nobody, even its owner; another person\'s save asks nobody', async () => {
     const w = await week();
     const mine = await whoElse(w.e, w.eSave);
