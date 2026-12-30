@@ -1,7 +1,8 @@
 import { GetObjectCommand } from '@aws-sdk/client-s3';
 import { getAttachmentsBucket } from './attachment-storage.js';
 import { makeAttachmentsS3Client } from './s3-client.js';
-import { AudioTranscriptionError, MAX_TRANSCRIPTION_BYTES, transcribeAudio } from './audio-transcription.js';
+import { AudioTranscriptionError, MAX_TRANSCRIPTION_BYTES, transcribeAudio, type ReserveTranscription } from './audio-transcription.js';
+import { BackgroundJobHeldError } from './background-job-hold.js';
 import type { AttachmentEnrichmentVerdict } from './signal-enrichment.js';
 
 interface AudioAttachment { s3Key: string | null; contentType: string | null }
@@ -34,14 +35,17 @@ async function readAudio(attachment: AudioAttachment): Promise<Uint8Array> {
 export async function enrichAudioAttachment(attachment: AudioAttachment, deps: {
   read?: (attachment: AudioAttachment) => Promise<Uint8Array>;
   transcribe?: typeof transcribeAudio;
+  reserve?: ReserveTranscription;
 } = {}): Promise<AttachmentEnrichmentVerdict> {
   if (!attachment.s3Key) return { status: 'unavailable', reason: 'audio_upload_required' };
   try {
     const bytes = await (deps.read ?? readAudio)(attachment);
-    const result = await (deps.transcribe ?? transcribeAudio)({ bytes, contentType: attachment.contentType ?? '' });
+    const result = await (deps.transcribe ?? transcribeAudio)({ bytes, contentType: attachment.contentType ?? '', ...(deps.reserve ? { reserve: deps.reserve } : {}) });
     if (!result.transcript) return { status: 'unavailable', reason: 'audio_no_speech' };
     return { status: 'ready', kind: 'audio_transcription', reason: null, text: result.transcript };
   } catch (error) {
+    /* Waiting its turn is not a verdict on the recording: the queue holds it. */
+    if (error instanceof BackgroundJobHeldError) throw error;
     if (error instanceof AudioTranscriptionError) return { status: error.transient ? 'failed' : 'unavailable', reason: error.code };
     return { status: 'failed', reason: 'audio_transcription_failed' };
   }

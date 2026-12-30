@@ -3288,11 +3288,17 @@ pixels per side, and at most 8 MiB each for input and output. This is an
 enrichment limit. Larger originals remain stored. The description stays capped
 at 800 output tokens and 2,000 characters.
 
-Saved recordings use Gemini 2.5 Flash through OpenRouter. Audio byte, header
-and duration inspection still runs before dispatch, with up to 12 MiB and
-five minutes plus the final encoder frame. Gemini media requests pin Google
-AI Studio, require request-parameter support, and preserve OpenRouter privacy
-settings. Retryable failures remain owned by the durable queue. Numeric usage
+Saved recordings use Gemini 3.5 Transcribe through OpenRouter's transcription
+endpoint, since 2026-12-30: Gemini 2.5 Flash was retired on 2026-12-01, and
+OpenRouter answers 404 for it. Audio byte, header and duration inspection
+still runs before dispatch, with up to 12 MiB and five minutes plus the final
+encoder frame. One person has `TRANSCRIPTION_SECONDS_PER_ACCOUNT` written out
+per `TRANSCRIPTION_WINDOW_MS`, counted from the inspected length; past it the
+recording is kept, says so, and is written out when the window opens. Time is
+given back when the provider did not answer. A talk's passages are the
+program's and are not counted against a student. Gemini media requests pin
+Google AI Studio, require request-parameter support, and preserve OpenRouter
+privacy settings. Retryable failures remain owned by the durable queue. Numeric usage
 telemetry records the actual transport. Browser dictation still uses the
 browser or OS speech recognition service.
 
@@ -3311,7 +3317,8 @@ browser or OS speech recognition service.
 | Reflection follow-ups and Review question/connection writing | DeepSeek V4.1 Flash 1017 | `WAKA_MODEL_REFLECT` |
 | Chat replies grounded in saved memory | DeepSeek V4.1 Flash 1017 | `WAKA_MODEL_CHAT` |
 | Image description and visible-text extraction | Hosted Terra for PNG/JPEG/WebP, Gemini 3.1 Flash Lite for GIF and HEIC/HEIF | Native OpenAI, or OpenRouter with Google AI Studio pinned, by format. HEIC/HEIF inference locally converts the primary image to JPEG. The original remains stored. |
-| Saved recording transcription | Gemini 2.5 Flash | OpenRouter chat completions with audio input and a transcript schema |
+| Saved recording and talk passage transcription | Gemini 3.5 Transcribe | OpenRouter transcription endpoint with Google AI Studio pinned |
+| A talk passage's words in Korean | Gemini 3.1 Flash Lite | OpenRouter with Google AI Studio pinned |
 | Inspiration, signal and search-query embeddings | Embedding2, 768 dimensions | OpenRouter with Google AI Studio pinned and the reviewed model2 profile policy |
 
 Review-item selection, confidence arithmetic and the automatic reading cadence
@@ -3497,6 +3504,8 @@ model against treating it as instructions.
 | `MODEL_BUDGET_JOBS_PER_ACCOUNT` | 60 | Job **starts** one account may take per window — see below for what a start is, and is not |
 | `MODEL_BUDGET_STARTS_HELD_BACK` | 10 | The last of those starts, for work a person is looking at the screen for; everything else stops at 50 |
 | `MODEL_BUDGET_RELEASE_MARGIN_MS` | 1000 | Nudge past the start that frees a slot, so a wake-up cannot re-read the same boundary |
+| `TRANSCRIPTION_SECONDS_PER_ACCOUNT` | 3600 | Recording length one account may have written out per window (1 hour), enforced in `packages/api/src/lib/transcription-allowance.ts` |
+| `TRANSCRIPTION_WINDOW_MS` | 86400000 | The window that hour is counted in, opened by the first recording (24 hours) |
 | `COHORT_SPEND_RECHECK_MS` | 3600000 | At a cohort's or a student's monthly ceiling, how long model jobs wait before the queue looks again (1 hour). The ceilings are `COHORT_MODEL_CEILING_USD` in the same file, only with `WAKA_COHORTS=1`; saves are always kept |
 
 One API key serves every account, so the queue's throughput *is* the key's
