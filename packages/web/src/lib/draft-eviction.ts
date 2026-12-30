@@ -168,6 +168,8 @@ export function clearUnsentDrafts(scope: ProfileStorageScope | null): Promise<vo
   try {
     for (const key of Object.keys(localStorage)) {
       if (key.startsWith('waka:broadcast-draft:')) localStorage.removeItem(key);
+      /* Retired 2026-12-30: the days a face or the star was pressed, when their words went after two. */
+      if (/^waka:(?:felt|star)-once:/u.test(key)) localStorage.removeItem(key);
     }
   } catch { /* best effort */ }
   /* A talk's note: what the server has goes, a line or words it has not wait. */

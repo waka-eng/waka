@@ -388,6 +388,7 @@ function toEntry(row: ApiTopOfMindEntry): Entry {
     ...(row.states !== undefined ? { states: row.states } : {}),
     ...(Array.isArray(row.also) ? { also: row.also } : {}),
     ...(row.reaction ? { reaction: row.reaction } : {}),
+    ...(row.does ? { does: row.does } : {}),
   };
 }
 

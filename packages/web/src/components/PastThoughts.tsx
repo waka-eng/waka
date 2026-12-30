@@ -84,7 +84,7 @@ export function PastThoughts({ past, now: standing, cards, locale, gesture = nul
                 <span className="waka-line-day"><span>{save.talk ? <><span lang={textLang(save.talk)}>{save.talk}</span> · </> : null}{save.savedAt ? day(save.savedAt) : null}</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="m9.5 6 6 6-6 6" /></svg></span>
               </button></li>)}</ul>{stem()}</> : stem() : null}
             <button type="button" className="waka-past-thought" data-thought={one.id} onClick={() => onOpen(one)}>
-              <span className="waka-line-day">{now ? say('pastNow') : day(one.at)}{as ? <Face of={as.face} label={formatMessage(locale, 'feelYours', { word: say(as.word) })} /> : null}</span>
+              <span className="waka-line-day">{now ? say('pastNow') : day(one.at)}{as ? <Face of={as.face} label={formatMessage(locale, 'feelYours', { word: say(as.word) })} /> : null}{as ? <span aria-hidden="true">{say(as.word)}</span> : null}</span>
               <span className="waka-past-said" lang={textLang(one.text)}>{one.text}</span>
             </button>
           </li>;

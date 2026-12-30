@@ -28,6 +28,9 @@ import { Face } from './Face';
  *
  * WAKA'S OWN FACES (`Face`), AND THOSE THAT ANSWER THIS SENTENCE (founder, 2026-12-30: "the reactions should
  * change depending on the thing"). Two or three, by what it does (`lib/line-answers`); a question has none.
+ *
+ * THE WORD STANDS UNDER EVERY FACE, ALWAYS (founder, the same day, of five faces and no words: "이뫁콘만 있으니깐 뭐가
+ * 뭔지 모르렜음"), and beside the one on the bubble. REPLACES names that went after a press on two different days.
  */
 /** The faces' way back into WAKA (`waka-feel-in`), in ms. */
 const IN_MS = 260;
@@ -35,7 +38,6 @@ const IN_MS = 260;
 const READY_MS = DUR.spring;
 
 interface Feel { /** What the sentence does. */ to: Answered; /** What it did when they pressed: null, from before that was kept. */ feltTo?: Answered | null; felt?: LineReactionKind | null; onFeel: (kind: LineReactionKind | null) => void; locale: SupportedLocale;
-  /** Named under each, until they have pressed one on two different days. */ words?: boolean;
   /** A press would not arrive. */ unheard?: boolean }
 
 /** `of`: the words they are held out for; null while nothing said can be felt. The last ones go back in before these come out. */
@@ -90,7 +92,7 @@ function useNoPress(waits: boolean) {
 }
 
 /** `gone`: the bubble is already another's. */
-function Held({ to, feltTo, felt = null, onFeel, locale, words, unheard, leaving, gone }: Feel & { leaving: boolean; gone: boolean }) {
+function Held({ to, feltTo, felt = null, onFeel, locale, unheard, leaving, gone }: Feel & { leaving: boolean; gone: boolean }) {
   const [ready, setReady] = useState(false), waits = leaving || !ready;
   useEffect(() => {
     if (leaving) { setReady(false); return undefined; }
@@ -113,7 +115,7 @@ function Held({ to, feltTo, felt = null, onFeel, locale, words, unheard, leaving
     {felt && away ? null : ANSWERS[to].map(({ kind, face, word: name }, at, all) => { const word = t(locale, name);
       return <button key={kind} type="button" className="waka-feel-one" data-feel={kind} data-at={at * 2 - all.length + 1} data-pressed={felt === kind ? '' : undefined} aria-label={word} title={word} disabled={unheard || waits || felt !== null}
         onClick={event => { from.current = event.currentTarget.querySelector('.waka-face')!.getBoundingClientRect(); onFeel(kind); }}>
-        <Face of={face} />{words ? <small aria-hidden="true">{word}</small> : null}
+        <Face of={face} /><small aria-hidden="true">{word}</small>
       </button>; })}
     {felt && !gone && group ? <FeltMark key={felt} kind={felt} to={feltTo} locale={locale} from={from} beside={group} unheard={unheard} waits={waits} onTakeBack={() => { back.current = felt; onFeel(null); }} /> : null}
   </span>;
@@ -143,7 +145,7 @@ function FeltMark({ kind, to, locale, from, beside, unheard, waits, onTakeBack }
   }, [place, from]);
   const as = saidAs(kind, to), word = t(locale, as.word), says = formatMessage(locale, unheard ? 'feelYours' : 'feelTakeBack', { word });
   return place ? createPortal(<button ref={at} type="button" className="waka-felt" data-felt={kind} data-flew={flew ? '' : undefined} disabled={unheard || waits} aria-label={says} title={unheard ? word : t(locale, 'feelRemove')} onClick={onTakeBack}>
-    <Face of={as.face} play={flew ? 1 : 0} />
+    <Face of={as.face} play={flew ? 1 : 0} /><small aria-hidden="true">{word}</small>
   </button>, place) as unknown as JSX.Element : null;
 }
 
@@ -154,10 +156,8 @@ function FeltMark({ kind, to, locale, from, beside, unheard, waits, onTakeBack }
     The button stays where it was at the press and the line stands over it; with no room for both, the line has its
     place for as long as it is said (`under-waka.css`). */
 const SAYS_MS = 4200;
-export function FeltSays({ text, named = false, stays, going, locale }: { text: string | null; /** The faces have their words under them, so what stands below stands lower. */ named?: boolean; stays?: boolean; /** With the words it is about. */ going?: boolean; locale: SupportedLocale }) {
+export function FeltSays({ text, stays, going, locale }: { text: string | null; stays?: boolean; /** With the words it is about. */ going?: boolean; locale: SupportedLocale }) {
   const [gone, setGone] = useState<string | null>(null), at = useRef<HTMLParagraphElement>(null);
-  /* As it was at the press, which may itself be the last that is named. */
-  const stood = useRef(named); if (!text) stood.current = named;
   useEffect(() => {
     setGone(null);
     if (!text) return undefined;
@@ -166,5 +166,5 @@ export function FeltSays({ text, named = false, stays, going, locale }: { text: 
     const timer = window.setTimeout(() => setGone(text), stays ? 2 * SAYS_MS : SAYS_MS);
     return () => window.clearTimeout(timer);
   }, [text, stays]);
-  return <p ref={at} className="waka-feel-says" role="status" lang={locale} data-named={text && stood.current ? '' : undefined} data-gone={text && (going || gone === text) ? '' : undefined}>{text ? <span key={text}>{text}</span> : null}</p>;
+  return <p ref={at} className="waka-feel-says" role="status" lang={locale} data-gone={text && (going || gone === text) ? '' : undefined}>{text ? <span key={text}>{text}</span> : null}</p>;
 }

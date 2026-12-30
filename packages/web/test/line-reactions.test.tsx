@@ -161,7 +161,7 @@ describe('what is pressed', () => {
   /** The next thought is there: until then no face takes a press. */
   const comeIn = () => act(async () => { await vi.advanceTimersByTimeAsync(620); });
   it('the ones that answer this sentence, in one group, each named, and one press gives which', async () => {
-    const onFeel = vi.fn(); await act(async () => root.render(<FeelFaces of="A." to="idea" locale="ko-KR" words onFeel={onFeel} />)); await comeIn();
+    const onFeel = vi.fn(); await act(async () => root.render(<FeelFaces of="A." to="idea" locale="ko-KR" onFeel={onFeel} />)); await comeIn();
     const held = [...host.querySelectorAll('button')];
     expect(host.querySelector('[role=group]')!.getAttribute('aria-label')).toBe('이 생각에 반응하기');
     expect(held.map(node => node.getAttribute('aria-label'))).toEqual(['오 그러네', '글쎄', '아닌데']);

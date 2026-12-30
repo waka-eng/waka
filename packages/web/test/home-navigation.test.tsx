@@ -1568,14 +1568,11 @@ it("shows a star at the creature's right on home that walks to Principles", asyn
   const spark = world.container.querySelector<HTMLButtonElement>('.waka-principles-spark');
   expect(spark, 'home has no spark toward Principles').not.toBeNull();
   expect(spark!.getAttribute('aria-label')).toBe('Principles');
-  /* Named the first times (2026-12-30), until it has been pressed on two different days. */
+  /* Named, always (2026-12-30): a light with no word was found by nobody. */
   expect(spark!.querySelector('small')?.textContent).toBe('Principles');
   await act(async () => spark!.click()); await settle();
   expect(open(), 'the spark did not open Principles').toBe('principles');
-  const kept = Object.keys(localStorage).find(key => key.startsWith('waka:star-once:'))!;
-  expect(localStorage.getItem(kept)!.split(',')).toHaveLength(1);
-  localStorage.setItem(kept, `2026-01-01,${localStorage.getItem(kept)}`);
-  const other = world.container.querySelector('.waka-principles-spark small'); expect(other).toBeNull();
+  expect(Object.keys(localStorage).some(key => /-once:/u.test(key)), 'presses are counted again').toBe(false);
   expect(world.container.querySelector('.waka-principles-spark:not(.waka-principles-spark--home)'), 'the spark stayed off home').toBeNull();
 });
 

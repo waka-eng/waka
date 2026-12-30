@@ -87,9 +87,10 @@ it('one press: its face stands at the bubble’s corner, the others are gone and
   await press(mark()!);
   expect(API.react).toHaveBeenLastCalledWith('entry', LINE, null, [], undefined);
   expect(mark()).toBeUndefined(); expect(five()).toHaveLength(3); expect(says()).toBe('');
-  expect(five()[0]!.textContent, 'one day is not knowing them').toContain('Oh!');
-  const today = Date.now(), later = vi.spyOn(Date, 'now').mockReturnValue(today + 86_400_000); await feel('moved'); await press(mark()!); later.mockRestore();
-  expect(five()[0]!.textContent, 'named after two different days').toBe(''); expect(five()[0]!.getAttribute('aria-label')).toBe('Oh!');
+  /* Founder, 2026-12-30, of faces with no words: "이뫁콘만 있으니깐 뭐가 뭔지 모르렜음". */
+  const today = Date.now();
+  for (const day of [1, 2, 3]) { const later = vi.spyOn(Date, 'now').mockReturnValue(today + day * 86_400_000); await feel('moved'); expect(mark()!.querySelector('small')!.textContent, 'the face on the bubble has no word').not.toBe(''); expect(mark()!.getAttribute('aria-label')).toContain(mark()!.querySelector('small')!.textContent); await press(mark()!); later.mockRestore();
+    expect(five().map(node => node.querySelector('small')?.textContent), `after ${day} days a word was gone`).toEqual(five().map(node => node.getAttribute('aria-label'))); }
 });
 it('🔥: the row is one small thing to do, and only a press of it begins a chat', async () => {
   STATE.second = TODO; world = await mountWorld(FACTS); await settle(); await press(all('.jar-char-line-go')[1]!); await settle(4);

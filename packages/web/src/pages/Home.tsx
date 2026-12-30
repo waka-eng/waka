@@ -40,7 +40,7 @@ import { dayKey } from '../lib/archive-days';
 import { useAllRead } from '../lib/all-read';
 import { keepRead, stoodToday, useLineRead } from '../lib/lines-read';
 import { openingDay } from '../lib/opening-day';
-import { useFirstDays } from '../lib/first-days';
+import { useRoomUnder } from '../lib/room-under';
 import { usePastThoughts } from '../lib/past-thoughts';
 import { homePlace, stillUnheard, useStillDays } from '../lib/still-days';
 import { useResting } from '../lib/resting';
@@ -2209,9 +2209,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      speaking. So while the agent asks, the creature rises a little and its
      bubble fades (`.jar--agent-asking`); answering or skipping brings it
      back, which also reads as "done". */
-  useEffect(() => {
-    simApiRef.current?.stepAside(Boolean(harvestWhy) && !mouthOpen);
-  }, [harvestWhy, mouthOpen]);
+  const agentAsks = Boolean(harvestWhy) && !mouthOpen;
   /* GLASSES ON FOR THE SITTING. The creature reads with you while you review
      — see `think` — and takes them off when the cards run out or you step
      out of it. */
@@ -5779,8 +5777,6 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const guessSaid = hunch && !hunch.old && !hunchStep && !linesFirst ? hunch : null;
   /** Nothing to press that could be lost. */
   const unheard = useNetworkGone() || offline;
-  /* The star is named as the faces are (2026-12-30): a light beside WAKA with no word was found by nobody. */
-  const [starDays, starPressed] = useFirstDays('star-once', storageScope?.profileId);
   /* What a later day may open on is what was not read before it (`lines-read`). */
   useLineRead(standingAsAgent ? null : storageScope?.profileId ?? null, leadAway || !atNowView || mouthOpen || charSay ? null
     : readingPlaceFree ? leadSaid?.body ?? null : lineBehind?.body ?? null, readingPlaceFree, leadSaid?.id);
@@ -7618,9 +7614,6 @@ const RETRY_READ_LIMIT_MS = 20_000;
   useEffect(() => { setFeltPressed(held => held === feelableWords ? held : null); }, [feelableWords]);
   useReactionDay(!leadAway && atNowView ? feelable?.id ?? null : null, feltNow);
   const [underWaka, setUnderWaka] = useState<HTMLElement | null>(null);
-  /** The faces are named until they have pressed one on two different days. */
-  const [feltDays, feltOnce] = useFirstDays('felt-once', storageScope?.profileId);
-  const feltKnown = new Set([...feltDays, ...[...(notes ?? []).flatMap(row => [row, ...(row.also ?? [])]), hunch, ...felt.told].flatMap(row => row?.reaction ? [openingDay(Date.parse(row.reaction.at))] : [])]).size > 1;
   /* A no stands under their eyes until they leave, so it can be taken back; then it is not said again.
      One given on another day is not said at all, unless it is what they are looking at. */
   const feltNo = standingAsAgent ? '' : feltHere.noes.join('\u0000'), feltShown = useRef(new Set<string>());
@@ -7647,7 +7640,6 @@ const RETRY_READ_LIMIT_MS = 20_000;
     feel('light');
     if (kind) {
       pressFlareRef.current?.(); bodyAnswers(kind);
-      feltOnce();
     }
   };
   /** What it is doing, in the one sentence that says it is saved. */
@@ -7657,11 +7649,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /* Its readings stand under WAKA (2026-12-30). MEASURED at 320x568 and 375x600: three rows of them reached into the
      bar. There WAKA steps up, as it does for a "why" asked beneath it, and stays so for as long as the question stands. */
   const asksBelow = Boolean(savedUp && keptAsk);
-  useEffect(() => {
-    if (!asksBelow || window.innerHeight >= 650) return undefined;
-    simApiRef.current?.stepAside(true, 0.55);
-    return () => simApiRef.current?.stepAside(false);
-  }, [asksBelow]);
+  useRoomUnder(underWaka, agentAsks ? 0.95 : asksBelow && window.innerHeight < 650 ? 0.55 : 0, by => simApiRef.current?.stepAside(by !== null, by ?? 0));
   const settlesToSaved = savedUp && !saysBack && !saysQuietly && !keptMoment && visibleInspiration?.done === true && lookedFor.current === visibleInspiration.beat;
   /* IT CHEWS WHILE IT IS READ, from the moment it has it until the answer, and
      swallows when that comes (`SimApi.read`): the words under it may say so later.
@@ -11705,12 +11693,13 @@ const RETRY_READ_LIMIT_MS = 20_000;
           ) : null}
           {homeChromeShown && atWall.kind === 'self' && !offline && holdsPrinciples && !(introSays && visit?.introOnHome(intro.stage) && intro.stage !== 'ended') ? (
             <button type="button" className="waka-principles-spark" aria-label={say('worldPrinciplesShortcut')} title={say('worldPrinciplesShortcut')}
-              data-jar-chrome="1" data-jar-interactive="1" onClick={() => { starPressed(); toPrinciples(); }}>
+              data-jar-chrome="1" data-jar-interactive="1" onClick={() => toPrinciples()}>
               {/* A line about principles makes the asterisk flare. */}
               {beckonLit.to === 'star' && beckonLit.n && Date.now() - beckonLit.at < 1700
                 ? <span key={beckonLit.n} className="waka-principles-spark-beckon"><PrinciplesAsterisk /></span>
                 : <PrinciplesAsterisk />}
-              {starDays.length < 2 ? <small aria-hidden="true">{say('worldPrinciplesShortcut')}</small> : null}
+              {/* Named, as the faces are (2026-12-30): a light beside WAKA with no word was found by nobody. */}
+              <small aria-hidden="true">{say('worldPrinciplesShortcut')}</small>
             </button>
           ) : null}
           {/* ═══ WHAT WAS BROUGHT IN RISES INTO THE CREATURE (day one
@@ -12608,8 +12597,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
             <div ref={setUnderWaka} className="waka-under-acts" />
             {saysHere && !hereAlone && bubbleFree && atNowView && !backgroundHidden && homeChromeShown ? <p className="waka-feel-says">{say('stillHere')}</p> : null}
             {/* Held out for one thought at a time; between two of them they go back into WAKA. */}
-            <FeelFaces of={feltHeld?.body ?? null} to={answers} going={dissolving} felt={feltNow?.kind ?? null} feltTo={feltNow?.to} unheard={unheard} locale={locale} words={!feltKnown} onFeel={giveFeeling} />
-            {feltHeld ? <FeltSays key={feltHeld.body} text={feltSays && feltSays.body === feltHeld.body ? say(feltSays.key) : null} named={!feltKnown} stays={feltSays?.key === 'feelFailed'} going={dissolving} locale={locale} /> : null}
+            <FeelFaces of={feltHeld?.body ?? null} to={answers} going={dissolving} felt={feltNow?.kind ?? null} feltTo={feltNow?.to} unheard={unheard} locale={locale} onFeel={giveFeeling} />
+            {feltHeld ? <FeltSays key={feltHeld.body} text={feltSays && feltSays.body === feltHeld.body ? say(feltSays.key) : null} stays={feltSays?.key === 'feelFailed'} going={dissolving} locale={locale} /> : null}
           </div>
           <div ref={measured.charSay} className="jar-char-say" data-jar-chrome="1" data-jar-interactive="1">
             {/* WHAT IT THINKS ABOUT YOU, ASKED WHERE YOU ALREADY ARE. The

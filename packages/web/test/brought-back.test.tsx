@@ -6,7 +6,8 @@
  * WHAT THIS MOCKS, AND WHY (gate G6): `lib/api/brought-back` is the server's word, kept in
  * memory so a press and its failure can be played (which one, when and for whom is the
  * server's: `brought-back.db.test.ts`), and so are the three calls of the week's reading
- * in `lib/api/cohorts`. `lib/api`, `lib/data` and `lib/auth-context` give
+ * in `lib/api/cohorts`. The two requests a face makes in `lib/api/top-of-mind` are kept to be
+ * read (what they do is `line-reactions.db.test.ts`). `lib/api`, `lib/data` and `lib/auth-context` give
  * the synthetic person of `helpers/render-home`, and `helpers/canvas-stub` stands in for
  * drawing. `navigator.share` and the clipboard are the phone's. Home, the bubble and the
  * rules are the shipped ones.
