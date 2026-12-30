@@ -9175,8 +9175,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
      each day, and each time this visit). Only with none of these is the page
      the creature and the field. A line they put right is passed over: what it
      could be asked was written for the words they crossed out. */
+  /** Home's first line goes first in a chat too: it had opened on another of the reading's (2026-12-30). */
+  const isLead = (row: Entry) => Boolean(lead) && sameWords(row.body, lead!.body);
   const freshEntries = () => [...(standingAsAgent ? [] : notes ?? [])].sort((a, b) => Number(b.pinned) - Number(a.pinned) || a.sortOrder - b.sortOrder)
-    .sort((a, b) => Number(Boolean(b.asks?.length)) - Number(Boolean(a.asks?.length)))
+    .sort((a, b) => Number(isLead(b)) - Number(isLead(a)) || Number(Boolean(b.asks?.length)) - Number(Boolean(a.asks?.length)))
     .filter(row => !row.old && !passedOver.current.has(row.body) && !chatOnEntryNow(row));
   /** What stands on home and is not of this reading: an earlier line, or a pattern (2026-12-29). Home said it and Chat was silent. */
   const standingEntry = () => standingAsAgent ? undefined : [lead, ...linesBehind].find(row => row?.from && opensChat(row) && !passedOver.current.has(row.body) && !chatOnEntryNow(row));
@@ -9199,7 +9201,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
     const held = from?.kind === 'principle' ? principles.find(row => row.id === from.id) : undefined;
     if (held && left!.journal === openingJournalNow({ locale, text: '', source: { kind: 'principle', id: held.id } })) { chatOnPrinciple(held); return; }
     if (left) { const about = /^new:([0-9a-f-]{36})$/i.exec(left.journal)?.[1]; openTalk(null, about ?? null); return; }
-    const next = offline ? undefined : freshEntries()[0] ?? standingEntry(); if (next) { chatOnEntry(next, undefined, true); return; }
+    const could = offline ? [] : [...freshEntries(), standingEntry()].filter((row): row is Entry => Boolean(row)), next = could.find(isLead) ?? could[0];
+    const said = !offline && lead?.from === 'principle' && !next?.pinned ? principles.find(row => row.id === lead.id && row.asks?.length && !passedOver.current.has(row.id)) : undefined;
+    if (said) { passedOver.current.add(said.id); chatOnPrinciple(said); return; }
+    if (next) { chatOnEntry(next, undefined, true); return; }
     /* Before there is a reading, the early guess is what WAKA brings. */
     if (!offline && !standingAsAgent && !lead && hunch?.asks?.length && !hunchChat && !passedOver.current.has(hunch.body)) { chatOnGuess(hunch, undefined, true); return; }
     /* NOTHING FRESH: the talk they were in, asked about and never quoted (2026-12-29).
@@ -14091,7 +14096,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         onCrossed={(crossed, walked) => { if (walked && crossed && crossed === principlesCrossing && crossed.going === 'out') simApiRef.current?.settleIn(); setPrinciplesCrossing((current) => (current === crossed ? null : current)); }}/>:null}
       {lineAsked ? <LinePage key={besideLines.current.get(lineAsked)?.root ?? lineAsked} content={linePage && offline ? { ...linePage, ask: undefined } : linePage} arrives={lineArrives.current} locale={locale} asking={talking}
         onOpen={id => { lineArrives.current = false; openGroundSave(id); }} gesture={viewNavigation.href} onBack={pDraft ? leavePDraft : backPage} /> : null}
-      {storageScope && viewNavigation.view?.open === 'past' ? <PastThoughts key={storageScope.profileId} past={past} cards={pageSaves} locale={locale} gesture={viewNavigation.href} feltAt={feltAt} onBack={backPage}
+      {storageScope && viewNavigation.view?.open === 'past' ? <PastThoughts key={storageScope.profileId} past={past} now={lead && lead.from !== 'nothing' ? lead.body : null} cards={pageSaves} locale={locale} gesture={viewNavigation.href} feltAt={feltAt} onBack={backPage}
         onOpen={one => { openedEntry.current = null; openedLine.current = pastLine(one); lineArrives.current = true; viewNavigation.write({ ...EMPTY_VIEW, open: 'line', line: one.id }); }}
         onSave={id => openGroundSave(id)} /> : null}
       {viewNavigation.view?.open === 'there' ? <SomebodyThere now={justDone} locale={locale} gesture={viewNavigation.href} onBack={backPage} /> : null}

@@ -5530,6 +5530,14 @@ their own words said 직접 쓴 문장 and, right under it, 직접 쓴 문장은
 quotation mark that a narrow row cut off before it closed. **The class: a line written without the line beside it.**
 **Held by** `past-thoughts`. **Look next** at pictures: one page says 다운로드 and another 이미지 다운로드.
 
+### Law 4, again: one thought is now, in three places (2026-12-30)
+
+Found by photographing every screen in order: home said one thought first, 그동안 든 생각 called another 지금, and
+대화 opened on that other one. Home may keep an earlier thought standing; the other two took the newest. **The
+class: two places that each work out for themselves what one place decides.** Both ask home's first line now, by its
+words; where home says none, nothing is 지금. **Held by** `past-thoughts`. **Look next** at anything that reads the
+newest of a list to say what is on their mind.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
