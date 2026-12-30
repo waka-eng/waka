@@ -13,7 +13,7 @@
  * English on purpose (metadata, like a signal's time line); the person's own
  * words are passed through as they wrote them.
  */
-import { and, asc, eq, gt, inArray, isNull, ne, or } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import { attachments, inspirations, reflections, type AttachmentType, type InspirationKind } from '../db/index.js';
 import type { getDb } from './db.js';
 import { wearyAmong, type Weary } from './weary-words.js';
@@ -93,14 +93,13 @@ export const ownWordsIn = async (db: Db, profileId: string, id: string): Promise
     `ids`: in these saves only. `not`: this one left out. */
 export async function ownWordsSince(db: Db, profileId: string, since: Date, ids?: readonly string[], not?: string): Promise<string[]> {
   const inWaka = and(ids ? inArray(inspirations.id, [...ids]) : undefined, not ? ne(inspirations.id, not) : undefined, eq(inspirations.profileId, profileId), eq(inspirations.source, 'app'), isNull(inspirations.memoryExcludedAt)), typed = or(isNull(inspirations.arrivedVia), eq(inspirations.arrivedVia, 'chat'));
-  const [saves, answers, spoken] = await Promise.all([
-    db.select({ text: inspirations.text }).from(inspirations).where(and(inWaka, typed, gt(inspirations.createdAt, since))),
-    db.select({ text: reflections.answer }).from(reflections).innerJoin(inspirations, eq(inspirations.id, reflections.inspirationId))
-      .where(and(inWaka, eq(reflections.profileId, profileId), eq(reflections.skipped, false), gt(reflections.createdAt, since))),
-    db.select({ text: effectiveAttachmentText, status: effectiveAttachmentStatus }).from(attachments).innerJoin(inspirations, eq(inspirations.id, attachments.inspirationId))
-      .where(and(inWaka, typed, eq(attachments.profileId, profileId), eq(attachments.type, 'audio'), gt(attachments.createdAt, since))),
-  ]);
-  return [...saves, ...answers, ...spoken.filter(row => row.status === 'ready')].flatMap(row => row.text ?? []);
+  /* One question for the three: home asks this at every opening (2026-12-30). */
+  const rows = await db.select({ text: sql<string | null>`${inspirations.text}` }).from(inspirations).where(and(inWaka, typed, gt(inspirations.createdAt, since)))
+    .unionAll(db.select({ text: sql<string | null>`${reflections.answer}` }).from(reflections).innerJoin(inspirations, eq(inspirations.id, reflections.inspirationId))
+      .where(and(inWaka, eq(reflections.profileId, profileId), eq(reflections.skipped, false), gt(reflections.createdAt, since))))
+    .unionAll(db.select({ text: effectiveAttachmentText }).from(attachments).innerJoin(inspirations, eq(inspirations.id, attachments.inspirationId))
+      .where(and(inWaka, typed, eq(attachments.profileId, profileId), eq(attachments.type, 'audio'), gt(attachments.createdAt, since), sql`${effectiveAttachmentStatus} = 'ready'`)));
+  return rows.flatMap(row => row.text ?? []);
 }
 async function readMaterials(db: Db, profileId: string, ids: readonly string[]): Promise<Map<string, SaveMaterial>> {
   const unique = [...new Set(ids)];

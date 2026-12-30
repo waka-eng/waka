@@ -65,6 +65,7 @@ import { answerLineKey, ANSWER_WINDOW_DAYS, isTheSameSentence, type CorrectedLin
 import { personalEntrySupportCurrent, personalPrincipleReadable, personalSignalReadable } from './personal-output.js';
 import { PRINCIPLE_MIN_SIGNALS } from './principle-generation.js';
 import { PRINCIPLE_ASK_SINCE } from './principle-proposal.js';
+import type { SaidNo } from './said-no.js';
 import { evidenceSupportCurrent } from './signal-support-state.js';
 import { groundNotTender, loadLiftable } from './tender.js';
 
@@ -100,7 +101,7 @@ export const groundStands = (profileId: string) => sql`${groundNotTender(profile
             AND (material.personal_revision = 1 OR material.updated_at <= "top_of_mind_entries"."created_at") AND ${evidenceSupportCurrent('proof')}))`;
 
 /** `standing`: every line of the reading in front of them, the ones that ask first. */
-export async function earlierStatements(db: Db, profileId: string, standing: readonly string[], said: readonly string[], now = new Date(), stands: readonly string[] = [], older = false): Promise<EarlierStatement[]> {
+export async function earlierStatements(db: Db, profileId: string, standing: readonly string[], said: readonly string[], now = new Date(), stands: readonly string[] = [], older = false, readNo?: () => Promise<SaidNo[]>): Promise<EarlierStatement[]> {
   const since = (older ? new Date(0) : new Date(now.getTime() - EARLIER_DAYS * 86_400_000)).toISOString();
   const rows = await db.select({ id: topOfMindEntries.id, body: topOfMindEntries.body, does: topOfMindEntries.does, common: topOfMindEntries.common, groundSaveIds: topOfMindEntries.groundSaveIds,
     lockedAt: topOfMindEntries.lockedAt, pinnedAt: topOfMindEntries.pinnedAt, dismissedAt: topOfMindEntries.dismissedAt,
@@ -132,10 +133,10 @@ export async function earlierStatements(db: Db, profileId: string, standing: rea
   /* A save nobody has judged goes by our own word lists, as it does for every writer. Read beside the
      hidden lines, so the page waits for nothing more. */
   const grounds = (row: { groundSaveIds: unknown }) => Array.isArray(row.groundSaveIds) ? row.groundSaveIds.filter((id): id is string => typeof id === 'string') : [];
-  const [hidden, liftable] = fits.length ? await Promise.all([hiddenLineIds(db, profileId, fits, now), loadLiftable(db, profileId, fits.flatMap(grounds))]) : [new Set<string>(), new Map<string, unknown>()];
+  const [hidden, liftable] = fits.length ? await Promise.all([hiddenLineIds(db, profileId, fits, now, readNo), loadLiftable(db, profileId, fits.flatMap(grounds))]) : [new Set<string>(), new Map<string, unknown>()];
   const open = fits.filter(row => !hidden.has(row.id) && grounds(row).every(id => liftable.has(id)));
   const offered = eachNew(open, row => row.body, standing, said, EARLIER_OFFERED, held.map(words => open.find(row => row.body === words)));
-  if (!offered.length && !older && !await savedSince(db, profileId, since)) return earlierStatements(db, profileId, standing, said, now, stands, true);
+  if (!offered.length && !older && !await savedSince(db, profileId, since)) return earlierStatements(db, profileId, standing, said, now, stands, true, readNo);
   return offered.map(row => ({ id: row.id, body: row.body, signalIds: row.signalIds, groundSaveIds: grounds(row), does: row.does, common: row.common }));
 }
 
