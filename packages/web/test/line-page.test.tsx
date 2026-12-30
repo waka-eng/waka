@@ -261,7 +261,7 @@ describe('a row says what pressing it gives', () => {
   const home = source('pages/Home.tsx'), rows = [
     ...home.matchAll(/<BubbleFoot locale=\{locale\} row=\{[\s\S]*?\/>/g), ...home.matchAll(/ row=\{(?:entryRow|guessAsks)[\s\S]*?\/>/g),
     ...home.matchAll(/const (?:pageRow|entryRow|goOn) = [\s\S]*?;\n/g), ...source('components/PairToFind.tsx').matchAll(/<BubbleFoot locale=\{locale\} row=\{[^\n]*/g),
-    ...source('components/ReadingBubbleText.tsx').matchAll(/const shown[^\n]*/g), ...source('components/WeekSaid.tsx').matchAll(/<BubbleFoot[^\n]*|data-act="from"[^\n]*/g),
+    ...source('components/ReadingBubbleText.tsx').matchAll(/const shown[^\n]*/g), ...source('components/ReadingBubbleText.tsx').matchAll(/<Hands left=\{\{[^\n]*/g),
   ].map(match => match[0]);
   const keys = [...new Set(rows.flatMap(row => [...row.matchAll(/'(world\w+)'|"(world\w+)"/g)].map(match => (match[1] ?? match[2])!)))];
 
