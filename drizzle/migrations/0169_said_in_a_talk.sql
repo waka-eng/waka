@@ -2,7 +2,7 @@
 -- `packages/api/src/lib/speaker-yes.ts`): the words as they were said beside the line, and whether the
 -- transcript says the speaker said them; the phrases it breaks into, the one that reached a student
 -- (`lib/pressed-phrase.ts`), and the evenings lines were brought (`lib/program-evening.ts`).
--- Every lock together, or none (0164 says why, and asks for these too, for a database that takes them all at once).
+-- Every lock together, or none (0165 says why, and asks for these too, for a database that takes them all at once).
 SET LOCAL lock_timeout = '5s';
 DO $$
 DECLARE began timestamptz := clock_timestamp();

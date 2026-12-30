@@ -197,7 +197,7 @@ export const broadcastItemSaves = pgTable(
     savedAt: timestamp('saved_at', { withTimezone: true }).notNull().defaultNow(),
     /** The words of the line that reached them. Theirs alone: no organizer, speaker or total is told
         (`routes/pressed-phrase.test.ts`). It goes when the save goes, by a trigger of migration
-        `0168_said_in_a_talk.sql`, since this row outlives the save. */
+        `0169_said_in_a_talk.sql`, since this row outlives the save. */
     pressedPhrase: text('pressed_phrase'),
   },
   (table) => ({

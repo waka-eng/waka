@@ -1,4 +1,4 @@
--- Every lock together, or none (0164 says why); held already where 0164 runs in the same transaction.
+-- Every lock together, or none (0165 says why); held already where 0165 runs in the same transaction.
 SET LOCAL lock_timeout = '5s';
 DO $$
 DECLARE began timestamptz := clock_timestamp();
