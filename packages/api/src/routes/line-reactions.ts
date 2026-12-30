@@ -1,7 +1,8 @@
 /**
  * `/api/top-of-mind/entries/:entryId/reaction`: what the person felt at a line
  * (`lib/line-reactions.ts`). PUT gives it or changes it, DELETE takes it back, and
- * `/day` says that a line a reaction keeps stood first today.
+ * `/day` says that a line a reaction keeps stood first today. `/left`: a principle they said
+ * no to is no longer in front of them, so the no is acted on. The id is of whatever WAKA said.
  *
  * Their own session on their own line only. For an agent, a key or a guest the door is
  * not there: nobody feels something in a person's place.
@@ -12,7 +13,7 @@ import { z } from 'zod';
 import { LINE_REACTIONS, type LineReactionKind } from '../../../web/src/lib/line-reactions.js';
 import { ChatRateLimitError } from '../lib/chat-rate-limit.js';
 import type { getDb } from '../lib/db.js';
-import { keepReactionDay, setLineReaction } from '../lib/line-reactions.js';
+import { keepReactionDay, leavePrinciple, setLineReaction } from '../lib/line-reactions.js';
 import type { AuthEnv } from '../lib/middleware.js';
 
 const id = z.string().uuid(), day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => !Number.isNaN(Date.parse(value)));
@@ -57,5 +58,6 @@ export function createLineReactionRoutes(getDatabase: typeof getDb): Hono<AuthEn
     if (!body.success || Math.abs(Date.parse(body.data.day) - Date.now()) > NEAR_MS) return c.json({ error: 'Invalid day' }, 400);
     return c.json({ kept: await keepReactionDay(getDatabase(), c.get('session').profile.id, c.req.param('entryId')!, body.data.day) }, 200);
   });
+  routes.post('/left', async (c) => c.json({ left: await leavePrinciple(getDatabase(), c.get('session').profile.id, c.req.param('entryId')!) }, 200));
   return routes;
 }

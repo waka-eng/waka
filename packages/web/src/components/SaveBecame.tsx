@@ -1,35 +1,51 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+
+import { CREATURE_MARK } from '../character/sizes';
 import { fetchCloseSaves, fetchSaveReaction, markLinkOpened, type CloseSave, type SaveLink, type SaveReaction } from '../lib/api';
 import { getWhoElse, type ApiWhoElsePerson } from '../lib/api/cohorts';
 import { inACohort } from '../lib/cohort-membership';
 import { savedMoment } from '../lib/kept-bubble';
+import { asksOrOffers } from '../lib/line-asks';
 import { t, type SupportedLocale } from '../lib/locales';
-import { eachOnce } from '../lib/same-words';
+import { prefersStillness } from '../lib/motion';
 import { askBeyond } from '../lib/same-thought';
+import { eachOnce } from '../lib/same-words';
 import { textLang } from '../lib/text-lang';
+import { Companion } from './Companion';
 import { LinkedSave } from './LinkedSave';
+import { BubbleFoot, BubbleOf, wordsOpen } from './ReadingBubbleText';
 import { WhoElse } from './WhoElse';
 
 /** `link`: the ONE earlier save this one connects with, and the line why
     when one stood. `asks`: what they might ask next, from there. */
 type Became = { link: SaveLink | null; thought: string | null; asks: readonly string[]; close: CloseSave[]; /** What it said before they put it right; the words above are then theirs. */ old?: string };
 
+/** An earlier one tied to it and why; a thought of its own; or nothing WAKA has to say. */
+export type Has = 'two' | 'says' | 'none';
+
 /** What a save became, read once from the server, with the other saves near it. */
-function useBecame(id: string, profileId: string | null): Became | null {
+function useBecame(id: string, profileId: string | null, onRead?: (has: Has) => void): Became | null {
+  const tell = useRef(onRead); tell.current = onRead;
   const [became, setBecame] = useState<{ id: string; read: Became } | null>(null);
   useEffect(() => {
     const controller = new AbortController();
     const scope = profileId ? { profile: profileId } : {};
     void (async () => {
-      const answer: SaveReaction | null = await fetchSaveReaction(id, scope, controller.signal).catch(() => null);
+      /* Asked for together: the page above waits to know its room. */
+      const [answer, close] = await Promise.all([
+        fetchSaveReaction(id, scope, controller.signal).catch((): SaveReaction | null => null),
+        fetchCloseSaves(id, scope, controller.signal).catch(() => [] as CloseSave[]),
+      ]);
       if (controller.signal.aborted) return;
       const moment = savedMoment(answer, true);
       const link = moment?.kind === 'link' ? { save: moment.save, why: moment.why }
         /* The earlier save stands under the thought. */
         : answer?.link ?? null;
-      const close = await fetchCloseSaves(id, scope, controller.signal).catch(() => [] as CloseSave[]);
+      const thought = moment?.kind === 'thought' ? moment.line : null;
       /* Said once, whole: nothing is added under what they are reading. */
-      if (!controller.signal.aborted) setBecame({ id, read: { link, thought: moment?.kind === 'thought' ? moment.line : null, asks: (moment?.kind === 'thought' || moment?.kind === 'link') && moment.asks || [],
+      if (controller.signal.aborted) return;
+      tell.current?.(link?.why ? 'two' : thought ? 'says' : 'none');
+      setBecame({ id, read: { link, thought, asks: (moment?.kind === 'thought' || moment?.kind === 'link') && moment.asks || [],
         close: close.filter(row => row.id !== link?.save.id), ...(answer?.phase === 'ready' && answer.old ? { old: answer.old } : {}) } });
     })();
     return () => controller.abort();
@@ -37,17 +53,8 @@ function useBecame(id: string, profileId: string | null): Became | null {
   return became?.id === id ? became.read : null;
 }
 
-/** The earlier save itself, with the one line why over it when one stood
-    (`LinkedSave`): no label, and a press opens that save. */
-function Linked({ of, link, profileId, locale, onOpen, still }: { of: string; link: SaveLink; profileId: string | null; locale: SupportedLocale; onOpen?: (id: string) => void; still?: boolean }) {
-  return (
-    <>
-      {link.why ? <p className="waka-back-reading-line" data-line lang={textLang(link.why)}>{link.why}</p> : null}
-      <LinkedSave save={link.save} locale={locale} onOpen={onOpen} still={still}
-        onOpened={() => { void markLinkOpened(of, profileId ? { profile: profileId } : {}).catch(() => { /* a count, never in the way */ }); }} />
-    </>
-  );
-}
+/** Whose close ones stood open when one of them was opened, and how far down that page was: coming back is to there. */
+const stoodOpen = new Map<string, number>();
 
 /**
  * ═══ WHAT A SAVE BECAME (journeys audit, item 7, 2026-12-06) ═══
@@ -59,13 +66,15 @@ function Linked({ of, link, profileId, locale, onOpen, still }: { of: string; li
  * that save, with the one line why (`LinkedSave`, 2026-12-26), or WAKA's own
  * thought about it when no line why stands (2026-12-28), and the other saves it is close to.
  *
- * ONE SHAPE FOR EVERY SAVE HERE (2026-12-28). It was four: a line larger than
- * the person's own words, a card, a list of raw text with a small mark, and
- * WAKA's filed readings as words nobody could press. Each save is the same
- * card and opens the same way; an earlier save with no line why stands with
- * the other close ones, under the one word that says what they are. The
- * readings are gone: they gave nothing to do (law 12), and home says a
- * thought when it has one.
+ * TWO OF THEIRS, A LIGHT BETWEEN THEM, AND WAKA SAYS WHY (founder, 2026-12-30:
+ * "못생겼고 헷갈림"). WAKA's sentence stood on the page in cream with nobody saying
+ * it, over a card, over a list of cards that looked the same for another reason.
+ * The earlier one stands under theirs with the light home ties two with, by its
+ * day; WAKA says it from its own bubble; the talk it begins stands under WAKA, as on
+ * home, and the close ones are behind the bubble's label. An earlier one with no
+ * line why has no reason, so it has no light: it stands with the close ones.
+ * REPLACES "one shape for every save here" (2026-12-28) and the outline of what
+ * they might ask, which goes into the talk with them.
  *
  * In a cohort, the classmates who kept the same thing (`WhoElse`, task D3);
  * outside one nothing is asked.
@@ -87,9 +96,9 @@ function Linked({ of, link, profileId, locale, onOpen, still }: { of: string; li
  *
  * What a save says the moment it is made is home's bubble (`lib/kept-bubble`).
  */
-export function SaveBecame({ id, profileId, locale, onOpen, stands = true, onAsk, onSaid }: { /** The sentence of WAKA's on the page now, which "Not quite" answers; null with none, or once they have. */ onSaid?: (line: string | null) => void; id: string; profileId: string | null; locale: SupportedLocale; onOpen?: (id: string) => void; /** False while the page's own words are not there yet. */ stands?: boolean;
-  /** Their own page of it: the chat its next question begins. */ onAsk?: (sentence: string, /** Null: they asked for more, and WAKA goes on. */ question: string | null) => void }) {
-  const read = useBecame(id, profileId);
+export function SaveBecame({ id, profileId, locale, onOpen, stands = true, onAsk, onSaid, onRead }: { /** What this page has to say, once it is known: a picture over it takes the room that is left. */ onRead?: (has: Has) => void; /** The sentence of WAKA's on the page now, which "Not quite" answers; null with none, or once they have. */ onSaid?: (line: string | null) => void; id: string; profileId: string | null; locale: SupportedLocale; onOpen?: (id: string) => void; /** False while the page's own words are not there yet. */ stands?: boolean;
+  /** The talk WAKA's sentence begins. */ onAsk?: (sentence: string, /** What they might ask next, kept for the talk. */ asks: readonly string[]) => void }) {
+  const read = useBecame(id, profileId, onRead);
   /* Who else is read on its own, so the line and the readings never wait on it. */
   const [whoElse, setWhoElse] = useState<{ id: string; people: ApiWhoElsePerson[] } | null>(null);
   useEffect(() => {
@@ -104,32 +113,53 @@ export function SaveBecame({ id, profileId, locale, onOpen, stands = true, onAsk
   const who = whoElse?.id === id ? whoElse.people : [];
   const answers = !stands || !read || read.old ? null : read.thought ?? read.link?.why ?? null;
   useEffect(() => { onSaid?.(answers); }, [answers, onSaid]);
+  const near = useRef<HTMLDivElement>(null), [open, setOpen] = useState(() => stoodOpen.has(id));
+  const listed = Boolean(stands && read && open);
+  useLayoutEffect(() => {
+    const at = stoodOpen.get(id), page = near.current?.closest('.waka-over--note');
+    if (!listed || at === undefined) return;
+    stoodOpen.delete(id);
+    if (page && at) page.scrollTop = at;
+  }, [listed, id]);
   if (!stands || !read || (!read.link && !read.thought && !read.close.length && !who.length)) return null;
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const { link } = read;
   /* On an opened save an earlier one with nothing said about it is one of the close ones. */
   const alone = link && !link.why ? link : null;
-  /* WHAT IT ASKS NEXT: the same words and the same chat as home's bubble. */
   const said = read.thought ?? link?.why ?? null;
-  /* Never the line over it said again (`askBeyond`). */
-  const beyond = said ? askBeyond(said, read.asks) : null;
-  /* "Tell me more" says nothing for them: WAKA goes on (2026-12-28). */
-  const next = said && read.asks.length && onOpen && onAsk ? { said, asks: beyond, label: beyond ?? say('worldLineMore') } : null;
   const close = eachOnce(alone ? [alone.save, ...read.close] : read.close);
+  const turn = () => {
+    setOpen(!open);
+    if (!open) requestAnimationFrame(() => near.current?.scrollIntoView?.({ block: 'nearest', behavior: prefersStillness() ? 'auto' : 'smooth' }));
+  };
+  const opened = (then?: () => void) => () => { stoodOpen.set(id, near.current?.closest('.waka-over--note')?.scrollTop ?? 0); then?.(); };
+  const counted = () => { void markLinkOpened(id, profileId ? { profile: profileId } : {}).catch(() => { /* a count, never in the way */ }); };
+  const similar = say('worldNoteBecameClose');
+  const talk = said && !read.old && onOpen && onAsk ? { at: 'talk' as const, label: say(asksOrOffers(said) ? 'worldLineAnswer' : 'worldLineMore'),
+    run: () => onAsk(said, read.asks.filter(ask => askBeyond(said, [ask]) !== null)) } : null;
+  const behind = close.length > 0;
   return (
     <section className="waka-became" aria-label={say('worldNoteBecame')}>
-      {read.old ? <del className="waka-line-old waka-became-old" lang={textLang(read.old)}>{read.old}</del> : null}
-      {read.thought ? <p className="waka-back-reading-line" data-line lang={textLang(read.thought)}>{read.thought}</p> : null}
-      {link && !alone ? <Linked of={id} link={link} profileId={profileId} locale={locale} onOpen={onOpen} still={!onOpen} /> : null}
-      {next ? <button type="button" className="waka-became-ask" data-invites="chat" onClick={() => onAsk?.(next.said, next.asks)}>{next.label}</button> : null}
-      {close.length ? (
-        <div className="waka-became-part">
-          <span className="waka-became-what">{say('worldNoteBecameClose')}</span>
+      {link && !alone ? <div className="waka-became-two">
+        <span className="waka-line-light" aria-hidden="true" />
+        <LinkedSave older save={link.save} locale={locale} onOpen={onOpen} still={!onOpen} onOpened={counted} />
+      </div> : null}
+      {said ? <div className="waka-became-says">
+        <div className="jar-char-bubble-body waka-ground-bubble">
+          <BubbleOf open={behind ? { label: similar, run: turn, open } : undefined}>{say(read.thought ? 'kindFromSave' : 'kindTwo')}</BubbleOf>
+          {read.old ? <del className="waka-reading-old" lang={textLang(read.old)}>{read.old}</del> : null}
+          <span className="jar-char-bubble-reading" data-line lang={textLang(said)} {...wordsOpen(behind ? turn : undefined)}>{said}</span>
+        </div>
+        <div className="waka-became-waka"><Companion size={CREATURE_MARK} /></div>
+        {talk ? <BubbleFoot row={talk} /> : null}
+      </div> : close.length ? <button type="button" className="waka-line-ask waka-became-near" aria-expanded={open} onClick={turn}>{similar}</button> : null}
+      {open && close.length ? (
+        <div ref={near} className="waka-became-part" role="group" aria-label={similar}>
+          {said ? <h2 className="waka-became-what">{similar}</h2> : null}
           <ul className="waka-became-list">
             {close.map(row => (
               <li key={row.id}>
-                <LinkedSave save={row} locale={locale} onOpen={onOpen} still={!onOpen}
-                  onOpened={alone?.save.id === row.id ? () => { void markLinkOpened(id, profileId ? { profile: profileId } : {}).catch(() => { /* a count, never in the way */ }); } : undefined} />
+                <LinkedSave save={row} locale={locale} onOpen={onOpen} still={!onOpen} onOpened={opened(alone?.save.id === row.id ? counted : undefined)} />
               </li>
             ))}
           </ul>

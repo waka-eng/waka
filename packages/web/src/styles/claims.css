@@ -2280,13 +2280,6 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
 .waka-became { box-sizing: border-box; width: 100%; max-width: 680px; margin: var(--sp-40) auto 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-16); }
 /* (2026-12-29) 40 over it, where it was 24: at one size, 24px apart, their words
    and WAKA's read as one paragraph. */
-/* On the centre line, as everything WAKA says: at the column's edge, the size of the person's own
-   words, it read as their next paragraph (2026-12-28). */
-.waka-became > .waka-back-reading-line { font-size: var(--t-page-body); text-align: center; }
-/* What it asks next, in the outline every next question stands in. */
-.waka-became-ask { justify-self: center; box-sizing: border-box; max-width: 36ch; min-height: var(--sp-44); margin: 0; padding: var(--ask-pad); border: 0; border-radius: var(--save-card-r);
-  background: none; box-shadow: var(--ask-ring); color: var(--ink); font-family: inherit; font-size: var(--t-ui); line-height: 1.5; text-align: center; text-wrap: balance; cursor: pointer; }
-.waka-became-ask:focus-visible { outline: 2px solid var(--moon-warm); outline-offset: 3px; }
 .waka-became-part { display: grid; gap: var(--sp-6); }
 .waka-became-what { color: var(--muted); font-size: var(--t-ui); }
 .waka-became-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-6); }
@@ -2398,7 +2391,6 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
 .waka-moment-note-act { all: unset; min-height: var(--sp-44); display: inline-flex; align-items: center; cursor: pointer; color: var(--ink); font-size: var(--t-body); }
 .waka-moment-note-export { min-width: var(--sp-44); margin-inline: auto calc(-1 * var(--sp-10)); justify-content: center; color: var(--muted); }
 .waka-moment-note-quiet { margin: 0; color: var(--muted); font-size: var(--t-ui); }
-.waka-back-reading-line { margin: 0; color: var(--moon-warm); font-size: var(--t-bubble-reading); line-height: 1.45; text-wrap: balance; }
 .waka-back-act { all: unset; min-height: var(--sp-44); display: inline-flex; align-items: center; cursor: pointer; color: var(--ink-soft); font-size: var(--t-body); }
 .waka-back-act:focus-visible { color: var(--ink); text-shadow: var(--glow-quiet); }
 /* Only where a pointer hovers: a phone keeps `:hover` on the last tap (Law 4). */
@@ -8337,7 +8329,7 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
 /* Its column is set with the words' (see NOTE-02 above): declared here it
    came after the phone's column rule and undid it, so on a phone a picture
    began 6px left of the day and the words (MEASURED at 390: 16 against 22). */
-.waka-note-picture { margin: 0 0 var(--sp-4); }
+.waka-note-picture { position: relative; margin: 0 0 var(--sp-4); }
 .waka-note-picture .waka-note-picture-open {
   /* ONE LEFT EDGE, AS WHEN IT WAS WRITTEN (founder, 2026-12-27, "this feels
      ugly"): the picture starts where the day and the words start (it was
@@ -8427,9 +8419,6 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   .waka-over--note .waka-over-one[data-beside] :is(.waka-note-seen, .waka-note-said) > * { width: 100%; max-width: var(--bar-width); margin-inline: 0; }
   .waka-over--note .waka-over-one[data-beside] .waka-note-picture .waka-note-picture-open { width: max(9rem, calc(var(--pic-high) * var(--pic-ratio, 1))); max-width: 100%; }
   .waka-over-one[data-beside] .waka-note-seen:not(:has(.waka-note-picture ~ .waka-note-picture, [aria-expanded="true"])) { position: sticky; top: var(--sp-20); }
-  /* and WAKA's sentence starts where everything else in its column does; centred, it stood adrift between them */
-  .waka-over-one[data-beside] .waka-became > .waka-back-reading-line { text-align: start; }
-  .waka-over-one[data-beside] .waka-became > .waka-became-ask { justify-self: start; }
   .waka-over--note .waka-over-one[data-beside] > .waka-note-row::before { inset-inline: calc((100% - min(var(--wide), var(--beside))) / 2); }
 }
 /* MEASURED at 1000 and 1440: the "<" stands outside this page's own column, with the 100px a side the list keeps for it. */

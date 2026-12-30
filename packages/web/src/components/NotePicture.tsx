@@ -67,9 +67,8 @@ export function NotePicture({ id, label, says, locale, size }: { id: string; lab
   const all = held.height * (1 - trim.top - trim.bottom), shown = Math.min(all, held.width / TALLEST);
   const frame: CSSProperties = {
     aspectRatio: `${held.width} / ${shown}`,
-    ['--pic-ratio' as string]: String(held.width / shown),
   };
-  return <figure className={`waka-note-picture${shape ? '' : ' waka-note-picture--loading'}`} data-trimmed={trim.top || trim.bottom ? '' : undefined} data-goes-on={shown < all ? '' : undefined}>
+  return <figure className={`waka-note-picture${shape ? '' : ' waka-note-picture--loading'}`} data-trimmed={trim.top || trim.bottom ? '' : undefined} data-goes-on={shown < all ? '' : undefined} style={{ ['--pic-ratio' as string]: String(held.width / shown) }}>
     <button ref={opener} type="button" className="waka-note-picture-open" style={frame} aria-label={say('worldPictureWhole')}
       disabled={!shape} onClick={() => setWhole(true)}>
       {url ? <img key={cors ? 'cors' : 'plain'} src={url} alt={label} crossOrigin={cors ? 'anonymous' : undefined} decoding="async"
@@ -83,6 +82,8 @@ export function NotePicture({ id, label, says, locale, size }: { id: string; lab
         }}
         onError={() => { if (cors) setCors(false); else setFailed('opening'); }} /> : null}
     </button>
+    {/* It opens large, and says so (founder, 2026-12-28: a gesture nobody is told of is not there). */}
+    {shape ? <span className="waka-note-picture-grows" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M9.5 2.5h4v4M13.2 2.8 9.4 6.6M6.5 13.5h-4v-4M2.8 13.2l3.8-3.8" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" /></svg></span> : null}
     {says?.trim() ? <figcaption className="sr-only">{says}</figcaption> : null}
     {whole && url ? <PictureWhole id={id} url={url} cors={cors} label={label} locale={locale} long={held.width / held.height < TALLEST}
       onClose={() => { setWhole(false); opener.current?.focus({ preventScroll: true }); }} /> : null}
