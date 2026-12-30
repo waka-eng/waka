@@ -386,8 +386,8 @@ it.each([
 });
 
 /** The two are found, their page is open, and "Not quite" is pressed there. */
-async function notQuite() {
-  await open(); await press(id(2)); await openPage();
+async function notQuite(first = () => {}) {
+  await open(); first(); await press(id(2)); await openPage();
   await act(async () => document.querySelector<HTMLButtonElement>('.waka-line-more > button')!.click());
   const act1 = [...document.querySelectorAll<HTMLButtonElement>('.waka-line-more [role="menuitem"]')].find(one => one.textContent === en.worldReadingNotQuite);
   expect(act1, 'what was said of the two could not be called wrong').toBeTruthy();
@@ -420,6 +420,12 @@ it('gives their words back when they did not go', async () => {
   await notQuite(); await answer('Neither of them is alone.');
   expect($<HTMLInputElement>('.waka-home-bar-answer-field')?.value).toBe('Neither of them is alone.');
   expect($('.jar-char-bubble del')).toBeNull();
+});
+
+it('pressed again over words left half typed, it gives them back and does not say that they were not sent', async () => {
+  const field = () => $<HTMLInputElement>('.waka-home-bar-answer-field')!;
+  await notQuite(() => keepTyped({ accountId: 'account-1', profileId: VIEWER_ID }, `pair:${id(1)}`, { text: 'Neither of' }));
+  expect(field().value).toBe('Neither of'); expect(world.container.textContent).not.toContain(en.worldConversationNotSent);
 });
 
 it('says so when they had gone on before it failed, leaves what they read, and gives them back at a press', async () => {
