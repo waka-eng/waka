@@ -1719,6 +1719,7 @@ what it does now.
 | Signal, **not true** | `feedback` (`target_type = signal`) | Selection (`SELECTION_DISPUTED_MULTIPLIER`), contested pairs, the writer's verdict line. Principles: nothing, so one could be written from it. | As before for the reading, and `signalRefused` (`packages/api/src/lib/signal-refusal.ts`): it is in neither principle path, and no candidate may paraphrase it; a principle already on it loses its support (their words stay, marked; WAKA's sentence is out of view, its row kept, and a yes brings it back); guesses, themes, recall, the graph and introductions leave it out; `/api/signals` marks it `refused`. |
 | **"I hadn't seen that" / "I knew this"** | `feedback.novelty`. On a reading or a signal, only with `WAKA_COHORTS` on. On the person's own principle, always: it is asked once, after their Yes, and may be left unanswered. | No generation. Only the operator measurement in `packages/api/src/lib/seen-evaluation.ts`, which counts both answers by what they were about. | Unchanged: still read by no generation. On screen it is no longer the last thing: see "What a yes leads to", below. |
 | Hunch, **Not quite** with what is closer | `hunches.status = declined`, `hunches.correction` | The next hunch's writer ("declined hunch" beside "what they said instead"). The top of mind: nothing. | Unchanged. |
+| **"나잖아" / "So me"** at a thought after a save, the answer to an old question, last night's line or the guess (since 2026-12-30) | `line_reactions` (`kind = me`) | Nothing: it could not be said. | The next reading's writer and the next hunch's, as lines they said are true of them, to go on from and not to say again (`feltTrue`, 30 days, three lines). None resting on something judged tender. |
 | Principle, **Yes** | `feedback` (`value: true`), `principles.held_since` | Makes the row readable (chat context, the document for other AIs). It also asked for a manual refresh, which rewrote the line on the home screen. | Makes the row readable. Asks for no reading. |
 | Principle, **Not quite** (their own wording, `PATCH /api/principles/:id`) | `principles.statement` and `locked_at`; the replaced sentence in `principle_statements` (`reason = minted`) | Their wording was already the one every reader uses, and generation never rewrites a locked row. The proposer saw it as one more held principle, with no sign it was their rewrite. | The proposer reads the latest 3 as "you wrote / they wrote" and is told to write new candidates in their register. |
 | Principle, **No** | `feedback` (`value: not_true`); the row is kept, out of view | The same sentence matched in code; a paraphrase matched only if the relation judge (a model) said "same". The proposer was shown the refused sentence under "Principles the person already holds". | The proposer is shown it as refused ("never propose one again, and never a paraphrase"); a near-paraphrase is matched to the refused row in code, with no judge call. Asks for no reading (it used to rewrite the line on the home screen). |
@@ -3287,11 +3288,17 @@ pixels per side, and at most 8 MiB each for input and output. This is an
 enrichment limit. Larger originals remain stored. The description stays capped
 at 800 output tokens and 2,000 characters.
 
-Saved recordings use Gemini 2.5 Flash through OpenRouter. Audio byte, header
-and duration inspection still runs before dispatch, with up to 12 MiB and
-five minutes plus the final encoder frame. Gemini media requests pin Google
-AI Studio, require request-parameter support, and preserve OpenRouter privacy
-settings. Retryable failures remain owned by the durable queue. Numeric usage
+Saved recordings use Gemini 3.5 Transcribe through OpenRouter's transcription
+endpoint, since 2026-12-30: Gemini 2.5 Flash was retired on 2026-12-01, and
+OpenRouter answers 404 for it. Audio byte, header and duration inspection
+still runs before dispatch, with up to 12 MiB and five minutes plus the final
+encoder frame. One person has `TRANSCRIPTION_SECONDS_PER_ACCOUNT` written out
+per `TRANSCRIPTION_WINDOW_MS`, counted from the inspected length; past it the
+recording is kept, says so, and is written out when the window opens. Time is
+given back when the provider did not answer. A talk's passages are the
+program's and are not counted against a student. Gemini media requests pin
+Google AI Studio, require request-parameter support, and preserve OpenRouter
+privacy settings. Retryable failures remain owned by the durable queue. Numeric usage
 telemetry records the actual transport. Browser dictation still uses the
 browser or OS speech recognition service.
 
@@ -3310,7 +3317,8 @@ browser or OS speech recognition service.
 | Reflection follow-ups and Review question/connection writing | DeepSeek V4.1 Flash 1017 | `WAKA_MODEL_REFLECT` |
 | Chat replies grounded in saved memory | DeepSeek V4.1 Flash 1017 | `WAKA_MODEL_CHAT` |
 | Image description and visible-text extraction | Hosted Terra for PNG/JPEG/WebP, Gemini 3.1 Flash Lite for GIF and HEIC/HEIF | Native OpenAI, or OpenRouter with Google AI Studio pinned, by format. HEIC/HEIF inference locally converts the primary image to JPEG. The original remains stored. |
-| Saved recording transcription | Gemini 2.5 Flash | OpenRouter chat completions with audio input and a transcript schema |
+| Saved recording and talk passage transcription | Gemini 3.5 Transcribe | OpenRouter transcription endpoint with Google AI Studio pinned |
+| A talk passage's words in Korean | Gemini 3.1 Flash Lite | OpenRouter with Google AI Studio pinned |
 | Inspiration, signal and search-query embeddings | Embedding2, 768 dimensions | OpenRouter with Google AI Studio pinned and the reviewed model2 profile policy |
 
 Review-item selection, confidence arithmetic and the automatic reading cadence
@@ -3496,6 +3504,8 @@ model against treating it as instructions.
 | `MODEL_BUDGET_JOBS_PER_ACCOUNT` | 60 | Job **starts** one account may take per window — see below for what a start is, and is not |
 | `MODEL_BUDGET_STARTS_HELD_BACK` | 10 | The last of those starts, for work a person is looking at the screen for; everything else stops at 50 |
 | `MODEL_BUDGET_RELEASE_MARGIN_MS` | 1000 | Nudge past the start that frees a slot, so a wake-up cannot re-read the same boundary |
+| `TRANSCRIPTION_SECONDS_PER_ACCOUNT` | 3600 | Recording length one account may have written out per window (1 hour), enforced in `packages/api/src/lib/transcription-allowance.ts` |
+| `TRANSCRIPTION_WINDOW_MS` | 86400000 | The window that hour is counted in, opened by the first recording (24 hours) |
 | `COHORT_SPEND_RECHECK_MS` | 3600000 | At a cohort's or a student's monthly ceiling, how long model jobs wait before the queue looks again (1 hour). The ceilings are `COHORT_MODEL_CEILING_USD` in the same file, only with `WAKA_COHORTS=1`; saves are always kept |
 
 One API key serves every account, so the queue's throughput *is* the key's

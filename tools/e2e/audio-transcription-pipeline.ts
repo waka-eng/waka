@@ -38,8 +38,8 @@ let calls = 0, reportedCostUsd = 0;
 globalThis.fetch = async (input, init) => {
   const target = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
   assert.equal(target.origin, 'https://openrouter.ai');
-  assert.equal(target.pathname, '/api/v1/chat/completions');
-  assert.equal(JSON.parse(String(init?.body)).model,'google/gemini-2.5-flash');
+  assert.equal(target.pathname, '/api/v1/audio/transcriptions');
+  assert.equal(JSON.parse(String(init?.body)).model,'google/gemini-3.5-transcribe');
   assert.ok(calls < 2 && reportedCostUsd < .05, 'Live call/cost cap reached'); calls += 1;
   const result = await network(input, init);
   const body = await result.clone().json() as {usage?:{cost?:number}};

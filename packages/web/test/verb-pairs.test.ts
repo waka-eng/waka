@@ -95,6 +95,7 @@ function verbsOffered(): string[] {
 const REGISTER: Record<string, string> = {
   prepareConversationOpening: "RULED: a read-only POST resolves current owned source proofs without persisting anything; close discards its projection. First Send commits the descriptor with the conversation, whose deleteConversation exit erases it.",
   createProfileKey: "revokeProfileKey",
+  leftPrinciple: "RULED: a no to a principle is acted on once they have left it; reactToLine with none, or another face, is the way back and puts it exactly where it stood",
   setIntroductionConsent: "RULED: the switch is its own way back; Turn on introductions is undone by Turn off introductions (in Settings, and End and turn off introductions in the chat), and turning off ends every open introduction, erasing its line and chat",
   sayIntroductionHello: "RULED: a hello on the light only visit reveals nothing; Not now withdraws it silently, and the other side cannot tell it from never having said hello",
   answerIntroduction: "RULED: Send approves the exact previewed line and completes only if the other side also sends; Not now before that closes this side only and tells the other side nothing. End undoes a completed introduction",

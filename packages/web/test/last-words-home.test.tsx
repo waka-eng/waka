@@ -154,7 +154,8 @@ it('says their line of the day before when nothing better is written, once, with
   await start(); await settle(500, 4);
   expect(said()[1]).toBe('“I keep the mended chair by the window”');
   expect(said()[0]).toBeTruthy();
-  const open = $('.waka-under .jar-char-bubble-act, .jar-char-bubble-door')!; expect(open.textContent).toBe('Open it');
+  /* Its label is the way there, as every kind's is (2026-12-30). */
+  const open = $('.jar-char-bubble-door')!; expect(open.title).toBe('Open it');
   await settle(500, 20); expect(said()[1], 'it went by itself').toContain('mended');
   await act(async () => open.click()); await settle();
   expect(new URLSearchParams(address).get('note')).toBe('mine');

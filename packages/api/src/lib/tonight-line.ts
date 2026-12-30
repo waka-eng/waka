@@ -30,6 +30,7 @@ import { hasSaveMaterial, renderSaveMaterial, type SaveMaterial } from './save-m
 import { loadLiftable, noneTender, notTender } from './tender.js';
 import { saveTalks } from './save-talks.js';
 import { allOrNone, heldBack } from './outcomes-report.js';
+import { saidNo, saysItAgain } from './said-no.js';
 import { eachOnce } from './shared-words.js';
 import { citedSaves, type CitedSave } from './cited-saves.js';
 import { inventedSpecifics, restatesOneSave, saveShares } from './wow-judge.js';
@@ -120,6 +121,7 @@ export async function writeTonightLine(db: Db, provider: Pick<ModelProvider, 'na
   const request: TonightLineInput = { preferredLocale, saves: saves.map((save) => ({ id: save.id, material: renderSaveMaterial(save, TONIGHT_SAVE_CHARS), talk: talks.get(save.id) ?? null })) };
   const trace: TonightLineTrace = { rule: TONIGHT_RULE, writer: provider.name, read: saves.map((save) => save.id), refused: [] };
   let said: { line: string; inspirationIds: string[] } | null = null;
+  const no = await saidNo(db, input.profileId);
   for (let attempt = 0; attempt < 2 && !said; attempt += 1) {
     let result: TonightLineResult;
     /* A writer that does not answer is an evening without a line, never an error. */
@@ -127,7 +129,9 @@ export async function writeTonightLine(db: Db, provider: Pick<ModelProvider, 'na
     catch { trace.refused.push('no_answer'); break; }
     if (!result.line.trim()) break;
     const judged = judgeTonightLine(result, saves, preferredLocale);
-    if ('refused' in judged) trace.refused.push(judged.refused); else said = judged;
+    if ('refused' in judged) trace.refused.push(judged.refused);
+    else if (saysItAgain(judged.line, no)) trace.refused.push('said_no');
+    else said = judged;
   }
   return db.transaction(async (tx) => {
     /* what it quotes must still be theirs to be quoted: a save deleted while
