@@ -302,6 +302,71 @@ afterEach(() => {
   host.remove();
 });
 
+describe("how each number is counted", () => {
+  const people = SAMPLE_ANALYTICS.people as Extract<ApiAdminAnalytics["people"], { state: "ok" }>;
+  const activeCard = () => host.querySelector("[data-took-part]")!.closest("article")!;
+
+  it("opens the meaning and the SQL that ran from the card's own button, and closes on Escape", async () => {
+    mocks.fetchAdminAnalytics.mockResolvedValue({
+      ...SAMPLE_ANALYTICS,
+      people: {
+        ...people, activeSince: "2026-12-01", tookPart: { yesterday: 4, week: 9, month: 20 }, countedAt: "2027-01-20T03:00:00.000Z",
+        queries: [{ id: "accounts", sql: "SELECT 'accounts'" }, { id: "active", sql: "SELECT 'active'" }],
+      },
+    });
+    await renderAt("/admin/analytics");
+    await flush();
+    const button = host.querySelector<HTMLButtonElement>('[data-card-query="adminHowActive"]')!;
+    act(() => button.click());
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+    expect(dialog.textContent).toContain("A person is active on a day they open WAKA while signed in.");
+    expect(dialog.textContent).toContain("SELECT 'active'");
+    expect(dialog.textContent).not.toContain("SELECT 'accounts'");
+    act(() => { dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it("gives every card with numbers on it a button", async () => {
+    await renderAt("/admin/analytics");
+    await flush();
+    const cards = [...host.querySelectorAll("article.waka-adm-card, [data-number-group='shared-lists'], [data-number-group='programs']")];
+    expect(cards.length).toBeGreaterThan(10);
+    for (const card of cards) expect(card.querySelector("[data-card-query]"), card.querySelector("h3")?.textContent ?? "").not.toBeNull();
+  });
+
+  it("says since when openings were recorded, and gives no share of users for part of a week", async () => {
+    mocks.fetchAdminAnalytics.mockResolvedValue({
+      ...SAMPLE_ANALYTICS,
+      people: { ...people, activeSince: "2027-01-18", returningWeek: null, tookPart: { yesterday: 4, week: 9, month: 20 } },
+    });
+    await renderAt("/admin/analytics");
+    await flush();
+    expect(activeCard().querySelector("[data-active-since]")?.textContent).toBe("Openings have been recorded since 2027-01-18. Earlier days are not known.");
+    expect(activeCard().textContent).not.toContain("% of users");
+    expect(activeCard().textContent).toContain("Returning (prior 3 wks)—");
+    expect(activeCard().textContent).toContain("Saved, chatted or answered9");
+  });
+
+  it("says nothing about it once four whole weeks are recorded", async () => {
+    mocks.fetchAdminAnalytics.mockResolvedValue({
+      ...SAMPLE_ANALYTICS,
+      people: { ...people, activeSince: "2026-12-23", tookPart: { yesterday: 4, week: 9, month: 20 } },
+    });
+    await renderAt("/admin/analytics");
+    await flush();
+    expect(activeCard().querySelector("[data-active-since]")).toBeNull();
+    expect(activeCard().textContent).toContain("31% of users");
+  });
+
+  it("takes a share of those who could: true or partly out of those who answered", async () => {
+    await renderAt("/admin/analytics");
+    await flush();
+    const row = host.querySelector(`[data-analytics-program="${SAMPLE_COHORTS[0]!.id}"]`)!;
+    expect(row.textContent).toContain("58 89%");
+    expect(row.textContent).toContain("40 57%");
+  });
+});
+
 describe("unified Admin Console (/admin*)", () => {
   it("leaves /admin open with Analytics only when cohorts are off, shows all doors when on, and shows retryable error on failure", async () => {
     mocks.fetchAdminAnalytics.mockResolvedValue({

@@ -18,6 +18,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
 import * as schema from '../db/index.js';
+import { ADMIN_ADDRESS, analyticsQueryIds } from '../lib/analytics-queries.js';
 import { readAdminAnalytics, type AdminAnalyticsReaders } from '../lib/admin-analytics.js';
 import { listSaveRequestId } from '../lib/broadcast-lists.js';
 import { COHORT_NOTICE_VERSION } from '../lib/cohort-notice.js';
@@ -149,6 +150,12 @@ const json = (body: unknown, extraHeaders: Record<string, string> = {}) => ({
   headers: { 'Content-Type': 'application/json', ...extraHeaders },
   body: JSON.stringify(body),
 });
+
+/** A section's numbers, without when they were counted and what was asked. */
+const numbersOf = (section: object) => {
+  const { countedAt: _at, queries: _queries, ...numbers } = section as { countedAt?: string; queries?: unknown };
+  return numbers;
+};
 
 describe('/api/admin/analytics auth, cohorts-off, and fault isolation', () => {
   it('enforces 401/403/404 matrix and serves 200 with cohorts off', async () => {
@@ -312,6 +319,9 @@ describe('/api/admin/analytics seeded metrics, privacy allow-list, Seoul boundar
           INSERT INTO top_of_minds (profile_id, version, status, reason, created_at)
           VALUES (${p.profileId}, 1, 'live', 'initial', '2027-01-17T05:00:00.000Z')`;
       }
+      await t.sql`
+        INSERT INTO top_of_mind_entries (top_of_mind_id, type, body, sort_order)
+        SELECT id, 'pattern', ${`${secretWords} on their mind`}, 0 FROM top_of_minds WHERE profile_id = ${p.profileId} AND version = 1`;
       // Layer 4 (1 confirmed held principle + 1 unconfirmed minted proposal after PRINCIPLE_ASK_SINCE that must NOT count)
       await t.sql`
         INSERT INTO principles (profile_id, statement, rank, state, origin, held_since, created_at)
@@ -350,6 +360,10 @@ describe('/api/admin/analytics seeded metrics, privacy allow-list, Seoul boundar
       yesterdayStudents.push(p);
       await appFor(p).request('/api/groups/join', json({ code: bigCohort.joinCode, noticeVersion: COHORT_NOTICE_VERSION, locale: 'en-US' }));
       await t.sql`INSERT INTO account_activity_days (account_id, day) VALUES (${p.accountId}, '2027-01-19')`;
+      // A reading that had nothing to say is kept too: nothing was on their mind, so it must NOT count as layer 3
+      await t.sql`
+        INSERT INTO top_of_minds (profile_id, version, status, reason, created_at)
+        VALUES (${p.profileId}, 1, 'live', 'initial', '2027-01-19T07:00:00.000Z')`;
       // Own save with audio attachment (voice)
       const [voiceInsp] = await t.sql`
         INSERT INTO inspirations (profile_id, text, source, created_at)
@@ -541,29 +555,32 @@ describe('/api/admin/analytics seeded metrics, privacy allow-list, Seoul boundar
 
     // People (20 total eligible: 5 earlier + 5 yesterday + 4 small + 6 veterans; 2 post-midnight & 4 non-eligible excluded;
     // 10 live signed-out guests: 5 with 11 total saves, 5 started yesterday; expired & post-midnight guests excluded)
-    expect(data.people).toEqual({
+    expect(numbersOf(data.people)).toEqual({
       state: 'ok',
       totalAccounts: 20,
       newAccounts: { yesterday: 5, earlier: 5, week: 10 },
       firstDay: { saved: 5, gotLine: 5 },
       active: { yesterday: 10, week: 15, month: 15 },
+      activeSince: '2027-01-05',
+      // 5 earlier (saves, a chat, verdicts) + 5 yesterday; the 5 veterans only opened WAKA
+      tookPart: { yesterday: 5, week: 10, month: 10 },
       returningWeek: 5,
       guests: { live: 10, withSaves: 5, saves: 11, startedYesterday: 5 },
       daily: [
-        { day: '2027-01-13', activeUsers: 0, newAccounts: 0, savedInspirations: 0 },
-        { day: '2027-01-14', activeUsers: 0, newAccounts: 0, savedInspirations: 0 },
-        { day: '2027-01-15', activeUsers: 10, newAccounts: 5, savedInspirations: 5 },
-        { day: '2027-01-16', activeUsers: 0, newAccounts: 0, savedInspirations: 0 },
-        { day: '2027-01-17', activeUsers: 0, newAccounts: 0, savedInspirations: 0 },
-        { day: '2027-01-18', activeUsers: 0, newAccounts: 0, savedInspirations: 0 },
-        { day: '2027-01-19', activeUsers: 10, newAccounts: 5, savedInspirations: 10 },
+        { day: '2027-01-13', activeUsers: 0, tookPart: 0, newAccounts: 0, savedInspirations: 0 },
+        { day: '2027-01-14', activeUsers: 0, tookPart: 0, newAccounts: 0, savedInspirations: 0 },
+        { day: '2027-01-15', activeUsers: 10, tookPart: 5, newAccounts: 5, savedInspirations: 5 },
+        { day: '2027-01-16', activeUsers: 0, tookPart: 0, newAccounts: 0, savedInspirations: 0 },
+        { day: '2027-01-17', activeUsers: 0, tookPart: 0, newAccounts: 0, savedInspirations: 0 },
+        { day: '2027-01-18', activeUsers: 0, tookPart: 5, newAccounts: 0, savedInspirations: 0 },
+        { day: '2027-01-19', activeUsers: 10, tookPart: 5, newAccounts: 5, savedInspirations: 10 },
       ],
     });
 
     // Memory (25 all-time non-import inspirations, 15 this week, 10 yesterday, 10 own / 5 lists; 4-layer depth, chats, MCP;
     // 10 savers: 5 words + 5 voice, bulk imports ignored; 5 from shared lists in window; 5 true + 5 partly + 0 notTrue;
     // week readings: 6 given in window, 5 answered in window (6 - 5 = 1 -> answered held back, post-midnight answer excluded); 5 putRight)
-    expect(data.memory).toEqual({
+    expect(numbersOf(data.memory)).toEqual({
       state: 'ok',
       inspirations: { total: 25, week: 15, yesterday: 10, ownWeek: 10, fromListsWeek: 5 },
       layers: {
@@ -616,6 +633,20 @@ describe('/api/admin/analytics seeded metrics, privacy allow-list, Seoul boundar
       expect(smallRow.students).toBe(4);
     }
 
+    // THE QUERY SHOWN IS THE QUERY THAT RAN: each can be pasted and run as it stands, and says nobody's address
+    const shown = [data.running, data.people, data.memory, data.sharedLists, data.programs]
+      .flatMap((section) => (section.state === 'ok' ? section.queries ?? [] : []));
+    expect(shown.map((query) => query.id).sort()).toEqual([...analyticsQueryIds].sort());
+    for (const query of shown) {
+      expect(query.sql, query.id).not.toMatch(/\$\d/);
+      await expect(t.sql.unsafe(query.sql), query.id).resolves.toBeDefined();
+    }
+    const byId = new Map(shown.map((query) => [query.id, query.sql]));
+    expect(byId.get('active')).toContain(ADMIN_ADDRESS);
+    const [pasted] = await t.sql.unsafe(byId.get('accounts')!);
+    expect(pasted!.total_accounts).toBe(20);
+    expect(data.people.state === 'ok' && data.people.countedAt).toBe(NOW.toISOString());
+
     // Frozen daily snapshot check: converting a guest, deleting an account, and removing a cohort student
     // MUST NOT change the already-frozen Seoul day snapshot on reload!
     const snapRows = await t.sql`SELECT day, cohorts_on FROM admin_analytics_snapshots`;
@@ -648,6 +679,17 @@ describe('/api/admin/analytics seeded metrics, privacy allow-list, Seoul boundar
     const [mergedSnap] = await t.sql`SELECT payload FROM admin_analytics_snapshots WHERE cohorts_on = true`;
     expect((mergedSnap!.payload as Record<string, unknown>).people).toEqual(data.people);
     expect((mergedSnap!.payload as Record<string, unknown>).memory).toBeTruthy();
+
+    // A day kept while a number meant something else is read again, whole, and kept under the new meaning
+    await t.sql`
+      UPDATE admin_analytics_snapshots
+      SET payload = jsonb_build_object('version', 1, 'people', jsonb_build_object('state', 'ok', 'totalAccounts', 999))
+      WHERE cohorts_on = true`;
+    const newMeaning = await (await appFor(admin).request('/api/admin/analytics')).json() as Awaited<ReturnType<typeof readAdminAnalytics>>;
+    expect(newMeaning.people.state === 'ok' && newMeaning.people.totalAccounts).not.toBe(999);
+    const [keptAnew] = await t.sql`SELECT payload FROM admin_analytics_snapshots WHERE cohorts_on = true`;
+    expect(keptAnew!.payload).toMatchObject({ people: newMeaning.people, memory: { state: 'ok' } });
+    expect((keptAnew!.payload as { version: number }).version).not.toBe(1);
 
     // Verify clean sequential execution over a `max: 1` single-connection Postgres pool (`WAKA_DB_POOL_MAX=1`),
     // both on the cached snapshot path and with `bypassSnapshot: true` (full live computation)

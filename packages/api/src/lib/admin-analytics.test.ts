@@ -118,10 +118,14 @@ describe('exact unfloored admin analytics shaping', () => {
         activeWeek: 3,
         activeMonth: 3,
         returningWeek: 1,
+        activeSince: '2027-01-01',
+        weekFrom: '2027-01-13',
+        lastDay: '2027-01-19',
+        tookPart: { yesterday: 1, week: 2, month: 3 },
         guests: { live: 4, withSaves: 2, saves: 7, startedYesterday: 1 },
         daily: [
-          { day: '2027-01-18', activeUsers: 2, newAccounts: 2, savedInspirations: 4, savers: 2 },
-          { day: '2027-01-19', activeUsers: 1, newAccounts: 1, savedInspirations: 3, savers: 1 },
+          { day: '2027-01-18', activeUsers: 2, tookPart: 1, newAccounts: 2, savedInspirations: 4 },
+          { day: '2027-01-19', activeUsers: 1, tookPart: 1, newAccounts: 1, savedInspirations: 3 },
         ],
       }),
     ).toEqual({
@@ -129,24 +133,49 @@ describe('exact unfloored admin analytics shaping', () => {
       newAccounts: { yesterday: 1, earlier: 2, week: 3 },
       firstDay: { saved: 2, gotLine: 1 },
       active: { yesterday: 2, week: 3, month: 3 },
+      activeSince: '2027-01-01',
+      tookPart: { yesterday: 1, week: 2, month: 3 },
       returningWeek: 1,
       guests: { live: 4, withSaves: 2, saves: 7, startedYesterday: 1 },
       daily: [
-        { day: '2027-01-18', activeUsers: 2, newAccounts: 2, savedInspirations: 4 },
-        { day: '2027-01-19', activeUsers: 1, newAccounts: 1, savedInspirations: 3 },
+        { day: '2027-01-18', activeUsers: 2, tookPart: 1, newAccounts: 2, savedInspirations: 4 },
+        { day: '2027-01-19', activeUsers: 1, tookPart: 1, newAccounts: 1, savedInspirations: 3 },
       ],
     });
   });
 
+  it('gives no number for days before openings were written down, never 0', () => {
+    const raw = {
+      newYesterday: 0, newEarlier: 0, firstDaySaved: 0, firstDayGotLine: 0,
+      activeYesterday: 4, activeWeek: 4, activeMonth: 4, returningWeek: 0,
+      weekFrom: '2027-01-13', lastDay: '2027-01-19',
+      tookPart: { yesterday: 2, week: 5, month: 9 },
+      daily: ['2027-01-17', '2027-01-18', '2027-01-19'].map((day) => ({
+        day, activeUsers: day === '2027-01-17' ? 0 : 4, tookPart: 2, newAccounts: 0, savedInspirations: 0,
+      })),
+    };
+    const partly = suppressPeopleCounts({ ...raw, activeSince: '2027-01-18' });
+    expect(partly.active).toEqual({ yesterday: 4, week: 4, month: 4 });
+    expect(partly.activeSince).toBe('2027-01-18');
+    // Nobody could be seen coming back: there is no earlier week to come back from.
+    expect(partly.returningWeek).toBeNull();
+    expect(partly.daily.map((point) => point.activeUsers)).toEqual([null, 4, 4]);
+    expect(partly.daily.map((point) => point.tookPart)).toEqual([2, 2, 2]);
+
+    const onlyToday = suppressPeopleCounts({ ...raw, activeSince: '2027-01-20' });
+    expect(onlyToday.active).toEqual({ yesterday: null, week: null, month: null });
+    expect(onlyToday.tookPart).toEqual({ yesterday: 2, week: 5, month: 9 });
+    expect(suppressPeopleCounts({ ...raw, activeSince: null }).active.week).toBeNull();
+    expect(suppressPeopleCounts({ ...raw, activeSince: '2027-01-12' }).returningWeek).toBe(0);
+  });
+
   it('suppressMemoryCounts returns exact counts for 1..4 and null median only when there are 0 savers', () => {
     const empty = suppressMemoryCounts({
-      totalAccounts: 0,
-      activeWeek: 0,
       savers: 0,
       countsPerSaver: [],
       waysToSave: { words: 0, link: 0, photo: 0, voice: 0, file: 0, chat: 0 },
       fromSharedLists: 0,
-      answers: { trueEvents: 0, partlyEvents: 0, notTrueEvents: 0, truePeople: 0, partlyPeople: 0, notTruePeople: 0 },
+      answers: { trueEvents: 0, partlyEvents: 0, notTrueEvents: 0 },
       weekReadingsGiven: 0,
       weekReadingsAnswered: 0,
       putRight: 0,
@@ -155,24 +184,20 @@ describe('exact unfloored admin analytics shaping', () => {
     expect(empty.savers).toBe(0);
 
     const small = suppressMemoryCounts({
-      totalAccounts: 4,
-      activeYesterday: 2,
-      activeWeek: 3,
       savers: 2,
       countsPerSaver: [1, 4],
       inspirations: {
-        total: 9, allTimeSavers: 3, week: 5, weekSavers: 2, yesterday: 2, yesterdaySavers: 1,
-        ownWeek: 4, ownWeekSavers: 2, fromListsWeek: 1, fromListsWeekSavers: 1,
+        total: 9, week: 5, yesterday: 2, ownWeek: 4, fromListsWeek: 1,
       },
       layers: {
         peopleWithInspirations: 3, peopleWithSignals: 2, activeSignals: 5,
         peopleWithTopOfMind: 1, peopleWithPrinciples: 1, heldPrinciples: 2,
       },
-      chats: { peopleWeek: 2, messagesWeek: 7, allTimePeople: 3, totalMessages: 12 },
+      chats: { peopleWeek: 2, messagesWeek: 7, totalMessages: 12 },
       mcp: { peopleMonth: 1, readsMonth: 6 },
       waysToSave: { words: 2, link: 1, photo: 0, voice: 1, file: 0, chat: 1 },
       fromSharedLists: 1,
-      answers: { trueEvents: 3, partlyEvents: 1, notTrueEvents: 1, truePeople: 2, partlyPeople: 1, notTruePeople: 1 },
+      answers: { trueEvents: 3, partlyEvents: 1, notTrueEvents: 1 },
       weekReadingsGiven: 3,
       weekReadingsAnswered: 2,
       putRight: 1,
@@ -197,7 +222,7 @@ describe('exact unfloored admin analytics shaping', () => {
 
   it('suppressAfterSavingCounts returns exact shared-list follow-on counts', () => {
     expect(
-      suppressAfterSavingCounts({ savers: 3, withThought: 2, settled: 2, ownSaveWithin7Days: 1, fromSharedListsWeek: 2 }),
+      suppressAfterSavingCounts({ savers: 3, withThought: 2, settled: 2, ownSaveWithin7Days: 1 }),
     ).toEqual({ savers: 3, withThought: 2, settled: 2, ownSaveWithin7Days: 1 });
   });
 });

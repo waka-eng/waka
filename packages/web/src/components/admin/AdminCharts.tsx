@@ -45,6 +45,7 @@ const ADM_PILL_CLASS: Record<AdminTone, string> = {
 
 const ADM_CHIP_CLASS: Record<DailySeriesKey, string> = {
   activeUsers: "waka-adm-chip--active waka-adm-chip--emerald",
+  tookPart: "waka-adm-chip--active waka-adm-chip--violet",
   savedInspirations: "waka-adm-chip--active waka-adm-chip--amber",
   newAccounts: "waka-adm-chip--active waka-adm-chip--blue",
 };
@@ -285,16 +286,18 @@ export function LineResonanceChart({
   );
 }
 
-type DailySeriesKey = "activeUsers" | "savedInspirations" | "newAccounts";
+type DailySeriesKey = "activeUsers" | "tookPart" | "savedInspirations" | "newAccounts";
 
 const SERIES_COLOR: Record<DailySeriesKey, string> = {
   activeUsers: "#34d399",
+  tookPart: "#a78bfa",
   savedInspirations: "#fbbf24",
   newAccounts: "#60a5fa",
 };
 
 const SERIES_TONE: Record<DailySeriesKey, AdminTone> = {
   activeUsers: "emerald",
+  tookPart: "violet",
   savedInspirations: "amber",
   newAccounts: "blue",
 };
@@ -318,6 +321,8 @@ export function DailyTrendChart({
   const metricLabel =
     series === "activeUsers"
       ? say("adminTrendActive")
+      : series === "tookPart"
+        ? say("adminKpiTookPart")
       : series === "savedInspirations"
         ? say("adminTrendInspirations")
         : say("adminTrendNewAccounts");
@@ -325,21 +330,25 @@ export function DailyTrendChart({
   const rows = points.map((pt) => ({
     day: pt.day,
     label: shortDayLabel(pt.day),
-    val: pt[series] ?? 0,
+    /* A day nothing was written down on has no bar: a 0 would say nobody came. */
+    val: pt[series] ?? null,
   }));
 
   const tabs: Array<{ id: DailySeriesKey; label: string }> = [
     { id: "activeUsers", label: say("adminTrendActive") },
+    ...(points.some((pt) => pt.tookPart !== undefined) ? [{ id: "tookPart" as const, label: say("adminKpiTookPart") }] : []),
     { id: "savedInspirations", label: say("adminTrendInspirations") },
     { id: "newAccounts", label: say("adminTrendNewAccounts") },
   ];
 
-  const nums = rows.map((r) => r.val);
-  const peakVal = Math.max(...nums);
+  const nums = rows.flatMap((r) => (r.val === null ? [] : [r.val]));
+  const peakVal = Math.max(0, ...nums);
   const sumVal = nums.reduce((acc, v) => acc + v, 0);
-  const lastVal = nums[nums.length - 1] ?? 0;
+  const lastVal = rows[rows.length - 1]?.val ?? "—";
   const summaryText =
-    series === "activeUsers"
+    nums.length === 0
+      ? say("adminNoDataYet")
+      : series === "activeUsers" || series === "tookPart"
       ? formatMessage(locale, "adminTrendActiveSummary", { peak: peakVal, yesterday: lastVal })
       : formatMessage(locale, "adminTrendSummary", { total: sumVal, peak: peakVal });
 
