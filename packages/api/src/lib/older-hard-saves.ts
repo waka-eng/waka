@@ -6,7 +6,8 @@
  * hurts them, and have no yes. ONLY THOSE TWO: the words of a loss or an illness are wider and are wrong more often.
  *
  * NOBODY RUNS IT BY ITSELF: no job, no route and no deploy names it (`scripts/count-older-hard-saves.ts`). It counts.
- * `write` marks them as a save read today is marked, AND THAT CANNOT BE UNDONE: what WAKA wrote from such a save and
+ * `write` marks them as a save read today is marked. The mark is the list's and goes with a corrected list, but WHAT
+ * GOES WITH IT CANNOT BE PUT BACK: what WAKA wrote from such a save and
  * nobody answered is deleted by the database in the same statement (migration 0158), and a new reading is asked for
  * where one rested on it, which is paid for. Numbers leave here, never a word or an id.
  */

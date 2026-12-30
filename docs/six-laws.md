@@ -6074,6 +6074,13 @@ home does not ask, and a chat opens with "안녕하세요.", no more. And one th
 since no reader is handed it: whoever asks only for the mark took it for any other. **Held by** `still-days.db`,
 `inspirations-pair.db`, `talk-goes-on`, `tender.db`. **Look next** at two hard saves and nothing else, over a week old.
 
+### Law 1, again: "중간에 혹시" was a lump (2026-12-30)
+
+Widened lists took "과제 기일", "문제의식" and "I finally passed this exam" for a loss or an illness, and "나 없이도 세상이 잘 돌아가게
+하는 시스템" for not wanting to live. **The class: a word found inside another word, and a mark that outlived the mistake.** A
+yes that only the list gave says so, and goes with the corrected list. **Held by** `ordinary-student-lines.json` (both
+lists and the one of being hurt) and `tender.db`. **Look next** at the first new word added without its ordinary neighbours.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

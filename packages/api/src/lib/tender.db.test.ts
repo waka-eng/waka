@@ -16,7 +16,7 @@ import { drainBackgroundJobs } from './queue.js';
 import { recordSaveMoment } from './save-moment.js';
 import { readSaveReaction, writeSaveReaction } from './save-reactions.js';
 import { deriveSignalsForInspiration } from './signal-derivation.js';
-import { keepTender, tenderAmong } from './tender.js';
+import { keepTender, tenderAmong, letGoOfListed } from './tender.js';
 
 let t: TestDatabase, originalUrl: string, sequence = 0;
 const react = vi.fn<(input: SaveReactionInput) => Promise<SaveReactionResult>>();
@@ -129,11 +129,32 @@ describe('what is kept', () => {
 
   it('is yes when either says yes, and a yes for the same words is not taken back', async () => {
     const { profileId } = await person(), id = await save(profileId, 'the room is still as it was');
-    expect(await judge(profileId, id, false, { listed: true })).toEqual({ yes: true, turned: true });
+    expect(await judge(profileId, id, true)).toEqual({ yes: true, turned: true });
     expect(await judge(profileId, id, false)).toEqual({ yes: true, turned: false });
+    expect(await judge(profileId, id, false, { listed: true })).toEqual({ yes: true, turned: false });
+    expect(await judge(profileId, id, false), 'a list that heard it too makes it no less the reader\'s').toEqual({ yes: true, turned: false });
     expect((await kept(id)).tender).toBe(true);
     expect(await tenderAmong(t.db as never, profileId, [id])).toEqual(new Set([id]));
     expect(await tenderAmong(t.db as never, randomUUID(), [id])).toEqual(new Set());
+  });
+
+  it('is a yes to everybody while only the list says so, and the reader\'s answer again once the list is put right', async () => {
+    const { profileId } = await person(), words = '회의 중간에 좋은 생각이 나면 바로 적어 두자';
+    const said = await save(profileId, words), unread = await save(profileId, words), ill = await save(profileId, 'My mom has cancer'), dying = await save(profileId, '나 진짜 죽고 싶어'), reader = await save(profileId, words);
+    await judge(profileId, said, false, { listed: true }); await judge(profileId, said, null, { listed: true });
+    for (const id of [unread, ill, dying]) await judge(profileId, id, null, { listed: true });
+    await judge(profileId, reader, true, { listed: true });
+    expect(await tenderAmong(t.db as never, profileId, [said, unread, ill, dying, reader])).toEqual(new Set([said, unread, ill, dying, reader]));
+    expect(await letGoOfListed(t.db as never)).toBe(2); expect(react).not.toHaveBeenCalled();
+    expect([(await kept(said)).tender, (await kept(unread)).tender], 'what the reader had answered, and not judged').toEqual([false, null]);
+    expect(await tenderAmong(t.db as never, profileId, [said, unread, ill, dying, reader]), 'still heard, or the reader\'s own').toEqual(new Set([ill, dying, reader]));
+    expect(await letGoOfListed(t.db as never)).toBe(0);
+    /* And at its next read, whichever comes first. */
+    const again = await save(profileId, words); await judge(profileId, again, false, { listed: true });
+    expect(await judge(profileId, again, false)).toEqual({ yes: false, turned: false }); expect((await kept(again)).tender).toBe(false);
+    /* An answer given for other words is not brought back. */
+    const other = await save(profileId, words); await judge(profileId, other, false, { listed: true });
+    await t.sql`UPDATE inspirations SET text='다른 말' WHERE id=${other}`; await letGoOfListed(t.db as never); expect((await kept(other)).tender).toBeNull();
   });
 
   it('is judged again when the words change: a yes stands until then, and then goes', async () => {

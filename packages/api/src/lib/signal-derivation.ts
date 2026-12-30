@@ -78,8 +78,8 @@ import {
   type SignalCandidateExtractionResult,
 } from "./model-provider.js";
 import { quoteForEvidence } from "./salience.js";
-import { loadSaveMaterials } from "./save-material.js";
-import { keepTender, listsSayTender, notTender } from "./tender.js";
+import { materialsForLists } from "./save-material.js";
+import { keepTender, listsHear, notTender } from "./tender.js";
 import { withdrawFromSignals } from "./withdraw-from-signals.js";
 import {
   MATCH_CANDIDATE_SCAN_LIMIT,
@@ -370,7 +370,7 @@ export async function deriveSignalsForInspiration(
     : [];
 
   /* A theme is something they come back to and may live by. "I want it all to stop" is not one (`weary-words.ts`). */
-  const theirs = [inspiration.text, ...reflectionRows.map(row => row.answer), ...attachmentRows.map(row => row.kind === 'audio_transcription' ? row.text : null)], worn = wearyAmong(theirs) !== null;
+  const worn = wearyAmong([inspiration.text, ...reflectionRows.map(row => row.answer), ...attachmentRows.map(row => row.kind === 'audio_transcription' ? row.text : null)]) !== null;
   const extraction: SignalCandidateExtractionResult = worn ? { statements: [], category: null } : await provider.extractSignalCandidates({
     profileId,
     // Statements come back in the owner's language; the locale is the hint
@@ -404,9 +404,9 @@ export async function deriveSignalsForInspiration(
   const leftAlone = await db.transaction(async (tx) => {
     await acquireSignalDerivationLock(tx, profileId);
     await deps.beforeCommit?.(tx);
-    const own = (await loadSaveMaterials(tx, inspiration.profileId, [inspiration.id])).get(inspiration.id);
+    const own = (await materialsForLists(tx, inspiration.profileId, [inspiration.id])).get(inspiration.id);
     const kept = await keepTender(tx, { profileId: inspiration.profileId, inspirationId: inspiration.id, read: extraction.tender ?? null,
-      listed: own ? listsSayTender(own) : wearyAmong(theirs) === 'plain', revision: material.identity.revision,
+      listed: Boolean(own && listsHear(own)), revision: material.identity.revision,
       whole: material.attachmentRows.every((row) => row.status === "ready" || row.status === "unavailable") });
     if (kept.yes) await withdrawFromSignals(tx, inspiration.profileId, inspiration.id, 'if_it_stood');
     return kept.yes;

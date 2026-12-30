@@ -62,6 +62,10 @@ export async function loadSaveMaterials(db: Db, profileId: string, ids: readonly
   for (const [id, save] of out) if (wornSave(save)) out.delete(id);
   return out;
 }
+/** It says plainly that they do not want to live. */
+export const plainlyWorn = (save: SaveMaterial): boolean => wornLevel(save) === 'plain';
+/** Every one of them as it is kept, also the ones no reader is handed: for our own lists alone, never for a writer. */
+export const materialsForLists = (db: Db, profileId: string, ids: readonly string[]): Promise<Map<string, SaveMaterial>> => readMaterials(db, profileId, ids);
 /** Whether any of these says so, and how plainly: the ones that nobody who writes is handed. */
 export async function wornAmong(db: Db, profileId: string, ids: readonly string[]): Promise<Weary | null> {
   const levels = [...(await readMaterials(db, profileId, ids)).values()].map(wornLevel);
