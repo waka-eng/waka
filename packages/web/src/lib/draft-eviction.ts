@@ -127,14 +127,17 @@ export const ON_THIS_DEVICE: Readonly<Record<string, 'goes' | 'unsent stays' | '
   sharedIn: 'goes',
   /* That home may ask (`still-days`): asked anew by whoever signs in. */
   'still:no': 'goes',
+  /* Saved already: only its place on a talk's page is still asked for (`talk-owed`). */
+  talksOwed: 'goes',
   weekOutbox: 'stays', cohortPresses: 'stays', cohortPlacements: 'stays', cohortChoices: 'stays',
   'pendingSave:': 'stays', 'unrecoveredSave:': 'stays', archiveClips: 'stays',
   /* Ids, times and yes-or-no marks. */
   'pending-inspiration-deletes': 'stays', sourceProcessing: 'stays', readingRefresh: 'stays', noSmallPicture: 'stays', 'pairs-found': 'stays',
   /* That WAKA's secret was told here, once. */
   'secret-told': 'stays',
-  'import:asked': 'stays', publicExplained: 'stays', 'publicExplained:': 'stays', 'principles:met': 'stays', 'ground:lit': 'stays', 'list:named': 'stays', 'line:said': 'stays',
+  'import:asked': 'stays', publicExplained: 'stays', 'publicExplained:': 'stays', 'principles:met': 'stays', 'ground:lit': 'stays', 'line:said': 'stays',
   /* Retired surfaces. */
+  'list:named': 'goes',
   'reflectionDraft:': 'goes', 'reviewDialogue:': 'goes', 'reviewSelection:': 'goes',
 };
 

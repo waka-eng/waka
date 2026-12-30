@@ -111,7 +111,7 @@ import { settleAfterArrival } from "./arrival";
 import { launchChromium } from "./browser";
 import { openTheNotepad, saveAnInspiration } from "./keep";
 
-const DEFAULT_BASE = "http://127.0.0.1:3010";
+const DEFAULT_BASE = "http://localhost:3010";
 const PASSWORD = "nothing-invisible-1";
 
 /** Smaller than this is not a box somebody aims at; it is a hairline. */

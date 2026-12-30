@@ -60,8 +60,8 @@
 
 /* The row is over the foot's gap by its own margin: held up by `bottom` alone, every page could be pulled 28px (MEASURED at 390x664). */
 .waka-over--note .waka-over-one > .waka-note-row.waka-note-row { margin-bottom: var(--bar-bottom); }
-/* What goes under it goes out just over it: from 32 up, WAKA's feet went with it. */
-.waka-over--note .waka-over-one[data-note] > .waka-note-row::before { inset-block-start: calc(-1 * var(--sp-16)); background: linear-gradient(to bottom, transparent, var(--bg) var(--sp-16)); }
+/* What goes under it goes out at its own top: from any higher, WAKA's feet went with it. */
+.waka-over--note .waka-over-one[data-note] > .waka-note-row::before { inset-block-start: calc(-1 * var(--sp-4)); background: linear-gradient(to bottom, transparent, var(--bg) calc(var(--sp-4) + var(--sp-8))); }
 
 /* What it became stands in the page's own column, in the page's own order. */
 .waka-became { display: contents; }
@@ -89,6 +89,22 @@
 /* WAKA, at the foot of the page where home has it, over the bar. */
 .waka-became-says { flex: none; display: grid; justify-items: center; width: 100%; margin-top: auto; padding-block: var(--sp-6) var(--sp-10); }
 .waka-became-says > .jar-char-bubble-body { max-width: min(320px, 100%); }
+/* NEVER HALF SEEN (MEASURED at 390x664, 320x568 and 1000x575, a picture and three lines of an older one): the foot is empty
+   between the "<" and the ⋯, so what is pressed waits there, whole, until the page has gone down to its own place under WAKA. */
+.waka-over-one:has(> .waka-note-row > .waka-note-bar--looking) .waka-became-says:not(.waka-became-helps) > .jar-char-bubble-acts { position: sticky; z-index: 4; bottom: calc(var(--bar-bottom) + (var(--bar-height) - var(--sp-44)) / 2); }
+/* Its menu open, nothing of the page is over it. MEASURED at 390x664: what waits lay on "Add file", and took its press. */
+.waka-over--note .waka-over-one > .waka-note-row:has([aria-expanded="true"]) { z-index: 5; }
+/* MEASURED at 320x568 with the text at 200%: WAKA's bubble began under the window, and what waits cannot go up out of what
+   holds it, so half of it stood at the window's edge. Under each other they are the page's own column, which holds it to its
+   top; and larger, its word is as wide as the empty place between the two round ones. */
+@media (max-width: 639px), (max-width: 899px) and (min-height: 560px) {
+  .waka-became-says:not(.waka-became-helps) { display: contents; }
+  .waka-became-two:has(+ .waka-became-says) { margin-bottom: var(--sp-6); }
+  .waka-became-says:not(.waka-became-helps) > .jar-char-bubble-body { flex: none; align-self: center; margin-block: auto 0; }
+  .waka-became-says:not(.waka-became-helps) > .waka-became-waka { flex: none; }
+  .waka-became-says:not(.waka-became-helps) > .jar-char-bubble-acts { flex: none; align-self: center; margin-bottom: var(--sp-10); }
+  .waka-became-says:not(.waka-became-helps) > .jar-char-bubble-acts > .jar-char-bubble-act { font-size: min(var(--bubble-act), 20px); }
+}
 .waka-became-waka { position: relative; width: 100%; height: calc(var(--sp-56) + var(--sp-8)); margin-top: var(--sp-4); }
 .waka-became-waka > .waka-companion { position: absolute; left: 50%; top: 58%; margin: 0; translate: -50% -50%; }
 .waka-became-says .jar-char-bubble-door > svg { transition: rotate 240ms var(--ease-settle); }

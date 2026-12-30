@@ -46,6 +46,8 @@ import { together } from "../lib/together.js";
 import { leavesForeignWord, pointsAtNothing } from "../lib/line-bar.js";
 import { confirmedPrinciples, earlierStatements, putRight, standingSignals } from "../lib/earlier-statement.js";
 import { hiddenLineIds } from "../lib/hidden-lines.js";
+import { notBehind as saidTheOldWay } from "../lib/old-form.js";
+import { butTheFirst, notBehindIds } from "../lib/unshown-lines.js";
 import { pastThoughts } from "../lib/past-thoughts.js";
 import { feltElsewhere, type FeltElsewhere } from "../lib/felt-near.js";
 import { asFelt, keptByReaction, readLineReactions } from "../lib/felt-thoughts.js";
@@ -167,6 +169,8 @@ export interface TopOfMindEntryView {
   states?: { signalId?: string; entryId?: string; principleId?: string; text: string;
     /** `text` is what they said is closer, and this is the pattern or the earlier line they said it of. */
     old?: string; /** The chat that stands on it. */ chatId?: string; /** As on the line itself. */ inCommon?: string | null; does?: string; groundSaves: GroundSave[]; reaction?: LineReaction } | null;
+  /** It states, said the old way: home does not show it behind the first (`old-form.ts`, 2026-12-30). */
+  notBehind?: true;
   /** What they felt at it (`lib/line-reactions.ts`); on what home reads only. */
   reaction?: LineReaction;
   /** What the saves under it share, in one line (`sharedLines`); on their own reads only, null when it cannot be said. */
@@ -175,7 +179,7 @@ export interface TopOfMindEntryView {
   does?: string;
   /** On the first line of what home reads: what else of theirs can be said first, once what the
       reading states was read on an earlier day (`earlier-statement.ts`): what they put right, then newest first. */
-  also?: Array<{ signalId?: string; entryId?: string; principleId?: string; guessId?: string; text: string; old?: string; /** The chat that stands on it. */ chatId?: string; inCommon?: string | null; does?: string; groundSaves: GroundSave[]; /** What a guess rests on. */ saveIds?: string[]; reaction?: LineReaction }>;
+  also?: Array<{ signalId?: string; entryId?: string; principleId?: string; guessId?: string; text: string; notBehind?: true; old?: string; /** The chat that stands on it. */ chatId?: string; inCommon?: string | null; does?: string; groundSaves: GroundSave[]; /** What a guess rests on. */ saveIds?: string[]; reaction?: LineReaction }>;
   createdAt: string;
   supportChanged?: boolean;
 }
@@ -244,9 +248,10 @@ async function loadEntries(
   /* Asked for once, however many of the pieces below want it. */
   let heard: Promise<SaidNo[]> | undefined;
   const readNo = () => heard ??= saidNo(db, profileId);
-  const [projected, hidden, openings, chats, theirs, no, felt] = await together(
+  const [projected, hidden, old, openings, chats, theirs, no, felt] = await together(
     () => projectPersonalEntries(db, profileId, selected, includeWithheld, true),
     () => includeWithheld ? new Set<string>() : hiddenLineIds(db, profileId, selected, undefined, readNo),
+    () => includeWithheld ? new Set<string>() : notBehindIds(db, profileId, selected),
     () => readStandingOpenings(db, profileId, subjects.map((row) => openingSubjectHash(row.kind, row.id, row.text))),
     () => standingChatFor(db, profileId, subjects),
     () => theirWordsFor(db, profileId, selected),
@@ -258,7 +263,10 @@ async function loadEntries(
      reading replaces it. Nothing is deleted, and a line the person kept,
      rewrote or said yes to is theirs. */
   onHidden?.(hidden.size > 0);
-  const visible = projected.entries.filter((row) => !hidden.has(row.id));
+  const saidNow = projected.entries.filter((row) => !hidden.has(row.id));
+  /* Home is told which it does not show behind the first; whoever else they let in is not told the line. */
+  const unshown = forOthers ? butTheFirst(saidNow, old) : new Set<string>();
+  const visible = saidNow.filter((row) => !unshown.has(row.id));
   if (visible.length === 0) return { entries: [], supportChanged: projected.supportChanged };
 
   const citationRows=projected.citations;
@@ -326,10 +334,11 @@ async function loadEntries(
   /* Nothing in the reading states, nor under it: the first of them stands in for its first line. */
   const alone = !rightFirst && asking.length === visible.length && !states.size;
   const earlier = alone ? earliers.find((row) => !asksOrOffers(row.body)) : undefined, principle = alone && !earlier ? principlesHeld[0] : undefined;
-  const instead = new Map(visible.flatMap((row, index): Array<[string, { signalId?: string; entryId?: string; principleId?: string; text: string; old?: string; reaction?: LineReaction }]> => {
+  const instead = new Map(visible.flatMap((row, index): Array<[string, { signalId?: string; entryId?: string; principleId?: string; text: string; notBehind?: true; old?: string; reaction?: LineReaction }]> => {
     if (rightFirst && !index) return [[row.id, rightWords!]];
     const said = states.get(row.id);
-    if (said) return [[row.id, { signalId: said.id, text: said.statement, ...reactionTo(said.statement) }]];
+    /* A pattern they have said nothing of is held to the same. */
+    if (said) return [[row.id, { signalId: said.id, text: said.statement, ...(saidTheOldWay(said.statement) && !felt.has(said.statement) && !(citationsByEntry.get(row.id) ?? []).some((cited) => cited.id === said.id && cited.answered) ? { notBehind: true as const } : {}), ...reactionTo(said.statement) }]];
     if (index || !(earlier || principle)) return [];
     return [[row.id, earlier ? { entryId: earlier.id, text: earlier.body, ...(felts && earlier.does ? { does: earlier.does } : {}), ...reactionTo(earlier.body) } : { principleId: principle!.id, text: principle!.statement, ...reactionTo(principle!.statement) }]];
   }));
@@ -360,7 +369,7 @@ async function loadEntries(
 
   const also = [...(rightWords && !rightFirst ? [{ ...rightWords, ...inCommon(undefined), groundSaves: groundSaves.get("right") ?? [] }] : []),
     ...signalsStand.map((row) => ({ signalId: row.id, text: row.statement, ...reactionTo(row.statement), ...chatAt(row.id), ...inCommon(undefined), groundSaves: groundSaves.get(`also:${row.id}`) ?? [] })),
-    ...earliers.map((row) => ({ entryId: row.id, text: row.body, ...(felts && row.does ? { does: row.does } : {}), ...reactionTo(row.body), ...chatAt(row.id), ...inCommon(`also:${row.id}`), groundSaves: groundSaves.get(`also:${row.id}`) ?? [] })),
+    ...earliers.map((row) => ({ entryId: row.id, text: row.body, ...(row.notBehind ? { notBehind: true as const } : {}), ...(felts && row.does ? { does: row.does } : {}), ...reactionTo(row.body), ...chatAt(row.id), ...inCommon(`also:${row.id}`), groundSaves: groundSaves.get(`also:${row.id}`) ?? [] })),
     /* A guess from before there was a reading, that they asked to keep near or to hear again. */
     ...guesses.filter((row) => !standing.includes(row.body)).map((row) => ({ guessId: row.id, text: row.body, ...(felts && row.does ? { does: row.does } : {}), ...reactionTo(row.body), ...chatAt(row.id), saveIds: row.inspirationIds, ...inCommon(undefined), groundSaves: [] })),
     ...principlesHeld.map((row) => ({ principleId: row.id, text: row.statement, ...reactionTo(row.statement), ...inCommon(undefined), groundSaves: [] }))];
@@ -380,6 +389,7 @@ async function loadEntries(
     sortOrder: row.sortOrder,
     citedSignals: citationsByEntry.get(row.id) ?? [],
     groundSaves: groundSaves.get(row.id) ?? [],
+    ...(old.has(row.id) && !theirs.has(row.body) ? { notBehind: true as const } : {}),
     ...inCommon(row.id),
     ...(asksOrOffers(row.body) ? { states: instead.has(row.id) ? { ...instead.get(row.id)!, ...chatAt(instead.get(row.id)!.signalId ?? instead.get(row.id)!.entryId), ...inCommon(rightFirst && !index ? undefined : `also:${instead.get(row.id)!.entryId}`), groundSaves: groundSaves.get(rightFirst && !index ? "right" : `states:${row.id}`) ?? [] } : null } : {}),
     ...reactionTo(row.body),

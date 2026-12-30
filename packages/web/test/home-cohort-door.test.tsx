@@ -115,7 +115,7 @@ it('with a seated cohort and broadcasted items, useBroadcastFeed exposes cohort 
         groupName: 'SNUTI 2027',
         position: 0,
         kind: 'text',
-        body: 'Talk to just one person, and you may shake less.',
+        body: 'Even in a full room, I can talk to just one person.',
         secondaryText: null,
         attribution: null,
         url: null,
@@ -148,7 +148,7 @@ it('with a seated cohort and broadcasted items, useBroadcastFeed exposes cohort 
   await open();
   expect(net.askedFeed).toBe(1);
   expect(host.querySelector('[data-cohort]')?.textContent).toBe('SNUTI 2027');
-  expect(host.querySelector('[data-body]')?.textContent).toBe('Talk to just one person, and you may shake less.');
+  expect(host.querySelector('[data-body]')?.textContent).toBe('Even in a full room, I can talk to just one person.');
   expect(host.querySelector('[data-archived-count]')?.textContent).toBe('1');
 });
 

@@ -205,7 +205,7 @@ type ConversationPanelProps={scope:ProfileStorageScope;id:string|null;initialPri
   /** The creature's question the chat was opened from ("Chat about this"
       under it on home): it asks it again here, in its own bubble, so the
       first message is an answer to it (founder, 2026-11-12). */
-  opener?:{/** They asked for an empty chat: words left unsent elsewhere stay where they are. */empty?:boolean;selection?:OpeningSelection;ask?:string;quote?:string;photoId?:string;wordless?:boolean;turn?:boolean;inspirationId?:string;sources?:ReadonlyArray<{id:string;preview:string;photoId?:string|null;wordless?:boolean}>;
+  opener?:{/** They asked for an empty chat: words left unsent elsewhere stay where they are. */empty?:boolean;/** It stood here before the page was loaded again: not shown before the server says it still may be. */kept?:'stands'|'asking'|'gone';selection?:OpeningSelection;ask?:string;quote?:string;photoId?:string;wordless?:boolean;turn?:boolean;inspirationId?:string;sources?:ReadonlyArray<{id:string;preview:string;photoId?:string|null;wordless?:boolean}>;
     /** What the person might ask next about the line, to press (2026-12-28). */
     asks?:readonly string[];
     /** The one already pressed under the line on home: said at once. */
@@ -321,9 +321,13 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
   },[scrollKey]);
   const detached=draft?.opening===null;
   const resolvedOpening=conversation?.opening??(!detached?openingView:null);
-  const opener=resolvedOpening?resolvedOpening.available?{...resolvedOpening,turn:true}:undefined:(!id||!conversation)&&!detached&&!openingFailed&&!(draft?.pending&&!draft.opening)?requestedOpener:undefined;
+  const fromBefore=!id&&!conversation&&!detached&&Boolean(selection)?requestedOpener?.kept:undefined,unheard=fromBefore!==undefined&&(fromBefore!=='stands'||!openingView);
+  const opener=unheard?undefined:resolvedOpening?resolvedOpening.available?{...resolvedOpening,turn:true}:undefined:(!id||!conversation)&&!detached&&!openingFailed&&!(draft?.pending&&!draft.opening)?requestedOpener:undefined;
   const hasOpeningQuote=opener?.quote!==undefined||Boolean(opener?.photoId);
-  const openingUnavailable=Boolean(conversation?.opening&&!conversation.opening.available||openingFailed);
+  const openingUnavailable=Boolean(conversation?.opening&&!conversation.opening.available||openingFailed||fromBefore==='gone');
+  /* With nothing of theirs in the field it goes without a word, and the chat is an empty one. */
+  const goesQuietly=fromBefore!==undefined&&!loading&&(fromBefore==='gone'||openingFailed&&!openingReadFailed)&&!draft?.content.trim()&&!draft?.attachments?.length&&!draft?.pending;
+  useEffect(()=>{if(goesQuietly)onEmpty?.();},[goesQuietly]);
   const say=(key:Parameters<typeof t>[1])=>t(locale,key);
   /* ═══ PHOTOS AND FILES ON THE WAY IN (2026-10-16) ══════════════════════
      Founder: "＋ menu rows: 'Add photos' and 'Add file' … upload
@@ -969,7 +973,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
      THE ANCHOR IS THE CURRENT DRAFT, read through a ref so a sentence
      spoken over one already typed joins it rather than replacing it. */
   const dictation=useDictation(()=>draftRef.current?.content??'',(text)=>edit(text),locale);
-  const first=conversation?.initialPrinciple??focusPrinciple,canCompose=!id||Boolean(conversation);
+  const first=conversation?.initialPrinciple??(unheard?null:focusPrinciple),canCompose=!id||Boolean(conversation);
   useFieldGrows(editor,draft?.pending?'':draft?.content??'',canCompose&&!dictation.active);
   const lineSaysIt=Boolean(sending&&canCompose&&!limitReached&&reply.terminal!=='gone');
   const unsentWaits=Boolean(draft?.pending&&!busy);
@@ -1061,7 +1065,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
      in the bubble, its head cut off by the top of the screen: "extremely ugly
      and poor ux"). The line is WAKA's first turn, whole, where turns are
      read, and the field is under it. */
-  const empty=!conversation?.messages.length&&!sending&&!saying&&!hasOpeningQuote&&!first&&!savedOrigin&&!opener?.ask&&!opener?.sources?.length&&!dictation.active&&!loading&&!error&&!focusFailed&&!openingUnavailable;
+  const empty=!conversation?.messages.length&&!sending&&!saying&&!hasOpeningQuote&&!first&&!savedOrigin&&!opener?.ask&&!opener?.sources?.length&&!dictation.active&&!loading&&!error&&!focusFailed&&!openingUnavailable&&!unheard;
   /* It eases to the top only when it leaves the middle (a first message);
      arriving, it is simply where it belongs. */
   /* ═══ WHAT THE CHAT IS ABOUT, AT THE TOP (founder, 2026-12-26) ═══════════
@@ -1088,7 +1092,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
      경험도 이상함"): an answer used to end in an empty field. The newest reply's
      own next questions stand where the first ones stood. */
   const newest=conversation?.messages.at(-1),asksOffered=wakaFirst&&!conversation?.messages.length?[]:!id&&!conversation||goesOn&&conversation&&!conversation.messages.length?(requestedOpener?.asks??[]).slice(0,3):newest?.role==='assistant'&&!awaitingReply&&!busy?newest.nextAsks??[]:[];
-  const asksShown=!saying&&!sending&&!openingUnavailable&&!error&&!dictation.active&&!draft?.content.trim()&&!draft?.attachments?.length&&!uploads.length?asksOffered:[];
+  const asksShown=!unheard&&!saying&&!sending&&!openingUnavailable&&!error&&!dictation.active&&!draft?.content.trim()&&!draft?.attachments?.length&&!uploads.length?asksOffered:[];
   /* UNDER AN ANSWER THEY ARE THE END OF THE THREAD (2026-12-30): they stand over the bar
      while there is room, and under the last word where there is none. MEASURED at 390x664:
      kept over the bar they lay across the inspirations the answer came from. */
@@ -1096,7 +1100,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
   const asksRow=asksShown.length?<div className="chat-asks" data-comes={coming&&coming.id===newest?.id?'1':undefined} style={coming?{'--ends':`${comesFor(coming.whole)}ms`} as CSSProperties:undefined} role="group" aria-label={say('worldAsksLabel')}>
     {asksShown.map(ask=><button key={ask} type="button" className="chat-ask" lang={textLang(ask)} onClick={()=>{nearBottom.current=true;setSaying(ask);}}>{ask}</button>)}
   </div>:null;
-  const gone=openingUnavailable&&!id&&!draft?.pending;
+  const gone=!goesQuietly&&openingUnavailable&&!id&&!draft?.pending;
   const chatWithoutIt=()=>{const held=draftRef.current;const next:Draft=held?{...held,opening:null,updatedAt:Date.now()}:{id:crypto.randomUUID(),writer:writer.current,content:'',revision:0,pending:false,updatedAt:Date.now(),opening:null};if(keep(next)){setOpeningView(null);setOpeningFailed(false);setOpeningReadFailed(false);setOpeningBusy(false);}};
   const lineBinding=resolvedOpening?.binding??(conversation?.opening||detached?undefined:openingView?.binding);
   const aboutLine=lineBinding?lineBinding.kind==='source'&&(lineBinding.source.kind!=='inspiration'||lineBinding.hunch!==undefined):(!id||!conversation)&&!detached&&(selection?.source?.kind==='top_of_mind_entry'||selection?.source?.kind==='principle'||selection?.source?.hunch!==undefined)&&Boolean(opener);

@@ -96,16 +96,22 @@
 @media (max-height: 500px) and (min-width: 600px) and (max-width: 719px) { .waka-under.waka-under { --smile: 46px; --at: 218px; } }
 /* MEASURED at 390 and 320 with the text at 200%: 26px words lay over each other. They
    grow to what their places hold; each is named in full to a reader, and WAKA's line under them grows whole. */
+/* MEASURED at 844x390 and 667x375 with the text at 200%: their press areas reached 6px into the bar. They stand under
+   the bubble's foot as before, and end 8px over it. */
+@media (max-height: 500px) and (min-width: 600px) { [data-larger] .waka-feel-one[data-at] { --y: 57px; } }
 /* At 200% the bubble reaches up to the gear: the face stands inside its corner. */
 [data-larger] .waka-felt { top: -4px; inset-inline-end: -10px; }
 [data-larger] .waka-felt > small { font-size: min(var(--t-ui), 15px); }
-/* MEASURED at 320x568 and 200%: the face and its word lay on the end of the line that says its kind. */
-@media (max-width: 359px) { [data-larger] .jar-char-bubble-body:has(> .waka-felt) .jar-char-bubble-of { align-self: flex-start; } }
+/* MEASURED at 320x568, 390x664, 844x390 and 667x375, at 150 and 200%: the face and its word lay on up to 64px of the line
+   that says its kind, and on the arrow that opens it. Beside a face that line grows no further than the face's word does, and begins at the side. */
+[data-larger] .jar-char-bubble-body:has(> .waka-felt) .jar-char-bubble-of { align-self: flex-start; font-size: min(var(--t-ui), 15px); }
 /* So does the star's: large words fill the page up to it. */
 [data-larger] :is(.waka-feel-one, .waka-principles-spark > small) { font-size: min(var(--t-ui), 15px); }
 /* MEASURED at 390x664 and 200%: under faces that are back, three rows of it reached 10px into the bar. */
 [data-larger] .waka-under:has(> .waka-feel:not([data-felt])) > .waka-feel-says:has(> span) { font-size: min(var(--t-body), 20px); }
 [data-larger] .waka-under .jar-char-bubble-act { font-size: min(var(--bubble-act), 20px); }
+/* MEASURED at 320x568 and 1000x575 with the text at 200%: what the bar says took two rows, lay on the dots, and they could not be pressed. */
+@media (max-height: 610px) { :is(.waka-home-bar-notice, .waka-home-bar-notice-open):is(.waka-home-bar-notice, .waka-home-bar *) { font-size: min(var(--t-ui), 15px); } }
 @media (max-height: 610px) { [data-larger] .waka-feel-says { font-size: min(var(--t-body), 15px); } }
 
 /* MEASURED at 320x568: three answers took two rows, and the save bar was over the second, so it could not be
@@ -124,6 +130,9 @@
 .waka-under:has(> .waka-feel:not([data-felt])):has(> .waka-feel-says:not([data-gone]) > span) > .waka-under-acts > .jar-char-bubble-acts,
 [data-larger] .waka-under:has(> .waka-feel-says:not([data-gone]) > span) > .waka-under-acts > .jar-char-bubble-acts { opacity: 0; visibility: hidden; }
 @media (max-height: 500px) and (min-width: 600px) { .waka-under:has(> .waka-feel-says:not([data-gone]) > span) > .waka-under-acts > .jar-char-bubble-acts { opacity: 0; visibility: hidden; } }
+
+/* The bar is saying something where this stands (`lib/gives-place`): it is back when that is said. */
+.waka-under.waka-under [data-gives-place] { opacity: 0; visibility: hidden; }
 
 /* Larger text, and no room for it under the faces (`lib/space-under`): it waits for the press, and has their place. */
 .waka-under[data-way-waits]:has(> .waka-feel:not([data-felt])) > .waka-under-acts > .jar-char-bubble-acts { visibility: hidden; }

@@ -1,5 +1,14 @@
 import { databaseSqlState } from './error-diagnostics.js';
 
+/** What a person wrote, written once more when Postgres gave way to somebody else's work (`40P01`): that undid all of it,
+ * and the other one is done by now. Every order of locks is meant to make this idle; it stands for the one nobody thought of. */
+export async function onceMore<T>(run: () => Promise<T>): Promise<T> {
+  try { return await run(); }
+  catch (error) { if (databaseSqlState(error) !== '40P01') throw error; }
+  await new Promise(resolve => setTimeout(resolve, 50));
+  return run();
+}
+
 const WAITS_MS = [300, 900, 2_000, 4_000];
 
 /** Runs a transaction again when another one held a row it needs. What was

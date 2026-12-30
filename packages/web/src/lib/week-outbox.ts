@@ -41,6 +41,7 @@ import { forgetStoresOf } from "./device-stores";
 import { loadInspirationDraft, newInspirationDraft, settleInspirationMediaDraft, writeInspirationDraft,
   type InspirationDraftMedia } from "./inspiration-draft-store";
 import { inspirationInputMedia } from "./inspiration-input";
+import { talkOwed } from "./talk-owed";
 import { anotherAccountHere } from "./whose-session";
 import { forgetDevice, profileStorageKey, type ProfileStorageScope } from "./profile-storage";
 
@@ -114,6 +115,19 @@ export function watchOutbox(watcher: (news: OutboxNews) => void): () => void {
   return () => { watching.delete(watcher); };
 }
 function tell(news: OutboxNews): void { for (const watcher of [...watching]) watcher(news); }
+
+/* ═══ "NOT SENT" IS SAID ONLY ONCE A TRY HAS FAILED (2026-12-30) ═══ Back online it was
+   said for the second and a half in which everything was on its way. A try with no network
+   is no try, and a network that comes or goes begins it anew. */
+const failing = new Set<string>();
+/** The last try with a network did not get through, and nothing has since. */
+export const outboxFailing = (scope: ProfileStorageScope): boolean => failing.has(key(scope));
+export function outboxBeginsAnew(scope: ProfileStorageScope): void { if (failing.delete(key(scope))) tell({ scope, kind: "changed" }); }
+/** One that set out by itself, before it was in this line, counts as well. */
+export function outboxTryFailed(scope: ProfileStorageScope): void {
+  if (navigator.onLine === false || failing.has(key(scope))) return;
+  failing.add(key(scope)); tell({ scope, kind: "changed" });
+}
 
 /** How many saves are still waiting to be sent (never shown as a number). `own`: leaving out many brought in at once. */
 export function weekOutboxWaiting(scope: ProfileStorageScope, own = false): number {
@@ -249,7 +263,7 @@ async function sendWaiting(scope: ProfileStorageScope, signal: AbortSignal): Pro
   let among: WaitingSave["among"];
   let passed: unknown = null;
   const update = (requestId: string, now: Partial<OutboxEntry>) => change(scope, (rows) => rows.map((row) => (row.requestId === requestId ? { ...row, ...now } : row)));
-  const forget = (requestId: string) => change(scope, (rows) => rows.filter((row) => row.requestId !== requestId));
+  const forget = async (requestId: string) => { await change(scope, (rows) => rows.filter((row) => row.requestId !== requestId)); if (!weekOutboxWaiting(scope)) failing.delete(key(scope)); };
   try {
     /* What has been stepped past goes last from then on: a picture that takes
        two minutes to fail must not stand in front of each new sentence. Nor
@@ -260,12 +274,13 @@ async function sendWaiting(scope: ProfileStorageScope, signal: AbortSignal): Pro
       const entry = read(scope).find((row) => row.requestId === requestId);
       if (!entry || entry.refused) continue;
       try {
-        await sendOne(scope, entry, signal, (now) => update(requestId, now), (made) => { landed.push(made); among = entry.among; tell({ scope, kind: "landed", made, among }); });
+        await sendOne(scope, entry, signal, (now) => update(requestId, now), (made) => { landed.push(made); failing.delete(key(scope)); among = entry.among; tell({ scope, kind: "landed", made, among }); });
         await forget(requestId);
       } catch (error) {
         /* The person left, or the app is closing: nothing was learned. */
         if (signal.aborted) throw error;
         const verdict = verdictOf(error);
+        if (verdict === "line" || verdict === "this" || verdict === "spent") outboxTryFailed(scope);
         if (verdict === "line") throw error;
         if (verdict === "refused") { await update(requestId, { refused: true }); continue; }
         if (verdict === "gone") { await settleFiles(scope, entry, "removed"); await forget(requestId); continue; }
@@ -307,6 +322,8 @@ async function sendOne(scope: ProfileStorageScope, entry: OutboxEntry, signal: A
     try { id = (await within(signal, (own) => fetchInspirationSaveRequest(entry.requestId, owner, own))).inspirationId; }
     catch (error) { if (!(error instanceof ApiError && error.status === 404 && error.code === "save_not_found")) throw error; }
     if (id) {
+      /* Its answer was lost, and with it whether that server knew of the talk. */
+      if (entry.input?.fromMoment) talkOwed(scope.profileId, entry.requestId, entry.input);
       try { made = await within(signal, (own) => fetchInspiration(id!, owner, own)); }
       catch (error) { throw error instanceof ApiError && error.status === 404 && !(await anotherAccountHere(scope.accountId)) ? new ApiError({ status: 410, code: "saved_item_removed", message: "That saved item was removed.", unsaid: true }) : error; }
     }

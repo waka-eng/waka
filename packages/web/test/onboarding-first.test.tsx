@@ -177,14 +177,14 @@ afterEach(() => {
 describe("a signed-out visitor", () => {
   it("lands on onboarding's first screen, which carries the only sign-in line", async () => {
     const page = await render("/");
-    expect(page.textContent).toContain("Talk to just one person,\nand you may shake less.");
-    expect(page.textContent).toContain("Talk to just one person,\nand you may shake less.");
+    expect(page.textContent).toContain("Even in a full room,\nI can talk to just one person.");
+    expect(page.textContent).toContain("Even in a full room,\nI can talk to just one person.");
     expect(button("Begin")).toBeDefined();
     expect(button("Sign in")).toBeDefined();
     expect(page.textContent).not.toContain("Create account");
     /* ONE VOICE (2026-12-26): what it does is the line under its hello, in
        its own bubble, never a headline beside it */
-    expect(page.querySelector(".onb-say h1")?.textContent).toBe("Talk to just one person,\nand you may shake less.");
+    expect(page.querySelector(".onb-say h1")?.textContent).toBe("Even in a full room,\nI can talk to just one person.");
     /* one sentence, no second line under it (2026-12-27, "now two things to read") */
     expect(page.querySelector(".onb-say .onb-say-note")).toBeNull();
     expect(page.querySelectorAll("h1")).toHaveLength(1);
@@ -204,14 +204,14 @@ describe("a signed-out visitor", () => {
     expect([...page.querySelectorAll(".onb-foot-line button")].map((choice) => choice.textContent)).toEqual(["Use email", "I’m new here"]);
     expect(page.querySelector(".waka-surface-back"), "a back arrow came back to the corner").toBeNull();
     await press("I’m new here");
-    expect(page.textContent).toContain("Talk to just one person,\nand you may shake less.");
+    expect(page.textContent).toContain("Even in a full room,\nI can talk to just one person.");
 
     await press("Sign in");
     /* nobody has signed in on this browser (2026-12-28) */
     expect(page.querySelector("h1")?.textContent).toBe("Welcome.");
     await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); });
     await flush();
-    expect(page.textContent).toContain("Talk to just one person,\nand you may shake less.");
+    expect(page.textContent).toContain("Even in a full room,\nI can talk to just one person.");
   });
 
   it("keeps nothing in a corner: Sign in and the other language share one line under Begin", async () => {
@@ -260,7 +260,7 @@ describe("a signed-out visitor", () => {
     expect(backs()).toEqual(["Use email", "Back"]);
     await press("Back");
     await settle(300);
-    expect(page.textContent).toContain("Talk to just one person,\nand you may shake less.");
+    expect(page.textContent).toContain("Even in a full room,\nI can talk to just one person.");
   });
 });
 
@@ -284,7 +284,7 @@ describe("making the account, then home", () => {
     expect(currentKeep()).toBeNull();
     expect(page.querySelector("#onboarding-title")?.textContent).toBe("What should I call you?");
     await name(page);
-    expect(page.textContent).not.toContain("Talk to just one person,\nand you may shake less.");
+    expect(page.textContent).not.toContain("Even in a full room,\nI can talk to just one person.");
     expect(page.querySelector("textarea"), "a question came back").toBeNull();
     await until(atHome);
     expect(page.textContent).toContain("HOME");
@@ -315,7 +315,7 @@ describe("making the account, then home", () => {
     const page = await render("/onboarding");
     expect(page.querySelector("#onboarding-title")?.textContent).toBe("What should I call you?");
     await name(page);
-    expect(page.textContent).toContain("Talk to just one person,\nand you may shake less.");
+    expect(page.textContent).toContain("Even in a full room,\nI can talk to just one person.");
     expect(updateAuthProfile).not.toHaveBeenCalledWith(expect.objectContaining({ completeOnboarding: true }), "prof-1");
     await press("Start");
     await until(atHome);
@@ -474,7 +474,7 @@ describe("an account made but not yet answering", () => {
     await press("Start over");
     await settle(200);
     expect(currentKeep()).toBeNull();
-    expect(page.textContent).toContain("Talk to just one person,\nand you may shake less.");
+    expect(page.textContent).toContain("Even in a full room,\nI can talk to just one person.");
   });
 });
 
@@ -539,7 +539,7 @@ describe("Escape on the sign-in beat", () => {
 
     await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); });
     await flush();
-    expect(page.textContent).toContain("Talk to just one person,\nand you may shake less.");
+    expect(page.textContent).toContain("Even in a full room,\nI can talk to just one person.");
     await press("Sign in");
     await press("Use email");
     /* nobody has signed in on this browser (2026-12-28) */

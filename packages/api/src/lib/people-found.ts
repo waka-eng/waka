@@ -30,7 +30,7 @@ import { and, asc, eq, inArray, sql } from "drizzle-orm";
 
 import { peopleFinding, peopleFound, peopleFoundSides, peoplePairs, PEOPLE_LINE_MAX, topOfMindEntries, topOfMinds, type PeopleKind, type PeopleReportReason } from "../db/index.js";
 import { EMBEDDING_2_SPACE } from "./embedding-2-space.js";
-import { hiddenLiveLines } from "./hidden-lines.js";
+import { unshownLiveLines } from "./unshown-lines.js";
 import { checkThemeLine, namePartsOf, themeTouchesName, type MaterialIndex } from "./introduction-leak-check.js";
 import { closeness, MATCH_FLOOR, MIN_SIGNALS, preparePerson, prepareThemes, themeHolderCounts, type PreparedPerson, type Vector } from "./introduction-meaning.js";
 import { INTRODUCTION_THEMES, introductionsK, writeIntroductionLine } from "./introduction-themes.js";
@@ -74,11 +74,12 @@ export async function finderOffer(db: Db, profileId: string): Promise<boolean> {
 }
 
 
-async function liveThoughts(db: Db, profileId: string): Promise<Array<{ id: string; line: string }>> {
-  const hidden = new Set((await hiddenLiveLines(db, profileId)).map((row) => row.id));
+/** `shown`: whether home says it. One it does not is held out to nobody, and still is what a line of theirs was begun from. */
+async function liveThoughts(db: Db, profileId: string): Promise<Array<{ id: string; line: string; shown: boolean }>> {
+  const unshown = await unshownLiveLines(db, profileId), hidden = new Set(unshown.filter((row) => row.hidden).map((row) => row.id)), behind = new Set(unshown.map((row) => row.id));
   const rows = await db.select({ id: topOfMindEntries.id, line: topOfMindEntries.body, pinned: topOfMindEntries.pinnedAt }).from(topOfMindEntries).innerJoin(topOfMinds, eq(topOfMinds.id, topOfMindEntries.topOfMindId))
     .where(and(eq(topOfMinds.profileId, profileId), eq(topOfMinds.status, "live"), sql`${topOfMindEntries.dismissedAt} IS NULL`)).orderBy(sql`${topOfMindEntries.pinnedAt} IS NULL`, asc(topOfMindEntries.sortOrder), asc(topOfMindEntries.id));
-  return rows.filter((row) => !hidden.has(row.id)).map(({ id, line }) => ({ id, line }));
+  return rows.filter((row) => !hidden.has(row.id)).map(({ id, line }) => ({ id, line, shown: !behind.has(id) }));
 }
 /** Of these, the ones WAKA may hold out as a line for others: every save under it judged, and none a tender one. They may type what they like. */
 async function offeredThoughts(db: Db, profileId: string, thoughts: Array<{ id: string; line: string }>): Promise<Array<{ id: string; line: string }>> {
@@ -98,7 +99,7 @@ export async function readFinding(db: Db, profileId: string, locale: PeopleLocal
   const from = row?.entryId ? (await db.select({ body: topOfMindEntries.body }).from(topOfMindEntries).where(eq(topOfMindEntries.id, row.entryId)))[0]?.body : undefined;
   return { finding: { on: row?.enabled ?? false, line: standing, revision: row?.lineRevision ?? 0, lineGone: Boolean(row && row.lineRevision > 0 && !standing && (row.line || row.lineFell)),
     thoughtChanged: Boolean(standing && from !== undefined && thoughts.length && !thoughts.some((thought) => thought.line === from)) },
-  offer: !row && await meaningReady(db, profileId), thoughts: (await offeredThoughts(db, profileId, thoughts)).slice(0, 5),
+  offer: !row && await meaningReady(db, profileId), thoughts: (await offeredThoughts(db, profileId, thoughts.filter((row) => row.shown))).map(({ id, line }) => ({ id, line })).slice(0, 5),
   seenAs: { colours: SEEN_AS.map((key) => colourView(key, locale)), name: await nameInProgram(db, profileId) } };
 }
 export interface FindingChange { on: boolean; /** Absent: leave the line as it is. */ line?: string | null; /** The thought it was begun from. */ from?: string | null; revision: number; nightFrom: number | null }

@@ -63,7 +63,7 @@ import { launchChromium } from "./browser";
 import { settleAfterArrival } from "./arrival";
 import { saveAnInspiration } from "./keep";
 
-const DEFAULT_BASE = "http://127.0.0.1:3010";
+const DEFAULT_BASE = "http://localhost:3010";
 
 /** A left edge within this of the word's is under it, as far as an eye is concerned. */
 const ALIGNED = 2;

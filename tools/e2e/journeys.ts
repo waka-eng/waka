@@ -52,7 +52,7 @@
  *     pnpm e2e:journeys           # terminal B — every journey must pass
  *     pnpm e2e:journeys --negative   # every journey must fail when broken
  *
- * Flags: `--base-url <url>` (default http://127.0.0.1:3010), `--negative`,
+ * Flags: `--base-url <url>` (default http://localhost:3010), `--negative`,
  *        `--only <id>` to run one journey by id.
  *
  * Third-party fonts are stubbed rather than blocked. `first-paint.ts` owns the
@@ -70,7 +70,9 @@ interface Args {
 }
 
 function parseArgs(argv: string[]): Args {
-  const args: Args = { baseUrl: "http://127.0.0.1:3010", negative: false, only: null };
+  /* `localhost`, not 127.0.0.1: the server takes a sign-up only from the address
+     it was told it is served at, and refuses the other with 403 (2026-12-30). */
+  const args: Args = { baseUrl: "http://localhost:3010", negative: false, only: null };
   for (let i = 0; i < argv.length; i += 1) {
     const [flag, inline] = argv[i]!.split(/=(.*)/s);
     const take = (): string => inline ?? argv[++i] ?? "";
@@ -261,9 +263,10 @@ async function openSettings(page: Page, base: string): Promise<void> {
      and the journey reported a settings group missing that is right there.
      The click did not throw, which is why this needed a browser to find. */
   if ((await page.locator(".waka-over").count()) > 0) {
-    /* The archive leaves by its header's "<" (the shared SurfaceHeader,
-       named Close: it goes home). */
-    await page.locator(".waka-surface-back[aria-label='Close']").last().click({ timeout: 8_000 });
+    /* The archive leaves by its header's "<" (the shared SurfaceHeader). It
+       says Back to a reader; `data-back` is what tells it from a step back
+       inside a page. */
+    await page.locator(".waka-surface-back[data-back='close']").last().click({ timeout: 8_000 });
     await page.waitForTimeout(1_200);
   }
   await page.locator("button.waka-corner--settings").click({ timeout: 10_000 });
@@ -368,9 +371,10 @@ async function countInArchive(page: Page, base: string): Promise<number> {
        about a group that was there at the time. Caught by running it.
        (That journey is gone — see its tombstone — and the group with it;
        the overlay-swallows-the-click defect this guards against is not.) */
-    /* The archive leaves by its header's "<" (the shared SurfaceHeader,
-       named Close: it goes home). */
-    await page.locator(".waka-surface-back[aria-label='Close']").last().click({ timeout: 8_000 });
+    /* The archive leaves by its header's "<" (the shared SurfaceHeader). It
+       says Back to a reader; `data-back` is what tells it from a step back
+       inside a page. */
+    await page.locator(".waka-surface-back[data-back='close']").last().click({ timeout: 8_000 });
     await page.waitForTimeout(1_200);
     return read;
   } catch {
@@ -499,18 +503,21 @@ const JOURNEYS: Journey[] = [
       const state = await page.evaluate(() => ({
         path: window.location.pathname,
         canvases: document.querySelectorAll("canvas").length,
-        text: document.body.innerText.trim(),
+        said: document.querySelector<HTMLElement>(".jar-char-bubble-reading")?.innerText.trim() ?? "",
         /* The bar's first door reads "a thought" after a quiet "Save"; its
            name, read out loud, is the whole act. */
         door: !!document.querySelector('.waka-home-bar-door[aria-label="New inspiration"]'),
       }));
       /* An empty world must still SAY something — #262 exists because it used
          to say nothing at all, which reads as broken rather than as new. */
-      const speaks = /Nothing saved yet/i.test(state.text) && state.door;
+      /* REPOINTED 2026-12-30. "Nothing saved yet" is no longer on this screen:
+         WAKA itself asks for a first one, in one of several ways of asking, so
+         what is held is that it asks something, not which words. */
+      const speaks = /\?/.test(state.said) && state.door;
       const ok = state.path === "/" && state.canvases > 0 && speaks;
       return {
         ok,
-        detail: `path=${state.path} canvases=${state.canvases} emptyStateSpeaks=${speaks}`,
+        detail: `path=${state.path} canvases=${state.canvases} emptyStateSpeaks=${speaks} said=${JSON.stringify(state.said)}`,
       };
     },
   },
@@ -819,7 +826,10 @@ const JOURNEYS: Journey[] = [
       await signUp(page, base);
       const renamed = `Renamed ${uniq()}`;
       await openSettings(page, base);
-      const field = page.locator(".waka-account-field input[type=text]").first();
+      /* The name stands as the card's title; "Edit name" turns it into a field
+         (REPOINTED 2026-12-30). */
+      await page.locator("[data-settings-name]").click({ timeout: 8_000 });
+      const field = page.locator("input.waka-settings-name");
       if ((await field.count()) === 0) {
         return { ok: false, detail: "no display-name field in the account card" };
       }
@@ -832,10 +842,8 @@ const JOURNEYS: Journey[] = [
       await page.goto(`${base}/`, { waitUntil: "domcontentloaded" });
       await page.waitForTimeout(6_000);
       await openSettings(page, base);
-      const value = await page.evaluate(() => {
-        const el = document.querySelector<HTMLInputElement>(".waka-account-field input[type=text]");
-        return el?.value ?? "";
-      });
+      await page.locator("[data-settings-name]").click({ timeout: 8_000 });
+      const value = await page.locator("input.waka-settings-name").inputValue({ timeout: 8_000 });
       return { ok: value === renamed, detail: `readBack=${JSON.stringify(value)}` };
     },
   },
@@ -1605,7 +1613,11 @@ const JOURNEYS: Journey[] = [
                source gate cannot answer this question. */
             let through = 1;
             let walk: HTMLElement | null = el;
-            const layers: number[][] = [];
+            /* A LIT SURFACE HAS NO BACKGROUND COLOUR (2026-12-30). WAKA's bubble
+               is a gradient, so its dark words were measured against the night
+               behind it and called unreadable. Every colour a gradient is made
+               of is laid down in turn, and the worst of them is the answer. */
+            const layers: number[][][] = [];
             while (walk) {
               const wcs = getComputedStyle(walk);
               through *= Number(wcs.opacity === "" ? 1 : wcs.opacity);
@@ -1613,29 +1625,53 @@ const JOURNEYS: Journey[] = [
               colorContext.fillStyle = wcs.backgroundColor;
               colorContext.fillRect(0, 0, 1, 1);
               const parts = colorContext.getImageData(0, 0, 1, 1).data;
-              if (parts.length >= 3) {
-                const a = parts[3]! / 255;
-                if (a > 0) layers.push([parts[0]!, parts[1]!, parts[2]!, a * through]);
+              if (parts[3]! > 0) layers.push([[parts[0]!, parts[1]!, parts[2]!, (parts[3]! / 255) * through]]);
+              const lit: number[][] = [];
+              for (const stop of wcs.backgroundImage.match(/(?:rgba?|color|oklab|oklch|lab|lch)\([^()]*\)/g) ?? []) {
+                colorContext.clearRect(0, 0, 1, 1);
+                colorContext.fillStyle = stop;
+                colorContext.fillRect(0, 0, 1, 1);
+                const s = colorContext.getImageData(0, 0, 1, 1).data;
+                /* one that fades to nothing is a glow over the surface, not the surface */
+                if (s[3]! >= 230) lit.push([s[0]!, s[1]!, s[2]!, (s[3]! / 255) * through]);
               }
+              /* painted over the colour, so it goes in front of it */
+              if (lit.length) layers.splice(layers.length - (parts[3]! > 0 ? 1 : 0), 0, lit);
               walk = walk.parentElement;
             }
-            /* the world is painted on black, so anything still translucent
-               after every layer is composited resolves against it */
-            let br = 0;
-            let bg2 = 0;
-            let bb = 0;
-            for (let i = layers.length - 1; i >= 0; i -= 1) {
-              const [lr, lg, lb, la] = layers[i]!;
-              br = lr! * la! + br * (1 - la!);
-              bg2 = lg! * la! + bg2 * (1 - la!);
-              bb = lb! * la! + bb * (1 - la!);
-            }
-
             colorContext.clearRect(0, 0, 1, 1);
             colorContext.fillStyle = cs.color;
             colorContext.fillRect(0, 0, 1, 1);
             const fgParts = colorContext.getImageData(0, 0, 1, 1).data;
             const fa = (fgParts[3]! / 255) * through;
+
+            /* the world is painted on black, so anything still translucent
+               after every layer is composited resolves against it */
+            let br = 0;
+            let bg2 = 0;
+            let bb = 0;
+            let least = Infinity;
+            const most = layers.reduce((n, layer) => Math.max(n, layer.length), 1);
+            const ink = 0.2126 * fgParts[0]! + 0.7152 * fgParts[1]! + 0.0722 * fgParts[2]!;
+            for (let stop = 0; stop < most; stop += 1) {
+              let r1 = 0;
+              let g1 = 0;
+              let b1 = 0;
+              for (let i = layers.length - 1; i >= 0; i -= 1) {
+                const [lr, lg, lb, la] = layers[i]![Math.min(stop, layers[i]!.length - 1)]!;
+                r1 = lr! * la! + r1 * (1 - la!);
+                g1 = lg! * la! + g1 * (1 - la!);
+                b1 = lb! * la! + b1 * (1 - la!);
+              }
+              /* the stop nearest the ink in lightness is where it reads worst */
+              const apart = Math.abs(0.2126 * r1 + 0.7152 * g1 + 0.0722 * b1 - ink);
+              if (apart < least) {
+                least = apart;
+                br = r1;
+                bg2 = g1;
+                bb = b1;
+              }
+            }
             const fr = fgParts[0]! * fa + br * (1 - fa);
             const fg = fgParts[1]! * fa + bg2 * (1 - fa);
             const fb = fgParts[2]! * fa + bb * (1 - fa);
@@ -1716,9 +1752,7 @@ const JOURNEYS: Journey[] = [
       await ctx.addInitScript(() => {
         window.addEventListener("load", () => {
           const style = document.createElement("style");
-          /* `.jar-char-bubble-act--quiet` has no renderer; every act in the
-             bubble's foot is `.jar-char-bubble-act` (2026-12-26). */
-          style.textContent = ".jar-char-bubble-act, .waka-action-sheet-group button { pointer-events: none !important; }";
+          style.textContent = ".waka-line-share { pointer-events: none !important; }";
           document.head.appendChild(style);
         });
       });
@@ -1735,19 +1769,17 @@ const JOURNEYS: Journey[] = [
       ]) await saveAnInspiration(page, text);
       // Re-enter the reading after the post-save invitation to chat.
       await page.goto(`${base}/`, { waitUntil: "domcontentloaded" });
-      const bubble = page.locator(".jar-char-bubble").filter({ has: page.locator(".jar-char-bubble-of") });
-      /* REPOINTED (third walk, 2026-12-26; not run, matched to the markup by
-         reading `ReadingBubbleText.tsx`). The sentence no longer opens a
-         full sheet with Share in its footer (`.waka-reading-open` and
-         `.waka-reading-full footer` have no renderer for a reading at rest).
-         The reading is `.jar-char-bubble-reading`; Share is in the sheet a
-         long press or a context menu raises (`.waka-action-sheet-group`),
-         and "Chat about this" is a word in the bubble's foot. */
+      const bubble = page.locator(".jar-char-bubble").first();
+      /* REPOINTED 2026-12-30, matched in a browser. What WAKA says of somebody
+         has a page of its own, and its label is the way there; what WAKA only
+         asks has none. So the label with a door is how a reading is told from
+         "WAKA asks", which this walk used to take for one. Sharing is on that
+         page, as a picture of home; the bar's Chat starts from what WAKA says. */
+      const door = bubble.locator("button.jar-char-bubble-door");
       const opener = bubble.locator(".jar-char-bubble-reading");
-      const share = page.locator(".waka-action-sheet-group").getByRole("button", { name: "Share", exact: true });
       const deadline = Date.now() + 180_000;
-      let reviewed = 0;
-      while (!(await opener.isVisible()) && Date.now() < deadline) {
+      let reviewed = 0, lookedAt = Date.now();
+      while (!(await door.isVisible()) && Date.now() < deadline) {
         const review = page.getByRole("button", { name: "Ask me", exact: true });
         const accept = page.getByRole("button", { name: "Yes", exact: true });
         /* The questions leave by the shared header's "<" in the top-left. */
@@ -1757,21 +1789,36 @@ const JOURNEYS: Journey[] = [
           await accept.click(); reviewed += 1;
         } else if (await leave.isVisible() && !(await accept.isVisible())) await leave.click();
         await page.waitForTimeout(1_200);
+        /* Home looks for a new reading for a while and then rests: come back to it. */
+        if (Date.now() - lookedAt > 25_000) { lookedAt = Date.now(); await page.goto(`${base}/`, { waitUntil: "domcontentloaded" }); await page.waitForTimeout(3_000); }
       }
-      if (!(await opener.isVisible())) return { ok: false, detail: `no reading after reviewing ${reviewed} generated patterns` };
+      if (!(await door.isVisible())) return { ok: false, detail: `no reading after reviewing ${reviewed} generated patterns` };
       const reading = await opener.innerText();
       if (!reading.trim()) return { ok: false, detail: "the generated reading is empty" };
-      await opener.click({ button: "right", timeout: 8_000 });
-      await share.click({ timeout: 8_000 });
-      await page.locator(".jar-thing-share .jar-share-card img").waitFor({ state: "visible", timeout: 15_000 });
-      const shared = await page.locator(".jar-share-inline").inputValue();
-      if (shared !== reading) return { ok: false, detail: "the share card changed the selected reading" };
-      await page.locator(".jar-thing-share").getByRole("button", { name: "Close", exact: true }).click();
-      await bubble.getByRole("button", { name: "Chat about this", exact: true }).click({ timeout: 8_000 });
-      await page.locator('.chat-message[data-role="user"]').waitFor({ state: "visible", timeout: 15_000 });
-      const sent = await page.locator('.chat-message[data-role="user"] .chat-bubble').innerText();
-      await page.locator('.chat-message[data-role="assistant"] .chat-bubble').waitFor({ state: "visible", timeout: 120_000 });
-      return { ok: sent === reading, detail: `reviewed ${reviewed} patterns; generated reading rendered as a share card and opened a chat with a real assistant reply` };
+      await door.click({ timeout: 8_000 });
+      const onPage = await page.locator(".waka-line-said").innerText({ timeout: 8_000 });
+      if (onPage !== reading) return { ok: false, detail: "the reading's page says something else" };
+      if ((await page.locator("[data-ground-save]").count()) === 0) return { ok: false, detail: "the reading's page names nothing it came from" };
+      await page.locator(".waka-line-share").click({ timeout: 8_000 });
+      const picture = page.locator("img.waka-picture-view");
+      await picture.waitFor({ state: "visible", timeout: 15_000 });
+      const shared = (await picture.getAttribute("alt")) ?? "";
+      const wide = await picture.evaluate((img) => (img as HTMLImageElement).naturalWidth);
+      if (shared !== reading || wide === 0) return { ok: false, detail: `the picture is not of the reading: ${JSON.stringify(shared)}, ${wide} wide` };
+      await page.locator(".waka-picture .waka-home-bar-back").click();
+      /* The chat starts from what WAKA is saying, and shows it. */
+      await page.locator(".waka-home-bar-chat").click({ timeout: 8_000 });
+      const lead = await page.locator(".chat-lead .chat-bubble").innerText({ timeout: 15_000 });
+      if (lead !== reading) return { ok: false, detail: "the chat does not start from the reading" };
+      const asked = "What did I write that makes you say so?";
+      await page.locator('textarea[aria-label="Your message"]').fill(asked);
+      await page.locator(".chat-send").click();
+      const mine = page.locator('.chat-message[data-role="user"] .chat-bubble');
+      await mine.waitFor({ state: "visible", timeout: 15_000 });
+      const answer = page.locator('.chat-message[data-role="assistant"]:not(.chat-lead) .chat-bubble').last();
+      await answer.waitFor({ state: "visible", timeout: 120_000 });
+      const heard = (await mine.innerText()) === asked && (await answer.innerText()).trim().length > 0;
+      return { ok: heard, detail: `reviewed ${reviewed} patterns; the reading opened on its page, was shared as its picture, and started a chat that was answered` };
     },
   },
 
@@ -1922,7 +1969,7 @@ const JOURNEYS: Journey[] = [
          addresses them. `goSurface` compares pathnames and now THROWS on a
          redirect, so a route quietly leaving the list cannot be silent again. */
       await openSettings(page, base);
-      if ((await page.locator(".waka-account-field select").count()) === 0) {
+      if ((await page.locator(".waka-settings-picks select").count()) === 0) {
         problems.push(
           "the language picker is missing from the account card — the person " +
             "chooses their language (founder, 2026-08-31)",
@@ -1983,7 +2030,7 @@ const JOURNEYS: Journey[] = [
          nothing is the advisory-button lie in a dropdown. Same defect checks
          hold in the other language. */
       await openSettings(page, base);
-      await page.locator(".waka-account-field select").selectOption("ko-KR");
+      await page.locator(".waka-settings-picks select").selectOption("ko-KR");
       /* AND THE WORLD BEHIND THE CARD HAS TO SPEAK IT, not only the card.
          Reading the card alone would pass on a picker that re-renders its own
          three labels and leaves every other surface in English — which is the

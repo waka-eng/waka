@@ -3527,7 +3527,10 @@ pressed for, the evening's line at nine, and the thought about the newest
 inspiration while it would still be written (ten minutes)
 (`someoneIsWaiting`, `queue.ts`). The evening's line and the answer to a save
 also stand ahead of pictures and backlog in the queue itself, so ten pictures
-at ten to nine move the pictures and not the line. The ceiling is still 60. A picture saved past
+at ten to nine move the pictures and not the line. For the first minute the
+answer to a save, and a new account's first read, stand ahead of the line too: a
+hundred and fifty lines are due at nine at once, and whoever just saved, or just
+joined, is looking at the page (`rankedRunnableJobs`). The ceiling is still 60. A picture saved past
 50 is read when the hour frees, and what WAKA says of it comes then too. Chat's
 own limit is twenty replies an hour, so talk alone leaves the rest at least
 thirty starts in every hour.

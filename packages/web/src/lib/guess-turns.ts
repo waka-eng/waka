@@ -98,6 +98,10 @@ export function asksForAnother(scope: string | null, heard: ApiHunch | null): bo
   return true;
 }
 
+/** The guess made from what they just saved, the newest one first: nothing made before a save rests on it. */
+export const guessOf = (heard: ApiHunch | null, saves: ReadonlySet<string>): ApiHunch | null => !heard || heard.old ? null
+  : guessesOf(heard).filter(row => row.inspirationIds.some(id => saves.has(id))).sort((a, b) => Number(b.id === heard.newest) - Number(a.id === heard.newest))[0] ?? null;
+
 /** Which one is the newest written: a new one has landed when this changed. */
 export const newestGuess = (heard: ApiHunch | null): string | null => !heard ? null : heard.newest === undefined ? heard.id : heard.newest;
 
@@ -113,7 +117,7 @@ export function putRight(heard: ApiHunch | null, line: string, words: string): A
  * they are reading (`stay-on-line`). A new guess home lets in, one refused, and another day
  * they come back to or press on into are not that. `busy`: they are putting it right.
  */
-export function useGuess(heard: ApiHunch | null, state: { visit?: HomeVisit; scope: string | null; /** How often they pressed on. */ presses: number; busy: boolean; refused: readonly string[]; feltAt: (row: ApiHunch) => LineReaction | null }): ApiHunch | null {
+export function useGuess(heard: ApiHunch | null, state: { visit?: HomeVisit; scope: string | null; /** How often they pressed on. */ presses: number; busy: boolean; refused: readonly string[]; /** The one that answers what they just saved, until they press on: it goes before any turn. */ answers?: string | null; feltAt: (row: ApiHunch) => LineReaction | null }): ApiHunch | null {
   const { scope, presses, busy, refused, feltAt } = state, day = openingDay();
   const held = useVisitRef<{ key: string; id: string; day: string; presses: number } | null>(state.visit, 'guess', () => null), cameBack = useRef(false), [, comeBack] = useState(0);
   useEffect(() => {
@@ -132,7 +136,7 @@ export function useGuess(heard: ApiHunch | null, state: { visit?: HomeVisit; sco
   }, [heard, faces]);
   const key = `${scope}:${newestGuess(heard)}`, was = held.current, anotherDay = was !== null && was.day !== day && !busy && (cameBack.current || was.presses !== presses);
   const stands = was?.key === key && !anotherDay ? felt && guessesOf(felt).find(row => row.id === was.id && !isTheSameSentence(row.body, refused)) : undefined;
-  const now = stands ?? guessFirst(felt, day, refused, stoodHere(scope, day));
+  const now = (state.answers && felt && guessesOf(felt).find(row => row.id === state.answers && !isTheSameSentence(row.body, refused))) || (stands ?? guessFirst(felt, day, refused, stoodHere(scope, day)));
   cameBack.current = false;
   /* Not heard yet is not none. */
   if (heard) held.current = now && { key, id: now.id, day: stands && was ? was.day : day, presses };

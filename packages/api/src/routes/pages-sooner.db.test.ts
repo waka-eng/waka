@@ -80,11 +80,14 @@ async function usual(run:()=>Promise<{status:number}>){
 type Seat='programs off'|'in no program'|'in one program';
 const SEATS:Seat[]=['programs off','in no program','in one program'];
 afterEach(()=>{vi.stubEnv('WAKA_COHORTS',undefined);});
+/** Where it is about noon now. In Seoul, between five and six in the morning, a talk that ended an hour ago is yesterday's:
+    the program is over, home reads the week instead of the evening, and these numbers were of another page (2026-12-31). */
+const noonZone=()=>{const west=new Date().getUTCHours()-12;return west===0?'Etc/GMT':`Etc/GMT${west>0?'+':''}${west}`;};
 async function seated(seat:Seat,p:{profileId:string}){
   vi.stubEnv('WAKA_COHORTS',seat==='programs off'?undefined:'1');
   if(seat!=='in one program')return null;
   const by=await person();
-  const [g]=await t.sql`INSERT INTO groups(name,join_code,created_by_profile_id,kind,timezone) VALUES('Winter',${randomUUID().slice(0,8)},${by.profileId},'cohort','Asia/Seoul') RETURNING id`;
+  const [g]=await t.sql`INSERT INTO groups(name,join_code,created_by_profile_id,kind,timezone) VALUES('Winter',${randomUUID().slice(0,8)},${by.profileId},'cohort',${noonZone()}) RETURNING id`;
   await t.sql`INSERT INTO group_members(group_id,profile_id,role) VALUES(${g.id},${by.profileId},'owner'),(${g.id},${p.profileId},'member')`;
   const [m]=await t.sql`INSERT INTO group_moments(group_id,title,starts_at,ends_at) VALUES(${g.id},'Opening',now()-interval '2 hours',now()-interval '1 hour') RETURNING id`;
   const [l]=await t.sql`INSERT INTO broadcast_lists(audience,group_id,created_by_profile_id,title,status,published_at,group_moment_id) VALUES('cohort',${g.id},${by.profileId},'Said on the first day','published',now(),${m.id}) RETURNING id`;
@@ -170,10 +173,11 @@ it.each(SEATS)('the queue takes its lock before it chooses a job, and what WAKA 
   const at=(words:RegExp,from=0)=>asked.findIndex((q,n)=>n>=from&&words.test(q));
   const lock=at(/waka\.background-job-claims/),claim=at(/update\s+"?background_jobs/i,lock);
   expect(lock).toBeGreaterThan(-1);expect(claim).toBeGreaterThan(lock);
-  /* The line: its writer's revision, then its lease, then the save, then the words. */
-  const written=at(/insert into "?save_reactions/i),before=(words:RegExp)=>Math.max(...asked.map((q,n)=>n<written&&words.test(q)?n:-1));
-  const memory=before(/"generation_revisions"[^]*for update/i),lease=before(/"background_jobs"[^]*for update/i),save=before(/"inspirations"[^]*for (key )?share/i),begun=before(/^begin/i);
-  expect([begun,memory,lease,save,written]).toEqual([begun,memory,lease,save,written].sort((a,b)=>a-b));expect(begun).toBeGreaterThan(claim);
+  /* The line: the save, then the words, then its writer's revision and its lease. An edit holds the save and then
+     waits for the revision, so a writer that took the revision first cost one of the two (`claim-order.test.ts`). */
+  const written=at(/insert into "?save_reactions/i),before=(words:RegExp)=>Math.max(...asked.map((q,n)=>n<written&&words.test(q)?n:-1)),after=(words:RegExp)=>at(words,written);
+  const begun=before(/^begin/i),save=before(/"inspirations"[^]*for (no key update|(key )?share)/i),memory=after(/"generation_revisions"[^]*for update/i),lease=after(/"background_jobs"[^]*for update/i),done=after(/^commit/i);
+  const inOrder=[claim,begun,save,written,memory,lease,done];expect(inOrder).not.toContain(-1);expect(inOrder).toEqual([...inOrder].sort((a,b)=>a-b));
   /* The save's place in memory: the index's fence is held before the source it covers is read again. */
   const fence=at(/embedding_index_shared_fence/);expect(fence).toBeGreaterThan(claim);expect(asked.slice(fence).some(q=>/generation_revisions[^]*FOR UPDATE NOWAIT/.test(q))).toBe(true);
   /* It was 88 one after another; the ones after the first know their statements. */
