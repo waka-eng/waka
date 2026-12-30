@@ -12,7 +12,7 @@ const larger = () => (parseFloat(getComputedStyle(document.documentElement).font
  * WITH LARGER TEXT IT DOES NOT: the bubble needs all there is over WAKA (at 320x568 it has two rows). There the way on
  * waits until a face is pressed, and has the place they had. `least`: what is needed anyway, in WAKA's heights.
  */
-export function useClearOfBar(acts: HTMLElement | null, least: number, step: (by: number | null) => void) {
+export function useSpaceUnder(acts: HTMLElement | null, least: number, step: (by: number | null) => void) {
   const missing = useRef(0), given = useRef(0), asked = useRef(least), now = useRef(step); now.current = step; asked.current = least;
   const fitNow = useRef<() => void>(() => undefined);
   useEffect(() => {

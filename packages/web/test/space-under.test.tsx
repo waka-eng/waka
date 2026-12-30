@@ -8,11 +8,11 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-import { useClearOfBar } from '../src/lib/clear-of-bar';
+import { useSpaceUnder } from '../src/lib/space-under';
 
 let root: Root; const steps = vi.fn();
 const sized = (node: Element, top: number, height: number) => { Object.defineProperties(node, { offsetTop: { value: top, configurable: true }, offsetHeight: { value: height, configurable: true } }); };
-function Stand({ acts, least }: { acts: HTMLElement; least: number }) { useClearOfBar(acts, least, steps); return null; }
+function Stand({ acts, least }: { acts: HTMLElement; least: number }) { useSpaceUnder(acts, least, steps); return null; }
 beforeEach(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; steps.mockClear();
   document.body.innerHTML = '<div class="waka-under" style="--jar-char:100px"><div class="waka-under-acts"></div></div><div class="waka-home-bar-row"></div><main></main>';
   document.querySelector('.waka-under')!.getBoundingClientRect = () => ({ top: 316 - (steps.mock.calls.at(-1)?.[0] ?? 0) * 100 }) as DOMRect;
