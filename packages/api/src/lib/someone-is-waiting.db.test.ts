@@ -116,12 +116,49 @@ describe("ten pictures, and then something is said to WAKA", () => {
     expect(await used(account)).toBe(UNATTENDED + 1);
   });
 
-  it("writes the week somebody pressed for", async () => {
+  it("writes the week somebody pressed for, and the evening's line", async () => {
     const { profile } = await person();
     await spend(profile, UNATTENDED);
     for (const type of ["write_tonight_line", "refresh_top_of_mind", "write_week_reading"]) await ask(profile, type);
     await drain();
-    expect(ran.map((job) => job.type)).toEqual(["write_week_reading"]);
+    expect(ran.map((job) => job.type)).toEqual(["write_tonight_line", "write_week_reading"]);
+  });
+});
+
+describe("five students, ten pictures each, at ten to nine", () => {
+  it("moves the pictures and not the evening's line, and every picture is read that night", async () => {
+    const TEN_TO_NINE = new Date("2027-01-10T20:50:00+09:00").getTime(), NINE = TEN_TO_NINE + 10 * MINUTE;
+    now = TEN_TO_NINE;
+    const five = [];
+    for (let i = 0; i < 5; i += 1) five.push(await person());
+    for (const { profile } of five) {
+      for (let i = 0; i < 10; i += 1) await save(profile, true);
+      await t.sql`INSERT INTO background_jobs (profile_id, type, payload, status, run_after, created_at, max_attempts)
+        VALUES (${profile}, 'write_tonight_line', '{}'::jsonb, 'pending', ${iso(NINE)}, ${iso()}, 1)`;
+    }
+    await drain(); await minutes(9);
+    for (const { account } of five) expect(await used(account), "the pictures took all they may").toBeGreaterThanOrEqual(UNATTENDED);
+    expect(count("write_tonight_line"), "a line before nine").toBe(0);
+    /* The five of them are answered about what they save now, too. */
+    const last = [];
+    for (const { profile } of five) last.push(await save(profile, false));
+    await drain();
+    expect(await t.sql`SELECT id FROM background_jobs WHERE type = 'react_to_save' AND status = 'succeeded' AND payload->>'inspirationId' = ANY(${last}::text[])`).toHaveLength(5);
+
+    ran = []; await minutes(1);
+    expect(ran.slice(0, 5).map((job) => job.type), "nine o'clock").toEqual(Array(5).fill("write_tonight_line"));
+    await minutes(3 * 60 - 1);
+    expect(await t.sql`SELECT type FROM background_jobs WHERE type = 'enrich_attachment' AND status <> 'succeeded'`, "a picture was not read by midnight").toHaveLength(0);
+    expect(await t.sql`SELECT type FROM background_jobs WHERE status = 'pending'`, "something of theirs was still waiting at midnight").toHaveLength(0);
+    for (const { account } of five) expect(await used(account)).toBeLessThanOrEqual(HOUR);
+  }, 120_000);
+
+  it("keeps the line's place with a hundred of other people's jobs due first", async () => {
+    const mine = await person(), theirs = await person();
+    for (let i = 0; i < 100; i += 1) await ask(theirs.profile, i % 2 ? "enrich_attachment" : "index_embedding");
+    now += MINUTE; await ask(mine.profile, "write_tonight_line");
+    await drain(1);
+    expect(ran.map((job) => job.type)).toEqual(["write_tonight_line"]);
   });
 });
 

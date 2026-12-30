@@ -11,6 +11,8 @@ import { runInNewContext } from 'node:vm';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, it } from 'vitest';
+import { REST_BLEED } from '../src/character/raster';
+import { CREATURE_PRESENT } from '../src/character/sizes';
 import { FIRST_READS, HELLO_BUDGET, LOCALE_KEY, pagesAhead, POPUP_KEY, SEEN_KEY, STEADY, VIEWER_KEY } from '../pages-ahead';
 
 const chunk = (fileName: string, facadeModuleId: string | null, imports: string[] = [], css: string[] = [], isEntry = false) =>
@@ -30,6 +32,7 @@ const bundle = Object.fromEntries([
   chunk('assets/Home.js', '/x/src/pages/Home.tsx', ['assets/main.js', 'assets/shared.js', 'assets/both.js'], ['assets/Home.css']),
   chunk('assets/Week.js', '/x/src/pages/Week.tsx', ['assets/both.js']),
   chunk('assets/Welcome.js', '/x/src/components/onboarding/Welcome.tsx', ['assets/main.js']),
+  chunk('assets/JoinCohort.js', '/x/src/pages/JoinCohort.tsx', ['assets/main.js']),
   chunk('assets/both.js', null),
   { type: 'asset', fileName: 'assets/font-files.css', names: ['font-files.css'] },
 ].map((one) => [one.fileName, one]));
@@ -65,6 +68,20 @@ it('names only the page being opened', () => {
   expect(asked('/week', known)).toEqual(['modulepreload /assets/Week.js', 'modulepreload /assets/both.js']);
   expect(signedOut('/')).toEqual(['modulepreload /assets/Welcome.js']);
   for (const [path, viewer] of [['/login', null], ['/login', known], ['/week', null], ['/principles', null]] as const) expect(asked(path, viewer), path).toEqual(FACES);
+});
+it('an invitation’s page and words leave with the document, whoever opens it', () => {
+  for (const viewer of [null, known]) {
+    const { links, sent, view } = run('/join/AB12', viewer, ALL, 0, { languages: ['ko-KR'] });
+    expect(links).toEqual(['modulepreload /assets/JoinCohort.js']);
+    expect(sent.map(([url]) => url)).toEqual(['/api/auth/me', '/api/groups/join/AB12?locale=ko-KR']);
+    expect(view.__wakaHello).toBeUndefined();
+  }
+  expect(run('/join/', null).sent.map(([url]) => url)).toEqual(['/api/auth/me']);
+});
+it('a slow line has the three lights until the app is drawn, where the waiting screen has them', () => {
+  const html = readFileSync(resolve(__dirname, '../index.html'), 'utf8'), body = CREATURE_PRESENT + Math.ceil(CREATURE_PRESENT * REST_BLEED) * 2;
+  expect(html).toMatch(/<div id="root"><style>[\s\S]*class="on-its-way" aria-hidden="true"><i><\/i><i><\/i><i><\/i><\/div><\/div>/);
+  expect(html).toContain(`top: calc(50% + ${body / 2 + 40}px)`);
 });
 it('asks for nothing when what the device holds cannot be read, or nobody finished signing up', () => {
   expect(asked('/', '{')).toEqual(FACES);
@@ -149,7 +166,7 @@ it('the build stops if one of these pages stops being a file of its own', () => 
   expect(() => build(rest)).toThrow(/Home\.tsx/);
   const { 'assets/font-files.css': _faces, ...faceless } = bundle;
   expect(() => build(faceless)).toThrow(/font-files\.css/);
-  for (const file of ['src/pages/Home.tsx', 'src/pages/Week.tsx', 'src/components/onboarding/Welcome.tsx', 'src/first-hello.tsx', 'src/main.tsx']) expect(existsSync(resolve(__dirname, '..', file))).toBe(true);
+  for (const file of ['src/pages/Home.tsx', 'src/pages/Week.tsx', 'src/components/onboarding/Welcome.tsx', 'src/pages/JoinCohort.tsx', 'src/first-hello.tsx', 'src/main.tsx']) expect(existsSync(resolve(__dirname, '..', file))).toBe(true);
   expect(readFileSync(resolve(__dirname, '../vite.config.ts'), 'utf8')).toMatch(/pagesAhead\(\)/);
   expect(readFileSync(resolve(__dirname, '../src/lib/auth-context.tsx'), 'utf8')).toContain(`"${VIEWER_KEY}"`);
 });

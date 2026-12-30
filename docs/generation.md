@@ -3520,8 +3520,11 @@ the moment the window frees a slot, and serves somebody else instead.
 spent the whole hour before a word was said, and a reply waited for the next
 one. So work nobody is looking at stops at 50 starts, of any kind, and only
 these may take the last ten: a chat reply, the week in one sentence somebody
-pressed for, and the thought about the newest inspiration while it is fresh
-(`someoneIsWaiting`, `queue.ts`). The ceiling is still 60. A picture saved past
+pressed for, the evening's line at nine, and the thought about the newest
+inspiration while it would still be written (ten minutes)
+(`someoneIsWaiting`, `queue.ts`). The evening's line and the answer to a save
+also stand ahead of pictures and backlog in the queue itself, so ten pictures
+at ten to nine move the pictures and not the line. The ceiling is still 60. A picture saved past
 50 is read when the hour frees, and what WAKA says of it comes then too. Chat's
 own limit is twenty replies an hour, so talk alone leaves the rest at least
 thirty starts in every hour.

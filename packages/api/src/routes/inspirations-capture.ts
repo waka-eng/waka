@@ -30,6 +30,7 @@ import {
 } from "../db/index.js";
 import { getDb } from "../lib/db.js";
 import { cohortsAvailable } from "../lib/cohorts.js";
+import { tieToTalk } from "../lib/moment-notes.js";
 import { listSaveRequestId, recordBroadcastItemSaveInTx } from "../lib/broadcast-lists.js";
 import type { AuthEnv } from "../lib/middleware.js";
 import { together } from "../lib/together.js";
@@ -199,6 +200,7 @@ export function registerCaptureRoutes(
         material: { text: parsed.data.text, kind: parsed.data.kind ?? null, source, visibility: visibility ?? 'private',
           ...(parsed.data.fromConversation?{fromConversation:parsed.data.fromConversation}:{}),
           ...(parsed.data.fromList ? { fromList: parsed.data.fromList } : {}),
+          ...(parsed.data.fromMoment ? { fromMoment: parsed.data.fromMoment } : {}),
           ...(parsed.data.attachments ? { attachments: parsed.data.attachments } : {}),
           experience: parsed.data.experience ?? null, citedPrincipleIds,
           ...(arrivedVia ? { arrivedVia } : {}),
@@ -253,6 +255,8 @@ export function registerCaptureRoutes(
 
       if (!inserted) throw new Error("Failed to create inspiration");
       if(origin)await tx.insert(inspirationConversationOrigins).values({...origin,inspirationId:inserted.id});
+      if (parsed.data.fromMoment && cohortsAvailable() && !standingKey(session) && session.profile.type === 'human' && target.profileId === session.profile.id)
+        await tieToTalk(tx, { profileId: target.profileId, inspirationId: inserted.id, momentId: parsed.data.fromMoment, at: now });
       if (parsed.data.fromList) {
         await recordBroadcastItemSaveInTx(tx, {
           profileId: target.profileId,
