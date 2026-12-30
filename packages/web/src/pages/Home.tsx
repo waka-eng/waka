@@ -401,6 +401,9 @@ const DIRECT_SAVE_MS = 3_000;
 const IMPORT_READING_MS = 45_000;
 /** How long the line saying what did not come in stands above the bar. */
 const IMPORT_NOTICE_MS = 10_000;
+/** They all came in, said over the bar where a line stands in the bubble: read once, then gone by itself. */
+const IMPORT_ALL_IN = 'worldBubbleKept' as const;
+const IMPORT_ALL_IN_MS = 4_000;
 
 /* HOW LONG A PAUSE IN TYPING COUNTS AS FINISHING A NAME. Long enough that
    a normal hesitation mid-word does not write, short enough that closing
@@ -6188,6 +6191,13 @@ const RETRY_READ_LIMIT_MS = 20_000;
      moment a reading stands there; the page in Settings still has to say so. */
   const [importLanded, setImportLanded] = useState(false);
   const [importLights, setImportLights] = useState<Array<{ id: string; x: number }>>([]);
+  /* THE SAME THREE LIGHTS, WHERE A LINE STANDS (rehearsal for January 10,
+     2026-12-30). The bubble says that pictures are coming in only when nothing
+     else stands in it, and by the second save WAKA's thought about the first
+     always does: ten pictures chosen were answered by nothing at all, for as
+     long as they took. The line stays, and the bar says it instead. */
+  const importInBubble = readingPlaceFree && !lead && !standingAsAgent;
+  const importInBubbleRef = useRef(importInBubble); importInBubbleRef.current = importInBubble;
   const importTimers = useRef<number[]>([]);
   const importAbort = useRef<AbortController | null>(null);
   /* THE PICKERS LIVE HERE, NOT IN THE BUBBLE (code review, 2026-11-27). The
@@ -6370,6 +6380,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
         const next: MessageKey | null = capacity ? 'worldImportTryLater' : door === 'photos' ? 'worldImportTryPhotoButton' : null;
         setImportNotice([landed ? 'worldImportFewLeftOut' : 'worldImportNoneCameIn', ...(next ? [next] : [])]);
         importTimers.current.push(window.setTimeout(() => setImportNotice(null), IMPORT_NOTICE_MS));
+      } else if (landed && !importInBubbleRef.current) {
+        const said: MessageKey[] = [IMPORT_ALL_IN];
+        setImportNotice(said);
+        importTimers.current.push(window.setTimeout(() => setImportNotice(now => now === said ? null : now), IMPORT_ALL_IN_MS));
       }
     });
   };
@@ -6411,7 +6425,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     });
   };
   /* The bar's photo button is not on the bring page; its two doors are. */
-  const importTrouble = useMemo(() => (importNotice ?? []).filter(key => key !== 'worldImportTryPhotoButton'), [importNotice]);
+  const importTrouble = useMemo(() => (importNotice ?? []).filter(key => key !== 'worldImportTryPhotoButton' && key !== IMPORT_ALL_IN), [importNotice]);
   const settingsDoors = {
     onArchiveChanged: refreshPersonalArchive,
     onSaveOne: startNewInspiration,
@@ -13751,8 +13765,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
             : hunchStep?.phase === 'asking' ? { text: hunchStep.unsent ?? hunchStep.typed, resumed: hunchStep.typed !== undefined, onText: text => { if (hunch) keepTyped(storageScope, `guess:${hunch.id}`, { text }); }, placeholder: say('worldReadingCloser'), onSend: sendHunchCorrection, onCancel: () => { if (hunch) answerPutAway(`guess:${hunch.id}`); setHunchStep(null); } }
             : undefined}
           notice={notQuite?.unsent || hunchStep?.unsent ? { text: say('worldConversationNotSent') }
-            : importNotice ? { text: importNotice.map(key => say(key)).join(' '), onDismiss: () => setImportNotice(null) }
+            : importNotice ? { text: importNotice.map(key => say(key)).join(' '), onDismiss: importNotice[0] === IMPORT_ALL_IN ? undefined : () => setImportNotice(null) }
             : standingAsAgent ? undefined
+            : importRun === 'bringing' && !importInBubble && !outbox.waiting ? { text: say('worldImportBringing'), waiting: 'said' as const }
             : outbox.waiting ? { text: say(networkGone ? 'worldSaveWaits' : outbox.bringing ? 'worldImportBringing' : 'worldSendsItself'), waiting: saysWaiting ? 'light' : 'said' } : undefined}
           /* ON AN AGENT'S WALL THE PULL OPENS ITS ARCHIVE. The sheet reads
              your own field, so it is yours alone; the agent's saves are its
