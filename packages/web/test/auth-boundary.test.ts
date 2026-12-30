@@ -233,6 +233,14 @@ async function renderAuthRoutes({
               ),
             }),
             createElement(Route, {
+              path: "/told",
+              element: createElement(
+                RequireAuth,
+                { requireAdmin: true, refused: createElement("main", null, "WHY NOT") },
+                createElement("main", null, "ADMIN DATA"),
+              ),
+            }),
+            createElement(Route, {
               path: "/admin",
               element: createElement(
                 RequireAuth,
@@ -464,6 +472,16 @@ describe("auth boundary", () => {
 
     expect(container.textContent).toContain("PROTECTED HOME DATA");
     expect(container.textContent).not.toContain("ADMIN DATA");
+  });
+
+  it("tells a non-admin why, in place of the page, where a route has something to say", async () => {
+    vi.mocked(fetchCurrentViewer).mockResolvedValue(
+      viewer({ id: "fresh", email: "fresh@example.com", name: "Fresh User" }),
+    );
+
+    const container = await renderAuthRoutes({ initialPath: "/told" });
+
+    expect(container.textContent).toBe("WHY NOT");
   });
 
   it("allows authenticated admin users through admin routes", async () => {

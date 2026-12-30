@@ -64,6 +64,17 @@ export interface ApiCohortMoment { id: string; title: string; speaker: string | 
   /** the one team, bus or tour it is for; without one it is everybody's */ groupingId?: string;
   /** with it, whether that is mine: false is surely another's, null one I said nothing of */ mine?: boolean | null }
 
+/** Where the caller's own address stands with the organizer's console, or 'off' where programs are not on at this site. */
+export interface ApiConsoleStanding { proven: boolean; admin: boolean; organizer: boolean }
+export async function readConsoleStanding(signal?: AbortSignal): Promise<ApiConsoleStanding | 'off'> {
+  try {
+    return await getJson<ApiConsoleStanding>(apiPath("/groups/console"), "Could not read who may open this", signal);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return 'off';
+    throw error;
+  }
+}
+
 /** The cohort's schedule, in order. */
 export async function listCohortMoments(groupId: string, signal?: AbortSignal): Promise<ApiCohortMoment[]> {
   return (await getJson<{ moments: ApiCohortMoment[] }>(apiPath(`/groups/${encodeURIComponent(groupId)}/moments`), "Could not read the schedule", signal)).moments;

@@ -53,7 +53,8 @@ the five-person test" rows of `privacy-security-compliance.md`.
        and whatever one of them makes 공개. **Without it there is no program page,
        no evening line and no week line**, and steps 7 and 10 below cannot happen.
        **The same address goes in twice**, as organizer and as admin. If one is
-       missing the deploy stops and says which.
+       missing the deploy stops and says which. **Then, before January 8, the runner
+       opens `<the site>/cohort-console` once** ("The one-minute check", there).
 8. [ ] On `waka.im`, new accounts must be open (`WAKA_SIGNUP_ADMISSION_PRODUCTION`
        is `off`; anything else, or nothing, refuses every new person).
 9. [ ] **Decide the hourly limit before the day.** One person's hour of WAKA's work
@@ -97,10 +98,10 @@ trying again.
 1. **Open the site, press 로그인, then Google로 계속하기**, with the address the
    founder listed. Not a password: only a Google or Apple sign-in proves the
    address. The first time, it asks what to call you.
-2. **Open `<the site>/cohort-console`.** You see **프로그램 만들기**. If WAKA's home
-   opens instead, your address is not on the admin list. If it says "운영진만 볼 수
-   있어요", or refuses when you press, the switch is off or your address is not on
-   the organizer list. Call the operator and say which.
+2. **Open `<the site>/cohort-console`.** You see **프로그램 만들기**. If it says
+   "운영진만 볼 수 있어요" instead, the lines under it say which address you came in
+   with and what is missing. Send that screen to the operator: each line has its
+   answer in `the-week-runbook.md`, "The one switch".
 3. **Make the program.** Name: `1월 10일`. 시간대: `Asia/Seoul`. You land on the
    program hub.
 4. **Open 강연. Press 강연 추가, fill the talk in, press 저장. Then once more.**

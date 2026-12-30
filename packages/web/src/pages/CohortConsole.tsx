@@ -33,13 +33,14 @@ import { ConsolePeople } from "../components/console/ConsolePeople";
 import { ConsolePods } from "../components/console/ConsolePods";
 import { ConsoleTalk } from "../components/console/ConsoleTalk";
 import { ConsoleTalks } from "../components/console/ConsoleTalks";
-import { Door } from "../components/Door";
+import ConsoleRefused from "../components/console/ConsoleRefused";
 import { NotReached } from "../components/RequireAuth";
 import { useAgainByItself } from "../lib/again-by-itself";
 import {
   createCohort,
   listCohortMoments,
   listMyCohorts,
+  readConsoleStanding,
   readCohortRoster,
   type ApiCohortMoment,
   type ApiCohortRoster,
@@ -238,7 +239,9 @@ function ConsolePages({ view }: { view: ConsoleView }): JSX.Element {
         .map((cohort) => ({ id: cohort.id, name: cohort.name, timezone: cohort.timezone || "Asia/Seoul" }));
       setOwned(mine);
       if (!mine.length) {
-        setState(cohorts.length ? "not-organizer" : "none");
+        /* On both lists, they may make one: having joined somebody else's is no reason they may not. */
+        const standing = await readConsoleStanding();
+        setState(standing !== "off" && standing.admin && standing.organizer ? "none" : "not-organizer");
         return;
       }
       setState("in");
@@ -286,19 +289,7 @@ function ConsolePages({ view }: { view: ConsoleView }): JSX.Element {
 
   if (state === "unreached") return <NotReached askAgain={ask} />;
 
-  if (state === "not-organizer") {
-    return (
-      <Door
-        lang={locale === "ko-KR" ? "ko" : "en"}
-        say={{ key: "not-organizer", line: say("consoleNotOrganizer") }}
-        act={
-          <Link to="/" className="onb-peb onb-peb--lit" data-act="go-home">
-            {say("cohortJoinContinue")}
-          </Link>
-        }
-      />
-    );
-  }
+  if (state === "not-organizer") return <ConsoleRefused />;
 
   const makeForm = (backKind: "close" | "back", onBack: () => void, gesture: string) => (
     <ConsoleFrame locale={locale} back={{ kind: backKind, onBack }} gesture={gesture}>

@@ -48,7 +48,10 @@ const LEDGER = /group_read_ledger|groupReadLedger/;
 
 /** Every cohort route whose answer holds nobody but the asker (their own things, a schedule, a count, or nothing). */
 const NO_OTHER_PERSON = [
-  'GET /join/:code', 'POST /join/:code/decline', 'GET /', 'POST /', 'POST /join', 'POST /:groupId/leave',
+  'GET /join/:code', 'POST /join/:code/decline', 'GET /', 'POST /',
+  /* which list the caller's own address is not on */
+  'GET /console',
+  'POST /join', 'POST /:groupId/leave',
   'GET /:groupId/moments', 'PUT /:groupId/moments',
   'POST /:groupId/moments/:momentId/recording', 'POST /:groupId/moments/:momentId/recording/arrived', 'POST /:groupId/moments/:momentId/recording/transcript', 'DELETE /:groupId/moments/:momentId/recording',
   'GET /:groupId/week-reading', 'GET /:groupId/week-reading/offer', 'POST /:groupId/week-reading', 'PUT /:groupId/week-reading/:readingId/answer',

@@ -2499,6 +2499,10 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
 .waka-grouping-open { display: grid; gap: var(--sp-12); padding-block: var(--sp-14); }
 .waka-grouping-add { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: var(--sp-8); }
 .waka-grouping-add > .field-input { min-height: var(--sp-48); padding: var(--sp-12) var(--sp-16); border: 0; border-radius: var(--list-group-r); background: var(--list-group-fill); resize: none; line-height: 1.5; }
+/* What stands between somebody and the console: said over the one act, on its line. */
+.waka-console-missing { display: grid; gap: var(--sp-6); color: var(--ink-soft); font-size: var(--t-ui); line-height: 1.5; text-align: center; overflow-wrap: anywhere; }
+.waka-console-missing > p { margin: 0; }
+.waka-console-missing strong { color: var(--ink); font-weight: inherit; }
 .waka-console-row { display: flex; flex-wrap: wrap; gap: var(--sp-4) var(--sp-16); align-items: baseline; }
 .waka-console-pod { display: grid; gap: var(--sp-12); }
 /* What people reported (`/admin/reports`): who said it over what they said. */

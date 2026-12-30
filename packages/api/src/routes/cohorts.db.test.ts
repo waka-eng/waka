@@ -15,7 +15,7 @@
  * come back unchanged.
  */
 import { Hono, type MiddlewareHandler } from 'hono';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
 import { COHORT_NOTICE_VERSION } from '../lib/cohort-notice.js';
@@ -329,4 +329,18 @@ describe('nobody joins nameless', () => {
     const [kept] = await t.sql`SELECT name FROM profiles WHERE id = ${chosen.profileId}`;
     expect(kept!.name).toBe('Sam 샘');
   });
+});
+
+it('tells a person which list their own address is not on, and nothing of an address that is not proven', async () => {
+  vi.stubEnv('WAKA_ADMIN_EMAILS', `${ORGANIZER}, only-admin@example.test`);
+  try {
+    const ask = async (person: Person | null) => { const answer = await appFor(person).request('/api/groups/console'); return answer.status === 200 ? answer.json() : answer.status; };
+    const runner = await seedPerson('Runner', { email: ORGANIZER, verified: true });
+    expect(await ask(runner)).toEqual({ proven: true, admin: true, organizer: true });
+    expect(await ask(await seedPerson('Admin', { email: 'only-admin@example.test', verified: true }))).toEqual({ proven: true, admin: true, organizer: false });
+    expect(await ask(await seedPerson('Student', { email: 'student@example.test', verified: true }))).toEqual({ proven: true, admin: false, organizer: false });
+    await t.sql`UPDATE accounts SET email_verified_at = NULL WHERE email = ${ORGANIZER}`;
+    expect(await ask(runner)).toEqual({ proven: false, admin: false, organizer: false });
+    expect(await ask(null)).toBe(401); flagOn = false; expect(await ask(runner)).toBe(404);
+  } finally { vi.unstubAllEnvs(); }
 });

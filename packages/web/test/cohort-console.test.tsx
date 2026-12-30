@@ -21,6 +21,7 @@ type MockMoment = { id: string; title: string; speaker: string | null; startsAt:
 
 const net = vi.hoisted(() => ({
   isAdmin: true,
+  standing: { proven: true, admin: true, organizer: true } as { proven: boolean; admin: boolean; organizer: boolean } | 'off',
   cohorts: [{ id: 'c-1', name: 'SNUTI 2027', timezone: 'Asia/Seoul', role: 'owner' as string }],
   moments: [] as MockMoment[],
   schedules: [] as Array<Array<{ id?: string; title: string; speaker?: string | null; startsAt: string; endsAt: string }>>,
@@ -78,7 +79,7 @@ const fails = async (how: number | null) => {
 vi.mock('../src/lib/auth-context', () => ({
   useAuth: () => ({
     profile: { id: 'organizer', preferredLocale: 'ko-KR' },
-    account: { id: 'acc', isAdmin: net.isAdmin },
+    account: { id: 'acc', email: 'runner@example.test', isAdmin: net.isAdmin },
   }),
 }));
 
@@ -94,6 +95,7 @@ vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
     await fails(net.reading);
     return net.cohorts;
   },
+  readConsoleStanding: async () => net.standing,
   createCohort: async (name: string, timezone: string) => {
     await fails(net.making);
     const created = { id: 'c-new', name, joinCode: 'NEW12345', timezone };
@@ -210,6 +212,7 @@ beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   Object.assign(net, {
     isAdmin: true,
+    standing: { proven: true, admin: true, organizer: true },
     cohorts: [{ id: 'c-1', name: 'SNUTI 2027', timezone: 'Asia/Seoul', role: 'owner' }],
     moments: [{ id: 'm-1', title: '첫 talk: Founders', speaker: 'Host', startsAt: '2027-01-24T01:00:00.000Z', endsAt: '2027-01-24T02:00:00.000Z' }],
     schedules: [],
@@ -535,13 +538,14 @@ it('at /admin the same pages stand inside the admin menu, and Back never leaves 
 });
 
 it('refuses non-admins / non-organizers, retries offline, and keeps typed name when createCohort fails', async () => {
-  net.isAdmin = false;
+  net.isAdmin = false; net.standing = { proven: true, admin: false, organizer: true };
   await open('/cohort-console');
-  expect(host.textContent).toBe('운영진만 볼 수 있어요WAKA로 가기');
+  /* REPLACES "운영진만 볼 수 있어요" by itself: it says whose address, and which list */
+  expect(host.textContent).toBe('운영진만 볼 수 있어요지금 로그인한 주소: runner@example.test이 주소가 관리자 목록에 없어요.이 화면을 WAKA를 설정하는 사람에게 보여 주세요.WAKA로 가기');
   expect($('[data-console]')).toBeNull();
 
   await act(async () => root.unmount()); root = createRoot(host);
-  net.isAdmin = true;
+  net.isAdmin = true; net.standing = { proven: true, admin: true, organizer: true };
   net.reading = null;
   await open('/cohort-console');
   expect(host.textContent).toContain('지금은 WAKA에 연결할 수 없어요.');
@@ -558,4 +562,19 @@ it('refuses non-admins / non-organizers, retries offline, and keeps typed name w
   await press('[data-act="make"]');
   expect($<HTMLInputElement>('[data-make-program] input')!.value).toBe('이음 Founders');
   expect(host.textContent).toContain('반영하지 못했어요. 다시 눌러 주세요.');
+});
+
+it('says which of the two lists is missing before anything is pressed, and lets nobody on both be turned away', async () => {
+  const missing = () => $('[data-missing]')?.dataset.missing;
+  const again = async (standing: typeof net.standing, cohorts: typeof net.cohorts = []) => {
+    await act(async () => root.unmount()); root = createRoot(host);
+    net.standing = standing; net.cohorts = cohorts; await open('/cohort-console');
+  };
+  await again({ proven: true, admin: true, organizer: false }); expect(missing()).toBe('consoleMissingOrganizer'); expect($('[data-make-program]')).toBeNull();
+  await again({ proven: true, admin: false, organizer: false }); expect(missing()).toBe('consoleMissingAdmin consoleMissingOrganizer');
+  await again({ proven: false, admin: false, organizer: false }); expect(missing()).toBe('consoleMissingProven'); expect(host.textContent).not.toContain('목록에 없어요');
+  await again('off'); expect(missing()).toBe('consoleMissingOff');
+  /* they joined somebody else's program: they may still make their own */
+  await again({ proven: true, admin: true, organizer: true }, [{ id: 'c-9', name: '다른 프로그램', timezone: 'Asia/Seoul', role: 'member' }]);
+  expect($('[data-make-program]')).not.toBeNull();
 });

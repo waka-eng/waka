@@ -19,6 +19,7 @@ person can be both, except during a talk.
 - [x] The two model ceilings are confirmed (2026-12-27): US$1 an account and US$35 a cohort, a month.
       `COHORT_MODEL_CEILING_USD` in `packages/api/src/lib/model-budget.ts`.
 - [ ] The three settings are made for the site students use, and deployed ("The one switch", below).
+- [ ] **By January 7:** whoever runs the day has opened `/cohort-console` themselves (the one-minute check, there).
 - [ ] `pnpm e2e:cohort-burst` passes on the commit that is deployed.
 - [ ] The week's schedule is in the console, in Seoul time.
 - [ ] Each speaker has said yes or no to being recorded.
@@ -42,6 +43,28 @@ person can be both, except during a talk.
 
 ## The one switch, and what it does
 
+**WHOEVER RUNS THE DAY MUST BE ON BOTH LISTS**: the organizers *and* the admins, with
+the same Google address. On one of them alone the console does not open for them.
+
+**The one-minute check. Do it before January 8, on the site students will use:**
+
+1. The person who will run the day signs in on their own phone, **with Google**, at the listed address.
+2. They open `<the site>/cohort-console`.
+3. **프로그램 만들기**, or the program they already made: both lists are right. Done.
+4. Anything else says **운영진만 볼 수 있어요**, the address they came in with, and what is missing:
+
+   | It says | What is wrong | What to do |
+   | --- | --- | --- |
+   | 이 주소가 관리자 목록에 없어요. | `WAKA_ADMIN_EMAILS` | Type **every** admin again, theirs too, and deploy. |
+   | 이 주소가 운영자 목록에 없어요. | `WAKA_COHORT_ORGANIZERS` | Add it there, and deploy. |
+   | 구글이나 애플로 로그인해 주세요. | A password account | Sign out, and in again with Google. |
+   | 이 사이트에서는 프로그램이 꺼져 있어요. | `WAKA_COHORTS` | The switch below was not turned on for this site, or not deployed. |
+   | 이 프로그램은 만든 사람만 열 수 있어요. | Another address made it | Only who made a program runs it. They open it, or make a new one. |
+
+   If the address it shows is not the listed one, they came in with another Google account.
+
+**Only the person who makes a program can run it**, so it is made from the address of whoever runs the day.
+
 It is off on both sites until somebody turns it on. **Turning it on is three
 settings and a deploy; no code changes.**
 
@@ -60,8 +83,7 @@ settings and a deploy; no code changes.**
    already stands under *Environment secrets* on that page, change it there, for it wins.
 3. **Actions → Deploy production** (or **Deploy dev**) **→ Run workflow**, on `main`
    (or `dev`), and wait until it is green. Leave its other choices as they are.
-4. Sign in with Google at the listed address and open `/cohort-console`. It opens:
-   it is on.
+4. Do the one-minute check above. It opens: it is on.
 
 If the switch is on and an organizer is missing, or is not an admin as well, the
 deploy stops before it changes anything and says which setting. **To turn it off**,

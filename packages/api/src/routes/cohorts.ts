@@ -31,7 +31,7 @@ import { accounts, cohortGroupingKindValues, profiles } from '../db/index.js';
 import { readWhoElse } from '../lib/who-else.js';
 import { countDecline, noteWhoElseShown } from '../lib/cohort-sharing-record.js';
 import { readLedger } from '../lib/read-ledger.js';
-import { getAdminEmailAllowlist } from '../lib/admin-auth.js';
+import { getAdminEmailAllowlist, isAdminUser } from '../lib/admin-auth.js';
 import { readOutcomesReport } from '../lib/outcomes-report.js';
 import { readProgramMonthOn } from '../lib/program-month-on.js';
 import { readCohortAfter, readCohortPeople } from '../lib/cohort-place.js';
@@ -197,6 +197,17 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
   routes.get('/', async (c) => {
     if (!available()) return c.json(NOT_AVAILABLE, 404);
     return c.json({ cohorts: await listCohortsFor(getDatabase(), me(c), c.req.query('code')) });
+  });
+
+  /* WHY THE CONSOLE DOES NOT OPEN, for the person it will not open for: which
+     of the two lists their own address is not on. It says nothing of anybody
+     else, and nothing of an address that is not proven to be theirs. */
+  routes.get('/console', async (c) => {
+    if (!available()) return c.json(NOT_AVAILABLE, 404);
+    const mine = c.get('session').account.id;
+    const [account] = await getDatabase().select({ email: accounts.email, verified: accounts.emailVerifiedAt }).from(accounts).where(eq(accounts.id, mine)).limit(1);
+    const proven = Boolean(account?.verified);
+    return c.json({ proven, admin: proven && isAdminUser({ email: account!.email, emailVerified: true }), organizer: proven && mayOrganize(account!.email) });
   });
 
   routes.post('/', async (c) => {

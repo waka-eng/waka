@@ -171,6 +171,8 @@ it('in Home, main, and RequireAuth: left door is gone, broadcast arrives via cen
   /* Cohort Console route requires admin, and /lists/waiting precedes /lists/:id */
   const main = readFileSync(resolve(__dirname, '../src/main.tsx'), 'utf8');
   expect(main).toContain('path="/cohort-console" element={<RequireAuth requireAdmin');
+  /* and nobody is sent home from it without a word */
+  expect(main.match(/path="\/cohort-console[^\n]*/g)!.filter((line) => !line.includes('requireAdmin cohortPlace refused={consoleRefused}'))).toEqual([]);
   expect(main.indexOf('path="/lists/waiting"')).toBeGreaterThan(-1);
   expect(main.indexOf('path="/lists/waiting"')).toBeLessThan(main.indexOf('path="/lists/:id"'));
   const gate = readFileSync(resolve(__dirname, '../src/components/RequireAuth.tsx'), 'utf8');

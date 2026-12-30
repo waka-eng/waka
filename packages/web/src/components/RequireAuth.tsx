@@ -40,6 +40,8 @@ import { inACohort, seatSeen } from "../lib/cohort-membership";
 export interface RequireAuthProps {
   children: ReactNode;
   requireAdmin?: boolean;
+  /** What someone who is no admin sees in place of the page; without it they are sent home. */
+  refused?: ReactNode;
   /** The cohort's own place (goal `the-week-comes-home`, E): its door, the
       join link with the notice, the yes and a name, is its onboarding. The
       page sends anyone outside a cohort home, where onboarding applies
@@ -49,7 +51,7 @@ export interface RequireAuthProps {
   cohortPlace?: boolean;
 }
 
-export function RequireAuth({ children, requireAdmin = false, cohortPlace = false }: RequireAuthProps): JSX.Element {
+export function RequireAuth({ children, requireAdmin = false, refused, cohortPlace = false }: RequireAuthProps): JSX.Element {
   const { isAuthenticated, isLoading, account, profile, serverUnreachable, unanswered, askAgain, lastOwner } = useAuth();
   const location = useLocation();
   if (isLoading) {
@@ -98,6 +100,8 @@ export function RequireAuth({ children, requireAdmin = false, cohortPlace = fals
     return <Navigate to="/login" replace />;
   }
 
+  const turnedAway = refused ? <>{refused}</> : <Navigate to="/" replace />;
+
   /* HOME IS HOME FOR EVERYONE (2026-12-28; docs/six-laws.md, Law 2). A cohort
      member's plain open of `/` used to be sent to `/week` ("a cohort member
      opening WAKA lands on the week", 2026-12-23), which is why the week had
@@ -114,7 +118,7 @@ export function RequireAuth({ children, requireAdmin = false, cohortPlace = fals
     if (!seatSeen({ accountId: account.id, profileId: profile.id })) {
       return (
         <MemberOrOnboarding key={`${account.id}:${profile.id}`} profileId={profile.id} from={from}>
-          {requireAdmin && !account.isAdmin ? <Navigate to="/" replace /> : children}
+          {requireAdmin && !account.isAdmin ? turnedAway : children}
         </MemberOrOnboarding>
       );
     }
@@ -133,9 +137,7 @@ export function RequireAuth({ children, requireAdmin = false, cohortPlace = fals
     return <Navigate to={leavingTo} replace />;
   }
 
-  if (requireAdmin && !account?.isAdmin) {
-    return <Navigate to="/" replace />;
-  }
+  if (requireAdmin && !account?.isAdmin) return turnedAway;
 
   // A different identity receives fresh route state, caches and pending work.
   return <Fragment key={`${account?.id ?? ""}:${profile?.id ?? ""}`}>{children}</Fragment>;
