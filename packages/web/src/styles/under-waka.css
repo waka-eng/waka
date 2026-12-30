@@ -110,6 +110,8 @@
 /* MEASURED at 390x664 and 200%: under faces that are back, three rows of it reached 10px into the bar. */
 [data-larger] .waka-under:has(> .waka-feel:not([data-felt])) > .waka-feel-says:has(> span) { font-size: min(var(--t-body), 20px); }
 [data-larger] .waka-under .jar-char-bubble-act { font-size: min(var(--bubble-act), 20px); }
+/* MEASURED at 320x568 and 1000x575 with the text at 200%: what the bar says took two rows, lay on the dots, and they could not be pressed. */
+@media (max-height: 610px) { :is(.waka-home-bar-notice, .waka-home-bar-notice-open):is(.waka-home-bar-notice, .waka-home-bar *) { font-size: min(var(--t-ui), 15px); } }
 @media (max-height: 610px) { [data-larger] .waka-feel-says { font-size: min(var(--t-body), 15px); } }
 
 /* MEASURED at 320x568: three answers took two rows, and the save bar was over the second, so it could not be
@@ -128,6 +130,9 @@
 .waka-under:has(> .waka-feel:not([data-felt])):has(> .waka-feel-says:not([data-gone]) > span) > .waka-under-acts > .jar-char-bubble-acts,
 [data-larger] .waka-under:has(> .waka-feel-says:not([data-gone]) > span) > .waka-under-acts > .jar-char-bubble-acts { opacity: 0; visibility: hidden; }
 @media (max-height: 500px) and (min-width: 600px) { .waka-under:has(> .waka-feel-says:not([data-gone]) > span) > .waka-under-acts > .jar-char-bubble-acts { opacity: 0; visibility: hidden; } }
+
+/* The bar is saying something where this stands (`lib/gives-place`): it is back when that is said. */
+.waka-under.waka-under [data-gives-place] { opacity: 0; visibility: hidden; }
 
 /* Larger text, and no room for it under the faces (`lib/space-under`): it waits for the press, and has their place. */
 .waka-under[data-way-waits]:has(> .waka-feel:not([data-felt])) > .waka-under-acts > .jar-char-bubble-acts { visibility: hidden; }
