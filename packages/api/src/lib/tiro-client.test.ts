@@ -152,6 +152,30 @@ describe('tiro-client', () => {
     expect(extracted.paragraphs).toHaveLength(2);
     expect(JSON.stringify(extracted.paragraphs)).not.toContain('SECRET LOCKED LINE');
     expect(extracted.summaryHint?.length).toBe(4_000);
+
+    // Also supports live Tiro numeric summary IDs and ProseMirror JSON summary content
+    const richFetch = vi.fn(async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.includes('/paragraphs')) {
+        return jsonResponse({ content: [{ uuid: 'p1', transcript: { content: 'Live Tiro paragraph.' } }] });
+      }
+      if (url.endsWith('/summaries')) {
+        return jsonResponse({ content: [{ id: 42 }], totalSize: 1 });
+      }
+      if (url.includes('/summaries/42')) {
+        return jsonResponse({
+          id: 42,
+          content: {
+            type: 'doc',
+            content: [{ type: 'paragraph', content: [{ type: 'text', text: 'First bullet.' }, { type: 'text', text: 'Second bullet.' }] }],
+          },
+        });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    }) as unknown as typeof fetch;
+
+    const richExtracted = await fetchTiroRecordingForExtraction('note_rich', {}, { apiKey: VALID_KEY, fetchImpl: richFetch });
+    expect(richExtracted.summaryHint).toBe('First bullet.\nSecond bullet.');
   });
 
   it('still returns grounded paragraphs when optional summary endpoints fail', async () => {

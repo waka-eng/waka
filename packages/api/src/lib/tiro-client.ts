@@ -253,6 +253,35 @@ async function tiroFetchJson(
   }
 }
 
+function firstIdString(obj: Record<string, unknown>, keys: readonly string[]): string | null {
+  for (const key of keys) {
+    const val = obj[key];
+    if (typeof val === 'string' && val.trim()) return val.trim();
+    if (typeof val === 'number' && Number.isSafeInteger(val) && val >= 0) return String(val);
+  }
+  return null;
+}
+
+function extractPlainTextFromRichNode(node: unknown, out: string[], depth = 0): void {
+  if (depth > 20 || node === null || node === undefined) return;
+  if (typeof node === 'string') {
+    const trimmed = node.trim();
+    if (trimmed) out.push(trimmed);
+    return;
+  }
+  if (Array.isArray(node)) {
+    for (const child of node) extractPlainTextFromRichNode(child, out, depth + 1);
+    return;
+  }
+  if (!isRecord(node)) return;
+  if (typeof node.text === 'string' && node.text.trim()) {
+    out.push(node.text.trim());
+  }
+  if (node.content !== undefined) {
+    extractPlainTextFromRichNode(node.content, out, depth + 1);
+  }
+}
+
 function firstString(obj: Record<string, unknown>, keys: readonly string[]): string | null {
   for (const key of keys) {
     const val = obj[key];
@@ -423,19 +452,33 @@ export async function fetchTiroRecordingForExtraction(
       );
       const summaries = arrayFromEnvelope(summaryList, ['content', 'summaries', 'items', 'data']);
       const firstSummary = summaries.find((item): item is Record<string, unknown> => isRecord(item));
-      const summaryId = firstSummary ? firstString(firstSummary, ['summaryId', 'guid', 'id']) : null;
+      const summaryId = firstSummary ? firstIdString(firstSummary, ['summaryId', 'guid', 'id']) : null;
       if (summaryId && isValidTiroId(summaryId) && budget.deadlineMs - now() >= 800) {
-        const plain = await tiroFetchText(
+        const rawSummary = await tiroFetchText(
           `/v1/external/notes/${encodedNoteId}/summaries/${encodeURIComponent(summaryId)}?format=text/plain`,
-          'text/plain',
+          'application/json',
           apiKey,
           budget,
           options.signal,
           deps,
         );
-        const trimmed = plain.trim();
-        if (trimmed) {
-          summaryHint = trimmed.slice(0, EXTRACT_MAX_HINT_CHARS);
+        let hintText = rawSummary.trim();
+        if (hintText.startsWith('{') || hintText.startsWith('[')) {
+          try {
+            const parsedSummary = JSON.parse(hintText) as unknown;
+            const parts: string[] = [];
+            if (isRecord(parsedSummary) && parsedSummary.content !== undefined) {
+              extractPlainTextFromRichNode(parsedSummary.content, parts);
+            } else {
+              extractPlainTextFromRichNode(parsedSummary, parts);
+            }
+            hintText = parts.join('\n').trim();
+          } catch {
+            // keep raw text fallback
+          }
+        }
+        if (hintText) {
+          summaryHint = hintText.slice(0, EXTRACT_MAX_HINT_CHARS);
         }
       }
     } catch {

@@ -198,7 +198,7 @@ function speakerFromSegment(seg: Record<string, unknown>): string | null {
     const val = seg[key];
     if (typeof val === 'string' && val.trim()) return val;
     if (isRecord(val)) {
-      const inner = val.name ?? val.displayName ?? val.label;
+      const inner = val.personName ?? val.name ?? val.displayName ?? val.label;
       if (typeof inner === 'string' && inner.trim()) return inner;
     }
   }
