@@ -45,7 +45,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const SRC = resolve(HERE, "../src");
 
 /** Where the application starts. Everything else must be reachable from here. */
-const ENTRY = ["main.tsx"];
+const ENTRY = ["start.ts"];
 
 function walk(dir: string, out: string[] = []): string[] {
   for (const entry of readdirSync(dir)) {
@@ -108,7 +108,7 @@ describe("every module in the tree is reachable from the entry point", () => {
 
     expect(
       orphans,
-      "these modules are not reachable from `main.tsx` by any import, lazy or " +
+      "these modules are not reachable from `start.ts` by any import, lazy or " +
         "otherwise. A file that nothing imports still typechecks, still reads " +
         "like live code, and still has to be understood by everyone who opens " +
         "it — usually it is the leftover of a screen that was deleted around " +
