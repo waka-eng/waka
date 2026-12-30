@@ -74,8 +74,10 @@ it('asks for the first save first, glasses on, in one sentence, with the bar and
   /* one thing to read, and one act that answers it. REPLACES, in part,
      2026-12-27 "no acts in the bubble" (2026-12-28, `FirstAsk`): someone with
      nothing in mind was asked to choose, so the act chooses for them. */
-  expect(jar().querySelector('.jar-char-bubble .jar-char-bubble-of'), 'a second thing to read under the one sentence').toBeNull();
-  expect([...jar().querySelectorAll('.jar-char-bubble .jar-char-bubble-acts button')].map(act => act.textContent)).toEqual(['Pick my last screenshot']);
+  /* Every bubble says what kind it is, and holds only what is said (founder, 2026-12-30). */
+  expect(jar().querySelector('.jar-char-bubble .jar-char-bubble-of')?.textContent).toBe('WAKA asks');
+  expect(jar().querySelector('.jar-char-bubble button')).toBeNull();
+  expect([...jar().querySelectorAll('.waka-under .jar-char-bubble-acts button')].map(act => act.textContent)).toEqual(['Pick my last screenshot']);
   expect(jar().querySelector('.jar-char-bubble[data-invites="save"]'), 'the ask does not point at the bar').not.toBeNull();
   expect(world.container.querySelector('.waka-home-bar-glyph--lit'), 'the sentence names a screenshot and the photo button is not lit').not.toBeNull();
   const think = vi.spyOn(sim(), 'think');
@@ -92,7 +94,7 @@ it('opens their photos in the press, asks for one heard word when the picker is 
   await arrive();
   const picker = document.querySelector<HTMLInputElement>('input[data-import-door="photos"]')!;
   const opened = vi.spyOn(picker, 'click').mockImplementation(() => undefined);
-  const theAct = () => jar().querySelector<HTMLButtonElement>('.jar-char-bubble .jar-char-bubble-acts button')!;
+  const theAct = () => jar().querySelector<HTMLButtonElement>('.waka-under .jar-char-bubble-acts button')!;
   await act(async () => theAct().click());
   expect(opened, 'the act led to a page instead of their photos').toHaveBeenCalledTimes(1);
   await act(async () => { picker.dispatchEvent(new Event('cancel')); });

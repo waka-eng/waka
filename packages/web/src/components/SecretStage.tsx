@@ -14,6 +14,7 @@ import { createPortal } from "react-dom";
 import type { Shape } from "../character/gesture";
 import { anyShape, LOOKS_MS, SHAPE_EASE_MS, TURNS_MS } from "../character/shapes";
 import { BreathWords } from "./BreathWords";
+import { BubbleActs } from "./UnderWaka";
 import { secretIn, type SecretProps } from "./SecretAsk";
 
 const WORDS = {
@@ -62,10 +63,10 @@ export function SecretStage({ locale, shape, alone, onWrite, onLater }: SecretPr
   if (step === "after") return <>
     <span className="jar-char-bubble-reading"><BreathWords text={say.mine} /></span>
     <span className="jar-char-bubble-of waka-secret-who">{alone ? say.alone : say.untilShown}</span>
-    <span className="jar-char-bubble-acts">
+    <BubbleActs>
       <button ref={act} type="button" className="jar-char-bubble-act" onClick={onWrite}>{say.write}</button>
       <button type="button" className="jar-char-bubble-act jar-char-bubble-act--quiet" onClick={onLater}>{say.later}</button>
-    </span>
+    </BubbleActs>
   </>;
   return <span ref={inside} data-secret-out="1">
     {ground ? createPortal(<div className="waka-secret-foot" data-jar-chrome="1" data-jar-interactive="1">

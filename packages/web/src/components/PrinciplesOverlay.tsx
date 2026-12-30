@@ -20,6 +20,7 @@ import { textLang } from "../lib/text-lang";
 import { monthTag } from "../lib/words";
 import { useOptionalAuth } from "../lib/auth-context";
 import { BreathWords } from "./BreathWords";
+import { useUnderWaka } from "./UnderWaka";
 import { PrincipleQuestion, type PrincipleOnward } from "./PrincipleQuestion";
 import { heldPrinciples, principleQuestion, principleVisitVersion, subscribePrincipleVisit } from "../lib/principle-question";
 import { CREATURE_PRESENT } from "../character/sizes";
@@ -132,6 +133,7 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
      this, and it answers both where its body is drawn and how to bring it to
      rest (`CompanionHandle`). */
   const creature = useRef<CompanionHandle | null>(null);
+  const [under, wrap] = useUnderWaka();
   const pageCreature = useCallback((): CreatureSpot | null => creature.current?.spot() ?? null, []);
   const pull = useRef<{ id: number; x: number; y: number } | null>(null);
   /* LATCHED. The walk in is decided once, on arrival; the walk out arrives
@@ -279,7 +281,7 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
       </div>
     </div>
   );
-  return (
+  return wrap(
     <div data-under={open ? "" : undefined} className={`waka-page waka-page--timeless${walking && walk ? ` waka-page--crossing waka-page--crossing-${walk.going}` : ""}${lightIn ? " waka-page--crossed" : ""}`}>
       {/* TIME PASSING, ONCE, AS YOU ARRIVE — see `TimelessSky`. While the
           creature walks, the sky is what moves past it. */}
@@ -411,6 +413,7 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
                 </div>
               ) : null}
               <span className="waka-ground-being" data-crossing-target={CREATURE_PRESENT} style={{ ["--being" as string]: `${CREATURE_PRESENT + 2}px` }}><Companion size={CREATURE_PRESENT} handle={creature} feels /></span>
+              {under}
             </div>
             {rows.length > 0 ? <>
             <ul className="waka-held" aria-label={title}>

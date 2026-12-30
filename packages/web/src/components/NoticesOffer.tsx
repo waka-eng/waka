@@ -3,6 +3,7 @@
  * line and one act; a yes brings the phone's own question. Made to stand in any
  * pale bubble of WAKA's: home has it now, and a talk can when it has a page.
  */
+import { BubbleActs } from './UnderWaka';
 import { declineNotices, endNotices, takeNotices, useNoticesState } from '../lib/notices';
 import { t, type SupportedLocale } from '../lib/locales';
 import { BreathWords } from './BreathWords';
@@ -10,11 +11,12 @@ import { RowState } from './SettingsFrame';
 
 export function NoticesOffer({ locale }: { locale: SupportedLocale }): JSX.Element {
   return <>
+    <span className="jar-char-bubble-of">{t(locale, 'kindAsks')}</span>
     <span className="jar-char-bubble-reading"><BreathWords text={t(locale, 'noticesTell')} /></span>
-    <span className="jar-char-bubble-acts">
+    <BubbleActs>
       <button type="button" className="jar-char-bubble-act" data-notices="yes" onClick={() => void takeNotices()}>{t(locale, 'noticesTake')}</button>
       <button type="button" className="jar-char-bubble-act" data-notices="no" onClick={declineNotices}>{t(locale, 'homeScreenNo')}</button>
-    </span>
+    </BubbleActs>
   </>;
 }
 

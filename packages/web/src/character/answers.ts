@@ -64,7 +64,9 @@ learn({
   shy: for_(2300, 700, (t) => {
     const c = along(t, [0, 0], [270, 1, back], [1960, 1], [2300, 0]), rock = wave(t - 230, 1.35) * clamp01((t - 230) / 200) * clamp01((1420 - t) / 300);
     const pat = wave(t - 230, 2.7) * 0.02 * clamp01((1420 - t) / 300), away = along(t, [1330, 0], [1500, 1], [1820, 1], [2060, 0]);
-    return { lx: 0.165 * c, rx: -0.165 * c, ly: (pat - 0.115) * c, ry: (pat - 0.115) * c, front: clamp01(c * 3), rot: rock * 0.13, skew: rock * 0.05, dx: rock * 0.04, lift: -Math.abs(rock) * 0.02,
+    /* The hands come down as the eyes open: a hand over an open eye hid its face at a heart (2026-12-30). */
+    const up = 0.115 - 0.13 * along(t, [1180, 0], [1400, 1]);
+    return { lx: 0.165 * c, rx: -0.165 * c, ly: (pat - up) * c, ry: (pat - up) * c, front: clamp01(c * 3), rot: rock * 0.13, skew: rock * 0.05, dx: rock * 0.04, lift: -Math.abs(rock) * 0.02,
       sx: 1 + c * 0.05, sy: 1 - c * 0.05, lid: t > 190 && t < 1310 ? 1 : 0, lookX: away * 0.7, lookY: away * 0.25 };
   }),
   hide: for_(2700, 1000, (t) => ({

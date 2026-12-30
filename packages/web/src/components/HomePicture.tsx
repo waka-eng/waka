@@ -49,15 +49,14 @@ function wordsFit(root: HTMLElement) {
   for (let by = 0.95; said && by > 0.35 && cutOff(root); by -= 0.05) said.style.fontSize = `${size * by}px`;
 }
 
-/** Resolves once the bubble has closed over its row and stopped moving. */
+/** Resolves once the bubble has stopped moving. */
 async function homeAtRest(root: HTMLElement, going: () => boolean) {
   const by = performance.now() + STILL_BY_MS;
   let was = "", same = -4;
   while (going() && same < 4 && performance.now() < by) {
     await frame();
     const body = bubbleOn(root)?.querySelector(".jar-char-bubble-body"), r = body?.getBoundingClientRect();
-    const row = body?.querySelector<HTMLElement>(":scope > .jar-char-bubble-acts");
-    const now = r && !row?.offsetHeight ? `${r.x} ${r.y} ${r.width} ${r.height} ${getComputedStyle(body!).opacity}` : "";
+    const now = r ? `${r.x} ${r.y} ${r.width} ${r.height} ${getComputedStyle(body!).opacity}` : "";
     same = now && now === was ? same + 1 : 0;
     was = now;
   }
@@ -125,7 +124,7 @@ export function HomePicture({ root, sim, locale, rows, profile, onClose }: {
   useEffect(() => {
     const home = root.current;
     return () => { requestAnimationFrame(() => {
-      if (!document.activeElement || document.activeElement === document.body) home?.querySelector<HTMLElement>(".jar-char-bubble-act--picture")?.focus({ preventScroll: true });
+      if (!document.activeElement || document.activeElement === document.body) home?.querySelector<HTMLElement>('.waka-hand[data-hand="share"]')?.focus({ preventScroll: true });
     }); };
   }, [root]);
 
