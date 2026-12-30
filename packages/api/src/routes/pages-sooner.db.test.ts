@@ -66,6 +66,15 @@ async function cost(limit:number,run:()=>Promise<{status:number}>){
   return Math.min(...seen);
 }
 
+/** The trips it usually takes and the questions it asks. The least of many is no use between two pages: once in a while
+    two answers come as one, and that page looks a trip shorter than its twin. */
+async function usual(run:()=>Promise<{status:number}>){
+  for(let warm=0;warm<2;warm++)await run();
+  const seen:number[]=[];let questions=0;
+  for(let n=0;n<15;n++){trips=0;asked=[];expect((await run()).status).toBeLessThan(300);seen.push(trips);questions=asked.length;}
+  return [seen.sort((a,b)=>a-b)[7]!,questions];
+}
+
 it('every page asks together what does not depend on the answer before',async()=>{
   const p=await person(),of=`profile=${p.profileId}`;
   for(const text of ['A foghorn answered the lighthouse.','Kelp ropes drying on a rail.'])expect((await p.send('/inspirations','POST',{kind:'note',text})).status).toBe(201);
@@ -84,22 +93,25 @@ it('every page asks together what does not depend on the answer before',async()=
 /* A line that may say something untrue of an inspiration is held to its words when it is read (`untrue-lines.ts`),
    on a question asked anyway. Both of these do show the fear, so the line stands and every read behind it is made. */
 it('home and the earlier thoughts cost the same with a line that has to be checked',async()=>{
-  const p=await person(),of=`profile=${p.profileId}`,ids:string[]=[];
-  for(const text of ['Afraid the soup will not sell.','Scared to launch with one feature.']){const {body}=await p.send('/inspirations','POST',{kind:'note',text});ids.push(body.inspiration.id);}
-  const PLAIN='One soup sold out by noon, so one feature may be enough.',CLAIMS='The soup and the launch carry the same fear.',seen:Record<string,number[]>={};
-  for(const [n,body] of [PLAIN,'One soup leaves people wanting more.','Ask the first ten what they would miss.',CLAIMS].entries()){
-    await t.sql`UPDATE top_of_minds SET status='superseded' WHERE profile_id=${p.profileId}`;
-    const [version]=await t.sql`INSERT INTO top_of_minds(profile_id,version,status,reason,created_at) VALUES(${p.profileId},${n+50},'live','no_change',now()+${`${n} minutes`}::interval) RETURNING id`;
-    const [entry]=await t.sql`INSERT INTO top_of_mind_entries(top_of_mind_id,type,body,ground_save_ids) VALUES(${version.id},'pattern',${body},${JSON.stringify(ids)}::text::jsonb) RETURNING id`;
-    for(const id of ids){const [signal]=await t.sql`INSERT INTO signals(profile_id,statement) VALUES(${p.profileId},${'Attention '+randomUUID()}) RETURNING id`;
-      await t.sql`INSERT INTO signal_evidence(profile_id,owner_profile_id,signal_id,inspiration_id,statement_revision,material_revision) SELECT ${p.profileId},${p.profileId},${signal.id},${id},1,personal_revision FROM inspiration_revisions WHERE inspiration_id=${id}`;
-      await t.sql`INSERT INTO top_of_mind_entry_signals(entry_id,signal_id,statement_revision,entry_body_revision) VALUES(${entry.id},${signal.id},1,1)`;}
-    if(n>1)seen[body]=[await cost(0,()=>p.send('/top-of-mind?'+of)),await cost(0,()=>p.send('/top-of-mind/past?'+of))];
+  const PLAIN='Ask the first ten what they would miss.',CLAIMS='The soup and the launch carry the same fear.',seen:Record<string,number[]>={};
+  /* Two people alike in everything but the words of the line that stands. */
+  for(const line of [PLAIN,CLAIMS]){
+    const p=await person(),of=`profile=${p.profileId}`,ids:string[]=[];
+    for(const text of ['Afraid the soup will not sell.','Scared to launch with one feature.']){const {body}=await p.send('/inspirations','POST',{kind:'note',text});ids.push(body.inspiration.id);}
+    for(const [n,body] of ['One soup sold out by noon, so one feature may be enough.','One soup leaves people wanting more.',line].entries()){
+      await t.sql`UPDATE top_of_minds SET status='superseded' WHERE profile_id=${p.profileId}`;
+      const [version]=await t.sql`INSERT INTO top_of_minds(profile_id,version,status,reason,created_at) VALUES(${p.profileId},${n+50},'live','no_change',now()+${`${n} minutes`}::interval) RETURNING id`;
+      const [entry]=await t.sql`INSERT INTO top_of_mind_entries(top_of_mind_id,type,body,ground_save_ids) VALUES(${version.id},'pattern',${body},${JSON.stringify(ids)}::text::jsonb) RETURNING id`;
+      for(const id of ids){const [signal]=await t.sql`INSERT INTO signals(profile_id,statement) VALUES(${p.profileId},${'Attention '+randomUUID()}) RETURNING id`;
+        await t.sql`INSERT INTO signal_evidence(profile_id,owner_profile_id,signal_id,inspiration_id,statement_revision,material_revision) SELECT ${p.profileId},${p.profileId},${signal.id},${id},1,personal_revision FROM inspiration_revisions WHERE inspiration_id=${id}`;
+        await t.sql`INSERT INTO top_of_mind_entry_signals(entry_id,signal_id,statement_revision,entry_body_revision) VALUES(${entry.id},${signal.id},1,1)`;}
+    }
+    seen[line]=[...await usual(()=>p.send('/top-of-mind?'+of)),...await usual(()=>p.send('/top-of-mind/past?'+of))];
+    expect(JSON.stringify((await p.send('/top-of-mind?'+of)).body.topOfMind)).toContain(line);
+    expect(JSON.stringify((await p.send('/top-of-mind/past?'+of)).body)).toContain(line);
   }
-  const [plain,claims]=Object.values(seen);for(const [at,trips] of claims!.entries())expect(trips,JSON.stringify(seen)).toBeLessThanOrEqual(plain![at]!);
-  expect(JSON.stringify((await p.send('/top-of-mind?'+of)).body.topOfMind)).toContain(CLAIMS);
-  expect(JSON.stringify((await p.send('/top-of-mind/past?'+of)).body)).toContain(CLAIMS);
-});
+  expect(seen[CLAIMS]).toEqual(seen[PLAIN]);
+},120_000);
 
 it('the queue takes its lock before it chooses a job, and what WAKA says of a save is written behind the locks it always was',async()=>{
   const p=await person(),counts:number[]=[];
