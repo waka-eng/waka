@@ -34,6 +34,7 @@ export const tonightLines = pgTable('tonight_lines', {
   novelty: text('novelty'),
   answeredAt: timestamp('answered_at', { withTimezone: true }),
 }, (table) => ({
+  own: unique('tonight_lines_profile_id_id_unique').on(table.profileId, table.id),
   evening: unique('tonight_lines_member_evening').on(table.groupId, table.profileId, table.evening),
   verdictCheck: check('tonight_lines_verdict_check', sql`${table.verdict} IS NULL OR (${table.body} IS NOT NULL AND ${table.verdict} IN ('true', 'partly', 'not_true'))`),
   noveltyCheck: check('tonight_lines_novelty_check', sql`${table.novelty} IS NULL OR (${table.novelty} IN ('knew', 'new') AND ${table.verdict} IN ('true', 'partly'))`),

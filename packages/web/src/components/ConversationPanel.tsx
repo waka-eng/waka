@@ -1298,7 +1298,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
                 and you can ask about any of it. */}
             {opener?.sources?.length&&!aboutLine?<article className="chat-message chat-message--shared" data-role="assistant" data-provenance="application" data-run="ml">
               <p className="chat-said">{say('worldConversationWaka')}</p>
-              <div className="chat-bubble"><p>{say('worldReadingWhyLabel')}:</p></div>
+              <div className="chat-bubble"><p>{say('worldReadingWhyLabel')}</p></div>
               {opener.sources.map(row=><figure key={row.id} className="chat-shared">
                 {row.photoId?<SavedPhoto id={row.photoId}/>:null}
                 {row.wordless&&row.photoId?<span className="sr-only">{shownPreview(locale,row.preview)}</span>:<ConversationText text={shownPreview(locale,row.preview)}/>}

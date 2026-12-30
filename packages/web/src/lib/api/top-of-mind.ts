@@ -11,6 +11,7 @@
  * about them changed in the move; they had simply never been filed.
  */
 
+import type { ApiFelt } from "../felt-near";
 import type { LineReaction, LineReactionKind } from "../line-reactions";
 import type { ApiAttachmentSummary } from "./attachments";
 import type { LitSource, LitSpan } from "./inspirations";
@@ -129,6 +130,8 @@ export interface ApiTopOfMind {
   /** Present only while the server keeps which questions were on screen (`WAKA_ASKED_BEFORE`). */
   questionReports?: boolean;
   asked?: ApiAsked | null;
+  /** What they felt outside the lines above, and what of it stands near (`lib/felt-near`). Their own home only. */
+  felt?: ApiFelt;
 }
 /** A question WAKA asked months ago, and what they saved since that answers it (`asked-before.ts`). */
 export interface ApiAsked {
@@ -354,6 +357,10 @@ export async function reactToLine(entryId: string, line: string, kind: LineReact
   const at = apiPath(`/top-of-mind/entries/${encodeURIComponent(entryId)}/reaction`), failed = "Failed to keep that";
   return (kind ? await putJson<{ reaction: LineReaction | null }>(at, { kind, line, ...(days?.length ? { days } : {}) }, failed)
     : await deleteJson<{ reaction: LineReaction | null }>(at, { line }, failed)).reaction;
+}
+/** They have left a principle they said no to: only now is it theirs no more. True when this did it. */
+export async function leftPrinciple(id: string): Promise<boolean> {
+  return (await postJson<{ left: boolean }>(apiPath(`/top-of-mind/entries/${encodeURIComponent(id)}/reaction/left`), {}, "Failed to note that")).left;
 }
 /** A line a reaction keeps, or brought back, stood first on this day of theirs. */
 export async function reportReactionDay(entryId: string, day: string): Promise<void> {

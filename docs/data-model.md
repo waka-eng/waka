@@ -1340,18 +1340,20 @@ agent's relayed excerpt, an agent's own observation.
 
 ### What a person felt at a thought (2026-12-29)
 
-`line_reactions` (migrations 0153 and 0157, `packages/api/src/lib/line-reactions.ts`; the five and
+`line_reactions` (migrations 0153, 0157 and `react_to_everything`, `packages/api/src/lib/line-reactions.ts`; the five and
 what each does are in `packages/web/src/lib/line-reactions.ts`). One press on home,
-at any thought WAKA says there: a line of a reading, a pattern said in the first line's place, or
-the early guess. One row a thought, for the wording it was given to; taken back, the row is deleted.
+at whatever WAKA says there: a line of a reading, a pattern said in the first line's place, the
+early guess, and since 2026-12-30 what is no top of mind (below). One row a thing, for the wording it was given to; taken back, the row is deleted.
 
 | Column | |
 | --- | --- |
 | `profile_id`, `top_of_mind_id`, `entry_id` | the line; two composite foreign keys hold it to a reading of the same profile, cascade |
-| `signal_id`, `hunch_id` | or the pattern, or the guess, held to the same profile, cascade. A check holds each row to exactly one of the three |
+| `signal_id`, `hunch_id` | or the pattern, or the guess, held to the same profile, cascade |
+| `thought_id`, `save_id`, `principle_id`, `asked_entry_id`, `night_id` | or the thought after a save, a memo WAKA brought up, a principle, the answer to an old question, last night's line; each held to the same profile, cascade. A check holds each row to exactly one of the eight |
+| `stood` | where a principle stood when their no was acted on; taking the no back puts it there again |
 | `body_revision` | the wording it was given to: rewritten since, it is not shown |
 | `kind` | `moved`, `me`, `try`, `think` or `no`. A name, never the emoji |
-| `feedback_id` | the yes (`me`) or no (`no`) it filed in `feedback`, cascade. A guess files its yes on the pattern under it and no row for its no, which `said-no.ts` reads here. Taking the reaction back deletes that answer and no other |
+| `feedback_id` | the yes (`me`) or no (`no`) it filed in `feedback`, cascade. A guess files its yes on the pattern under it and no row for its no, which `said-no.ts` reads here; so do a thought, an old question's answer and a night's line. Taking the reaction back deletes that answer and no other |
 | `days` | days (theirs, `YYYY-MM-DD`) it stood first since, twelve at most: how every device counts the same six for `moved`, and the one return of `think` |
 
 A line said again in a later reading is a new row with the same words, so a reaction is
@@ -1360,6 +1362,25 @@ the entry: a write there moves the generation revision and discards a reading be
 written. A `try` is returned with the talk it began that day and what they chose in it
 (`tried-today.ts`), read from the chats and stored nowhere. Returned with home and with past thoughts, exported whole, erased with the
 person. `account_reaction_limits` admits 30 presses a minute and 200 an hour, apart from chats.
+
+**What is no top of mind** (2026-12-30; `felt-near.ts` on both sides). What each face does is so of each kind:
+
+| | moved | me | try | think | no |
+| --- | --- | --- | --- | --- | --- |
+| thought after a save | near for six opened days | a yes to the pattern under it, and the next writer reads it | one small thing, today | back for a day after a week | never said again; when it is also the early guess, another is written |
+| a memo brought up | near | kept, and no more is claimed | the same | the same | home does not bring it up again. The memo is used everywhere else as before |
+| a principle | its dot is the one said | it stays theirs, nothing is filed | the same | not said for a week, then for a day | not theirs any more, once they have left it (`/reaction/left`), and exactly as it was when taken back |
+| an old question's answer | near | the next writer reads it | the same | the same | never said again |
+| last night's line | near | the next writer reads it. No `verdict` is filed: an organizer sees those counted | near for today | the same | never said again |
+
+"Near" is always behind the first line, under its own name, never first. One resting on something judged tender keeps
+its face, which can still be taken back, and is not said (`tender.ts`), and the trigger that withdraws such lines leaves the ones they felt something
+at. An answer or a thought that is emptied or written over takes its face with it. Only the person's own session is
+told of any reaction: not an agent of theirs, a key, or a guest.
+
+Without faces, since a face would answer something else: "Is this you?" and a question with answers under it (those are
+the answer), the pair before it is found, their own words over a line, what somebody else sent, whatever asks about the
+app, "Saved", and the quiet days.
 
 ### Which line home chose, and what came of it (2026-12-28)
 

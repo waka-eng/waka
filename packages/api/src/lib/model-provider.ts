@@ -647,6 +647,8 @@ export interface ReflectionQuestionResult {
 
 /** A hunch: one tentative line from the first saves (insight goal, phase 3). */
 export interface HunchInput {
+  /** What WAKA said before that they felt was them, newest first (`feltTrue`). */
+  agreed?: readonly string[];
   preferredLocale: SupportedLocale;
   /** Newest first, at most six. `material` is the save rendered by
    * `renderSaveMaterial`, so an image, link or recording saved without typed

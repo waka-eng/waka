@@ -5,6 +5,7 @@
  * reading exists (insight goal, phase 3). Yes affirms it; Not quite carries
  * what the person says instead, and a new hunch honours it.
  */
+import type { ApiFelt } from "../felt-near";
 import type { LineReaction } from "../line-reactions";
 import { apiPath, getJson, postJson, type ProfileScoped } from "./http";
 
@@ -22,8 +23,11 @@ export interface ApiHunch { id: string; body: string; inspirationIds: string[]; 
 
 const scoped = (path: string, options: ProfileScoped) => apiPath(`${path}${options.profile ? `?profile=${encodeURIComponent(options.profile)}` : ""}`);
 
-export async function fetchHunch(options: ProfileScoped = {}): Promise<ApiHunch | null> {
-  return (await getJson<{ hunch: ApiHunch | null }>(scoped("/hunch", options), "Failed to load the hunch")).hunch;
+/** `onFelt`: what they felt at the rest of what WAKA said, while there is no reading to bring it. */
+export async function fetchHunch({ onFelt, ...options }: ProfileScoped & { onFelt?: (felt: ApiFelt | null) => void } = {}): Promise<ApiHunch | null> {
+  const answer = await getJson<{ hunch: ApiHunch | null; felt?: ApiFelt }>(scoped("/hunch", options), "Failed to load the hunch");
+  onFelt?.(answer.felt ?? null);
+  return answer.hunch;
 }
 
 /** Every guess here has had its days: the same answer, with what else can be said now. */

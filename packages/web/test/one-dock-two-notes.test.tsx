@@ -212,6 +212,8 @@ async function savedNote(retype: string): Promise<ReturnType<typeof dockPresses>
   await settle();
   const page = world.container.querySelector<HTMLTextAreaElement>("textarea.waka-note-page");
   expect(page, "the opened row is not showing its words").toBeTruthy();
+  /* Looked at first (2026-12-30): what the two pages share is there from the press into its words. */
+  await act(async () => page!.focus());
   if (retype) {
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(page, retype);

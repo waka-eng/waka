@@ -155,8 +155,10 @@ it('a line they pinned gives its place to no reaction', () => {
 });
 
 describe('what is pressed', () => {
+  /** The next thought is there: until then no face takes a press. */
+  const comeIn = () => act(async () => { await vi.advanceTimersByTimeAsync(620); });
   it('five buttons in one group, each named, and one press gives which', async () => {
-    const onFeel = vi.fn(); await act(async () => root.render(<FeelFive locale="ko-KR" words onFeel={onFeel} />));
+    const onFeel = vi.fn(); await act(async () => root.render(<FeelFive locale="ko-KR" words onFeel={onFeel} />)); await comeIn();
     const five = [...host.querySelectorAll('button')];
     expect(host.querySelector('[role=group]')!.getAttribute('aria-label')).toBe('이 생각에 반응하기');
     expect(five.map(node => node.getAttribute('aria-label'))).toEqual(['설레', '나잖아', '해볼래', '글쎄', '아니야']);
@@ -167,7 +169,7 @@ describe('what is pressed', () => {
   it('one felt before today stands at the corner with no five; pressed there it is taken back; offline neither can be pressed', async () => {
     const onFeel = vi.fn(); const draw = (felt: 'moved' | null, unheard = false) => act(async () => root.render(<><div><span className="jar-char-bubble-body">A.</span></div><div className="waka-under"><FeelFive of="A." felt={felt} locale="en-US" words unheard={unheard} onFeel={onFeel} /></div></>));
     const buttons = () => [...host.querySelectorAll('button')];
-    await draw('moved');
+    await draw('moved'); await comeIn();
     expect(buttons().map(node => [node.className, node.closest('.jar-char-bubble-body') !== null, node.getAttribute('aria-label')])).toEqual([['waka-felt', true, expect.stringContaining('Love it')]]);
     buttons()[0]!.click(); expect(onFeel).toHaveBeenLastCalledWith(null);
     await draw('moved', true); expect(buttons().every(node => node.disabled)).toBe(true);

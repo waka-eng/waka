@@ -2,7 +2,7 @@
  * /api/hunch — the creature's guess from the first saves, and the answer to it
  * (insight goal, phase 3, 2026-11-26). See `lib/hunches.ts`.
  *
- *   GET  /api/hunch?profile=…           the pending hunch, or null
+ *   GET  /api/hunch?profile=…           the pending hunch, or null; `felt`: what they felt at the rest of what WAKA said
  *   POST /api/hunch/another?profile=…     the same, once the ones it sent have had their days
  *   POST /api/hunch/:id/answer?profile=…  { answer: "yes" } | { answer: "not_quite", correction }
  *
@@ -16,7 +16,9 @@ import { z } from "zod";
 
 import { hunches } from "../db/index.js";
 import { getDb } from "../lib/db.js";
-import { lockProfileHunches, offerWhatWasSaid, readCurrentHunch, signalsBehind } from "../lib/hunches.js";
+import { feltBeforeReading } from "../lib/felt-near.js";
+import { saidNo } from "../lib/said-no.js";
+import { lockProfileHunches, offerWhatWasSaid, readCurrentHunch, signalsBehind, type HunchTurns, type HunchView } from "../lib/hunches.js";
 import { correctSaveReaction } from "../lib/save-reactions.js";
 import { requireAuth, type AuthEnv } from "../lib/middleware.js";
 import { enqueueAnotherHunch, enqueueHunchAfterCorrection, enqueueTopOfMindRefresh, wakeCommittedBackgroundJobs } from "../lib/queue.js";
@@ -36,6 +38,14 @@ export interface HunchRouteDependencies {
   affirm?: typeof createFeedbackForProfile;
 }
 
+/* HOW THEY FELT IS THEIRS ALONE: at the guess said, and at every other one that comes with it. */
+const theirOwn = (session: AuthEnv["Variables"]["session"], profileId: string): boolean =>
+  session.profile.type === "human" && !session.keyScoped && !session.guest && profileId === session.profile.id;
+const withoutFaces = (hunch: HunchTurns | null): HunchTurns | null => {
+  const bare = <Row extends HunchView>({ reaction: _, ...row }: Row) => row;
+  return hunch && { ...bare(hunch), others: hunch.others.map(bare) };
+};
+
 export function createHunchRoutes(deps: HunchRouteDependencies = {}): Hono<AuthEnv> {
   const routes = new Hono<AuthEnv>();
   const getDatabase = deps.getDatabase ?? getDb;
@@ -50,7 +60,11 @@ export function createHunchRoutes(deps: HunchRouteDependencies = {}): Hono<AuthE
     const db = getDatabase();
     const scope = await resolveProfileScope(db, c.get("session"), query.data.profile, "read", loadProfile);
     if (!scope.ok) return c.json(scope.body, scope.status);
-    return c.json({ hunch: await readCurrentHunch(db, scope.profileId) });
+    const hunch = await readCurrentHunch(db, scope.profileId);
+    /* With no reading yet, what a face keeps near comes with the guess (`felt-near.ts`). */
+    if (!theirOwn(c.get("session"), scope.profileId)) return c.json({ hunch: withoutFaces(hunch) });
+    const felt = await feltBeforeReading(db, scope.profileId, () => saidNo(db, scope.profileId));
+    return c.json({ hunch, ...(felt ? { felt } : {}) });
   });
 
   /* Every guess here has had its days on the device that asks: what else can be said now, and one more written
@@ -63,7 +77,8 @@ export function createHunchRoutes(deps: HunchRouteDependencies = {}): Hono<AuthE
     const scope = await resolveProfileScope(db, c.get("session"), query.data.profile, "write", loadProfile);
     if (!scope.ok) return c.json(scope.body, scope.status);
     if (await offerWhatWasSaid(db, scope.profileId) === "none" && await enqueueAnotherHunch(scope.profileId, db)) await wakeCommittedBackgroundJobs();
-    return c.json({ hunch: await readCurrentHunch(db, scope.profileId) });
+    const hunch = await readCurrentHunch(db, scope.profileId);
+    return c.json({ hunch: theirOwn(c.get("session"), scope.profileId) ? hunch : withoutFaces(hunch) });
   });
 
   routes.post("/:id/answer", async (c) => {
