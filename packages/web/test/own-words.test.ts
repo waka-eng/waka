@@ -33,9 +33,13 @@ describe('pain', () => {
     for (const text of ['다 끝내고 싶어', '이제 그만하고 싶다', 'what is the point anymore', '죽는 게 낫겠다', 'better off without me']) expect(isHard(text), text).toBe(true);
     for (const text of ['알바 끝나고 붕어빵을 사 먹었다', 'The chair is mended']) expect(isHard(text), text).toBe(false);
   });
+  it('does not hear it in dough, porridge or hoping; and what could be either is pain', () => {
+    for (const text of [...['반죽은 재촉하면 티가 난다', '가죽은 오래 쓸수록 예쁘다', '호박죽은 식어도 맛있다', '팥죽이 끓는다', '폭죽은 멀리서 봐야 예쁘다', '아프리카 음악을 들었다', '연애도 공부라고 했다', '혼자해 본 첫 배선'], '비가 오길 희망한다', '만두를 빚었다', '새끼 고양이가 따라왔다', '서울다운 골목']) expect(isHard(text), text).toBe(false);
+    for (const text of [...['죽은 화분', '반죽은 듯이 누워 있었다', '내가죽은 뒤', '소가죽은 날', '호박죽은 할머니가 돌아가신 뒤로 처음', '자해', '제사'], '빚은 다 갚았다', '완전 망했다', '새끼 고양이가 죽었다']) expect(isHard(text), text).toBe(true);
+  });
   it('knows pain by the chat’s own words for it, letter for letter', () => {
     const of = (path: string, name: string) => new RegExp(`const ${name} = (/.+/[a-z]*);`).exec(readFileSync(resolve(__dirname, path), 'utf8'))?.[1];
-    for (const [name, from] of [['HARD_DAY', 'asked-before-gates'], ['TENDER', 'asked-before-gates']] as const) {
+    for (const [name, from] of [['HARD_DAY', 'asked-before-gates'], ['TENDER', 'asked-before-gates'], ['SOUNDS_ALIKE', 'asked-before-gates']] as const) {
       const theirs = of(`../../api/src/lib/${from}.ts`, name);
       expect(theirs, name).toBeTruthy(); expect(of('../src/lib/hard-words.ts', name), name).toBe(theirs);
     }

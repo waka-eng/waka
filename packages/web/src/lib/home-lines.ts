@@ -65,7 +65,7 @@ function said(entry: Entry, chosen: ApiStates): Entry | null {
   const id = chosen.signalId ?? chosen.entryId ?? chosen.principleId ?? chosen.guessId;
   if (!id) return null;
   return { ...entry, id, from: chosen.signalId ? 'signal' : chosen.entryId ? 'earlier' : chosen.principleId ? 'principle' : 'guess', saveIds: chosen.saveIds, body: chosen.text, old: chosen.old, type: 'pattern', belief: null, prompt: null, states: null, also: undefined, locked: false, pinned: false,
-    citedSignals: entry.citedSignals.filter(row => row.id === id), groundSaves: chosen.groundSaves, reaction: chosen.reaction, asks: [], chatId: null };
+    citedSignals: entry.citedSignals.filter(row => row.id === id), groundSaves: chosen.groundSaves, reaction: chosen.reaction, asks: [], chatId: chosen.chatId ?? null };
 }
 
 /** `first`: their top of mind, which never asks; null only with no line at all.

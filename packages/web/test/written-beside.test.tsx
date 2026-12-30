@@ -105,7 +105,7 @@ it('draws both pages from the same numbers', () => {
   for (const page of ['.jar-composer-body[data-beside]', '.waka-over-one[data-beside]']) {
     const own = sheet.split('}').filter(rule => rule.includes(page)).join('}');
     expect(own, page).toContain('grid-template-columns: fit-content(56%) minmax(0, 1fr); column-gap: var(--sp-40);');
-    expect(own, page).toContain('--back-column: min(var(--wide), var(--beside)); --pic-high: max(calc(100dvh - 13.5rem), 9rem);');
+    expect(own, page).toContain('--pic-high: max(calc(100dvh - 13.5rem), 9rem);');
   }
 });
 

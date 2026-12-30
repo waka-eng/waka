@@ -41,7 +41,7 @@ export const MODEL_BUDGET_WINDOW_MS = 60 * 60 * 1_000;
  *
  * WHAT WAITS LAST. Among what is due, the queue's order gives the next start to a chat
  * reply, then to the thought about an inspiration just made, and only then to the rest (`rankedRunnableJobs`, queue.ts),
- * and the last few are for those alone (`MODEL_BUDGET_STARTS_HELD_BACK`). A thought put off past the
+ * and the last few are only for what somebody is waiting on (`MODEL_BUDGET_STARTS_HELD_BACK`). A thought put off past the
  * time anyone waits is said to be (`later`, `routes/inspirations-reaction.ts`): home
  * says it is saved, and brings the thought another time.
  *

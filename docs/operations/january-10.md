@@ -48,15 +48,12 @@ the five-person test" rows of `privacy-security-compliance.md`.
        private is seen (G9).
 6. [ ] Choose the site the five will use, and write its address here: `__________`.
 7. [ ] **This one shows people to each other, so only you turn it on.** Turn the
-       cohort on there and list the runner's Google address as the organizer: two
-       lines in `sst.config.ts` and a deploy (`the-week-runbook.md`, "The one
-       switch"). From then on the five can read each other's names under 사람들,
+       cohort on there and list the runner's Google address as the organizer: three
+       settings and a deploy (`the-week-runbook.md`, "The one switch"). From then on the five can read each other's names under 사람들,
        and whatever one of them makes 공개. **Without it there is no program page,
        no evening line and no week line**, and steps 7 and 10 below cannot happen.
-       **Then list the same address a second time, as an admin**
-       (the `WAKA_ADMIN_EMAILS_…` secret of that stage, before the deploy). Since
-       2026-12-29 the console opens for admins only: with the two lines alone,
-       `/cohort-console` goes home without a word.
+       **The same address goes in twice**, as organizer and as admin. If one is
+       missing the deploy stops and says which.
 8. [ ] On `waka.im`, new accounts must be open (`WAKA_SIGNUP_ADMISSION_PRODUCTION`
        is `off`; anything else, or nothing, refuses every new person).
 9. [ ] **Decide the hourly limit before the day.** One person's hour of WAKA's work
@@ -136,10 +133,9 @@ trying again.
 ### As each one arrives (5 minutes)
 
 1. Read section 3 together. They sign. **No signature, no phone.**
-2. Send the 참여 링크. If it opens **inside KakaoTalk**, WAKA says "이 앱 안에서는
-   Google 로그인이 안 돼요." **Have them press 브라우저에서 열기, the small words, not
-   the large button under it** (이메일로 계정 만들기). If nothing opens: 다른 브라우저로
-   열기, in KakaoTalk's own menu at the corner. An account made inside KakaoTalk
+2. Send the 참여 링크. If it opens **inside KakaoTalk**, the large button is
+   **브라우저에서 열기**: it opens the same invitation in the phone's own browser. If
+   nothing opens: 다른 브라우저로 열기, in KakaoTalk's own menu at the corner. An account made inside KakaoTalk
    works, but it stays in KakaoTalk's browser and its password cannot be reset.
 3. They press 계정 만들기, sign in with Google, read the notice, write a name and
    choose. **나중에 is a full answer.** Someone who says no still does the day,
@@ -164,13 +160,13 @@ have been stuck for a full minute; then help, and write "stuck" with the place.
 | 4. A talk | "WAKA가 한 말로 이야기해 보세요." Three minutes. **Before the ten pictures**: after them a reply may wait an hour. | Who brings the next thought, them or WAKA. | 더 들어보기, or the round 대화 at the bottom right, opens the chat. |
 | 5. Ten at once | Back on home (**<**, bottom left). "오늘 찍은 것 열 개를 한 번에 넣어 보세요." Different things, not ten of one. | Whether all ten are there. | "가져오는 중이에요…", in the bubble or over the bar, then "저장했어요". Then 내 영감 (bottom left) has ten more. |
 | 6. The answer | Nothing. Wait two minutes. | Whether they press WAKA, and what they do next. | **What WAKA said before may still be standing.** Something new behind it is one more small dot under WAKA; a press of WAKA shows it. One line about several saves together, not ten; or nothing new at all, and that is written down too. If they never press, write that. |
-| 7. Overnight | "내일 이 시간까지 저장하고 싶은 게 있으면 저장해 주세요." | Nothing. No reminder. | At nine a line about the day is written. **Nothing on home says so**; it is on the page step 10 opens. Do not mention it. |
+| 7. Overnight | "내일 이 시간까지 저장하고 싶은 게 있으면 저장해 주세요." | Nothing. No reminder. | At nine a line about the day is written. **Nothing on home says so that night.** The next day it is one small dot under WAKA, for that day. Do not mention it; if they find it first, write that. |
 | 8. Next morning, first | `pick-of-three.md`, **before** they open WAKA. | Which of the three they pick. | A person WAKA has only guessed about ("아직은 짐작") has no sheet: skip, and write "no line". |
 | 9. Then | "오늘도 저장할 것 같아요?" | Yes or no, their first answer. | |
-| 10. Last | Send each of them `<the site>/week` as a message, to open **in the browser they used yesterday**. "이걸 열고, '내 이번 주'를 눌러서 하고 싶은 대로 해 보세요." | Whether they ask for their week in one sentence, and which answer they press. | Last night's line, or 이번 주를 한 문장으로 정리하기 (with two dots under WAKA, it is behind the second). The answers are 맞아요 / 어느 정도는요 / 나랑은 달라요, and after either of the first two, 알던 거예요 / 처음 알았어요. |
+| 10. Last | "설정에서 '프로그램'을 열고, '내 이번 주'를 눌러서 하고 싶은 대로 해 보세요." In the browser they used yesterday. | Whether they ask for their week in one sentence, and which answer they press. | Last night's line, or 이번 주를 한 문장으로 정리하기 (with two dots under WAKA, it is behind the second). The answers are 맞아요 / 어느 정도는요 / 나랑은 달라요, and after either of the first two, 알던 거예요 / 처음 알았어요. |
 
-**Step 10 needs the address.** Since 2026-12-29 no button in WAKA leads to the
-program's page. The page also has 사람들, with everyone's names, at its top right:
+설정 is the wheel at the top right of home. The row 프로그램 is there only for
+somebody who joined; `<the site>/week` opens the same page. The page also has 사람들, with everyone's names, at its top right:
 do not point at it.
 
 ### Last of all: one moment, to one friend who was not there
@@ -206,8 +202,8 @@ own, write it down.
 | They opened the link again, "이미 참여했어요" | Nothing is wrong. Press **WAKA로 가기**. |
 | They pressed 나중에 and changed their mind | Open the same link again. The notice is there to read. |
 | Someone arrives late | The same link. They see what is public now, and nothing from before that was taken back. |
-| They want one shared save back | `<the site>/week` → the talk → under 내가 저장한 줄, press **공개**: it is **비공개** again. The same inspiration opened from 내 영감 does not say it is public and has no such press; there, **⋯** → **삭제** takes it off the others' pages at once. Brought back from **휴지통**, it is private. |
-| They want to leave the program and keep WAKA | `<the site>/week` → **사람들** (top right) → **프로그램 나가기**, then **나가고 내 메모는 비공개로**. Their saves stay theirs. |
+| They want one shared save back | 설정 → **프로그램** → the talk → under 내가 저장한 줄, press **공개**: it is **비공개** again. The same inspiration opened from 내 영감 does not say it is public and has no such press; there, **⋯** → **삭제** takes it off the others' pages at once. Brought back from **휴지통**, it is private. |
+| They want to leave the program and keep WAKA | 설정 → **프로그램** → **사람들** (top right) → **프로그램 나가기**, then **나가고 내 메모는 비공개로**. Their saves stay theirs. |
 | The program's page is opened with no network | The talk and its field are there and what they write waits. What others made public comes in when the network is back. |
 | "화면을 일부 불러오지 못했어요." | With no network: wait, it opens by itself when it is back. With one: **다시 시도**. |
 | "지금은 정리할 수 없어요. 조금 뒤에 다시 눌러 주세요." | No network, or the writer did not answer. Press again in a few minutes. Twice in a row: write "no line". |

@@ -68,7 +68,9 @@ const open = async (code = 'ABCD2345') => {
 };
 const act$ = (name: string) => host.querySelector(`[data-act="${name}"]`);
 
-it('signed out inside KakaoTalk: the invitation alone, email sign-up first, back to this link, and the way to a real browser', async () => {
+/* REPLACES "signed out inside KakaoTalk: … email sign-up first …" (2026-12-30): an account made
+   with email there stays in KakaoTalk's browser, and the lit button made one. */
+it('signed out inside KakaoTalk: the invitation alone, the browser as the act with this very link, and email the quiet way', async () => {
   userAgent(KAKAO);
   await open();
   expect(API.preview).toHaveBeenCalledWith('ABCD2345', 'ko-KR', expect.anything());
@@ -77,13 +79,14 @@ it('signed out inside KakaoTalk: the invitation alone, email sign-up first, back
   /* the notice is read where the yes is asked, and no yes can be given here */
   expect(host.textContent).not.toContain('Only you see a save until you choose.');
   const signUp = act$('sign-up') as HTMLAnchorElement;
-  expect(signUp.textContent).toBe('이메일로 계정 만들기');
+  expect(signUp.textContent).toBe('이메일로 계속하기');
+  expect(signUp.className).toBe('onb-quiet');
   expect(signUp.getAttribute('href')).toBe(`/login?signup=1&returnTo=${encodeURIComponent('/join/ABCD2345')}`);
-  /* how to reach a real browser is said first; sign-up comes before sign-in */
   const order = [...host.querySelectorAll('[data-act]')].map((node) => node.getAttribute('data-act'));
-  expect(order).toEqual(['open-elsewhere', 'sign-up', 'sign-in']);
-  expect(host.querySelector('[data-in-app]')?.textContent).toContain('이 앱 안에서는 Google 로그인이 안 돼요.');
-  expect(host.querySelector('[data-act="open-elsewhere"]')?.getAttribute('href')).toMatch(/^kakaotalk:\/\/web\/openExternal\?url=/);
+  expect(order).toEqual(['open-elsewhere', 'sign-up']);
+  expect([...host.querySelectorAll('.onb-peb--lit')].map((node) => node.getAttribute('data-act'))).toEqual(['open-elsewhere']);
+  expect(host.querySelector('[data-in-app]')?.textContent).toContain('브라우저에서 열면 Google 계정으로 바로 들어올 수 있어요.');
+  expect(host.querySelector('[data-act="open-elsewhere"]')?.getAttribute('href')).toMatch(/^kakaotalk:\/\/web\/openExternal\?url=http.*%2Fjoin%2FABCD2345$/);
   expect(act$('join')).toBeNull();
 });
 

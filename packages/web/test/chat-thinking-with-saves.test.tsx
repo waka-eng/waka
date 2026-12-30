@@ -14,7 +14,8 @@ import {readFileSync} from 'node:fs';
 import {resolve,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createRoot,type Root} from 'react-dom/client';
-import {afterEach,beforeEach,expect,it,vi} from 'vitest';
+import {afterEach,beforeEach,expect,it,vi, onTestFinished} from 'vitest';
+import { forgetStill } from '../src/lib/still-days';
 import {ConversationPanel} from '../src/components/ConversationPanel';
 import {createConversation,fetchConversation,fetchConversationReply,listConversations,openConversationWithQuestion,prepareConversationOpening,saveConversationMessage,type ApiConversation,type ConversationReplyState} from '../src/lib/api/conversations';
 import {ApiError} from '../src/lib/api/http';
@@ -172,6 +173,14 @@ it('saves the person’s latest words as a save in one press, lights the mark, a
   await act(async()=>marks()[0]!.click());expect(createInspiration).toHaveBeenCalledTimes(1);
 });
 
+it('offers no save beside words written while the talk is about not going on (2026-12-29)',async()=>{
+  onTestFinished(forgetStill);
+  const last='99999999-9999-4999-8999-999999999993';
+  stored={...stored,opening:undefined,revision:1,still:true,messages:[{id:last,profileId:scope.profileId,conversationId:id,position:1,role:'user',content:'Everything, really.',createdAt:'2026-12-26T00:00:09Z'}]} as ApiConversation;
+  replyState={...replyState,phase:'idle',revision:1,messageId:last,requestId:null};
+  await act(async()=>root.render(<ConversationPanel scope={scope} id={id} locale="en-US" initialConversation={stored} onChoose={choose}/>));await tick(0);
+  expect(host.textContent).toContain('Everything, really.');expect(host.querySelector('.chat-keep-words')).toBeNull();
+});
 it('offers no save on a question WAKA wrote and the person only pressed',async()=>{
   const last='99999999-9999-4999-8999-999999999993';
   stored={...stored,opening:undefined,revision:1,messages:[{id:last,profileId:scope.profileId,conversationId:id,position:1,role:'user',content:'Which one is this month?',createdAt:'2026-12-26T00:00:09Z'}]} as ApiConversation;
