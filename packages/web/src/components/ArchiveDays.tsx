@@ -191,6 +191,30 @@ function SaveRow({ row, locale, onOpen }: { row: Inspiration; locale: SupportedL
   );
 }
 
+/**
+ * WHAT WAS ADDED FROM ONE SESSION STANDS TOGETHER, under its name (founder,
+ * 2026-12-30: "group inspirations by dates and even within the same date, the
+ * session names"). On the day it was added, where the newest of them stands;
+ * the rest of the day keeps its order around them.
+ */
+function DayRows({ rows, locale, onOpen }: { rows: readonly Inspiration[]; locale: SupportedLocale; onOpen: (row: Inspiration) => void }): JSX.Element {
+  const placed = new Set<string>();
+  return <>{rows.map((row) => {
+    const from = row.fromProgram;
+    if (!from) return <SaveRow key={row.id} row={row} locale={locale} onOpen={onOpen} />;
+    if (placed.has(from.key)) return null;
+    placed.add(from.key);
+    return (
+      <li key={`from ${from.key}`} className="waka-days-from" data-from={from.key}>
+        <h5 className="waka-days-from-name" lang={textLang(from.title)}>{from.title}</h5>
+        <ul className="waka-from-lines">
+          {rows.filter((one) => one.fromProgram?.key === from.key).map((one) => <SaveRow key={one.id} row={one} locale={locale} onOpen={onOpen} />)}
+        </ul>
+      </li>
+    );
+  })}</>;
+}
+
 /** The months the rows fall in, or this month alone when there are none. */
 export function daysMonths(rows: readonly Inspiration[], now: number): ArchiveMonth<Inspiration>[] {
   const found = archiveMonths(rows, now);
@@ -293,7 +317,7 @@ export function useHeldGround(node: HTMLElement | null, edge: "top" | "bottom" =
 /** A month's name and lights, held under the top on a desk while its days
     scroll; its height is the month's own (`--days-month-h` on its section),
     so a day pressed in it lands just under it. */
-function HeldMonth({ children, refresh }: { children: ReactNode; refresh: string }): JSX.Element {
+export function HeldMonth({ children, refresh }: { children: ReactNode; refresh: string }): JSX.Element {
   const [node, setNode] = useState<HTMLDivElement | null>(null);
   useObservedHeight(node, "--days-month-h", ".waka-days-month");
   useHeldGround(node, "top", refresh);
@@ -375,7 +399,7 @@ export function ArchiveDays({ rows, now, locale, onOpen, pinned = false, found =
               <div className="waka-days-thread">
                 {month.days.map((day) => (
                   <ThreadDay key={day.key} label={dayWords(day.ms, locale)} count={day.rows.length} today={day.key === today} day={day.key}>
-                    {day.rows.map((row) => <SaveRow key={row.id} row={row} locale={locale} onOpen={onOpen} />)}
+                    <DayRows rows={day.rows} locale={locale} onOpen={onOpen} />
                   </ThreadDay>
                 ))}
               </div>

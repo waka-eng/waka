@@ -61,6 +61,7 @@ import {
 } from "./image-description.js";
 import type { WakaDb } from "./inspiration-embeddings.js";
 import { enrichAudioAttachment } from './audio-enrichment.js';
+import { reserveTranscription, TRANSCRIPTION_WAITS, TranscriptionAllowanceSpent } from './transcription-allowance.js';
 import {
   composeEnrichmentText,
   extractLinkMetadata,
@@ -818,7 +819,16 @@ export async function enrichAttachment(
   } else if (attachment.type === "image") {
     result = await enrichImageAttachment(attachment);
   } else if (attachment.type === 'audio') {
-    result = await enrichAudioAttachment(attachment);
+    try {
+      result = await enrichAudioAttachment(attachment, { reserve: reserveTranscription(db, attachment.profileId) });
+    } catch (error) {
+      /* Still pending, and the recording says why until its turn comes. */
+      if (error instanceof TranscriptionAllowanceSpent) {
+        await db.update(attachments).set({ enrichmentErrorReason: TRANSCRIPTION_WAITS })
+          .where(eq(attachments.id, attachmentId));
+      }
+      throw error;
+    }
   } else {
     result = { status: "unavailable", reason: "unsupported_attachment_type" };
   }

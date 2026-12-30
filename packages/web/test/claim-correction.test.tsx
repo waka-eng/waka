@@ -78,6 +78,8 @@ vi.mock("../src/lib/api", async (original) => ({
   listClaims: vi.fn(),
   createFeedback: vi.fn(),
   fetchPrinciples: vi.fn(async () => []),
+  /* Home has a guess to say, so what it asks waits behind that. With none, it is asked first: `hunch-bubble`. */
+  fetchHunch: vi.fn(async () => ({ id: "guess-1", body: "You leave the door open for whoever is late.", inspirationIds: [], status: "pending" })),
 }));
 vi.mock("../src/lib/api/conversations", async (original) => ({
   ...await original<typeof import("../src/lib/api/conversations")>(),

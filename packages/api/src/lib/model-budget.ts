@@ -139,6 +139,13 @@ export function assessModelBudget(usage: AccountModelUsage, now: Date, waited: b
   };
 }
 
+/** Recording length one account may have written out per window: an hour, or
+ * twelve recordings of the longest kind. About US$0.36 at the price measured
+ * on 2026-12-30. Enforced by `transcription-allowance.ts`. */
+export const TRANSCRIPTION_SECONDS_PER_ACCOUNT = 60 * 60;
+/** The window that hour is counted in. It opens with a recording, not at midnight. */
+export const TRANSCRIPTION_WINDOW_MS = 24 * 60 * 60 * 1_000;
+
 /**
  * A cohort's monthly model ceilings in US dollars (ruling 4 of goal
  * `the-week-comes-home`), read by `cohort-spend.ts`.

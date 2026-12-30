@@ -7,7 +7,7 @@
  * - Top-left corner on Home is empty (no Together / cohort door).
  * - When the user has unreviewed broadcasted inspirations, `useBroadcastFeed`
  *   surfaces them for the center character (cohort name + inspiration, glasses
- *   on) and clicking opens straight into One-by-one (`/lists/:id?item=...`).
+ *   on) and clicking opens straight into One-by-one (`/lists/waiting?item=...`).
  * - Solo users (0 cohorts) never call `/api/lists/items`.
  * - `/cohort-console` is admin-only (`requireAdmin` + `auth?.account?.isAdmin`).
  *
@@ -165,8 +165,8 @@ it('in Home, main, and RequireAuth: left door is gone, broadcast arrives via cen
   expect(home).toContain('/lists/waiting?item=');
   /* Cohort Console in Settings is gated to verified admins only */
   expect(home).toContain("auth?.account?.isAdmin ? { onAdminHub: () => navigate('/admin') }");
-  /* SavesOverlay gets Saved / Shared / Archived broadcast tabs (no cohort Public/Private toggle) */
-  expect(home).toContain('broadcast={conversationProfile.type === \'human\'');
+  /* 내 영감 gets the programs they are in, one place each (no cohort Public/Private toggle) */
+  expect(home).toContain('programs={conversationProfile.type === \'human\'');
   expect(home).not.toContain('cohort={cohort.seat');
   /* Cohort Console route requires admin, and /lists/waiting precedes /lists/:id */
   const main = readFileSync(resolve(__dirname, '../src/main.tsx'), 'utf8');

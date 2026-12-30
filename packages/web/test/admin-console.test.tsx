@@ -6,7 +6,8 @@
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): `lib/auth-context` (verified admin
  * session), `lib/api/admin-analytics`, `lib/api/lists`, `lib/api/admin-members`,
- * and `lib/api/people-reports` (HTTP client layer).
+ * `lib/api/cohorts` (how a program's talks, groupings and meetings stand), and
+ * `lib/api/people-reports` (HTTP client layer).
  * Mocking at the API client boundary lets this jsdom suite drive every UI state
  * — cohorts off, isolated section failures, null/Held back rendering, owner-only
  * `runs` gating, draft reload/key isolation, 409 non-rearming, and unknown-outcome
@@ -22,6 +23,8 @@ import { ApiError } from "../src/lib/api/http";
 import type { ApiAdminAnalytics, ApiAdminAnalyticsStatus } from "../src/lib/api/admin-analytics";
 import type { ApiAdminCohort, ApiBroadcastToCohortsResult } from "../src/lib/api/lists";
 import { clearUnsentDrafts } from "../src/lib/draft-eviction";
+import en from "../src/lib/i18n/messages/en-US.json";
+import ko from "../src/lib/i18n/messages/ko-KR.json";
 import { profileStorageKey } from "../src/lib/profile-storage";
 
 const mocks = vi.hoisted(() => ({
@@ -41,11 +44,13 @@ const mocks = vi.hoisted(() => ({
   addAdminCohortMembersByProfileIds: vi.fn(),
   removeAdminCohortMember: vi.fn(),
   fetchReportsWaiting: vi.fn(),
+  readCohortRoster: vi.fn(),
+  locale: "en-US",
 }));
 
 vi.mock("../src/lib/auth-context", () => ({
   useAuth: () => ({
-    profile: { id: "admin-p", accountId: "admin-a", type: "human", name: "Admin", preferredLocale: "en-US" },
+    profile: { id: "admin-p", accountId: "admin-a", type: "human", name: "Admin", preferredLocale: mocks.locale },
     account: { id: "admin-a", email: "team@waka.im", emailVerified: true, isAdmin: true },
   }),
 }));
@@ -53,6 +58,14 @@ vi.mock("../src/lib/auth-context", () => ({
 vi.mock("../src/lib/api/admin-analytics", () => ({
   fetchAdminAnalyticsStatus: (...args: unknown[]) => mocks.fetchAdminAnalyticsStatus(...args),
   fetchAdminAnalytics: (...args: unknown[]) => mocks.fetchAdminAnalytics(...args),
+}));
+
+vi.mock("../src/lib/api/cohorts", async () => ({
+  ...(await vi.importActual<typeof import("../src/lib/api/cohorts")>("../src/lib/api/cohorts")),
+  listCohortMoments: async () => [],
+  readGroupingTotals: async () => [],
+  readMeetingTotals: async () => ({ suggested: 0, answered: 0, mutual: 0, people: 0 }),
+  readCohortRoster: (...args: unknown[]) => mocks.readCohortRoster(...args),
 }));
 
 vi.mock("../src/lib/api/people-reports", () => ({
@@ -261,6 +274,7 @@ function setInputValue(el: HTMLInputElement | HTMLTextAreaElement, value: string
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.locale = "en-US";
   localStorage.clear();
   mocks.fetchAdminAnalyticsStatus.mockResolvedValue(SAMPLE_STATUS_ON);
   mocks.fetchAdminAnalytics.mockResolvedValue(SAMPLE_ANALYTICS);
@@ -368,7 +382,7 @@ describe("unified Admin Console (/admin*)", () => {
 
     // Program links ONLY appear for runs === true; small (<5) cohort renders its exact numbers directly
     expect(host.querySelector(`[data-program-numbers-link="${SAMPLE_COHORTS[0]!.id}"]`)?.getAttribute("href")).toBe(
-      `/cohort-console/c/${SAMPLE_COHORTS[0]!.id}/numbers`,
+      `/admin/c/${SAMPLE_COHORTS[0]!.id}/numbers`,
     );
     expect(host.querySelector(`[data-program-numbers-link="${SAMPLE_COHORTS[1]!.id}"]`)).toBeNull();
     expect(host.querySelector(`[data-analytics-program="${SAMPLE_COHORTS[1]!.id}"]`)?.textContent).toContain("Founders Spring32 67%");
@@ -412,22 +426,59 @@ describe("unified Admin Console (/admin*)", () => {
     expect(layersText).toContain("45 MCP reads");
   });
 
-  it("shows Manage program on /admin/c/:groupId ONLY when runs === true, and owner-only note when seated as member", async () => {
+  it("runs a program from /admin/c/:groupId itself: its doors ONLY when runs === true, and owner-only note when seated as member", async () => {
     mocks.fetchAdminCohorts.mockResolvedValue(SAMPLE_COHORTS);
     mocks.fetchAdminCohortLists.mockResolvedValue({ cohort: SAMPLE_COHORTS[1], lists: [] });
 
     await renderAt(`/admin/c/${SAMPLE_COHORTS[1]!.id}`);
     await flush();
-    expect(host.querySelector('[data-act="open-console"]')).toBeNull();
+    expect(host.querySelector("[data-console-hub]")).toBeNull();
     expect(host.querySelector("[data-owner-only-note]")).not.toBeNull();
 
     mocks.fetchAdminCohortLists.mockResolvedValue({ cohort: SAMPLE_COHORTS[0], lists: [] });
     await renderAt(`/admin/c/${SAMPLE_COHORTS[0]!.id}`);
     await flush();
-    expect(host.querySelector('[data-act="open-console"]')?.getAttribute("href")).toBe(
-      `/cohort-console/c/${SAMPLE_COHORTS[0]!.id}`,
+    /* Every door stays inside the admin menu; people and lists are already on this page. */
+    expect([...host.querySelectorAll("[data-console-hub] a")].map((door) => door.getAttribute("href"))).toEqual(
+      ["talks", "groupings", "meetings", "pods", "numbers"].map((page) => `/admin/c/${SAMPLE_COHORTS[0]!.id}/${page}`),
     );
+    expect(host.querySelector('a[href^="/cohort-console"]')).toBeNull();
+    /* The roster names everybody and writes a line for each: opening this page must not read it. */
+    expect(mocks.readCohortRoster).not.toHaveBeenCalled();
     expect(host.querySelector("[data-owner-only-note]")).toBeNull();
+  });
+
+  /* The month running out was told on `/cohort-console/c/:id` alone, and organizers are led here. */
+  it("says how far the month is under the doors, in the console's own words and both languages, and never from the roster", async () => {
+    mocks.fetchAdminCohortLists.mockResolvedValue({ cohort: SAMPLE_COHORTS[0], lists: [] });
+    const open = async (spent: ApiAdminCohort["spent"]) => {
+      mocks.fetchAdminCohorts.mockResolvedValue([{ ...SAMPLE_COHORTS[0]!, spent }, SAMPLE_COHORTS[1]!]);
+      await renderAt(`/admin/c/${SAMPLE_COHORTS[0]!.id}`);
+      await flush();
+      return host.querySelector("[data-program-spent]");
+    };
+    expect(await open(undefined)).toBeNull();
+    expect(await open(null)).toBeNull();
+    for (const [locale, words] of [["en-US", en], ["ko-KR", ko]] as const) {
+      mocks.locale = locale;
+      for (const [step, key] of [["half", "consoleSpentHalf"], ["most", "consoleSpentMost"], ["all", "consoleSpentAll"]] as const) {
+        const said = (await open(step))!;
+        expect(said.textContent).toBe(words[key]);
+        expect(host.querySelector("[data-console-hub]")!.compareDocumentPosition(said) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      }
+    }
+    expect(mocks.readCohortRoster).not.toHaveBeenCalled();
+  });
+
+  it("says a program's days on the program's own clock, wherever the admin is", async () => {
+    const morningInSeoul = { ...SAMPLE_COHORTS[0]!, talks: [
+      { ...SAMPLE_COHORTS[0]!.talks[0]!, startsAt: "2027-01-24T00:30:00+09:00", endsAt: "2027-01-24T01:00:00+09:00" },
+      { ...SAMPLE_COHORTS[0]!.talks[0]!, id: "last", startsAt: "2027-01-28T00:30:00+09:00", endsAt: "2027-01-28T01:00:00+09:00" },
+    ] };
+    mocks.fetchAdminCohorts.mockResolvedValue([morningInSeoul]);
+    await renderAt("/admin/programs");
+    await flush();
+    expect(host.querySelector("[data-admin-program]")?.textContent).toContain("Jan 24 to Jan 28");
   });
 
   it("on /admin/send: nothing is preselected, confirm names every chosen program, and unknown outcome retries the identical requestId", async () => {
@@ -447,6 +498,15 @@ describe("unified Admin Console (/admin*)", () => {
       setInputValue(titleInput, "Opening Night");
       setInputValue(pasteBox, "Build small tools.\n\nKeep what stays.");
     });
+
+    // Interactive student preview steps through all pasted cards
+    expect(host.querySelector("[data-preview-step]")?.textContent).toBe("1 of 2");
+    expect(host.querySelector("[data-send-live-preview]")?.textContent).toContain("Build small tools.");
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-act="preview-next"]')!.click();
+    });
+    expect(host.querySelector("[data-preview-step]")?.textContent).toBe("2 of 2");
+    expect(host.querySelector("[data-send-live-preview]")?.textContent).toContain("Keep what stays.");
 
     // Select 1 program -> talk picker appears; select 2nd -> talk picker disappears
     await act(async () => { checks[0]!.click(); });
@@ -559,7 +619,7 @@ describe("unified Admin Console (/admin*)", () => {
     await act(async () => {
       host.querySelector<HTMLButtonElement>('[data-act="send-publish"]')!.click();
     });
-    expect(host.querySelector("[data-send-confirm]")?.textContent).toContain("Share 1 item with 1 program (120 seats total)?");
+    expect(host.querySelector("[data-send-confirm]")?.textContent).toContain("Share 1 inspiration with 1 program (120 people total)?");
 
     // Persist pendingPayload BEFORE the request settles, while showing calm Sending (NEVER the failure alert)
     let rejectSend!: (err: unknown) => void;

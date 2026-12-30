@@ -13,7 +13,7 @@ import { forgetCohortMembership } from "../../lib/cohort-membership";
 import { formatMessage, t, type SupportedLocale } from "../../lib/i18n";
 import { textLang } from "../../lib/text-lang";
 import { momentNow } from "../../lib/week-moment";
-import { dateWords } from "../../lib/words";
+import { shortDateIn } from "../../lib/words";
 import { Door } from "../Door";
 import { AdminShell } from "./AdminShell";
 
@@ -22,11 +22,11 @@ function talkDateSpan(cohort: ApiAdminCohort, locale: SupportedLocale): string {
   const firstMs = Date.parse(cohort.talks[0]!.startsAt);
   const lastMs = Date.parse(cohort.talks[cohort.talks.length - 1]!.endsAt);
   if (!Number.isFinite(firstMs)) return "";
-  const now = Date.now();
-  const first = dateWords(firstMs, now, locale);
+  /* On the program's clock, wherever the admin is: a morning in Seoul is the evening before in California. */
+  const first = shortDateIn(firstMs, cohort.timezone, locale);
   if (!Number.isFinite(lastMs)) return first;
-  const last = dateWords(lastMs, now, locale);
-  return first === last ? first : `${first} · ${last}`;
+  const last = shortDateIn(lastMs, cohort.timezone, locale);
+  return first === last ? first : formatMessage(locale, "consoleTalkSpan", { start: first, end: last });
 }
 
 export function AdminPrograms({
@@ -246,11 +246,6 @@ export function AdminPrograms({
                   {cohort.seated ? (
                     <Link to={`/admin/c/${cohort.id}/people`} className="waka-adm-btn">
                       {say("adminProgramPeopleDoor")}
-                    </Link>
-                  ) : null}
-                  {cohort.runs ? (
-                    <Link to={`/cohort-console/c/${cohort.id}`} className="waka-adm-btn waka-adm-btn--ghost">
-                      {say("adminOpenConsole")}
                     </Link>
                   ) : null}
                 </div>

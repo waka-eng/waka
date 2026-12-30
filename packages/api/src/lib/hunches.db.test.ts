@@ -11,7 +11,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
 import { loadHunchInput, offerWhatWasSaid, readCurrentHunch, writeHunchForProfile } from './hunches.js';
 import { setLineReaction } from './line-reactions.js';
-import { enqueueAnotherHunch } from './queue.js';
+import { enqueueAnotherHunch, enqueueProfileHunch } from './queue.js';
 import { createHunchRoutes } from '../routes/hunches.js';
 import type { AuthEnv } from './middleware.js';
 import type { HunchInput } from './model-provider.js';
@@ -292,6 +292,31 @@ describe('home has said all its guesses', () => {
     expect(JSON.stringify(await readCurrentHunch(p.db, p.profileId))).not.toContain('radio slot');
     await save(p.profileId, 'A new thing.');
     expect(await offerWhatWasSaid(p.db, p.profileId)).toBe('not_now');
+  });
+  it('one they said has gone quiet is not lifted by a guess: not offered, not standing, not read for another; until something new touches it', async () => {
+    const p = await fourthDay();
+    const goesQuiet = () => t.sql`INSERT INTO brought_back(profile_id, group_id, inspiration_id, kind, answer, answered_at) VALUES (${p.profileId}, NULL, ${p.slot!}, 'alone', 'gone_quiet', now())`;
+    await offerWhatWasSaid(p.db, p.profileId);
+    const bodies = async () => { const heard = await readCurrentHunch(p.db, p.profileId); return [heard, ...heard?.others ?? []].flatMap(row => row?.body ?? []); };
+    expect(await bodies(), 'it stood before they said so').toContain(LINES.slot);
+    await goesQuiet();
+    expect(await bodies()).toEqual([LINES.driver]);
+    expect((await loadHunchInput(p.db, p.profileId, true))!.saves.map(row => row.id)).toEqual([p.driver]);
+    expect((await loadHunchInput(p.db, p.profileId))!.saves.map(row => row.id), 'a guess about something new reads what it did').toContain(p.slot);
+    await t.sql`DELETE FROM hunches WHERE body = ${LINES.slot} OR body = ${LINES.driver}`;
+    await offerWhatWasSaid(p.db, p.profileId);
+    expect((await t.sql`SELECT body FROM hunches WHERE profile_id = ${p.profileId}`).map(row => row.body)).not.toContain(LINES.slot);
+    const newer = await save(p.profileId, 'The radio people asked again', null, new Date(Date.now() + 60_000));
+    await t.sql`INSERT INTO save_reactions(profile_id, inspiration_id, line, connects_to) VALUES (${p.profileId}, ${newer!}, 'They asked twice now.', ARRAY[${p.slot!}]::uuid[])`;
+    expect((await loadHunchInput(p.db, p.profileId, true))!.saves.map(row => row.id)).toContain(p.slot);
+  });
+  it.each(['pending', 'running'])('an ask for something new that joins another one that is %s makes it an ordinary guess', async status => {
+    const p = await fourthDay(), job = async () => (await t.sql`SELECT payload, rerun_requested FROM background_jobs WHERE type='generate_hunch' AND profile_id=${p.profileId}`)[0]!;
+    expect(await enqueueAnotherHunch(p.profileId, p.db)).not.toBeNull();
+    await t.sql`UPDATE background_jobs SET status = ${status}::background_job_status, locked_at = now()`;
+    await save(p.profileId, 'A new thing.'); await enqueueProfileHunch(p.profileId, p.db);
+    const row = await job();
+    expect(row.payload.another).toBeUndefined(); expect(row.payload.burst).toBe(true); expect(row.rerun_requested).toBe(status === 'running');
   });
   it('then one more is asked for, once a week and no more, and it is never one it said before', async () => {
     const p = await fourthDay(), jobs = () => t.sql`SELECT payload, status FROM background_jobs WHERE type='generate_hunch' AND profile_id=${p.profileId}`;
