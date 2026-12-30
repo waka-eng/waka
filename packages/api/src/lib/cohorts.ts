@@ -492,6 +492,181 @@ export interface AdminAddMembersResult {
   people: number;
 }
 
+export type AdminDirectoryFilter = 'not_in_cohort' | 'unassigned' | 'all' | 'recent' | 'unverified';
+
+export interface AdminDirectoryUser {
+  profileId: string;
+  name: string;
+  email: string;
+  verified: boolean;
+  createdAt: string;
+  cohorts: Array<{ id: string; name: string; role: GroupMemberRole }>;
+}
+
+export interface AdminDirectoryPage {
+  users: AdminDirectoryUser[];
+  nextCursor: string | null;
+  totalMatching: number;
+}
+
+const ADMIN_DIRECTORY_UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function encodeAdminDirectoryCursor(createdAt: string, profileId: string): string {
+  return Buffer.from(JSON.stringify({ c: createdAt, p: profileId }), 'utf8').toString('base64url');
+}
+
+export function decodeAdminDirectoryCursor(raw: string): { createdAt: string; profileId: string } | null {
+  try {
+    const parsed = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8')) as {
+      c?: unknown;
+      p?: unknown;
+    };
+    if (typeof parsed?.c !== 'string' || typeof parsed?.p !== 'string') return null;
+    if (!ADMIN_DIRECTORY_UUID_RE.test(parsed.p)) return null;
+    const ms = Date.parse(parsed.c);
+    if (!Number.isFinite(ms)) return null;
+    return { createdAt: new Date(ms).toISOString(), profileId: parsed.p.toLowerCase() };
+  } catch {
+    return null;
+  }
+}
+
+function escapeLike(term: string): string {
+  return term.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+}
+
+/**
+ * Paginated, searchable directory of existing non-guest human WAKA accounts for
+ * the desktop Admin People & Cohorts studio (`/api/admin/users`).
+ *
+ * Returns identity and cohort seat badges only (never inspirations, signals,
+ * readings, chats, or private content).
+ */
+export async function listExistingUsersForAdmin(
+  db: Db,
+  input: {
+    q?: string;
+    filter?: AdminDirectoryFilter;
+    cohortId?: string | null;
+    limit?: number;
+    cursor?: { createdAt: string; profileId: string } | null;
+  },
+): Promise<AdminDirectoryPage> {
+  const limit = Math.max(1, Math.min(100, Math.floor(input.limit ?? 50)));
+  const filter: AdminDirectoryFilter = input.filter ?? 'all';
+  const queryText = (input.q ?? '').trim();
+  const cohortId =
+    input.cohortId && ADMIN_DIRECTORY_UUID_RE.test(input.cohortId) ? input.cohortId : null;
+
+  const baseConditions = [
+    sql`a.guest_expires_at IS NULL`,
+    sql`a.email IS NOT NULL`,
+  ];
+
+  if (queryText) {
+    const like = `%${escapeLike(queryText)}%`;
+    baseConditions.push(sql`(coalesce(p.name, '') ILIKE ${like} ESCAPE '\\' OR a.email ILIKE ${like} ESCAPE '\\')`);
+  }
+
+  if (filter === 'not_in_cohort' && cohortId) {
+    baseConditions.push(sql`NOT EXISTS (
+      SELECT 1 FROM group_members gm
+      WHERE gm.group_id = ${cohortId}::uuid AND gm.profile_id = p.id
+    )`);
+  } else if (filter === 'unassigned') {
+    baseConditions.push(sql`NOT EXISTS (
+      SELECT 1
+      FROM group_members gm
+      JOIN groups g ON g.id = gm.group_id AND g.kind = 'cohort'
+      WHERE gm.profile_id = p.id
+    )`);
+  } else if (filter === 'recent') {
+    baseConditions.push(sql`a.created_at >= now() - interval '7 days'`);
+  } else if (filter === 'unverified') {
+    baseConditions.push(sql`a.email_verified_at IS NULL`);
+  }
+
+  const baseWhere = sql.join(baseConditions, sql` AND `);
+
+  const [countRow] = (await db.execute(sql`
+    SELECT count(*)::int AS total
+    FROM accounts a
+    JOIN profiles p ON p.account_id = a.id AND p.type = 'human'
+    WHERE ${baseWhere}
+  `)) as unknown as Array<{ total: number }>;
+  const totalMatching = Number(countRow?.total ?? 0);
+
+  const pageConditions = [...baseConditions];
+  if (input.cursor) {
+    pageConditions.push(sql`(
+      a.created_at < ${input.cursor.createdAt}::timestamptz
+      OR (a.created_at = ${input.cursor.createdAt}::timestamptz AND p.id > ${input.cursor.profileId}::uuid)
+    )`);
+  }
+  const pageWhere = sql.join(pageConditions, sql` AND `);
+
+  const rawRows = (await db.execute(sql`
+    SELECT p.id AS profile_id,
+      p.name,
+      a.email,
+      (a.email_verified_at IS NOT NULL) AS verified,
+      a.created_at,
+      to_char(a.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at_cursor
+    FROM accounts a
+    JOIN profiles p ON p.account_id = a.id AND p.type = 'human'
+    WHERE ${pageWhere}
+    ORDER BY a.created_at DESC, p.id ASC
+    LIMIT ${limit + 1}
+  `)) as unknown as Array<{
+    profile_id: string;
+    name: string | null;
+    email: string;
+    verified: boolean;
+    created_at: string | Date;
+    created_at_cursor: string;
+  }>;
+
+  const hasMore = rawRows.length > limit;
+  const pageRows = hasMore ? rawRows.slice(0, limit) : rawRows;
+  const profileIds = pageRows.map((row) => row.profile_id);
+
+  const cohortsByProfile = new Map<string, Array<{ id: string; name: string; role: GroupMemberRole }>>();
+  if (profileIds.length > 0) {
+    const seatRows = (await db.execute(sql`
+      SELECT gm.profile_id, g.id AS group_id, g.name, gm.role
+      FROM group_members gm
+      JOIN groups g ON g.id = gm.group_id AND g.kind = 'cohort'
+      WHERE gm.profile_id IN (${sql.join(profileIds.map((id) => sql`${id}::uuid`), sql`, `)})
+      ORDER BY g.created_at DESC, g.id ASC
+    `)) as unknown as Array<{
+      profile_id: string;
+      group_id: string;
+      name: string;
+      role: GroupMemberRole;
+    }>;
+    for (const seat of seatRows) {
+      const list = cohortsByProfile.get(seat.profile_id) ?? [];
+      list.push({ id: seat.group_id, name: seat.name, role: seat.role });
+      cohortsByProfile.set(seat.profile_id, list);
+    }
+  }
+
+  const users: AdminDirectoryUser[] = pageRows.map((row) => ({
+    profileId: row.profile_id,
+    name: row.name ?? '',
+    email: row.email,
+    verified: Boolean(row.verified),
+    createdAt: new Date(row.created_at).toISOString(),
+    cohorts: cohortsByProfile.get(row.profile_id) ?? [],
+  }));
+
+  const lastRow = pageRows[pageRows.length - 1];
+  const nextCursor = hasMore && lastRow ? encodeAdminDirectoryCursor(lastRow.created_at_cursor, lastRow.profile_id) : null;
+
+  return { users, nextCursor, totalMatching };
+}
+
 /**
  * Current human members seated in a cohort for the temporary SNU admin roster
  * screen (`/admin/c/:groupId/people`). Returns seat identity only (name, email,
@@ -626,6 +801,140 @@ export async function addCohortMembersByEmail(
       const found = byNormalized.get(email);
       if (found) matchedPeople.push(found);
       else notFound.push(email);
+    }
+
+    const newlySeatedIds = new Set<string>();
+    if (matchedPeople.length > 0) {
+      const sortedForInsert = [...matchedPeople].sort((a, b) => a.profileId.localeCompare(b.profileId));
+      const inserted = await tx
+        .insert(groupMembers)
+        .values(
+          sortedForInsert.map((person) => ({
+            groupId: input.groupId,
+            profileId: person.profileId,
+            role: 'member' as const,
+          })),
+        )
+        .onConflictDoNothing()
+        .returning({ profileId: groupMembers.profileId });
+
+      for (const row of inserted) newlySeatedIds.add(row.profileId);
+
+      if (inserted.length > 0) {
+        await tx.insert(groupMembershipEvents).values(
+          inserted.map((row) => ({
+            groupId: input.groupId,
+            profileId: row.profileId,
+            kind: 'joined' as const,
+          })),
+        );
+      }
+    }
+
+    const added: AdminAddMemberPerson[] = [];
+    const alreadyIn: AdminAddMemberPerson[] = [];
+    for (const person of matchedPeople) {
+      if (newlySeatedIds.has(person.profileId)) added.push(person);
+      else alreadyIn.push(person);
+    }
+
+    const [countRow] = (await tx.execute(sql`
+      SELECT count(*)::int AS people FROM group_members WHERE group_id = ${input.groupId}::uuid AND role <> 'owner'
+    `)) as unknown as Array<{ people: number }>;
+
+    return {
+      added,
+      alreadyIn,
+      notFound,
+      invalid,
+      people: Number(countRow?.people ?? 0),
+    };
+  });
+}
+
+/**
+ * Seats existing non-guest human WAKA accounts into a cohort by `profileId`
+ * (for the desktop checkbox + drag-and-drop People Studio). Shares the exact
+ * transactional locking, deduplication, no-fake-consent, and owner-preserving
+ * guarantees of `addCohortMembersByEmail`.
+ */
+export async function addCohortMembersByProfileIds(
+  db: Db,
+  input: { groupId: string; profileIds: readonly string[] },
+): Promise<AdminAddMembersResult | null> {
+  const uniqueIds: string[] = [];
+  const seen = new Set<string>();
+  const invalid: string[] = [];
+  const seenInvalid = new Set<string>();
+  for (const raw of input.profileIds) {
+    const cleaned = raw.trim();
+    if (!cleaned) continue;
+    const normalized = cleaned.toLowerCase();
+    if (!ADMIN_DIRECTORY_UUID_RE.test(normalized)) {
+      if (!seenInvalid.has(normalized)) {
+        seenInvalid.add(normalized);
+        invalid.push(cleaned);
+      }
+      continue;
+    }
+    if (seen.has(normalized)) continue;
+    seen.add(normalized);
+    uniqueIds.push(normalized);
+    if (uniqueIds.length >= ADMIN_BULK_ADD_MAX_EMAILS) break;
+  }
+
+  return db.transaction(async (tx) => {
+    const locked = (await tx.execute(sql`
+      SELECT id FROM groups WHERE id = ${input.groupId}::uuid AND kind = 'cohort' FOR UPDATE
+    `)) as unknown as Array<{ id: string }>;
+    if (!locked.length) return null;
+
+    if (!uniqueIds.length) {
+      const [countRow] = (await tx.execute(sql`
+        SELECT count(*)::int AS people FROM group_members WHERE group_id = ${input.groupId}::uuid AND role <> 'owner'
+      `)) as unknown as Array<{ people: number }>;
+      return { added: [], alreadyIn: [], notFound: [], invalid, people: Number(countRow?.people ?? 0) };
+    }
+
+    const matched = (await tx.execute(sql`
+      SELECT p.id AS profile_id,
+        a.email,
+        p.name,
+        (a.email_verified_at IS NOT NULL) AS verified
+      FROM profiles p
+      JOIN accounts a ON a.id = p.account_id
+      WHERE p.type = 'human'
+        AND a.guest_expires_at IS NULL
+        AND a.email IS NOT NULL
+        AND p.id IN (${sql.join(
+          uniqueIds.map((id) => sql`${id}::uuid`),
+          sql`, `,
+        )})
+    `)) as unknown as Array<{
+      profile_id: string;
+      email: string;
+      name: string | null;
+      verified: boolean;
+    }>;
+
+    const byId = new Map(
+      matched.map((row) => [
+        row.profile_id.toLowerCase(),
+        {
+          profileId: row.profile_id,
+          email: row.email,
+          name: row.name ?? '',
+          verified: Boolean(row.verified),
+        },
+      ]),
+    );
+
+    const matchedPeople: AdminAddMemberPerson[] = [];
+    const notFound: string[] = [];
+    for (const id of uniqueIds) {
+      const found = byId.get(id);
+      if (found) matchedPeople.push(found);
+      else notFound.push(id);
     }
 
     const newlySeatedIds = new Set<string>();

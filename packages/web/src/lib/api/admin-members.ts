@@ -200,6 +200,47 @@ export function parseBulkEmails(raw: string): ParsedBulkEmails {
   return { valid, invalid, duplicatesRemoved };
 }
 
+export type ApiAdminDirectoryFilter = "not_in_cohort" | "unassigned" | "all" | "recent" | "unverified";
+
+export interface ApiAdminDirectoryUser {
+  profileId: string;
+  name: string;
+  email: string;
+  verified: boolean;
+  createdAt: string;
+  cohorts: Array<{ id: string; name: string; role: "owner" | "member" }>;
+}
+
+export interface ApiAdminDirectoryPage {
+  users: ApiAdminDirectoryUser[];
+  nextCursor: string | null;
+  totalMatching: number;
+}
+
+export async function fetchAdminUsersDirectory(
+  params: {
+    q?: string;
+    filter?: ApiAdminDirectoryFilter;
+    cohortId?: string | null;
+    limit?: number;
+    cursor?: string | null;
+  },
+  signal?: AbortSignal,
+): Promise<ApiAdminDirectoryPage> {
+  const query = new URLSearchParams();
+  if (params.q && params.q.trim()) query.set("q", params.q.trim());
+  if (params.filter) query.set("filter", params.filter);
+  if (params.cohortId) query.set("cohortId", params.cohortId);
+  if (params.limit) query.set("limit", String(params.limit));
+  if (params.cursor) query.set("cursor", params.cursor);
+  const qs = query.toString();
+  return getJson<ApiAdminDirectoryPage>(
+    apiPath(`/admin/users${qs ? `?${qs}` : ""}`),
+    "Couldn't load WAKA users",
+    signal,
+  );
+}
+
 export async function fetchAdminCohortMembers(
   groupId: string,
   signal?: AbortSignal,
@@ -218,6 +259,17 @@ export async function addAdminCohortMembers(
   return postJson<ApiAdminAddMembersResult>(
     apiPath(`/admin/cohorts/${encodeURIComponent(groupId)}/members`),
     { emails },
+    "Couldn't add people to this program",
+  );
+}
+
+export async function addAdminCohortMembersByProfileIds(
+  groupId: string,
+  profileIds: readonly string[],
+): Promise<ApiAdminAddMembersResult> {
+  return postJson<ApiAdminAddMembersResult>(
+    apiPath(`/admin/cohorts/${encodeURIComponent(groupId)}/members`),
+    { profileIds },
     "Couldn't add people to this program",
   );
 }
