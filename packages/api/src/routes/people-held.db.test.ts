@@ -28,6 +28,14 @@ it("pain is sent as any other, and only the writer is shown where help is, there
   const theirs = await c.rb.get(`/chats/${c.id}`); expect(theirs.json.chat.messages.at(-1).body).toBe("요즘 죽고 싶어"); for (const one of [theirs, await c.ra.get(`/chats/${c.id}`), await c.rb.get("/")]) expect(one.text).not.toMatch(/"help"|109에/);
   expect((await c.ra.post(`/chats/${c.id}/messages`, say("hello"))).json.help).toBeUndefined();
 });
+it("hate beside pain is not sent, and the refusal carries where help is; so does any other refusal of somebody in pain", async () => {
+  const c = await chatOfTwo(), both = "나가 죽어. 나도 죽고 싶다", ask = (await c.ra.chat(c.id)).asks.find((one: any) => one.kind === "first").id;
+  for (const said of [await c.ra.post(`/chats/${c.id}/messages`, say(both)), await c.ra.post(`/chats/${c.id}/answers`, { ask, value: { text: both } }), await c.ra.post("/chats", { topic: both, as: "colour" }), await c.ra.on(both)]) { expect(said.status).toBe(400); expect(said.json).toMatchObject({ ...HELD, help: expect.stringMatching(/109.*119/) }); }
+  for (const table of ["people_messages", "people_answers"]) expect(await t.sql.unsafe(`SELECT 1 FROM ${table}`), table).toHaveLength(0);
+  for (const r of [c.ra, c.rb]) for (const one of [await r.get(`/chats/${c.id}`), await r.get("/")]) expect(one.text).not.toMatch(/"help"|109에/);
+  await c.rb.post(`/chats/${c.id}/leave`); expect((await c.ra.post(`/chats/${c.id}/messages`, say("죽고 싶어"))).json).toMatchObject({ code: "over", help: expect.stringContaining("109") });
+  expect((await c.ra.post(`/chats/${c.id}/messages`, say("hello"))).json.help).toBeUndefined();
+});
 it("a link waits until the other has written", async () => {
   const c = await chatOfTwo(), link = "여기 봐 https://example.test"; expect((await c.ra.post(`/chats/${c.id}/messages`, say(link))).json).toMatchObject(LINK);
   await c.ra.post(`/chats/${c.id}/messages`, say("hello")); expect((await c.ra.post(`/chats/${c.id}/messages`, say(link))).json).toMatchObject(LINK);
