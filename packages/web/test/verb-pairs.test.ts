@@ -209,6 +209,8 @@ const REGISTER: Record<string, string> = {
   updateTopOfMindEntry: "releaseTopOfMindEntry",
   releaseTopOfMindEntry: "updateTopOfMindEntry",
   reactToLine: "reactToLine",
+  answerBroughtBack: "answerBroughtBack",
+  reportBroughtShown: "RULED: not a choice the person makes: it notes that one of their own was in front of them, so it is asked once and not every day; it goes with the inspiration",
   reportReactionDay: "RULED: not a choice the person makes: it notes that a line their reaction keeps stood first today, so every device counts the same days; it goes with the reaction",
   dismissTopOfMindEntry: "restoreTopOfMindEntry",
   restoreTopOfMindEntry: "dismissTopOfMindEntry",

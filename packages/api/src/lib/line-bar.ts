@@ -24,7 +24,7 @@ import { copiesSource, readingWords, sameStem, withoutQuotes } from './top-of-mi
 import { GENERIC_ASK } from './save-reaction-gates.js';
 import { madeUpAddress } from './made-up-address.js';
 import { TENDER_RULE } from './tender-words.js';
-import { borrowsFeeling, onlyAlike, pointsAtText } from './borrowed-feeling.js';
+import { borrowsFeeling, lendsFeeling, onlyAlike, pointsAtText } from './borrowed-feeling.js';
 
 /** The most saves one line rests on. */
 export const LEAD_MAX_SAVES = 3;
@@ -149,9 +149,9 @@ export function pointsAtNothing(line: string): boolean {
  * on, each with everything it holds (typed words, image words, a link's
  * title and page). A save with no word in the line's script (an English save
  * under a Korean line) cannot be named word for word, so it is not counted
- * against the line.
+ * against the line. `stored`: one already said is taken back for less (`lendsFeeling`).
  */
-export function lineBarIssue(line: string, saves: readonly LineBarSave[]): LineBarIssue | null {
+export function lineBarIssue(line: string, saves: readonly LineBarSave[], stored = false): LineBarIssue | null {
   const text = line.normalize('NFC').replace(/\s+/gu, ' ').trim();
   if (!text) return 'names_no_save';
   if (madeUpAddress(text, saves.flatMap(save => save.texts))) return 'made_up_address';
@@ -161,7 +161,7 @@ export function lineBarIssue(line: string, saves: readonly LineBarSave[]): LineB
   if (INVITATION.test(text) || GENERIC_ASK.test(text)) return 'invitation';
   if (TEMPLATE.test(text)) return 'template';
   if (VERDICT.test(text)) return 'verdict';
-  if (borrowsFeeling(text, saves.map(save => save.texts.join('\n')))) return 'borrowed_feeling';
+  if ((stored ? lendsFeeling : borrowsFeeling)(text, saves.map(save => save.texts.join('\n')))) return 'borrowed_feeling';
 
   const words = [...new Set(readingWords(text))];
   const letters = text.match(/\p{L}/gu)?.length ?? 0;
