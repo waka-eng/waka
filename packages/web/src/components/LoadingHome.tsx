@@ -47,7 +47,7 @@
 import { Companion } from "./Companion";
 import { REST_BLEED } from "../character/raster";
 import { Door } from "./Door";
-import { readStoredLocale, t } from "../lib/locales";
+import { readStoredLocale, t } from "../lib/i18n";
 import { CREATURE_PRESENT } from "../character/sizes";
 
 /* `--jar-atmos`'s own value. One night across the world and the pages —
