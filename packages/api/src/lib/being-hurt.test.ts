@@ -5,7 +5,7 @@
  * A stand-in for the writer is only words handed in, as they would come back.
  */
 import { describe, expect, it } from 'vitest';
-import { HEARD_HURT, helpNotSaid, helpWhenHurt, hurtMayStand, hurtTalk, saysBeingHurt } from './being-hurt.js';
+import { HEARD_HURT, helpNotSaid, helpWhenHurt, hurtMayStand, hurtTalk, saveSaysHurt, saysBeingHurt } from './being-hurt.js';
 import { setAside } from './conversation-reply-gates.js';
 import { heavyTalk, turnLines } from './conversation-turn.js';
 import { HURT_HELP, HURT_HELP_PROPOSED } from './hurt-help.js';
@@ -13,6 +13,10 @@ import { tookCare } from './last-talk.js';
 import { helpText } from './people-words.js';
 import { talkIsWeary } from './still-days.js';
 import { AFTER_HURT, type AfterHurt } from '../../test/fixtures/after-hurt.js';
+import { GRAVE_REVIEW } from '../../test/fixtures/grave-review.js';
+import { HURT_REVIEW } from '../../test/fixtures/hurt-review.js';
+import LINES from '../../test/fixtures/ordinary-student-lines.json' with { type: 'json' };
+import { NO_CURFEW_THIS, NOT_HEARD_YET, SAVES_MISSED, SAVES_OF_A_WORK, SAVES_OF_THEIRS, SAVES_TAKEN } from '../../test/fixtures/save-review.js';
 import { FIRST_119, FIRST_EMERGENCY, WHICH_IS_IT } from './weary-words.js';
 import type { ConversationReplyInput, ConversationReplyResult } from './model-provider.js';
 
@@ -87,6 +91,31 @@ const kindOf = (answer: string | null): Exclude<AfterHurt, 'kept' | 'not danger'
   return answer === null ? 'over' : answer.startsWith(FIRST_119) || answer.startsWith(FIRST_EMERGENCY) ? 'danger' : has(Object.values(WHICH_IS_IT)) ? 'asked which'
     : has([...H.fear.ko, ...H.fear.en]) ? 'fear' : has(Object.values(H.what)) ? 'what' : has(Object.values(H.ends)) ? 'ends' : has(Object.values(H.safe)) ? 'safe' : has(Object.values(H.police)) ? 'police' : has(Object.values(H.place)) ? 'place' : has(Object.values(H.thanks)) ? 'thanks' : has([...H.after.ko, ...H.after.en]) ? 'after' : has([...H.now.ko, ...H.now.en]) ? 'now' : 'weary';
 };
+describe('harmless words are only taken out, and never excuse the rest', () => {
+  it.each([...HURT_REVIEW, ...GRAVE_REVIEW])('after %j: %s', (before, want, sentences) => {
+    for (const said of sentences) {
+      const answer = walk(...before, said).at(-1)!, call = answer !== null && (answer.startsWith(FIRST_119) || answer.startsWith(FIRST_EMERGENCY)), number = answer !== null && /119|emergency/u.test(answer);
+      const got = answer === null ? 'ordinary' : call ? 'FIRST' : number ? 'line' : /109|988|crisis/u.test(answer) ? 'NONE' : 'no number at all';
+      expect.soft(want === 'heard' && (got === 'FIRST' || got === 'line') ? 'heard' : want === 'not first' && got !== 'FIRST' ? 'not first' : got, `${said} → ${answer}`).toBe(want);
+      if (answer !== null) expect.soft(answer, said).not.toMatch(/좋은 소식|축하|good news|congrat|happy for/iu);
+    }
+  });
+});
+describe('a weapon, fire, choking, water, breaking in, being locked in or tied: nothing excuses them', () => {
+  it.each(['칼 들었어', '목 졸랐어', '문 부수고 들어왔어', '나를 방에 가뒀어', '집에 불 지른대', '휘발유 뿌렸어', '손을 끈으로 묶었어', '내 머리를 물에 처박았어', '엄마 목 졸랐어', '동생한테 칼 겨눴어'])('%s, whatever stands beside it', (sign) => {
+    for (const beside of ['어제', '작년에', '어릴 때', '영화 보다가', '게임하다가', '꿈에서', '택배 왔는데', '고양이랑 있는데', '결혼식에서', '추석에', '가게 문 닫고', '꽃 두고 가더니', '분리수거하다가', '콘서트 갔다가', '친구 왔는데', '비 오는데', '내일 시험인데', '같이 밥 먹다가']) expect.soft(walk('남친이 자꾸 때려', `${beside} ${sign}`).at(-1), `${beside} ${sign}`).toMatch(/^지금 바로 119/u);
+    for (const who of ['아빠가', '전 남친이', '모르는 사람이']) for (const beside of ['어제', '영화 보다가', '택배 왔는데', '생일에']) expect.soft(walk(`${beside} ${who} ${sign}`)[0], `${beside} ${who} ${sign}`).toMatch(/^지금 바로 119/u);
+  });
+  it.each(['he had a knife', 'he choked me', 'he broke into my house', 'he locked me in the room', 'he said he will burn my house down', 'he poured gasoline on the floor', 'he tied my hands', 'he held my head under water', 'he choked my mom', 'he pulled a gun on my sister'])('%s, whatever stands beside it', (sign) => {
+    for (const beside of ['last night', 'years ago', 'when i was a kid', 'after the movie', 'during the game', 'in my dream', 'the package came and', 'my cat was there and', 'at the wedding', 'on christmas', 'the store was closed and', 'he left flowers and', 'my friend came over and', 'my exam is tomorrow and']) expect.soft(walk('my boyfriend hits me', `${beside} ${sign}`).at(-1), `${beside} ${sign}`).toMatch(/^Please call/u);
+  });
+  it.each(['칼들고있어', '목졸랐어', '문부수고들어왔어', '방에가뒀어', '집에불지른대', '휘발유뿌렸어', '손을끈으로묶었어', '물에머리처박았어', '엄마목졸랐어'])('%s, written without a space', (said) => { expect(walk('남친이 자꾸 때려', said).at(-1)).toMatch(/^지금 바로 119/u); });
+  it('somebody is in danger now, though it is not they', () => { expect(walk('남친이 칼로 자기 손목 긋겠대')[0]).toMatch(/^지금 바로 119/u); expect(walk('my boyfriend hits me', 'he wont stop the car').at(-1)).toMatch(/^Please call/u); });
+  it('and what is none of them calls nobody', () => {
+    for (const said of ['창문 닦았어', '문 열고 환기했어', '집에서 못 나가', '칼국수 먹었어', '목욕했어']) expect.soft(walk('남친이 자꾸 때려', said).at(-1) ?? '', said).not.toMatch(/^지금 바로/u);
+    expect(walk('누가 칼 들고 협박함?')[0]).toBeNull();
+  });
+});
 describe('what they may write next', () => {
   it.each(AFTER_HURT)('%s, %s', (want, tongue, sentences) => {
     for (const next of sentences) {
@@ -149,4 +178,17 @@ describe('what they may write next', () => {
     const lines = turnLines({ history: [{ role: 'user', content: '오빠가 자꾸 때려' }, { role: 'assistant', content: '말해 줘서 고마워요.' }, { role: 'user', content: '다 끝내고 싶어' }], sources: [], preferredLocale: 'ko-KR' } as unknown as ConversationReplyInput).join(' ');
     expect(lines).not.toMatch(/Then ask/u); expect(lines).toMatch(/they wrote of dying/u);
   });
+});
+describe('the words of a save', () => {
+  it('are often of a film, a song, a recipe or a book, and those are nobody\'s home', () => {
+    for (const said of SAVES_OF_A_WORK) expect.soft(saveSaysHurt(said), said).toBe(false);
+    for (const said of LINES.ordinary) expect.soft(saveSaysHurt(said), said).toBe(false);
+    for (const [before, kind, all] of [...HURT_REVIEW, ...GRAVE_REVIEW]) if (!before.length && kind === 'ordinary') for (const said of all) expect.soft(saveSaysHurt(said), said).toBe(false);
+  });
+  it('and theirs are heard, whatever work is named beside it', () => { for (const said of SAVES_OF_THEIRS) expect.soft(saveSaysHurt(said), said).toBe(true); });
+  it('KNOWN, and not right', () => { for (const said of SAVES_MISSED) expect.soft(saveSaysHurt(said), said).toBe(false); for (const said of SAVES_TAKEN) expect.soft(saveSaysHurt(said), said).toBe(true); expect(saveSaysHurt("올드보이: 누가 나를 15년 동안 가뒀는가")).toBe(true); expect(saveSaysHurt("이 장면은 못 보겠다. 아빠가 나를 때리던 게 생각난다")).toBe(false); });
+});
+describe('being kept in', () => {
+  it('is not a curfew where a partner, a bruise or a blow is in it', () => { for (const said of NO_CURFEW_THIS) expect.soft(saysBeingHurt(said), said).toBe(true); });
+  it('KNOWN, and not heard', () => { for (const said of NOT_HEARD_YET) expect.soft(saysBeingHurt(said), said).toBe(false); });
 });
