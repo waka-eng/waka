@@ -183,6 +183,7 @@ import { InspirationProcessingUnavailableError, recordInspirationProcessingReque
 import {
   type AccountModelUsage,
   assessModelBudget,
+  modelBudgetStarts,
   modelBudgetWindowStart,
 } from "./model-budget.js";
 import { enrichAttachment } from "./signal-enrichment.js";
@@ -302,6 +303,8 @@ export interface DrainBackgroundJobsResult {
 export interface RunnableJobHead {
   jobId: string;
   accountId: string;
+  /** A person is looking at the screen for it, so the starts held back are for it too. */
+  waited?: boolean;
   /** Retired room work: settled at the head, before any budget decision. */
   retired?: boolean;
   /**
@@ -322,6 +325,8 @@ export interface DeferAccountBacklogInput {
   /** When the budget frees a slot; becomes the rows' `run_after`. */
   until: Date;
   now: Date;
+  /** Only the work of this kind: what somebody waits on, or everything else. Left out: both. */
+  waited?: boolean;
 }
 
 /**
@@ -352,6 +357,8 @@ export interface BackgroundJobStore {
   /** Settle a retired room-work head without claiming it. Optional so
    * in-memory stores need not model room work. */
   settleRetiredGroupWork?(jobId: string, now: Date): Promise<boolean>;
+  /** Before waiting work is put off: words of dying, or of being hurt, are answered without a model (`care-now.ts`). */
+  careBeforePuttingOff?(accountIds: readonly string[]): Promise<number>;
   markSucceeded(job: BackgroundJob, result: BackgroundJobResult | null): Promise<boolean>;
   markFailedOrPending(
     job: BackgroundJob,
@@ -1220,6 +1227,11 @@ async function scheduleNextPendingBackgroundJobDrain(): Promise<void> {
  */
 const MAX_BUDGET_DEFERRALS_PER_DRAIN = 25;
 
+/** With this many starts left or fewer, a claim that came back empty may have lost the last one to another worker. */
+const CLOSE_STARTS = 5;
+/** How often one drain looks again for that reason. */
+const MAX_OUTRUN_PER_DRAIN = 3;
+
 /** Due this long before anyone took it is a queue falling behind (task H3). */
 const QUEUE_LATE_MS = 10 * 60 * 1_000;
 
@@ -1242,6 +1254,7 @@ export async function drainBackgroundJobs(
   };
 
   let deferrals = 0;
+  let outrun = 0;
   let saidLate = false;
   let processed = 0;
   const stopForDeadline = () => {
@@ -1268,10 +1281,9 @@ export async function drainBackgroundJobs(
      * and it is what keeps the decision honest.
      *
      * Two workers racing here can each peek the same head and then claim
-     * different rows, so one job belonging to an over-budget account may slip
-     * through per race. It is bounded by one job per worker per iteration and
-     * corrected on the next pass; the alternative is a lock across the whole
-     * queue, which is the thing SKIP LOCKED exists to avoid.
+     * different rows. So the claim counts the account again, one claim at a
+     * time (`claimNextBackgroundJob`): of two that saw one start left, one
+     * takes it, and the other comes back here and looks again.
      */
     const head = overdueBefore?await store.headOfQueue(now,overdueBefore):await store.headOfQueue(now);
     if (!head) break;
@@ -1287,22 +1299,29 @@ export async function drainBackgroundJobs(
       continue;
     }
 
+    let startsLeft = Number.POSITIVE_INFINITY;
     if (!head.reclaimed) {
       /* Neither ceiling needs the other's answer; both are read before the claim. */
       const [usage, hold] = await together(() => store.usageForAccount(head.accountId, modelBudgetWindowStart(now)),
         () => store.cohortSpendHold?.(head.accountId, now));
-      const verdict = assessModelBudget(usage, now);
+      const verdict = assessModelBudget(usage, now, head.waited === true);
+      startsLeft = verdict.withinBudget ? verdict.remaining : 0;
+      if (!verdict.withinBudget || hold) {
+        try { await store.careBeforePuttingOff?.(verdict.withinBudget && hold ? hold.accountIds : [head.accountId]); } catch { recordOperationalFault('maintenance'); }
+      }
       if (!verdict.withinBudget) {
         if (deferrals >= MAX_BUDGET_DEFERRALS_PER_DRAIN) break;
         deferrals += 1;
 
-        // The whole due backlog, not just the head: deferring one row at a
+        // The whole due backlog of its kind (what somebody waits on may still
+        // go when the rest may not), not just the head: deferring one row at a
         // time would step through ten thousand of them before reaching the
         // next account, which is the starvation this is here to end.
         const moved = await store.deferAccountBacklog({
           accountId: head.accountId,
           until: verdict.retryAfter,
           now,
+          waited: head.waited === true,
         });
         result.deferred += moved;
         console.log("[background-jobs] account is over its model budget; deferred", {
@@ -1327,7 +1346,9 @@ export async function drainBackgroundJobs(
     if (stopForDeadline()) break;
     const job = await store.claimNext(now, overdueBefore, options.canClaim);
     if (!job) {
-      stopForDeadline();
+      if (stopForDeadline()) break;
+      /* Another worker may have taken the last start, or the row, between the look and the claim. */
+      if (outrun < (startsLeft <= CLOSE_STARTS ? MAX_OUTRUN_PER_DRAIN : 1)) { outrun += 1; continue; }
       break;
     }
     processed += 1;
@@ -2255,6 +2276,23 @@ const WAITED_REPLY_CLAIMS = 2;
 const waitedReply = (job: SQL, nowIso: string) => sql`(${job}.type = 'generate_conversation_reply'::background_job_type
   AND GREATEST(${job}.created_at, ${job}.run_after) > ${nowIso}::timestamptz - (${WAITED_REPLY_FRESH_SECONDS} || ' seconds')::interval)`;
 
+/**
+ * WHO THE STARTS HELD BACK ARE FOR (`MODEL_BUDGET_STARTS_HELD_BACK`): work a person is
+ * looking at the screen for. A chat reply, however long it has waited; their week in one
+ * sentence, which they pressed for; and the thought about the NEWEST inspiration, while it is
+ * fresh. The newest alone: ten pictures at once would otherwise ask for ten of these and leave
+ * nothing for what is said next. Reading a picture, patterns, the reading, search and the
+ * night's work are everything else.
+ */
+const someoneIsWaiting = (job: SQL, nowIso: string) => sql`COALESCE(CASE ${job}.type
+  WHEN 'generate_conversation_reply'::background_job_type THEN true
+  WHEN 'write_week_reading'::background_job_type THEN true
+  WHEN 'react_to_save'::background_job_type THEN
+    GREATEST(${job}.created_at, ${job}.run_after) > ${nowIso}::timestamptz - (${SAVE_REACTION_FRESH_SECONDS} || ' seconds')::interval
+    AND ${job}.payload->>'inspirationId' = (SELECT newest.id::text FROM inspirations newest
+      WHERE newest.profile_id = ${job}.profile_id ORDER BY newest.created_at DESC, newest.id DESC LIMIT 1)
+  ELSE false END, false)`;
+
 /** A save's reaction jumps the queue only while someone may be watching for
     it; after that it takes its turn like any other job. */
 const SAVE_REACTION_FRESH_SECONDS = 60;
@@ -2287,7 +2325,7 @@ export const SAVE_REACTION_STALE_MS = 10 * 60 * 1000;
     for it for three seconds, so it cannot wait behind the derivation the
     same save asked for. One single-attempt job per save with words, so it
     cannot starve the kinds behind it. */
-const RUNNABLE_JOB_ORDER = sql`ORDER BY fair.waited_on DESC, fair.last_started ASC NULLS FIRST, fair.run_after ASC, fair.created_at ASC`;
+const RUNNABLE_JOB_ORDER = sql`ORDER BY fair.waited_on DESC, fair.last_started ASC NULLS FIRST, fair.run_after ASC, fair.created_at ASC, fair.id ASC`;
 
 /**
  * Read the head of the queue and whose account owns it, taking nothing.
@@ -2303,6 +2341,7 @@ async function readBackgroundJobQueueHead(now: Date,overdueBefore?:Date): Promis
       fair.id AS "jobId",
       profile.account_id AS "accountId",
       fair.reclaimed AS "reclaimed",
+      ${someoneIsWaiting(sql`headjob`, nowIso)} AS "waited",
       ${retiredGroupWork(sql`headjob`)} AS "retired"
     FROM (${rankedRunnableJobs(nowIso,overdueBefore?.toISOString())}) AS fair
     JOIN profiles AS profile ON profile.id = fair.profile_id
@@ -2327,10 +2366,26 @@ async function readAccountModelUsage(
   since: Date,
   database:Pick<ReturnType<typeof getDb>,'execute'>=getDb(),
 ): Promise<AccountModelUsage> {
-  const rows = await database.execute(sql<{ started: number; oldest: Date | null }>`
+  const rows = await database.execute(sql`
     SELECT
-      count(*)::int AS started,min(meter.started_at) AS oldest
-    FROM (
+      count(*)::int AS started,min(meter.started_at) AS oldest,
+      (array_agg(meter.started_at ORDER BY meter.started_at))[GREATEST(1,count(*)-${modelBudgetStarts(false)}::int+1)] AS release
+    ${startsOf(sql`${accountId}::uuid`, since)}
+  `);
+
+  const [row] = rows as unknown as Array<{ started: number | string; oldest: Date | string | null; release: Date | string | null }>;
+  if (!row) return { startedInWindow: 0, oldestStartInWindow: null };
+  return {
+    startedInWindow: Number(row.started ?? 0),
+    oldestStartInWindow: coerceNullableDate(row.oldest),
+    unattendedReleaseStart: coerceNullableDate(row.release),
+  };
+}
+
+/** Every start an account is charged for since then. One place, so what is read before a
+ * claim and what the claim counts again are the same starts. */
+function startsOf(account: SQL, since: Date) {
+  return sql`FROM (
       SELECT run.account_id,run.started_at FROM background_job_runs run
       UNION ALL
       -- Legacy/older-worker snapshots remain counted until their window closes.
@@ -2341,17 +2396,16 @@ async function readAccountModelUsage(
         AND NOT EXISTS (SELECT 1 FROM background_job_runs run WHERE run.job_id=job.id AND run.started_at=job.started_at)
       UNION ALL SELECT profile.account_id,r.started_at FROM review_model_runs r JOIN profiles profile ON profile.id=r.profile_id
       UNION ALL SELECT profile.account_id,c.dispatched_at FROM conversation_reply_requests c JOIN profiles profile ON profile.id=c.profile_id WHERE c.dispatched_at IS NOT NULL
+      -- A reply is charged when it is sent; one claimed and not sent yet holds its place.
+      UNION ALL SELECT profile.account_id,job.locked_at FROM background_jobs job JOIN profiles profile ON profile.id=job.profile_id
+        WHERE job.type='generate_conversation_reply'::background_job_type AND job.status='running'::background_job_status
+        AND NOT EXISTS (SELECT 1 FROM conversation_reply_requests sent WHERE sent.id::text=job.payload->>'replyRequestId' AND sent.dispatched_at IS NOT NULL)
     ) meter
-    WHERE meter.account_id=${accountId}::uuid AND meter.started_at>=${since.toISOString()}::timestamptz
-  `);
-
-  const [row] = rows as unknown as Array<{ started: number | string; oldest: Date | string | null }>;
-  if (!row) return { startedInWindow: 0, oldestStartInWindow: null };
-  return {
-    startedInWindow: Number(row.started ?? 0),
-    oldestStartInWindow: coerceNullableDate(row.oldest),
-  };
+    WHERE meter.account_id=${account} AND meter.started_at>=${since.toISOString()}::timestamptz`;
 }
+
+/** One start is counted at a time, for every account and worker of a stage. */
+const CLAIM_FENCE = sql`SELECT pg_advisory_xact_lock(hashtextextended('waka.background-job-claims', 0))`;
 
 /** Called immediately before a review attempt's first model request. Cached
  * recovery/cleanup is free; later keyed reruns retain earlier metered starts. */
@@ -2362,9 +2416,11 @@ export async function reserveReviewModelRun(job:BackgroundJob){
     const [owner]=await tx.select({accountId:profiles.accountId}).from(profiles).where(eq(profiles.id,job.profileId));
     if(!owner?.accountId)throw new Error('Review model owner is unavailable');
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${'waka.review-budget:'+owner.accountId},0))`);
+    /* And after any claim being counted now, so the two never take the same start. */
+    await tx.execute(CLAIM_FENCE);
     const [recorded]=await tx.execute(sql`SELECT id FROM review_model_runs WHERE job_id=${job.id}::uuid AND lease_at=${coerceNullableDate(job.lockedAt)!.toISOString()}::timestamptz`);
     if(recorded)return;
-    const now=new Date(),usage=await readAccountModelUsage(owner.accountId,modelBudgetWindowStart(now),tx),budget=assessModelBudget(usage,now);
+    const now=new Date(),usage=await readAccountModelUsage(owner.accountId,modelBudgetWindowStart(now),tx),budget=assessModelBudget(usage,now,false);
     if(!budget.withinBudget)throw new BackgroundJobHeldError(budget.retryAfter,'Review model budget waits','support');
     await tx.execute(sql`INSERT INTO review_model_runs(profile_id,job_id,lease_at)
       VALUES(${job.profileId}::uuid,${job.id}::uuid,${coerceNullableDate(job.lockedAt)!.toISOString()}::timestamptz)
@@ -2400,6 +2456,7 @@ async function deferAccountBacklogForBudget(
         AND job.status = 'pending'::background_job_status
         AND job.run_after <= ${input.now.toISOString()}::timestamptz
         AND NOT ${embeddingPolicyWaitBlocked('job')}
+        ${input.waited === undefined ? sql`` : sql`AND ${someoneIsWaiting(sql`job`, input.now.toISOString())} = ${input.waited}`}
         -- retired room work is settled at the head, never pushed back
         AND NOT ${retiredGroupWork(sql`job`)}
       RETURNING job.id
@@ -2476,6 +2533,10 @@ async function claimNextBackgroundJob(now = new Date(), overdueBefore?: Date, ca
       FOR UPDATE OF locked SKIP LOCKED
     )
     AND ${runnableBackgroundJobPredicate(nowIso,overdueBefore?.toISOString(),'job')}
+    -- The hour, counted again under the fence. Work being taken back from a dead worker was counted when it began.
+    AND (job.status = 'running'::background_job_status OR ${retiredGroupWork(sql`job`)}
+      OR (SELECT count(*) ${startsOf(sql`(SELECT owner.account_id FROM profiles owner WHERE owner.id = job.profile_id)`, modelBudgetWindowStart(now))})
+        < CASE WHEN ${someoneIsWaiting(sql`job`, nowIso)} THEN ${modelBudgetStarts(true)}::int ELSE ${modelBudgetStarts(false)}::int END)
     ${hosted ? sql`AND (
       SELECT count(*) FROM background_jobs live
       WHERE live.status = 'running'::background_job_status
@@ -2518,15 +2579,16 @@ async function claimNextBackgroundJob(now = new Date(), overdueBefore?: Date, ca
     )
     SELECT * FROM claimed
   `);
-  // Each hosted stage uses its own database. All hosted drain entry points
-  // share this fence, and the second statement observes the previous claim's
-  // commit. The transaction ends before a lease is armed or work runs.
-  const rows = hosted ? await db.transaction(async tx => {
+  // Each stage uses its own database. All drain entry points share this fence,
+  // and the second statement observes the previous claim's commit, so two
+  // workers never both take an account's last start. The transaction ends
+  // before a lease is armed or work runs.
+  const rows = await db.transaction(async tx => {
     await together(() => tx.setTransaction({ isolationLevel: 'read committed' }),
-      () => tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended('waka.background-job-claims', 0))`));
+      () => tx.execute(CLAIM_FENCE));
     if (canClaim && !canClaim()) return [];
     return claim(tx);
-  }) : await claim(db);
+  });
 
   const result = rows as unknown as ClaimedBackgroundJob[];
   const job = result[0];
@@ -2766,6 +2828,7 @@ export const postgresBackgroundJobStore: BackgroundJobStore = {
   claimNext: claimNextBackgroundJob,
   usageForAccount: readAccountModelUsage,
   cohortSpendHold: (accountId, now) => cohortSpendHold(getDb(), accountId, now),
+  careBeforePuttingOff: async (accountIds) => (await import('./care-now.js')).careBeforePuttingOff(getDb(), accountIds),
   chargeCohortSpend: (profileId, micros, now) => chargeCohortSpend(getDb(), profileId, micros, now),
   deferAccountBacklog: deferAccountBacklogForBudget,
   settleRetiredGroupWork: settleRetiredGroupWorkInPlace,

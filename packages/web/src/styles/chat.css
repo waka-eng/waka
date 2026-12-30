@@ -125,8 +125,9 @@
 
 /* One quiet control register for the whole surface. The composer's send
    button opts back out below — it is the only filled control here, exactly
-   as it is the only filled control on the home screen. */
-.chat-page button {
+   as it is the only filled control on the home screen. An answer to WAKA is
+   the pill it is everywhere, not this page's quiet word (2026-12-30). */
+.chat-page button:where(:not(.jar-char-bubble-act)) {
   box-sizing: border-box;
   border: 0;
   background: none;
@@ -137,7 +138,7 @@
   cursor: pointer;
 }
 
-.chat-page button:hover:not(:disabled) {
+.chat-page button:where(:not(.jar-char-bubble-act)):hover:not(:disabled) {
   color: var(--ink);
 }
 
@@ -1530,7 +1531,7 @@
 }
 .chat-bar.chat-list-bar > .waka-note-bar.chat-pill[data-note-bar]::before { content: none; }
 .chat-list-bar > .chat-pill[data-note-bar] > .waka-note-bar-row { flex: none; width: var(--bar-height); height: var(--bar-height); gap: 0; }
-.chat-list-bar > .chat-pill[data-note-bar] > .waka-note-bar-row > :not(.chat-list-new, .waka-line-more) { display: none; }
+.chat-list-bar > .chat-pill[data-note-bar] > .waka-note-bar-row > :not(.chat-list-new, .waka-line-more, .waka-line-share) { display: none; }
 /* WHAT SCROLLS UNDER THE FOOT GOES INTO THE NIGHT (MEASURED at 1440x900 with
    ten chats: a row's words stood between the "<" and the door, and under
    both). The foot stands on a ground that fades in above it, the width of
@@ -1793,6 +1794,10 @@
 .chat-page[data-paper] .chat-gone { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
 .chat-page[data-paper] .chat-gone > .chat-gone-line { padding: var(--sp-14) var(--sp-22); text-wrap: balance; }
 .waka-page[data-keyboard] .chat-page[data-paper] .chat-creature:is([data-gone], [data-greets]) { display: none; }
+/* A phone on its side. MEASURED at 844x390: under WAKA the way on stood on the line over the bar. It stands beside it. */
+@media (max-height: 500px) and (min-width: 600px) {
+  .chat-page[data-paper] .chat-creature > .waka-under-flow { position: absolute; top: 50%; left: calc(50% + var(--sp-72)); translate: 0 -50%; width: max-content; }
+}
 
 /* WHAT THE PERSON MIGHT ASK NEXT (2026-12-28). Their own words, so they
    stand on their side of the page and wear the message paper's shape as an

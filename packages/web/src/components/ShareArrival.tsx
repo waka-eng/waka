@@ -1,8 +1,8 @@
 /**
  * ═══ SOMETHING SHARED TO WAKA ARRIVES HERE ═══
  *
- * "Mindless means capturing from where the user already is." Two doors open
- * onto this address, and both say the same three things in its query:
+ * "Mindless means capturing from where the user already is." Three doors open
+ * onto this address, and all say the same three things in its query:
  *
  *   - the phone's share sheet, through the web manifest's `share_target`:
  *     words, a link or pictures go to `/share/in`, where the share worker
@@ -10,7 +10,8 @@
  *     here with the words after the `#` (`/share#text=…&in=…`). An app
  *     installed before that still opens `/share?title=…&text=…&url=…`;
  *   - the bookmarklet in Settings, from any page on a desktop
- *     (`/share?…&via=bookmarklet`, opened as a small window).
+ *     (`/share?…&via=bookmarklet`, opened as a small window);
+ *   - the installed app, from the phone's own share menu (`lib/shared-in`).
  *
  * This page shows nothing. It hands what was shared to the home — in this
  * tab's session storage, because it must survive the step through sign-in
@@ -37,8 +38,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 
 import { useOptionalAuth } from '../lib/auth-context';
-import { letSharedPicturesGo } from '../lib/shared-pictures';
-import { leaveAtTheDoor, SHARED_KEY, sharedText, type SharedPayload } from '../lib/shares-waiting';
+import { bringToTheDoor, SHARED_KEY, sharedText, type SharedPayload } from '../lib/shares-waiting';
 
 export { SHARED_KEY, sharedText, type SharedPayload };
 
@@ -47,32 +47,12 @@ export function ShareArrival(): JSX.Element | null {
   const auth = useOptionalAuth();
   const [next, setNext] = useState<{ to: string; state?: unknown } | null>(null);
   const params = useMemo(() => new URLSearchParams([...new URLSearchParams(location.search), ...new URLSearchParams(location.hash.slice(1))]), [location.search, location.hash]);
-  const pictures = params.get('in'), left = params.get('left'), missed = params.get('missed');
-  const needsOwner = Boolean(pictures || left || missed);
+  const needsOwner = Boolean(params.get('in') || params.get('left') || params.get('missed'));
   const undecided = needsOwner && auth?.isLoading === true;
   const account = auth?.account && !auth.account.guest ? auth.account.id : null;
   useEffect(() => {
     if (undecided) return;
-    const payload: SharedPayload = {
-      title: (params.get('title') ?? '').slice(0, 2000),
-      text: (params.get('text') ?? '').slice(0, 20000),
-      url: (params.get('url') ?? '').slice(0, 4000),
-      via: params.get('via') === 'bookmarklet' ? 'bookmarklet' : 'share',
-      at: Date.now(),
-      ...(needsOwner && account ? {
-        account,
-        ...(pictures ? { pictures } : {}),
-        ...(left === 'large' || left === 'many' ? { left } : {}),
-        ...(missed ? { missed: missed === 'full' ? 'full' as const : 'unknown' as const } : {}),
-      } : {}),
-    };
-    if (sharedText(payload).text || payload.account) {
-      leaveAtTheDoor(payload);
-    }
-    if (needsOwner && !account) {
-      if (pictures) void letSharedPicturesGo(pictures);
-      setNext({ to: '/login', state: { from: '/', shareAgain: true } });
-    } else setNext({ to: '/' });
-  }, [params, undecided, account, needsOwner, pictures, left, missed]);
+    setNext(bringToTheDoor(params, account) ? { to: '/login', state: { from: '/', shareAgain: true } } : { to: '/' });
+  }, [params, undecided, account]);
   return next ? <Navigate to={next.to} state={next.state} replace /> : null;
 }

@@ -15,6 +15,8 @@
  * enough for a tunnel between the press and the page. The worker counts and
  * clears only those.
  */
+import { isMobileBuild, platformServices } from './platform';
+
 export const SHARED_MAX_AGE_MS = 10 * 60 * 1000;
 const SHARED_PICTURES_DATABASE = 'waka-shared-pictures';
 const SHARED_PICTURES_STORE = 'waiting';
@@ -37,6 +39,9 @@ function change<T>(work: (store: IDBObjectStore, done: (value: T) => void) => vo
 }
 const fresh = (at: unknown) => typeof at === 'number' && Date.now() - at <= SHARED_MAX_AGE_MS;
 
+/** In the app no worker puts them down: they come out of the app's own folder (`lib/shared-in`). */
+export const putSharedPictures = (id: string, pictures: File[]): Promise<void> => change<void>((store) => { store.put({ id, at: Date.now(), pictures } satisfies Arrival); });
+
 /** Read what waits under `id`, and mark it as theirs: it stays until it is let go. Null when it is gone, old or another person's. */
 export async function holdSharedPictures(id: string, profileId: string): Promise<File[] | null> {
   try {
@@ -55,6 +60,11 @@ export async function holdSharedPictures(id: string, profileId: string): Promise
 
 /** Nothing shared waits here any more. */
 export async function dropSharedPictures(): Promise<void> {
+  /* and what the page has not taken yet, words too, in the app's own folder */
+  const inbox = isMobileBuild ? platformServices().then((services) => services.shared.forget()).catch(() => undefined) : undefined;
+  await Promise.all([inbox, emptyTheStore()]);
+}
+async function emptyTheStore(): Promise<void> {
   if (typeof indexedDB === 'undefined') return;
   await change<void>((store) => { store.clear(); }).catch(() => undefined);
 }

@@ -28,7 +28,7 @@ person can be both, except during a talk.
 - [ ] **Decide how 150 people make an account.** On `waka.im` only **50 new
       accounts an hour** are let in, for everyone together (`createHour` in
       `packages/api/src/lib/signup-admission.ts`, which allows no more). With the
-      link on a screen, a hundred would be told "지금은 가입 요청이 많아요". Send
+      link on a screen, a hundred would be told "지금은 새 계정을 더 만들 수 없어요". Send
       the link in groups of 40, an hour apart, before the first day, or have the
       founder decide to raise it. Signing in to an existing account is not limited.
 - [ ] The link has been opened **from KakaoTalk, on one iPhone and one Android**: the large
@@ -153,8 +153,10 @@ has no dollar ceiling, only the hourly limits.
 
 **One person's hour.** About ten saves an hour are answered as they come
 (`MODEL_BUDGET_JOBS_PER_ACCOUNT`, 60 jobs; a save starts six or seven). Past that everything is
-kept, and what WAKA says about it, chat replies too, waits until the hour frees.
-Nothing on the phone says so.
+kept, and what WAKA says about it waits until the hour frees. The last ten of the
+sixty are for somebody who is waiting: a chat reply, and the line about the newest
+thing saved. So a talk after ten pictures is answered, for about ten turns. Past
+those it waits too, and nothing on home says so.
 
 **What no alert will tell you.** A phone that never reaches the server (venue
 wifi) is invisible to us, and so is a queue no worker is looking at. That is

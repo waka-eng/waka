@@ -58,8 +58,9 @@ the five-person test" rows of `privacy-security-compliance.md`.
        is `off`; anything else, or nothing, refuses every new person).
 9. [ ] **Decide the hourly limit before the day.** One person's hour of WAKA's work
        is spent by about ten saves (60 jobs; a save now starts six or seven), so
-       after the ten pictures (step 5) the last ones may go unread and anything
-       said to WAKA may wait up to an hour (it did, for two of five). 160 would cover twenty saves and twenty messages.
+       after the ten pictures (step 5) the last ones may be read an hour later.
+       What they say to WAKA is answered all the same: the last ten of the 60 are
+       for that (since 2026-12-30; before it, two of five waited an hour). 160 would cover twenty saves and twenty messages.
        It allows more model spending by every account, and an account in no
        cohort has no dollar ceiling, so it is yours to allow. Until you do it
        stays at 60. That is why the talk (step 4) is before the ten pictures.
@@ -207,7 +208,7 @@ own, write it down.
 | "화면을 일부 불러오지 못했어요." | With no network: wait, it opens by itself when it is back. With one: **다시 시도**. |
 | "지금은 정리할 수 없어요. 조금 뒤에 다시 눌러 주세요." | No network, or the writer did not answer. Press again in a few minutes. Twice in a row: write "no line". |
 | "지금은 새로 만날 사람이 없어요." (console) | True, not a fault: nobody has made public something a second person shares. |
-| "지금은 가입 요청이 많아요." | The hour's limit on new accounts. Call the operator; do not retry with another address. |
+| "지금은 새 계정을 더 만들 수 없어요." | The hour's limit on new accounts. Call the operator; do not retry with another address. |
 | WAKA's home opens instead of the console | Your address is not on the admin list. Call the operator. |
 | 숫자 shows no 저장 | Fewer than five are in the program. Nothing is wrong: it shows no numbers about four people or fewer. |
 | They cannot sign in | Google, in Safari or Chrome. Do not make a password account to save time. |

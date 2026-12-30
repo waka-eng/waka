@@ -290,7 +290,7 @@ function PasswordForm({
           setFormError(t(locale, err.status === 0 && navigator.onLine === false ? "loginNetworkError" : "signupPressAgain"));
         } else if(err.code === "signup_capacity"||err.code === "signup_busy"){
           if(!admissionOff){setAdmissionReady(false);setAdmissionRevision(v=>v+1);}
-          setFormError(t(locale,"signupCapacity"));
+          setFormError(t(locale,err.code==="signup_busy"?"signupBusy":"signupCapacity"));
         } else if(err.code?.startsWith("signup_")){
           setAdmissionReady(false);setAdmissionRevision(v=>v+1);setFormError(t(locale,"signupVerificationUnavailable"));
         } else {
@@ -751,7 +751,7 @@ function TodaysDoor({ passkeys }: { passkeys: boolean }): JSX.Element {
             {/* APPLE ABOVE GOOGLE: App Review asks that Sign in with Apple be
                 at least as prominent as any other provider (`AppleSignIn.tsx`). */}
             <AppleSignInButton locale={locale} returnTo={returnTo} className="onb-peb onb-peb--apple" needsVerification={appleNeedsVerification(oauthErrorCode)} onUnreached={setUnreached} />
-            {inApp ? null : <GoogleSignInButton locale={locale} returnTo={returnTo} className="onb-peb onb-peb--lit" needsVerification={oauthErrorCode === "signup_verification_required" || oauthErrorCode === "signup_admission_used" || oauthErrorCode === "signup_busy" || oauthErrorCode === "signup_closed"} onUnreached={setUnreached} />}
+            {inApp ? null : <GoogleSignInButton locale={locale} returnTo={returnTo} className="onb-peb onb-peb--lit" needsVerification={oauthErrorCode === "signup_verification_required" || oauthErrorCode === "signup_admission_used" || oauthErrorCode === "signup_closed"} onUnreached={setUnreached} />}
             <Unfolding open={open}>
               <div id="login-panel" role="group" aria-labelledby="login-title" key={`panel-${mode}`} className="onb-unfold-group">
                 {/* A PASSKEY SIGNS IN ON THIS DOOR TOO, whatever the first
