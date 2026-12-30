@@ -14,7 +14,7 @@
  *     folded beside words of the person's own;
  *   - a drawing is never wider than its column.
  *
- * WHAT THIS MOCKS, AND WHY (gate G6): `helpers/archive` mounts the real recorder
+ * WHAT THIS MOCKS, AND WHY (gate G6): `helpers/note-actions` presses into the words, as a person does; `helpers/archive` mounts the real recorder
  * provider as `Home` does; `lib/data` supplies one inspiration at a
  * time; in `lib/api` the reads of a picture's address, a link's card and a
  * recording's words are fixtures, and the rest is the shipped module. jsdom
@@ -28,7 +28,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Archive } from './helpers/archive';
-import { write } from './helpers/write-note';
+import { write } from './helpers/note-actions';
 
 const facts = vi.hoisted(() => ({ row: {} as Record<string, unknown>, heard: 'I liked the shop that lets you stand' as string | null }));
 vi.mock('../src/lib/data', async original => ({ ...await original<typeof import('../src/lib/data')>(),

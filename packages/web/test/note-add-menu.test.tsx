@@ -13,7 +13,7 @@
  * sends it as `{ type: 'file', contentType: 'application/pdf' }` under kind
  * 'note' (there is no 'file' kind).
  *
- * WHAT THIS MOCKS, AND WHY (gate G6): `lib/data` supplies the three layers
+ * WHAT THIS MOCKS, AND WHY (gate G6): `helpers/note-actions` presses into the words, as a person does; `lib/data` supplies the three layers
  * (`helpers/render-home`'s fixtures) and `lib/auth-context` the signed-in
  * viewer — the world renders nothing without one; `lib/api/principles`
  * answers "no principles yet" so the world settles. `lib/api` is spread
@@ -28,7 +28,7 @@
  * the real save rule run. For the saved note, `finalizeAttachment` records the
  * attach-to-this-note write and then never settles.
  */
-import { write } from './helpers/write-note';
+import { write } from './helpers/note-actions';
 import { act } from 'react';
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';

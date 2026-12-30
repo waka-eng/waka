@@ -75,7 +75,7 @@
  * `Home` now (L12), so the archive is mounted with the real
  * `useArchiveRecorder` handed to it, as `Home` mounts it.
  */
-import { openNoteActions } from './helpers/note-actions';
+import { openNoteActions, write } from './helpers/note-actions';
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { readFileSync } from "node:fs";
@@ -84,7 +84,6 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Archive } from "./helpers/archive";
-import { write } from "./helpers/write-note";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SRC = resolve(HERE, "../src");

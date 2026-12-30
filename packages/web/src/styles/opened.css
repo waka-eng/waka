@@ -26,7 +26,7 @@
 /* One longer than any phone is read as wide as it can be. */
 .waka-over-one[data-note] .waka-note-picture[data-goes-on] { --least: min(300px, 80vw); }
 .waka-over--note .waka-over-one[data-note] .waka-note-picture { flex: none; position: relative; width: fit-content; margin: 0 auto; }
-.waka-over-one[data-note]:not([data-room]) .waka-note-picture { visibility: hidden; }
+.waka-over-one[data-note]:not([data-has]) .waka-note-picture { visibility: hidden; }
 .waka-over-one[data-note] .waka-note-picture .waka-note-picture-open {
   width: var(--w); height: min(var(--w) / var(--pic-ratio, 1), var(--high)); background: none; box-shadow: none;
   -webkit-mask-image: linear-gradient(to bottom, var(--bg) calc(100% - var(--fade)), transparent); mask-image: linear-gradient(to bottom, var(--bg) calc(100% - var(--fade)), transparent);

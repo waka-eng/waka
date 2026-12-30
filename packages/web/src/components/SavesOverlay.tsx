@@ -139,7 +139,7 @@ export interface SavesBroadcastTabs {
 }
 
 /** How long a picture waits to know its room, and what an older one and a thought of two lines each take of it. */
-const ROOM_WAIT_MS = 1200, ROOM_FOR_WAKA = 290;
+const SPACE_WAIT_MS = 1200, SPACE_FOR_WAKA = 290;
 
 export function SavesOverlay({ cohort, broadcast, canReview, onRelevanceChanged, onArchiveChanged, onNoteEdited, locale, profileId, scope = null, ownerName, title, onNoteOpen, onBack, gesture = null, note: noteAddress, onNoteAddress, viewState, topRequest, onNewSave, onFilm, onCard, onWaka }: {
   /** The person's cohort seats, on their own archive only: an opened inspiration can be put in any cohort or taken out. */
@@ -1228,15 +1228,15 @@ export function SavesOverlay({ cohort, broadcast, canReview, onRelevanceChanged,
   /* THE ROOM A PICTURE HAS is known before it is drawn, and never changes under it: what WAKA has
      to say of it is read beside it, and is given a second; later than that, its room is kept free. */
   const openIs = open?.id ?? null;
-  const [room, setRoom] = useState<{ id: string; has: Has | "late" } | null>(null);
-  const roomRead = useCallback((has: Has | "late") => { if (openIs) setRoom(was => was?.id === openIs ? was : { id: openIs, has }); }, [openIs]);
+  const [space, setSpace] = useState<{ id: string; has: Has | "late" } | null>(null);
+  const spaceRead = useCallback((has: Has | "late") => { if (openIs) setSpace(was => was?.id === openIs ? was : { id: openIs, has }); }, [openIs]);
   useEffect(() => {
     if (!loaded && !stored?.failed) return;
-    const late = window.setTimeout(() => roomRead("late"), ROOM_WAIT_MS);
+    const late = window.setTimeout(() => spaceRead("late"), SPACE_WAIT_MS);
     return () => window.clearTimeout(late);
-  }, [roomRead, loaded, stored?.failed]);
+  }, [spaceRead, loaded, stored?.failed]);
   const article = useRef<HTMLElement>(null), pictured = openPictures.length === 1;
-  const roomIs = loaded && room?.id === open?.id ? room?.has : undefined;
+  const spaceIs = loaded && space?.id === open?.id ? space?.has : undefined;
   const [across, setAcross] = useState(() => window.innerWidth);
   useEffect(() => {
     const turned = () => setAcross(window.innerWidth);
@@ -1247,12 +1247,12 @@ export function SavesOverlay({ cohort, broadcast, canReview, onRelevanceChanged,
      close ones opened leave the picture as it was. */
   useLayoutEffect(() => {
     const page = article.current, picture = page?.querySelector<HTMLElement>(".waka-note-seen > .waka-note-picture");
-    if (!page || !picture || !roomIs || !pictured) return;
+    if (!page || !picture || !spaceIs || !pictured) return;
     page.dataset.measuring = "";
-    const left = picture.getBoundingClientRect().height - (roomIs === "late" ? ROOM_FOR_WAKA : 0);
+    const left = picture.getBoundingClientRect().height - (spaceIs === "late" ? SPACE_FOR_WAKA : 0);
     delete page.dataset.measuring;
     if (left > 0) page.style.setProperty("--held", `${Math.floor(left)}px`);
-  }, [roomIs, pictured, across, openIs]);
+  }, [spaceIs, pictured, across, openIs]);
   const page = useRef<HTMLTextAreaElement>(null);
   const pageWords = !open ? "" : resting ? besideAddress(draft) : loaded ? draft : shownPreview(locale, open.preview, open.attachments);
   useFieldGrows(page, pageWords, `${open?.id} ${loaded} ${stored?.failed} ${dictation.active}`);
@@ -1737,7 +1737,7 @@ export function SavesOverlay({ cohort, broadcast, canReview, onRelevanceChanged,
 
                DELETE IS ONE PRESS, and a month in Trash (`eraseOpen`). It used
                to ask first, because it could not be taken back; it can now. */}
-            <article key={open.id} ref={article} className="waka-over-one" data-note={open.id} data-brief={brief ? "" : undefined} data-room={roomIs} data-beside={open.attachments.some(item => item.type === "image") ? "" : undefined}>
+            <article key={open.id} ref={article} className="waka-over-one" data-note={open.id} data-brief={brief ? "" : undefined} data-has={spaceIs} data-beside={open.attachments.some(item => item.type === "image") ? "" : undefined}>
               {/* ═══ THE SAME PAGE A NEW NOTE IS ═════════════════════════════
                   Founder: "when clicking on a saved inspiration, it should go
                   to the same exact UI as when I'm creating a new inspiration
@@ -1840,7 +1840,7 @@ export function SavesOverlay({ cohort, broadcast, canReview, onRelevanceChanged,
                     readings it feeds (`SaveBecame`). Its saves open in place
                     only while no unsaved word could be left behind. Its reads
                     begin with the press; it stands once the words do. */}
-                {!stored?.failed ? <SaveBecame key={`became-${open.id}`} onSaid={setWakaSays} onRead={roomRead} stands={loaded} id={open.id} profileId={profileId ?? null} locale={locale}
+                {!stored?.failed ? <SaveBecame key={`became-${open.id}`} onSaid={setWakaSays} onRead={spaceRead} stands={loaded} id={open.id} profileId={profileId ?? null} locale={locale}
                   onAsk={onWaka?.ask ? (sentence, asks) => onWaka.ask?.({ id: open.id, text: (stored?.text ?? "").trim(), sentence, asks }) : undefined}
                   onOpen={saving || draft.trim() !== (stored?.text ?? "").trim() ? undefined : toConnected} /> : null}
                 </div>

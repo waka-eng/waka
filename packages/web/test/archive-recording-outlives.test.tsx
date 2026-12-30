@@ -29,8 +29,7 @@
  * `helpers/canvas-stub` stands in for drawing (jsdom has no 2D context) and
  * `helpers/render-home` for the mount and the frame loop.
  */
-import { write } from "./helpers/write-note";
-import { openNoteActions } from './helpers/note-actions';
+import { openNoteActions, write } from './helpers/note-actions';
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { useNavigate } from "react-router-dom";

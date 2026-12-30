@@ -25,13 +25,12 @@
  * `Home` now (L12), so the archive is mounted with the real
  * `useArchiveRecorder` handed to it, as `Home` mounts it.
  */
-import { openNoteActions } from './helpers/note-actions';
+import { openNoteActions, write } from './helpers/note-actions';
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { Archive } from "./helpers/archive";
-import { write } from "./helpers/write-note";
 
 const LONG = Array.from({ length: 40 }, (_, i) => `line ${String(i).padStart(2, "0")} of a long thought.`).join(" ").slice(0, 1000);
 const state = vi.hoisted(() => ({

@@ -35,7 +35,6 @@ const PEBBLE_CARDS = [
   ".waka-line-save",
   ".chat-save-card",
   ".chat-ask",
-  "button.waka-became-ask",
   ".waka-settings-row",
   ".waka-add-row",
   ".waka-note-picture-open",

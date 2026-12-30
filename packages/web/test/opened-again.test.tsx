@@ -9,7 +9,8 @@
  * WHAT THIS MOCKS, AND WHY (gate G6). `lib/data` is where the archive's rows
  * enter it, as in `save-became.test.tsx`. In `lib/api` the two reads of what a
  * save became and the write of its words (`fetchSaveReaction`,
- * `fetchCloseSaves`, `updateInspiration`) are HTTP; the rest is spread through.
+ * `fetchCloseSaves`, `updateInspiration`) are HTTP; the rest is spread through. `helpers/archive`
+ * plays `Home`'s part, with the real recorder provider.
  */
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
