@@ -1,5 +1,5 @@
 {
-  "id": "140f5574-a337-4083-a057-d68f41fbdc53",
+  "id": "c6486e35-c03b-469e-b40c-d6b57f2cceda",
   "prevId": "222a7765-a159-4111-897a-768f5907f833",
   "version": "7",
   "dialect": "postgresql",
@@ -10212,7 +10212,16 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "hunches_profile_id_id_unique": {
+          "name": "hunches_profile_id_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "profile_id",
+            "id"
+          ]
+        }
+      },
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
@@ -12986,12 +12995,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
-        },
-        "taken_back_at": {
-          "name": "taken_back_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
         },
         "created_at": {
           "name": "created_at",
@@ -17198,13 +17201,25 @@
           "name": "top_of_mind_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "entry_id": {
           "name": "entry_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
+        },
+        "signal_id": {
+          "name": "signal_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "hunch_id": {
+          "name": "hunch_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
         },
         "body_revision": {
           "name": "body_revision",
@@ -17333,6 +17348,36 @@
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
+        },
+        "line_reactions_signal_fk": {
+          "name": "line_reactions_signal_fk",
+          "tableFrom": "line_reactions",
+          "tableTo": "signals",
+          "columnsFrom": [
+            "profile_id",
+            "signal_id"
+          ],
+          "columnsTo": [
+            "profile_id",
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "line_reactions_hunch_fk": {
+          "name": "line_reactions_hunch_fk",
+          "tableFrom": "line_reactions",
+          "tableTo": "hunches",
+          "columnsFrom": [
+            "profile_id",
+            "hunch_id"
+          ],
+          "columnsTo": [
+            "profile_id",
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -17343,10 +17388,28 @@
           "columns": [
             "entry_id"
           ]
+        },
+        "line_reactions_signal_unique": {
+          "name": "line_reactions_signal_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "signal_id"
+          ]
+        },
+        "line_reactions_hunch_unique": {
+          "name": "line_reactions_hunch_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "hunch_id"
+          ]
         }
       },
       "policies": {},
       "checkConstraints": {
+        "line_reactions_of_one_check": {
+          "name": "line_reactions_of_one_check",
+          "value": "num_nonnulls(\"line_reactions\".\"entry_id\", \"line_reactions\".\"signal_id\", \"line_reactions\".\"hunch_id\") = 1 AND (\"line_reactions\".\"entry_id\" IS NULL) = (\"line_reactions\".\"top_of_mind_id\" IS NULL)"
+        },
         "line_reactions_kind_check": {
           "name": "line_reactions_kind_check",
           "value": "\"line_reactions\".\"kind\" IN ('moved', 'me', 'try', 'think', 'no')"
