@@ -122,6 +122,7 @@ import { InspirationSearch } from '../components/InspirationSearch';
 
 import { useDismissAway } from "../lib/dismiss";
 import { isEditableTarget } from "../lib/surface-input";
+import { useJustStart, wordsAreComing } from "../lib/just-start";
 import { plainListText } from "../lib/pasted-list";
 import { profileStorageKey, readProfileText, writeProfileText, type ProfileStorageScope } from "../lib/profile-storage";
 import { dropOldTyped, keepTyped, readTyped, typedOfSave } from "../lib/typed-answers";
@@ -6957,7 +6958,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   useEffect(() => {
     if (!mouthOpen) return;
     const el = mouthFieldRef.current;
-    if (!el) return;
+    if (!el || wordsAreComing()) return;
     el.focus();
     const end = el.value.length;
     el.setSelectionRange(end, end);
@@ -9871,6 +9872,15 @@ const RETRY_READ_LIMIT_MS = 20_000;
     refuse: () => { if (atTheList || atPrinciples) leaveOpen(); setCharSay(say('worldDropWhileSaving')); },
   };
   useEffect(() => { if (!takesDrop) { attention.current.held = null; setDropOver(false); } }, [takesDrop]);
+  /* AT A DESK A LETTER BEGINS A NOTE (2026-12-30, `lib/just-start`): a page of
+     its own, as the picture button and the microphone open; a draft begun
+     before is set aside and comes back when this one is done. */
+  useJustStart({
+    here: takesDrop && homeChromeShown && !backgroundHidden && !settingsUp && composerDraft.ready, busy: preparingInspiration,
+    begin: () => { setCharSay(''); freshNoteFromHome(); startNewInspiration(); return draftRef.current; },
+    onWords: words => { draftRef.current = words; setDraft(words); },
+    onFind: () => openSeekRef.current(), label: say('worldBarKeepThought'),
+  });
   /* Going through the rest of theirs, while the server says it is. (Eyes down
      for "I'll read it first" was tried: 3px, and nobody would see it.) */
   const seeking = keptMoment?.kind === 'looking' && keptMoment.at === 'comparing';
