@@ -10,7 +10,9 @@
  * words say it, or they answer the question so, and stops counting when they take it back.
  *
  * Two days are 48 hours: where a person's midnight falls is not known here, and an hour
- * too long costs nothing. Read from what is there and stored nowhere, so it is over by
+ * too long costs nothing. They are counted from when a save was made: one of last week, edited today into
+ * such words, does not count (known, 2026-12-30). A save keeps no time of its words' last change, and
+ * `updated_at` moves also when a save is edited in some other way or brought back after a delete. Read from what is there and stored nowhere, so it is over by
  * itself, and deleting the words ends it. Whose words, and why, are never in an answer.
  */
 import { and, asc, eq, gt, inArray, isNull, sql } from "drizzle-orm";

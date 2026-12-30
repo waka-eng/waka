@@ -5469,6 +5469,17 @@ looks at the clipboard only when it is pressed. **The mark is a sheet coming off
 board with two lines read as a page once it stood without its word. More keeps 붙여 넣기 too, where the mark has its
 word. **Look next** at an iPhone, which shows its own 붙여넣기 over it once before it gives the copy.
 
+### Law 7, again: what comes after the "but" (2026-12-30)
+
+Asked whether it is one thing or being alive at all, somebody wrote "everyone thinks it's about my job but
+it isn't", and the talk heard "job" and gave tasks again. A named word is not an answer: what other people
+take it for is theirs, and where a sentence turns, what comes after decides (`namesTheThing`). Not sure is
+not answered, so the talk stays careful. **Look next** wherever a word is looked for in what somebody
+wrote: who says it, and does the sentence turn after it.
+
+The same day: home, still for two days, could open on "오늘 저녁 8시에 알람 하나만 맞춰요.", which Korean writes as
+a statement. On those days a line that gives them something to do stands aside (`tellsToDo`).
+
 ### Every press is answered, again: ten pictures, and not a word (2026-12-30)
 
 January 10 walked line by line by five made-up people. "오늘 찍은 것 열 개를 한 번에 넣어 보세요": the three
