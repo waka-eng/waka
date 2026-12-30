@@ -109,7 +109,6 @@ export function ListReader({
   cards: initialCards,
   locale,
   initialItemId = null,
-  archivedOnly = false,
   endTitle,
   onReach,
   onEmpty,
@@ -118,10 +117,8 @@ export function ListReader({
   scope: ProfileStorageScope;
   cards: readonly BroadcastReviewCard[];
   locale: SupportedLocale;
-  /** Optional item id to start on (e.g. from the center character or Shared/Archived tab). */
+  /** Optional item id to start on (e.g. from the center character). */
   initialItemId?: string | null;
-  /** True when reviewing already-passed Archived items (hides Pass). */
-  archivedOnly?: boolean;
   /** Override ending copy when queue completes (`listOneEndTitle` by default). */
   endTitle?: string;
   /** Called once per `listId` the first time a card from that list is shown. */
@@ -386,17 +383,15 @@ export function ListReader({
                 >
                   {say("listAddNote")}
                 </button>
-                {!archivedOnly ? (
-                  <button
-                    type="button"
-                    className="waka-bl-pass-btn"
-                    data-act="pass-item"
-                    disabled={isBusy}
-                    onClick={() => void handlePass(currentItem)}
-                  >
-                    {say("listPassItem")}
-                  </button>
-                ) : null}
+                <button
+                  type="button"
+                  className="waka-bl-pass-btn"
+                  data-act="pass-item"
+                  disabled={isBusy}
+                  onClick={() => void handlePass(currentItem)}
+                >
+                  {say("listPassItem")}
+                </button>
               </div>
             )}
           </article>

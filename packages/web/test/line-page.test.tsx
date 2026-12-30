@@ -178,6 +178,13 @@ describe('the thought, what it came from, then one question', () => {
     expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{ \.waka-over--line :is\([^)]*waka-line-theirs[^)]*waka-lit[^)]*waka-line-said\) \{ animation: none; \} \}/);
   });
 
+  /* Past thoughts and the first screens stand on these: rewriting this page took them away once (2026-12-30). */
+  it('leaves the light, the line down and the day of a row to the pages that still draw them', () => {
+    const css = source('styles/claims.css');
+    expect(css).toMatch(/\n\.waka-line-light \{ flex: none;[^}]*radial-gradient/); expect(css).toMatch(/\n\.waka-line-stem \{ flex: none; width: 1px;/);
+    expect(css, 'a card\'s own layout reached every row').not.toMatch(/\n\.waka-line-from > \.waka-line-day \{/);
+  });
+
   it('comes in its light once, when it was opened, not when it is come back to', async () => {
     await draw({}, { arrives: true }); expect($('.waka-over--line')!.dataset.arrives).toBe('');
     await act(async () => root.unmount()); root = createRoot(host);

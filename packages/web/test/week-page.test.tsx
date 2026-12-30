@@ -155,7 +155,8 @@ it('/week redirects straight into the program page (no tabs, no save bar, no cre
   expect(host.querySelector('h1')?.textContent).toBe('SNUTI 2027');
   expect(host.querySelector('[data-now-talk="m-1"]')?.textContent).toContain('첫 talk: Founders');
   expect(host.querySelector('[data-your-week-door]')).toBeNull(); // hidden when nothing to show yet
-  expect(host.querySelector('[data-list-summary="list-1"]')).not.toBeNull();
+  /* The same lines are in one place only: the row leads there, at its session. */
+  expect(host.querySelector('[data-list-summary="list-1"]')?.getAttribute('href')).toBe('/?open=saves&list=list-1');
   expect(host.querySelector('[data-talks] [data-moment="m-2"]')).not.toBeNull();
   expect(host.querySelector('[data-act="open-people"]')?.textContent).toBe('사람들');
 });
