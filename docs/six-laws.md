@@ -6236,7 +6236,7 @@ under one guess: one judged hard while the other is edited.
 ### Law 2 and Law 1, again: a failure costs no words (2026-12-30)
 
 No founder words. Every field in the app was tried against a server that answers 500 once. Most
-keep the words, say so, and send again. Four did not.
+keep the words, say so, and send again. Four did not, and one lost words on a success.
 
 - **An answer that failed after they had gone on.** The words were on the device and home said
   nothing. They are back in the field, never over another answer begun since. Held by `pair-to-find`.
@@ -6247,6 +6247,9 @@ keep the words, say so, and send again. Four did not.
   `reading-details`.
 - **The line other people see, changed on another device.** What was typed was replaced by that one.
   Both are there now; Cancel takes the other. Held by `people-line`, `people-pair`.
+
+- **Letters typed while a message to a person was on its way** went with it. They stay
+  (`lib/typed-since`). Held by `people-talk`.
 
 **The class: a failure may change what the page says, never what the person typed.** Where to look
 next: any `catch` that reads the page again, and any field emptied before the answer is in.
