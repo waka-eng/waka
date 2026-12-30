@@ -100,6 +100,7 @@ says nothing about how good the lines are; January 10 does.
 - [ ] **한 사람의 한 달 한도**: 지금은 1달러. 많이 저장하는 사람은 먼저 멈춰요. 3달러를 권해요.
 - [ ] **AI 회사 계정의 1분 한도와 한 달 한도**: 그 회사 설정 화면에서만 보여요. 우리 한도를 올려도 여기가 낮으면 똑같이 멈춰요.
 - [ ] **데이터베이스가 한 번에 받는 연결 수**: 호스팅 화면에서만 보여요. 23일 전에 적어 두세요.
+- [ ] **호스팅 회사가 한 번에 받아 주는 사람 수**: 1월 7일에 다시 보세요. 아직 낮으면 Google과 Apple 로그인이 알아서 다시 시도하게 고쳐야 해요. 지금은 흰 화면에 영어 한 줄이 나오면 10분 안에 새로고침하면 이어져요.
 - [ ] **`WAKA_TRUSTED_PROXY_HOPS`는 비워 두세요.** 1로 넣으면 같은 와이파이의 모두가 한 사람으로 세어져요. 한 명이 비밀번호를 여러 번 틀리면 옆 사람도 못 들어와요.
 - [ ] **링크는 우리 사람들에게만.** 새어 나가면 7일에 180명까지 가입할 수 있고, 링크 하나만 닫는 방법은 아직 없어요. 프로그램 기능을 통째로 꺼야 해요.
 - [ ] **배포**: 이 변경에는 데이터베이스 변경이 하나 들어 있어요. 23일보다 며칠 먼저 배포하고, 링크로 한 명 가입해 보세요.
@@ -206,6 +207,24 @@ those it waits too, and nothing on home says so.
 **What no alert will tell you.** A phone that never reaches the server (venue
 wifi) is invisible to us, and so is a queue no worker is looking at. That is
 why the organizer saves on their own phone before every moment.
+
+**When Google or Apple sign-in ends on a page of raw text.** When more people
+come at once than the host runs for us, it turns the way back from Google or
+Apple away itself. The person sees a short line in English on a white page,
+nothing of WAKA. Our code did not run and what Google or Apple sent back is
+not used up: **reloading that page within ten minutes finishes the sign-in.**
+After ten minutes, open WAKA and press the button again. Nothing of theirs is
+lost. No alert says it happened.
+
+Say this when somebody shows you that page:
+
+> 이 화면을 한 번 새로고침해 주세요. 그러면 이어서 들어가져요.
+
+*Reload this page once. It carries on from there.*
+
+We leave it so while the host's limit is being raised. If the limit is still
+low after January 7, the page gets a small helper that reloads by itself, for
+the sign-in addresses only.
 
 ## The fallback
 
