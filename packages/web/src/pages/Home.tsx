@@ -1568,7 +1568,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   /** What WAKA says it will do about the press just made, or that it did not arrive. */
   const [feltSays, setFeltSays] = useState<{ body: string; key: MessageKey } | null>(null);
   /** The words they gave a face to while this bubble stood. It is not `feltSays`: WAKA's line may go, and the bubble does not. */
-  const [feltHeld, setFeltHeld] = useState<string | null>(null);
+  const [feltPressed, setFeltPressed] = useState<string | null>(null);
   const feltStays = useRef(false);
   /* WHAT THEY FELT AT THE REST OF WHAT IT SAID, and what of it stands near (`lib/felt-near`): with the reading, or before there is one with the guess. */
   const [feltFirst, setFeltFirst] = useState<{ profileId: string; felt: ApiFelt | null } | null>(null);
@@ -2797,7 +2797,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     };
     arm();
     return () => window.clearTimeout(timer);
-  }, [companionPrompt, promptChoice, atNowView, reviewing, picturing, promptScope, setCharSay, feltHeld]);
+  }, [companionPrompt, promptChoice, atNowView, reviewing, picturing, promptScope, setCharSay, feltPressed]);
 
   /** What is being made right now, if anything — the bar becomes that page's own (see the dock). */
   const making: 'inspiration' | 'talk' | null = viewNavigation.view?.compose ? 'inspiration'
@@ -7533,9 +7533,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
     : companionPrompt === 'pair' && pairGame?.picked ? feltKept({ id: pairGame.pair.own.id, line: pairGame.pair.pair.why }) : null;
   const feltOf = (row: { body: string; reaction?: LineReaction | null }) => feltHere.of(row.body, row.reaction);
   const feltNow = feelable ? feltOf(feelable) : null;
-  feltStays.current = Boolean(feelable && feltNow && feltHeld === feelable.body);
+  feltStays.current = Boolean(feelable && feltNow && feltPressed === feelable.body);
   const feelableWords = feelable?.body ?? null;
-  useEffect(() => { setFeltHeld(held => held === feelableWords ? held : null); }, [feelableWords]);
+  useEffect(() => { setFeltPressed(held => held === feelableWords ? held : null); }, [feelableWords]);
   useReactionDay(!leadAway && atNowView ? feelable?.id ?? null : null, feltNow);
   const [underWaka, setUnderWaka] = useState<HTMLElement | null>(null);
   /** The five are named until they have pressed one on two different days. */
@@ -7547,7 +7547,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
      One given on another day is not said at all, unless it is what they are looking at. */
   const feltNo = standingAsAgent ? '' : feltHere.noes.join('\u0000'), feltShown = useRef(new Set<string>());
   if (feelable) feltShown.current.add(feelable.body);
-  useEffect(() => { if (leadAway) { setFeltSays(null); setFeltHeld(null); feltShown.current.clear(); }
+  useEffect(() => { if (leadAway) { setFeltSays(null); setFeltPressed(null); feltShown.current.clear(); }
     if (feltNo) for (const words of feltNo.split('\u0000')) if (!feltShown.current.has(words) && !refusedWords.includes(words)) refuseFelt(words, true); }, [leadAway, feltNo, refuseFelt, refusedWords]);
   /* A NO TO A PRINCIPLE OF THEIRS IS ACTED ON WHEN THEY HAVE LEFT IT, and not before: until then a press takes it back
      and nothing has happened. Left with the page closed, it is acted on the next time home is opened. */
@@ -7563,7 +7563,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const giveFeeling = (kind: LineReactionKind | null) => {
     if (!feelable) return;
     feltHere.give(feelable, kind);
-    setFeltHeld(kind ? feelable.body : null);
+    setFeltPressed(kind ? feelable.body : null);
     setFeltSays(kind ? { body: feelable.body, key: saysOf(kind, feelable.of) ?? FELT[kind].says } : null);
     feel('light');
     if (kind) {
