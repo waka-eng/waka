@@ -2317,6 +2317,11 @@ places and 4 to 6 with eight.
   it stops for the day at half a dollar, counted at the most each can cost (a cent for a reading). An
   outage's refusals (429, 5xx) are given up with the uncertain requests, or they would fill the limit
   of three and the reading would be paid for and lost. Any other refusal stays.
+- The same sweep writes out recordings that met a voice model that was gone (`transcription_http_404`,
+  `_410`), up to 60 days back, once each, by the door of the person's own "try again". Not one that was
+  deleted or left out of memory, nor one whose words they gave. At most five of one person a day, half
+  of their daily hour of sound, inside the same half dollar (four cents each). Such a save is old: it
+  gets no line back and asks for no new guess, as nothing older than a day does when it is read.
 
 So a request for a vector may be paid twice. **A line may not**: `react_to_save`, the chat's reply and
 the top of mind are never brought back by it. A chat's words, a save's why and the introduction themes

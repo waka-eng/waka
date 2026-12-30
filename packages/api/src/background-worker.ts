@@ -35,7 +35,8 @@ import {eraseAccount} from './lib/account-erasure.js';
 import {getDb} from './lib/db.js';
 import {peopleSettingsProblem} from './lib/people-base.js';
 import {sql} from 'drizzle-orm';
-import {reconcileLegacyDerivationFailures,bringBackUnread} from './lib/job-failure-recovery.js';
+import {reconcileLegacyDerivationFailures} from './lib/job-failure-recovery.js';
+import {bringBackUnread} from './lib/unread-sweep.js';
 import {deliverTerminalJobNotices} from './lib/job-failure-notices.js';
 import {recordOperationalFault,recordDailySweep} from './lib/operational-fault.js';
 

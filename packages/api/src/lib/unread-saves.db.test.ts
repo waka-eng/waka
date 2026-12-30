@@ -1,6 +1,7 @@
 /** WHAT THIS MOCKS, AND WHY (gate G6): global `fetch` accepts only the fixed
  * OpenRouter embedding endpoint and returns synthetic vectors, and
- * `ModelProvider` gives one grounded statement. The queue, its settlement, the
+ * `ModelProvider` gives one grounded statement; what a recording says is given
+ * by `heard`, so no sound is stored or sent. The queue, its settlement, the
  * locks, the ledger of requests and the daily sweep are the real ones. */
 import { randomUUID } from 'node:crypto';
 import postgres from 'postgres';
@@ -9,14 +10,15 @@ import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.
 import { getDb } from './db.js';
 import { drainBackgroundJobs, enqueueDeriveSignals, settleAbandonedExhaustedLeases } from './queue.js';
 import { createReviewSession } from './review-sessions.js';
-import { bringBackUnread } from './job-failure-recovery.js';
+import { bringBackUnread } from './unread-sweep.js';
 import { whileBusy } from './while-busy.js';
 import { EMBEDDING_2_SPACE } from './embedding-2-space.js';
 import { EMBEDDING_2_CANDIDATE_POLICY } from './embedding-policy.js';
 import { setDefaultModelProviderForTests, type ModelProvider } from './model-provider.js';
 
+vi.mock('./audio-enrichment.js', () => ({ enrichAudioAttachment: () => heard() }));
 let t: TestDatabase;
-const originalUrl = process.env.DB_CONNECTION_URL!, asked = vi.fn<typeof fetch>(), reacted = vi.fn(), judged = vi.fn(), extracted = vi.fn(), text = 'A little room for something unplanned.';
+const originalUrl = process.env.DB_CONNECTION_URL!, asked = vi.fn<typeof fetch>(), reacted = vi.fn(), judged = vi.fn(), extracted = vi.fn(), heard = vi.fn(), text = 'A little room for something unplanned.';
 const answer = async () => Response.json({ model: EMBEDDING_2_SPACE.wireModel, data: [{ index: 0, embedding: [1, ...Array<number>(767).fill(0)] }] });
 const draws = (statement: string) => ({ statements: [{ statement, quote: text, reason: null, relatedEvidence: [] }], category: null });
 beforeAll(async () => {
@@ -28,7 +30,7 @@ beforeEach(async () => {
   vi.stubEnv('OPENROUTER_API_KEY', 'SYNTHETIC_EMBEDDING_TEST_CREDENTIAL'); vi.stubEnv('WAKA_BACKGROUND_JOB_AUTODRAIN', '0'); vi.stubEnv('WAKA_DB_POOL_MAX', '1');
   asked.mockReset(); asked.mockImplementation(async url => { if (!String(url).endsWith('/embeddings')) throw Error('Unexpected request'); return answer(); });
   vi.stubGlobal('fetch', asked);
-  judged.mockReset(); judged.mockResolvedValue({ relation: 'independent' }); reacted.mockReset(); extracted.mockReset();
+  judged.mockReset(); judged.mockResolvedValue({ relation: 'independent' }); reacted.mockReset(); extracted.mockReset(); heard.mockReset();
   extracted.mockImplementation(async () => draws('I leave room to reconsider plans.'));
   setDefaultModelProviderForTests({ name: 'synthetic', reactToSave: reacted, judgeSignalMatch: judged, extractSignalCandidates: extracted,
     deriveReviewAnswer: async (input: { discover: boolean; answer: string }) => ({ assessments: [], statements: input.discover ? [{ statement: 'I leave room to reconsider plans.', quote: input.answer }] : [] }) } as unknown as ModelProvider);
@@ -235,6 +237,53 @@ it('counts a save and its place in the index together: three days, then no more'
     await t.sql`UPDATE background_jobs SET updated_at=now() WHERE status='failed'`;
   }
   expect(days).toEqual([1, 2, 3]); expect((await job(save.jobId))!.status).toBe('failed');
+}, 40_000);
+
+/** A recording of their own that met a voice model that was gone, as production has them. */
+async function recorded(profileId: string, change: Record<string, unknown> = {}, daysAgo = 20) {
+  const [source] = await t.sql`INSERT INTO inspirations(profile_id,text,created_at) VALUES(${profileId},'',now()-${daysAgo}*interval '1 day') RETURNING id`;
+  const [file] = await t.sql`INSERT INTO attachments(profile_id,inspiration_id,type,url,s3_key,content_type,enrichment_status,enrichment_error_reason,created_at)
+    VALUES(${profileId},${source!.id},'audio','',${'attachments/' + randomUUID() + '.webm'},'audio/webm','unavailable','transcription_http_404',now()-${daysAgo}*interval '1 day') RETURNING id`;
+  if (Object.keys(change).length) await t.sql`UPDATE attachments SET ${t.sql(change)} WHERE id=${file!.id}`;
+  return { id: file!.id as string, sourceId: source!.id as string };
+}
+const recording = async (id: string) => (await t.sql`SELECT a.enrichment_status::text status, j.status::text job FROM attachments a LEFT JOIN background_jobs j ON j.idempotency_key='enrich_attachment:'||a.id::text WHERE a.id=${id}`)[0];
+
+it('writes out a recording that met a voice model that was gone, once, and says nothing new about it', async () => {
+  const { profileId } = await saved(); await t.sql`UPDATE background_jobs SET status='succeeded', completed_version=request_version`;
+  const lost = await recorded(profileId), gone410 = await recorded(profileId, { enrichment_error_reason: 'transcription_http_410' }, 21);
+  const left = [await recorded(profileId, { transcript_correction: 'My own words.' }), await recorded(profileId, { enrichment_error_reason: 'transcription_http_400' }),
+    await recorded(profileId, { enrichment_error_reason: 'audio_no_speech' }), await recorded(profileId, {}, 61), await recorded(profileId)];
+  await t.sql`UPDATE inspirations SET memory_excluded_at=now() WHERE id=${left[4]!.sourceId}`;
+  expect(await bringBackUnread(getDb())).toBe(2); expect(await bringBackUnread(getDb())).toBe(0);
+  expect([await recording(lost.id), await recording(gone410.id)]).toEqual([{ status: 'pending', job: 'pending' }, { status: 'pending', job: 'pending' }]);
+  for (const row of left) expect(await recording(row.id)).toEqual({ status: 'unavailable', job: null });
+  heard.mockResolvedValueOnce({ status: 'ready', kind: 'audio_transcription', reason: null, text }).mockResolvedValueOnce({ status: 'unavailable', reason: 'transcription_http_404' });
+  expect(await read('enrich_attachment')).toMatchObject({ succeeded: 1 }); expect(await read('enrich_attachment')).toMatchObject({ succeeded: 1 });
+  expect((await recording(lost.id))!.status).toBe('ready');
+  const asks = (await t.sql`SELECT DISTINCT type::text FROM background_jobs WHERE status='pending'`).map(row => row.type);
+  expect(asks).toContain('derive_signals'); expect(asks).not.toContain('react_to_save'); expect(asks).not.toContain('generate_hunch');
+  await t.sql`UPDATE background_jobs SET status='succeeded', completed_version=request_version WHERE status='pending'`;
+  for (const n of [1, 2]) expect(await bringBackUnread(getDb(), day(n))).toBe(0); // Gone again: told, not tried for ever.
+}, 40_000);
+
+it('tries a recording another day only when nobody answered, three days at most', async () => {
+  const { profileId } = await saved(); await t.sql`UPDATE background_jobs SET status='succeeded', completed_version=request_version`;
+  const lost = await recorded(profileId); heard.mockResolvedValue({ status: 'failed', reason: 'transcription_http_503' });
+  for (const n of [1, 2, 3, 4]) {
+    expect(await bringBackUnread(getDb(), day(n)), `day ${n}`).toBe(n < 4 ? 1 : 0);
+    if (n < 4) { expect(await read('enrich_attachment', day(n))).toMatchObject({ failed: 1 }); expect(heard).toHaveBeenCalledTimes(n); }
+  }
+  expect((await recording(lost.id))!.status).toBe('failed');
+}, 40_000);
+
+it('takes at most five recordings of one person a day, inside the same money', async () => {
+  const { profileId } = await saved(), other = await saved(); await t.sql`UPDATE background_jobs SET status='succeeded', completed_version=request_version`;
+  for (let n = 0; n < 7; n++) await recorded(profileId, {}, 10 + n);
+  await recorded(other.profileId, {}, 30);
+  expect(await bringBackUnread(getDb(), new Date(), 130_000)).toBe(3); expect(await bringBackUnread(getDb(), new Date(), 130_000)).toBe(0);
+  expect(await bringBackUnread(getDb())).toBe(3); // Two more of theirs, and the other person's.
+  expect((await t.sql`SELECT count(*)::int n FROM background_jobs WHERE type='enrich_attachment' AND status='pending' AND profile_id=${profileId}`)[0]!.n).toBe(5);
 }, 40_000);
 
 it('waits only for a held row, and only so often', async () => {

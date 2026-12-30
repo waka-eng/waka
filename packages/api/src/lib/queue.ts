@@ -1814,10 +1814,11 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
          was nothing to read yet. Once its reading is ready, it asks, keyed by
          the save as the capture would have been, while no reading is live. */
       if (enrichment.status === 'ready') {
-        const [owner] = await getDb().select({ source: inspirations.source, text: inspirations.text }).from(inspirations)
+        const [owner] = await getDb().select({ source: inspirations.source, text: inspirations.text, at: inspirations.createdAt }).from(inspirations)
           .where(and(eq(inspirations.id, payload.inspirationId), eq(inspirations.profileId, job.profileId))).limit(1);
         // Only a save with no typed words: a typed save already asked at capture.
-        if (owner?.source === 'app' && !owner.text.trim()) await enqueueHunchAfterEnrichment(job.profileId, payload.inspirationId);
+        // And only one of the last day, as for its line: an old one read at last is old.
+        if (owner?.source === 'app' && !owner.text.trim() && owner.at.getTime() > Date.now() - SAVE_REACTION_READ_WAIT_MS) await enqueueHunchAfterEnrichment(job.profileId, payload.inspirationId);
       }
 
       // The enrichment writer already committed scope-correct derivation
