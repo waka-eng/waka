@@ -76,15 +76,17 @@ export function ReadingBubbleText({ text, old, locale, row, page, onWhole, still
  * A sentence about the person that waits for their answer ("Is this you?",
  * `PrincipleQuestion`; a reading in a sitting, `ClaimSlip`; the week's line,
  * `WeekSaid`). What it came from is at WAKA's left hand, as it is for every
- * line, and the answers stand under WAKA: nothing in the bubble is a press
- * (2026-12-30; the sentence itself was one, with a mark at its end).
+ * line, and the answers stand under WAKA. A press on the words goes there too, as
+ * home's do, unmarked (2026-12-30: the sentence was a button with a mark at its end).
  */
 export function AskWords({ text, locale, from }: { text: string; locale: SupportedLocale; from?: () => void }) {
   return <>
-    <span className="jar-char-bubble-reading waka-ask-words" lang={textLang(text)}>{text}</span>
+    <span className="jar-char-bubble-reading waka-ask-words" lang={textLang(text)} {...wordsOpen(from)}>{text}</span>
     {from ? <FromHand locale={locale} run={from} /> : null}
   </>;
 }
+/** Words being selected are not a press. Its way for a keyboard and a reader is the hand. */
+export const wordsOpen = (from?: () => void) => from ? { 'data-opens': '', onClick: () => { if (!window.getSelection?.()?.toString()) from(); } } : {};
 export const FromHand = ({ locale, run }: { locale: SupportedLocale; run: () => void }) =>
   <Hands left={{ shape: 'from', word: t(locale, 'handFrom'), label: t(locale, 'worldLineOpens'), run }} />;
 

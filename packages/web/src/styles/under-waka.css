@@ -52,15 +52,18 @@
    stands on its far side and the smile, nearly flat, under the bubble. */
 @media (max-height: 500px) and (min-width: 600px) {
   .waka-under.waka-under { --lift: 0px; --smile: 54px; --at: 230px; left: calc(50% + var(--jar-char-x, 0px)); }
-  .waka-hand.waka-hand { left: -132px; top: -68px; }
+  .waka-hand.waka-hand { left: -127px; top: -68px; }
   .waka-hand[data-side="right"] { top: 0; }
   .waka-feel-one { --y: 73px; left: calc(var(--at) + var(--x) * var(--smile) - 26px); }
   .waka-feel-one:is(:nth-child(1), :nth-child(5)) { --y: 66px; }
   .waka-feel-one:is(:nth-child(2), :nth-child(4)) { --y: 71px; }
   .waka-under .waka-feel-says { left: var(--at); top: 86px; }
   .waka-under-acts > .jar-char-bubble-acts { left: var(--at); top: 58px; }
-  .waka-under:has(> .waka-feel) > .waka-under-acts > .jar-char-bubble-acts { top: 84px; }
+  /* MEASURED at 844x390 and 667x375: under the faces it stood half behind the bar. It stands at their end. */
+  .waka-under:has(> .waka-feel) > .waka-under-acts > .jar-char-bubble-acts { left: calc(var(--at) + 2 * var(--smile) + 32px); top: 48px; width: max-content; transform: none; }
 }
+/* MEASURED at 667x375: the way on at the faces' end ran to the window's edge. */
+@media (max-height: 500px) and (min-width: 600px) and (max-width: 719px) { .waka-under.waka-under { --smile: 46px; --at: 218px; } }
 /* MEASURED at 390 and 320 with the text at 200%: 26px words lay over each other, over the hands and the smile. They
    grow to what their places hold; each is named in full to a reader, and WAKA's line under them grows whole. */
 [data-larger] :is(.waka-hand, .waka-feel-one) { font-size: min(var(--t-ui), 15px); }

@@ -2338,8 +2338,8 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
 }
 /* MEASURED at 320x568: the third answer stood alone on a second row, in the fade over the bar. */
 @media (max-width: 359px) { .waka-week-hero .jar-char-bubble-acts { gap: var(--sp-4); } .waka-week-hero .jar-char-bubble-act { padding-inline: var(--sp-10); } }
-/* MEASURED at 844x390: the answers stood in the same fade. */
-@media (max-height: 500px) and (min-width: 600px) { .waka-cohort-week { padding-top: calc(var(--sp-8) + env(safe-area-inset-top)); } }
+/* MEASURED at 844x390: the answers stood in the same fade. The row over them is empty there (its "<" is at the foot). */
+@media (max-height: 500px) and (min-width: 600px) { .waka-cohort-week { padding-top: calc(var(--sp-8) + env(safe-area-inset-top)); } .waka-week-hero { margin-top: calc(-1 * var(--sp-44)); } }
 /* THE BAR ON A PAGE ENDS WHERE THE PAGE ENDS (2026-12-28): the way back at the
    column's start, as on every page, the save at its end, as the past chats'
    door. The pill still hugs its words. It stood on the centre line beside a
@@ -9623,7 +9623,8 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 .waka-held-foot { position: relative; z-index: 1; }
 /* THE QUESTION IN THE CREATURE'S BUBBLE, with the saves it stands on: wide
    enough for two saves side by side, never wider than the column. */
-.waka-held-asks { box-sizing: border-box; max-width: min(100%, 26rem); }
+/* MEASURED at 320x568: as wide as the column, its light was cut square where the page clips. */
+.waka-held-asks { box-sizing: border-box; max-width: min(100% - var(--sp-24), 26rem); }
 /* ═══ A PHONE ON ITS SIDE: WAKA STANDS BESIDE WHAT IT SAYS AND HOLDS ═══
    MEASURED at 844x390 (390x844 upright is untouched): over what it says it
    took 200 of the 300px there are, so a question left it a slice of its
@@ -9644,7 +9645,8 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   /* What can be done stands under the words it is about: in WAKA's column it made that as wide as its three answers,
      and the week's sentence ran to five lines over them (2026-12-30). */
   .waka-ground-hero > .waka-under-flow.waka-under-flow { grid-column: 2; grid-row: 2; justify-self: start; display: flex; align-items: center; gap: var(--sp-8); }
-  .waka-ground-hero > .waka-under-flow.waka-under-flow > .waka-hand { position: static; order: 1; }
+  .waka-ground-hero > .waka-under-flow.waka-under-flow > .waka-hand { position: static; order: 1; flex: none; width: auto; }
+  .waka-ground-hero > .waka-under-flow.waka-under-flow > .jar-char-bubble-acts { flex: none; width: auto; flex-wrap: nowrap; }
   .waka-principles > .waka-held-hero:not(:has(> .waka-ground-bubble)) ~ * { grid-column: 2; grid-row: 1; }
   /* It keeps its place as the list goes by. */
   .waka-principles > .waka-held-hero:not(:has(> .waka-ground-bubble)) > .waka-ground-being { align-self: start; position: sticky; top: calc(var(--being) * -1.5 + var(--sp-40)); }
