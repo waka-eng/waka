@@ -42,7 +42,7 @@ import type { getDb } from './db.js';
 import { databaseConstraint, databaseSqlState } from './error-diagnostics.js';
 import type { SupportedLocale } from './locales.js';
 import { insertHumanProfile } from './new-human-profile.js';
-import { beginSignupCreation, consumeSignupAdmission, SignupAdmissionError, type OAuthSignupFlow, type SignupGrant } from './signup-admission.js';
+import { beginSignupCreation, consumeSignupAdmission, giveBackSignupPlace, SignupAdmissionError, type OAuthSignupFlow, type SignupGrant } from './signup-admission.js';
 
 type Db = ReturnType<typeof getDb>;
 
@@ -198,6 +198,7 @@ export async function resolveProviderAccount(db: Db, identity: ProviderIdentity)
     }
     return { ok: true, ...made, created: true };
   } catch (error) {
+    await giveBackSignupPlace(db, admission, identity.provider);
     if (databaseSqlState(error) === '23505') {
       /* the losing side of a race with the same identity */
       const winner = await bySubject(db, identity);

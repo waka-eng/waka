@@ -32,7 +32,7 @@ import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
 import { z } from "zod";
 
-import {readSignupGrant,beginSignupCreation,consumeSignupAdmission,signupAdmissionResponse,SignupAdmissionError,type SignupGrant} from "../lib/signup-admission.js";
+import {readSignupGrant,beginSignupCreation,consumeSignupAdmission,giveBackSignupPlace,signupAdmissionResponse,SignupAdmissionError,type SignupGrant} from "../lib/signup-admission.js";
 import {insertHumanProfile} from "../lib/new-human-profile.js";
 import { isReservedEmail } from "../lib/first-visit.js";
 import { APPLE_RELAY_REFUSAL, isAppleRelayEmail } from "../lib/apple-sign-in.js";
@@ -261,8 +261,6 @@ export async function signupHandler(c: Context<AuthEnv>): Promise<Response> {
   } catch (error) {
     return signupAdmissionResponse(c, error);
   }
-  // Surface bcrypt failures as 500s.
-  const passwordHash = await hashPassword(password);
 
   // 4. Insert both rows together. ONBOARDING IS NEVER STAMPED HERE (2026-11).
   //    A name at signup used to be the whole of onboarding; onboarding is now
@@ -272,6 +270,7 @@ export async function signupHandler(c: Context<AuthEnv>): Promise<Response> {
   //    already chose one.
   let created: { account: AccountRow; profile: ProfileRow };
   try {
+    const passwordHash = await hashPassword(password);
     created = await db.transaction(async (tx) => {
       await consumeSignupAdmission(tx,admission,'password');
       const [account] = await tx
@@ -292,6 +291,7 @@ export async function signupHandler(c: Context<AuthEnv>): Promise<Response> {
       return { account: account!, profile: sessionProfileRow(profile!) };
     });
   } catch (err) {
+    await giveBackSignupPlace(db,admission,'password');
     // Drizzle wraps the driver error. The email uniqueness race is still a 409.
     const code = databaseSqlState(err);
     if (code === "23505") {

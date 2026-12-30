@@ -28,7 +28,7 @@ person can be both, except during a talk.
 - [ ] **Decide how 150 people make an account.** On `waka.im` only **50 new
       accounts an hour** are let in, for everyone together (`createHour` in
       `packages/api/src/lib/signup-admission.ts`, which allows no more). With the
-      link on a screen, a hundred would be told "지금은 가입 요청이 많아요". Send
+      link on a screen, a hundred would be told "지금은 새 계정을 더 만들 수 없어요". Send
       the link in groups of 40, an hour apart, before the first day, or have the
       founder decide to raise it. Signing in to an existing account is not limited.
 - [ ] The link has been opened **from KakaoTalk, on one iPhone and one Android**: the large

@@ -88,15 +88,19 @@ export function issueSignupNonce(c:Context,flow:SignupFlow){
  const proof={nonce:randomBytes(32).toString('base64url'),expires:Math.floor(Date.now()/1000)+TTL};writeCookie(c,config,'nonce',flow,proof);
  return {nonce:proof.nonce};
 }
-/** ONE AT A TIME, IN TURN (2026-12-29). The count is taken by one person at a
- * time, and whoever arrived in the same moment was turned away at once: a hall
- * that signs up together was told "later" with room to spare. They wait their
- * turn, a second and a half at most, and only then is it busy. Nothing about
- * how many may join changes. */
+/** ONE AT A TIME, IN TURN (2026-12-29), AND A TURN IS SHORT (2026-12-30). The
+ * count is taken by one person at a time. The database is about 60 ms away and
+ * a turn used to be nine trips to it, twice for each person: of 40 people
+ * pressing in the same second, 5 got in. A turn is now one trip (`takePlace`),
+ * they wait for it up to three seconds, and somebody still outside then is
+ * asked for once more by itself, a moment later, each at their own moment
+ * (`beginSignupCreation`). Nothing about how many may join changes. */
+const TURN_MS=3000;
+const isBusy=(error:unknown)=>{const at=error as {code?:string;cause?:{code?:string}};return (at?.code??at?.cause?.code)==='55P03';};
 async function takeTurn(tx:Tx){
- await tx.execute(sql`SET LOCAL statement_timeout='2000ms'`);await tx.execute(sql`SET LOCAL lock_timeout='1500ms'`);
+ await tx.execute(sql`SELECT set_config('statement_timeout',${`${TURN_MS+500}ms`},true),set_config('lock_timeout',${`${TURN_MS}ms`},true)`);
  try{await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${LOCK},0))`);}
- catch(error){const at=error as {code?:string;cause?:{code?:string}};if((at.code??at.cause?.code)==='55P03')throw new SignupAdmissionError('signup_busy',429,1);throw error;}
+ catch(error){if(isBusy(error))throw new SignupAdmissionError('signup_busy',429,3);throw error;}
  await tx.execute(sql`SET LOCAL lock_timeout='100ms'`);
 }
 async function fenced<T>(db:Db,body:(tx:Tx)=>Promise<T>){return db.transaction(async tx=>{
@@ -109,12 +113,36 @@ async function capacity(tx:Tx,config:Ready,flow:SignupFlow,creation=false){
  const l=config.limits,hour=guest?(creation?l.guestCreateHour:l.guestVerifyHour):(creation?l.createHour:l.verifyHour),day=guest?(creation?l.guestCreateDay:l.guestVerifyDay):(creation?l.createDay:l.verifyDay);
  if(!n||n.hour>=hour||n.day>=day)throw new SignupAdmissionError('signup_capacity',429,n&&n.day>=day?86400:3600);
 }
-async function pruneAdmissions(tx:Tx){
- // Bounded expiry pruning, not a new maintenance job. Retain claims well past
- // token validity and the longest capacity window; final challenge_ts and
- // signed nonce expiry also fail closed.
- await tx.execute(sql`DELETE FROM signup_admissions WHERE nonce_hash IN(SELECT nonce_hash FROM signup_admissions WHERE created_at<clock_timestamp()-interval '7 days' ORDER BY created_at LIMIT 500)`);
+// Bounded expiry pruning, not a new maintenance job. Retain claims well past
+// token validity and the longest capacity window; final challenge_ts and
+// signed nonce expiry also fail closed.
+const PRUNE=`DELETE FROM signup_admissions WHERE nonce_hash IN(SELECT nonce_hash FROM signup_admissions WHERE created_at<clock_timestamp()-interval '7 days' ORDER BY created_at LIMIT 500)`;
+async function pruneAdmissions(tx:Tx){await tx.execute(sql.raw(PRUNE));}
+/** THE WHOLE TURN IN ONE TRIP: lock, count, place, and the end of the
+ * transaction travel together, so the lock is held for the work and never for
+ * the travel. Postgres runs such a line of statements as one transaction, and
+ * each of them reads what is true when its own turn comes, so the count is
+ * taken AFTER the lock. A line of statements takes no parameters: everything
+ * in it is ours (a digest this process made, a stage and a flow from a fixed
+ * list, a number), and each is checked again here. */
+async function takePlace(db:Db,grant:Extract<SignupGrant,{kind:'server'}>,flow:SignupFlow):Promise<boolean>{
+ const {stage,limits}=grant.config,id=grant.nonceHash,ceiling=limits.createHour;
+ if(!/^[0-9a-f]{64}$/.test(id)||!['password','google','apple'].includes(flow)||!Number.isSafeInteger(ceiling)||ceiling<1)throw new SignupAdmissionError('signup_closed',503);
+ let answers:unknown;
+ try{answers=await db.execute(sql.raw(`SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
+SET LOCAL statement_timeout='${TURN_MS+500}ms';SET LOCAL lock_timeout='${TURN_MS}ms';
+SELECT pg_advisory_xact_lock(hashtextextended('${LOCK}',0));
+-- Equal digests mark a server reservation in the existing schema. These rows
+-- share the creation ceiling but do not spend Turnstile verify slots.
+INSERT INTO signup_admissions(nonce_hash,token_hash,stage,flow,state,expires_at,creation_started_at)
+ SELECT '${id}','${id}','${stage}','${flow}','creating',clock_timestamp()+interval '5 minutes',clock_timestamp()
+ WHERE (SELECT count(*) FROM signup_admissions WHERE stage='${stage}' AND flow<>'guest' AND creation_started_at>clock_timestamp()-interval '1 hour')<${ceiling}
+ RETURNING nonce_hash;
+${PRUNE}`));}
+ catch(error){if(isBusy(error))throw new SignupAdmissionError('signup_busy',429,3);throw error;}
+ return (answers as unknown[][]).some(rows=>Array.isArray(rows)&&rows.some(row=>(row as {nonce_hash?:string}).nonce_hash===id));
 }
+const aMoment=()=>new Promise<void>(done=>{setTimeout(done,500+Math.random()*3500);});
 /** No provider retry, including uncertain HTTP. Full response shapes come from
  * fake transports in tests; vendor dummy responses cannot bypass field checks. */
 export async function checkTurnstile(config:Ready,token:string,nonce:string,fetcher:typeof fetch=fetch):Promise<'verified'|'rejected'|'unknown'>{
@@ -165,23 +193,21 @@ export function readSignupGrant(c:Context,flow:SignupFlow):SignupGrant|null{
  const proof=unpack(ready,'grant',flow,getCookie(c,cookieName('grant',flow)));if(!proof)throw new SignupAdmissionError('signup_verify_required');
  return {kind:'challenge',config:ready,proof,nonceHash:digest(proof.nonce)};
 }
-/** Reserve before bcrypt. A failed/uncertain creation still uses this slot;
- * the grant cannot buy repeated hashing or recreate an ambiguous account. */
-export async function beginSignupCreation(db:Db,grant:SignupGrant|null,flow:SignupFlow){if(!grant)return;
+/** Reserve before bcrypt. A challenge grant cannot buy repeated hashing or
+ * recreate an ambiguous account: a failed or uncertain creation still uses it.
+ * A server reservation is given back (`giveBackSignupPlace`). In a crowd it
+ * asks a second time by itself, a few seconds spread apart, so 150 people do
+ * not come back in the same one; their form and their sign-in just wait. */
+export async function beginSignupCreation(db:Db,grant:SignupGrant|null,flow:SignupFlow,{pause=aMoment}:{pause?:()=>Promise<void>}={}){if(!grant)return;
+ try{await begin(db,grant,flow);}
+ catch(error){if(!(error instanceof SignupAdmissionError)||error.code!=='signup_busy')throw error;await pause();await begin(db,grant,flow);}
+}
+async function begin(db:Db,grant:SignupGrant,flow:SignupFlow){
+ if(grant.kind==='server'){
+  if(!await takePlace(db,grant,flow))throw new SignupAdmissionError('signup_capacity',429,3600);
+  return;
+ }
  await fenced(db,async tx=>{
-  if(grant.kind==='server'){
-   const [current]=await tx.execute<{starts:number}>(sql`SELECT count(*)::int AS starts FROM signup_admissions
-     WHERE stage=${grant.config.stage} AND flow<>'guest' AND creation_started_at>clock_timestamp()-interval '1 hour'`);
-   if(!current||current.starts>=grant.config.limits.createHour)throw new SignupAdmissionError('signup_capacity',429,3600);
-   await pruneAdmissions(tx);
-   // Equal digests mark a server reservation in the existing schema. These
-   // rows share the creation ceiling but do not spend Turnstile verify slots.
-   const rows=await tx.execute(sql`INSERT INTO signup_admissions(nonce_hash,token_hash,stage,flow,state,expires_at,creation_started_at)
-     VALUES(${grant.nonceHash},${grant.nonceHash},${grant.config.stage},${flow},'creating',clock_timestamp()+interval '5 minutes',clock_timestamp())
-     ON CONFLICT DO NOTHING RETURNING nonce_hash`);
-   if(rows.length!==1)throw new SignupAdmissionError('signup_admission_used');
-   return;
-  }
   await capacity(tx,grant.config,flow,true);
   const rows=await tx.execute(sql`UPDATE signup_admissions SET state='creating',creation_started_at=clock_timestamp() WHERE nonce_hash=${grant.nonceHash} AND stage=${grant.config.stage} AND flow=${flow} AND state=${oauthFlow(flow)?'oauth_bound':'verified'} AND expires_at>clock_timestamp() AND (${oauthFlow(flow)?'oauth':'direct'}<>'oauth' OR (oauth_state_hash=${grant.proof.oauth?digest(grant.proof.oauth.state):null} AND oauth_pkce_hash=${grant.proof.oauth?digest(grant.proof.oauth.pkce):null})) RETURNING nonce_hash`);
   if(rows.length!==1)throw new SignupAdmissionError('signup_admission_used');
@@ -210,10 +236,11 @@ export function readOAuthSignupGrant(c:Context,flow:OAuthSignupFlow,state:string
  if(!proof?.oauth||proof.oauth.state!==mac(ready,'oauth-state',flow,state)||proof.oauth.pkce!==mac(ready,'oauth-pkce',flow,pkce))throw new SignupAdmissionError('signup_verify_required');
  return {kind:'challenge',config:ready,proof,nonceHash:digest(proof.nonce)};
 }
-/** Global capacity lock precedes the admission row and new account/profile locks.
- * No HTTP; consume and identity INSERTs commit or roll back together. */
+/** No HTTP; consume and identity INSERTs commit or roll back together. The
+ * place was counted when it was taken (`beginSignupCreation`), so nothing is
+ * counted here and nobody else is held up: the row itself, still 'creating',
+ * is what one creation alone can turn to 'consumed'. */
 export async function consumeSignupAdmission(tx:Tx,grant:SignupGrant|null,flow:SignupFlow){if(!grant)return;
- await takeTurn(tx);
  const proof=grant.kind==='server'
   ? sql`nonce_hash=token_hash`
   : sql`(${oauthFlow(flow)?'oauth':'direct'}<>'oauth' OR (oauth_state_hash=${grant.proof.oauth?digest(grant.proof.oauth.state):null} AND oauth_pkce_hash=${grant.proof.oauth?digest(grant.proof.oauth.pkce):null}))`;
@@ -244,4 +271,9 @@ export async function restoreSignupAdmission(db:Db,grant:SignupGrant|null,flow:S
  // A server reservation has no human check to keep: give its slot back.
  if(grant.kind==='server'){await db.execute(sql`DELETE FROM signup_admissions WHERE nonce_hash=${grant.nonceHash} AND stage=${grant.config.stage} AND flow=${flow} AND state='creating' AND consumed_at IS NULL`);return;}
  await db.execute(sql`UPDATE signup_admissions SET state='verified',creation_started_at=NULL WHERE nonce_hash=${grant.nonceHash} AND stage=${grant.config.stage} AND flow=${flow} AND state='creating' AND consumed_at IS NULL AND expires_at>clock_timestamp()`);
+}
+/** An account that was not made gives its place in the hour back. Only a place
+ * nobody consumed: a creation that did commit, and was not heard of, keeps it. */
+export async function giveBackSignupPlace(db:Db,grant:SignupGrant|null,flow:SignupFlow){
+ if(grant?.kind==='server')await restoreSignupAdmission(db,grant,flow).catch(()=>undefined);
 }

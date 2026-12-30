@@ -10,7 +10,7 @@ import {drizzle} from 'drizzle-orm/postgres-js';
 import {afterAll,afterEach,beforeAll,beforeEach,expect,it,vi} from 'vitest';
 import {createTestDatabase,type TestDatabase} from '../../test/helpers/index.js';
 import type {getDb} from '../lib/db.js';
-import {verifySignupAdmission,signupAdmissionResponse,readSignupGrant,beginSignupCreation,consumeSignupAdmission} from '../lib/signup-admission.js';
+import {verifySignupAdmission,signupAdmissionResponse,readSignupGrant,beginSignupCreation,consumeSignupAdmission,serverSignupGrant,signupConfiguration} from '../lib/signup-admission.js';
 const state=vi.hoisted(()=>({db:undefined as unknown as ReturnType<typeof getDb>}));
 vi.mock('../lib/db.js',()=>({getDb:()=>state.db}));
 import {insertHumanProfile} from '../lib/new-human-profile.js';
@@ -129,6 +129,50 @@ it('a whole table that signs up in the same moment gets in, and the limit still 
   expect(codes).toEqual(['signup_capacity','signup_capacity']);
  }finally{held.release();}
  expect(await t.sql`SELECT id FROM accounts`).toHaveLength(4);
+});
+
+/* January 23 (2026-12-30): 150 people in one building. With the database 60 ms away, 5 of 40 who pressed together got in. */
+it('takes a place in one trip to the database, and an account being made holds nobody up',async()=>{
+ productionSignupWithoutChallenge();
+ let trips=0;const real=state.db;
+ const counted=new Proxy(real,{get(target,key,receiver){if(key==='transaction')throw Error('more than one trip');const value=Reflect.get(target,key,receiver);
+  return key==='execute'?(...args:Parameters<typeof real.execute>)=>{trips++;return real.execute(...args);}:value;}});
+ const grant=serverSignupGrant(signupConfiguration(),'google');
+ await beginSignupCreation(counted,grant,'google');expect(trips).toBe(1);
+ const held=await other.reserve();
+ try{
+  await held`SELECT pg_advisory_lock(hashtextextended('waka.signup-admission.v1',0))`;
+  await real.transaction(tx=>consumeSignupAdmission(tx,grant,'google'));
+ }finally{await held`SELECT pg_advisory_unlock_all()`;held.release();}
+ expect(await t.sql`SELECT state FROM signup_admissions`).toEqual([{state:'consumed'}]);
+});
+it('asks a second time by itself when the crowd was too much, and only then says so',async()=>{
+ productionSignupWithoutChallenge();
+ const held=await other.reserve(),lock=()=>held`SELECT pg_advisory_lock(hashtextextended('waka.signup-admission.v1',0))`,open=()=>held`SELECT pg_advisory_unlock_all()`;
+ try{
+  await lock();let waited=0;
+  const first=serverSignupGrant(signupConfiguration(),'apple');
+  await beginSignupCreation(state.db,first,'apple',{pause:async()=>{waited++;await open();}});
+  expect(waited).toBe(1);expect(await t.sql`SELECT flow FROM signup_admissions`).toEqual([{flow:'apple'}]);
+  await lock();
+  await expect(beginSignupCreation(state.db,serverSignupGrant(signupConfiguration(),'apple'),'apple',{pause:async()=>{waited++;}})).rejects.toMatchObject({code:'signup_busy',status:429});
+  expect(waited).toBe(2);expect(await t.sql`SELECT flow FROM signup_admissions`,'nobody turned away uses a place').toHaveLength(1);
+ }finally{await open();held.release();}
+},20_000);
+it('gives the place back when an account was not made, by password and by Google',async()=>{
+ productionSignupWithoutChallenge();vi.stubEnv('WAKA_SIGNUP_CREATE_HOUR','1');
+ await t.sql`CREATE FUNCTION refuse_half_made() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'synthetic failure'; END $$`;await t.sql`CREATE TRIGGER refuse_half_made BEFORE INSERT ON profiles FOR EACH ROW EXECUTE FUNCTION refuse_half_made()`;
+ try{
+  expect((await signup('')).status).toBe(503);expect(await t.sql`SELECT 1 FROM signup_admissions`).toHaveLength(0);
+  expect(new URL((await callback(await googleStart())).headers.get('location')!).searchParams.get('error')).toBe('signup_outcome_unknown');expect(await t.sql`SELECT 1 FROM signup_admissions`).toHaveLength(0);
+ }finally{await t.sql`DROP TRIGGER refuse_half_made ON profiles`;await t.sql`DROP FUNCTION refuse_half_made()`;}
+ expect((await signup('')).status).toBe(201);expect((await signup('')).status).toBe(429);
+});
+it('keeps the place of an account that was made though the answer was lost',async()=>{
+ productionSignupWithoutChallenge();const real=state.db;
+ state.db=new Proxy(real,{get(target,key,receiver){if(key==='transaction')return async(...args:Parameters<typeof real.transaction>)=>{await real.transaction(...args);throw Error('synthetic commit ACK lost');};return Reflect.get(target,key,receiver);}});
+ expect((await signup('')).status).toBe(503);state.db=real;
+ expect(await t.sql`SELECT id FROM accounts`).toHaveLength(1);expect(await t.sql`SELECT state FROM signup_admissions`).toEqual([{state:'consumed'}]);
 });
 
 it('keeps creation capacity across a Turnstile rollback without charging server reservations as verifications',async()=>{
