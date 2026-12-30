@@ -39,14 +39,18 @@ import org.json.JSONObject;
  * ANY APP CAN SEND THIS, with anything in it. So only pictures are copied, bounded
  * as the website's are (public/share-worker.js), and never from a file address or
  * from WAKA's own provider: that would be WAKA handing over its own private files.
+ *
+ * WITH NOBODY SIGNED IN NO PICTURE IS COPIED, not for a moment: the page says to sign
+ * in and share it once more, as the website does. The page writes down who is here
+ * ({@code belongTo}), and that nobody is ({@code nobody}).
  */
 @CapacitorPlugin(name = "SharedIn")
 public class SharedInPlugin extends Plugin {
     static final int MOST_PICTURES = 6;
     static final long LARGEST_PICTURE = 25L * 1024 * 1024;
     static final int MOST_WAITING = 20;
-    /** Nobody may be known yet. Long enough for the first questions, and no longer. */
-    static final long LONGEST_WAIT = 60L * 60 * 1000;
+    /** Words shared with nobody signed in, as on the website; and what waits for somebody's first questions to end. */
+    static final long NOBODYS_WAIT = 10L * 60 * 1000, LONGEST_WAIT = 60L * 60 * 1000;
     private static final String WORDS = "share.json";
     /** One at a time and in order: the page's question waits for a copy under way. */
     private final ExecutorService inOrder = Executors.newSingleThreadExecutor();
@@ -54,7 +58,23 @@ public class SharedInPlugin extends Plugin {
     static boolean isShare(Intent intent) {
         return intent != null && (Intent.ACTION_SEND.equals(intent.getAction()) || Intent.ACTION_SEND_MULTIPLE.equals(intent.getAction()));
     }
-    private File waiting() { return new File(getContext().getNoBackupFilesDir(), "waka-shared"); }
+    private File root() { return new File(getContext().getNoBackupFilesDir(), "waka-shared"); }
+    private File waiting() { return new File(root(), "waiting"); }
+    private File owner() { return new File(root(), "owner"); }
+    /** Whose the shares are now, or nothing: nobody is signed in. */
+    private String account() { try { return new String(bytes(owner()), StandardCharsets.UTF_8); } catch (IOException nobody) { return ""; } }
+
+    /** What an earlier opening left behind goes, taken or not. */
+    @Override public void load() {
+        inOrder.execute(() -> {
+            File[] all = waiting().listFiles();
+            if (all != null) for (File one : all) if (one.getName().endsWith(".part") || old(one)) remove(one);
+        });
+    }
+    private static boolean old(File share) {
+        try { JSONObject said = read(share); return System.currentTimeMillis() - said.getLong("at") > (said.getString("account").isEmpty() ? NOBODYS_WAIT : LONGEST_WAIT); }
+        catch (IOException | JSONException unreadable) { return true; }
+    }
 
     @Override protected void handleOnNewIntent(Intent intent) {
         super.handleOnNewIntent(intent);
@@ -98,13 +118,14 @@ public class SharedInPlugin extends Plugin {
         File[] here = shares();
         /* Past what may wait, one line says that something did not come. */
         boolean over = here.length >= MOST_WAITING;
+        String account = account();
         String id = over ? "over" : UUID.randomUUID().toString();
         File part = new File(waiting(), id + ".part"), whole = new File(waiting(), id);
         remove(part);
         if (!part.mkdirs()) throw new IOException("No place to keep a share.");
         JSONArray pictures = new JSONArray();
-        String left = "", missed = over ? "1" : "";
-        if (!over) for (int at = 0; at < sent.size(); at++) {
+        String left = "", missed = over || (account.isEmpty() && !sent.isEmpty()) ? "1" : "";
+        if (!over && !account.isEmpty()) for (int at = 0; at < sent.size(); at++) {
             if (pictures.length() == MOST_PICTURES) { if (left.isEmpty()) left = "many"; break; }
             Uri from = sent.get(at);
             String kind = pictureType(from, type);
@@ -119,7 +140,7 @@ public class SharedInPlugin extends Plugin {
             }
         }
         if (title.isEmpty() && text.isEmpty() && pictures.length() == 0 && left.isEmpty() && missed.isEmpty()) missed = "1";
-        JSONObject share = new JSONObject().put("at", System.currentTimeMillis()).put("title", over ? "" : title).put("text", over ? "" : text)
+        JSONObject share = new JSONObject().put("at", System.currentTimeMillis()).put("account", account).put("title", over ? "" : title).put("text", over ? "" : text)
             .put("left", left).put("missed", missed).put("pictures", pictures);
         try (OutputStream out = new FileOutputStream(new File(part, WORDS))) { out.write(share.toString().getBytes(StandardCharsets.UTF_8)); }
         remove(whole);
@@ -165,9 +186,9 @@ public class SharedInPlugin extends Plugin {
         inOrder.execute(() -> {
             JSArray waits = new JSArray();
             for (File share : shares()) {
+                if (old(share)) { remove(share); continue; }
                 try {
                     JSONObject said = read(share);
-                    if (System.currentTimeMillis() - said.getLong("at") > LONGEST_WAIT) { remove(share); continue; }
                     JSONArray pictures = said.getJSONArray("pictures");
                     for (int at = 0; at < pictures.length(); at++) {
                         JSONObject one = pictures.getJSONObject(at);
@@ -185,7 +206,36 @@ public class SharedInPlugin extends Plugin {
         inOrder.execute(() -> { remove(new File(waiting(), id)); call.resolve(); });
     }
     /** Signed out: nothing that waits here is anybody's. */
-    @PluginMethod public void forget(PluginCall call) { inOrder.execute(() -> { remove(waiting()); call.resolve(); }); }
+    @PluginMethod public void forget(PluginCall call) { inOrder.execute(() -> { remove(root()); call.resolve(); }); }
+    /** Who is signed in. What waits for somebody else goes; words of nobody's yet are theirs, as on the website. */
+    @PluginMethod public void belongTo(PluginCall call) {
+        String account = call.getString("account");
+        if (account == null || !account.matches("[A-Za-z0-9-]{1,64}")) { call.reject("Invalid account."); return; }
+        inOrder.execute(() -> {
+            for (File share : shares()) {
+                try { String whose = read(share).getString("account"); if (!whose.isEmpty() && !whose.equals(account)) remove(share); } catch (IOException | JSONException unreadable) { remove(share); }
+            }
+            root().mkdirs();
+            try (OutputStream out = new FileOutputStream(owner())) { out.write(account.getBytes(StandardCharsets.UTF_8)); } catch (IOException unwritten) { owner().delete(); call.reject("A share cannot be kept here."); return; }
+            call.resolve();
+        });
+    }
+    /** The session had ended by itself: a picture that came since then goes, and is said not to have come. */
+    @PluginMethod public void nobody(PluginCall call) {
+        inOrder.execute(() -> {
+            owner().delete();
+            for (File share : shares()) {
+                try {
+                    JSONObject said = read(share);
+                    if (said.getJSONArray("pictures").length() > 0) said.put("pictures", new JSONArray()).put("missed", "1");
+                    File[] inside = share.listFiles();
+                    if (inside != null) for (File one : inside) if (!one.getName().equals(WORDS)) one.delete();
+                    try (OutputStream out = new FileOutputStream(new File(share, WORDS))) { out.write(said.put("account", "").toString().getBytes(StandardCharsets.UTF_8)); }
+                } catch (IOException | JSONException unreadable) { remove(share); }
+            }
+            call.resolve();
+        });
+    }
 
     private File[] shares() {
         File[] all = waiting().listFiles((folder, name) -> !name.endsWith(".part"));
@@ -199,12 +249,14 @@ public class SharedInPlugin extends Plugin {
         return sorted;
     }
     private static JSONObject read(File share) throws IOException, JSONException {
-        File words = new File(share, WORDS);
-        byte[] bytes = new byte[(int) words.length()];
-        try (InputStream in = new FileInputStream(words)) {
+        return new JSONObject(new String(bytes(new File(share, WORDS)), StandardCharsets.UTF_8));
+    }
+    private static byte[] bytes(File file) throws IOException {
+        byte[] bytes = new byte[(int) file.length()];
+        try (InputStream in = new FileInputStream(file)) {
             for (int at = 0, read; at < bytes.length; at += read) { read = in.read(bytes, at, bytes.length - at); if (read < 0) throw new IOException("Cut short."); }
         }
-        return new JSONObject(new String(bytes, StandardCharsets.UTF_8));
+        return bytes;
     }
     private static void remove(File file) {
         File[] inside = file.listFiles();

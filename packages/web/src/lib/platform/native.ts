@@ -18,6 +18,7 @@ const SharedIn = registerPlugin<{
   done(input: { id: string }): Promise<void>;
   forget(): Promise<void>;
   belongTo(input: { account: string }): Promise<void>;
+  nobody(): Promise<void>;
   addListener(event: 'came', listener: () => void): Promise<{ remove(): Promise<void> }>;
 }>('SharedIn');
 const sharedInbox = (platform: 'ios' | 'android'): SharedInbox => ({
@@ -31,7 +32,9 @@ const sharedInbox = (platform: 'ios' | 'android'): SharedInbox => ({
   },
   async done(id) { await SharedIn.done({ id }); },
   async forget() { await SharedIn.forget(); },
-  ...(platform === 'ios' ? { async belongTo(account: string) { await SharedIn.belongTo({ account }); } } : {}),
+  async belongTo(account) { await SharedIn.belongTo({ account }); },
+  async nobody() { await SharedIn.nobody(); },
+  opens: platform === 'android',
   async onCame(listener) { const handle = await SharedIn.addListener('came', listener); return () => { void handle.remove(); }; },
 });
 function localPath(path: string) {

@@ -10,6 +10,7 @@ public class SharedInPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "take", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "done", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "belongTo", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "nobody", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "forget", returnType: CAPPluginReturnPromise)
     ]
     private let store = SharedStore()
@@ -20,6 +21,7 @@ public class SharedInPlugin: CAPPlugin, CAPBridgedPlugin {
         }
         do { try store?.belong(to: account); call.resolve() } catch { call.reject("A share cannot be kept here.") }
     }
+    @objc func nobody(_ call: CAPPluginCall) { store?.nobody(); call.resolve() }
     @objc func take(_ call: CAPPluginCall) {
         let owner = store?.account()
         let waits: [JSObject] = (store?.shares() ?? []).filter { $0.share.account == owner }.map { one in

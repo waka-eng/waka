@@ -44,8 +44,11 @@ export interface SharedInbox {
   done(id: string): Promise<void>;
   /** Signed out: nothing waits here for anybody. */
   forget(): Promise<void>;
-  /** An iPhone keeps a share only under somebody, since WAKA is not opened by it. */
-  belongTo?(account: string): Promise<void>;
+  /** Who is signed in, and that nobody is: with nobody, no picture is kept on the phone, and an iPhone keeps nothing. */
+  belongTo(account: string): Promise<void>;
+  nobody(): Promise<void>;
+  /** Android: choosing WAKA opens it. An iPhone leaves it closed. */
+  opens: boolean;
   /** Android opens WAKA with it, already open or not. */
   onCame(listener: () => void): Promise<() => void>;
 }

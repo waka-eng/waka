@@ -11,8 +11,12 @@
  * WHEN. On Android they pressed WAKA and WAKA opened, so it is carried at once. An
  * iPhone does not open WAKA, so what waits there is asked about on home with nothing
  * open in front of it, and nobody is taken out of a talk for it. On both it waits
- * while it is not known who is here, while the first questions run, and while the
- * phone is in somebody else's hands for their card.
+ * while it is not known who is here, while somebody signed in answers the first
+ * questions, and while the phone is in somebody else's hands for their card.
+ *
+ * WITH NOBODY SIGNED IN it is the website's way and no more: the words wait at the
+ * door, and no picture is on the phone at all (`missed`), so `/share` steps to the
+ * sign-in page, which says to sign in and share it once more.
  */
 import { useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -44,18 +48,16 @@ export function useSharedIn({ account, known, cardHeld }: WhoIsHere): void {
   const look = useRef<() => void>(() => undefined);
   useEffect(() => {
     if (!isMobileBuild) return;
-    let stopped = false, busy = false, again = false, release: (() => void) | undefined, under: string | null = null;
+    let stopped = false, busy = false, again = false, release: (() => void) | undefined, under: string | null | undefined;
     void dropOldSharedPictures();
     const once = async (inbox: SharedInbox) => {
       const here = now.current;
       if (!here.known) return;
-      if (inbox.belongTo) {
-        if (!here.account) return;
-        if (under !== here.account) { await inbox.belongTo(here.account); under = here.account; }
-      }
+      if (under !== here.account) { await (here.account ? inbox.belongTo(here.account) : inbox.nobody()); under = here.account; }
+      if (!here.account && !inbox.opens) return;
       const ready = () => {
         const { pathname: path, search: asked, cardHeld: held, account: who } = now.current;
-        return !stopped && !held && who === here.account && !/^\/(?:onboarding|share|auth)(?:\/|$)/.test(path) && (!inbox.belongTo || path === '/' && !asked);
+        return !stopped && !held && who === here.account && !/^\/(?:share|auth)(?:\/|$)/.test(path) && !(who && /^\/onboarding(?:\/|$)/.test(path)) && (inbox.opens || path === '/' && !asked);
       };
       if (!ready()) return;
       const shares = await inbox.take();
@@ -64,9 +66,10 @@ export function useSharedIn({ account, known, cardHeld }: WhoIsHere): void {
       for (const share of shares) said.push(await layDown(inbox, share));
       if (!ready()) return;
       const last = said.pop()!;
-      for (const one of said) bringToTheDoor(one, here.account);
+      /* a picture that asks for the sign-in is said by the last one, which the page reads */
+      for (const one of said) if (bringToTheDoor(one, here.account)) last.set('missed', '1');
       await Promise.allSettled(shares.map((share) => inbox.done(share.id)));
-      now.current.navigate(`/share#${last}`, { replace: now.current.pathname === '/' });
+      now.current.navigate(`/share#${last}`, { replace: now.current.pathname === '/' || !here.account });
     };
     const run = async () => {
       if (busy) { again = true; return; }

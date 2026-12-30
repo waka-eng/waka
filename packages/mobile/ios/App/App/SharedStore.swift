@@ -40,10 +40,12 @@ struct SharedStore {
     /// Somebody else's share does not wait for this one.
     func belong(to account: String) throws {
         if self.account() == account { return }
-        forget()
+        for one in shares() where one.share.account != account { done(one.id) }
         try makeFolder(root)
         try Data(account.utf8).write(to: owner, options: [.atomic, .completeFileProtection])
     }
+    /// The session ended by itself: nothing more is kept. What they shared before is theirs, and waits for them.
+    func nobody() { try? files.removeItem(at: owner) }
     func forget() { try? files.removeItem(at: root) }
 
     /// A place for one share's pictures; nothing waits until `keep`.

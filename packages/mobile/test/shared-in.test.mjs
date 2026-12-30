@@ -1,7 +1,11 @@
 /* WAKA in the phone's own share menu: what both phones' files say, held to each other and to the website's. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
 const manifest = read('../android/app/src/main/AndroidManifest.xml'), java = read('../android/app/src/main/java/im/waka/app/SharedInPlugin.java');
 const project = read('../ios/App/App.xcodeproj/project.pbxproj'), store = read('../ios/App/App/SharedStore.swift'), sheet = read('../ios/App/ShareToWaka/ShareViewController.swift');
@@ -50,4 +54,31 @@ test('the extension says one line in both languages, and never that it was saved
   for (const key of new Set([...sheet.matchAll(/return "(\w+)"|NSLocalizedString\("(\w+)"/g)].map(one => one[1] ?? one[2]))) assert.ok(ko[key], key);
   for (const line of Object.values(ko)) { assert.match(line, /[가-힣]/); assert.doesNotMatch(line, /영감|노트|당신|드려요|[—–]/); } for (const line of Object.values(en)) assert.doesNotMatch(line, /[—–]/);
   assert.match(ko.waits, /아직 저장한 건 아니에요/); assert.match(en.waits, /^Not saved yet/);
+});
+
+test('one command takes the extension out of the app, and leaves the rest of the project as it was', () => {
+  const copy = mkdtempSync(join(tmpdir(), 'waka-ios-'));
+  try {
+    cpSync(new URL('../ios/App', import.meta.url), copy, { recursive: true, filter: from => !/node_modules|DerivedData|public$/.test(from) });
+    const files = ['App.xcodeproj/project.pbxproj', 'App/App.entitlements', 'App/Info.plist', 'App/WakaViewController.swift'], before = files.map(file => readFileSync(join(copy, file), 'utf8'));
+    assert.equal(spawnSync(process.execPath, [fileURLToPath(new URL('../scripts/without-share-extension.mjs', import.meta.url)), copy]).status, 0);
+    const after = files.map(file => readFileSync(join(copy, file), 'utf8')), gone = before.map((text, at) => text.split('\n').filter(line => !after[at].split('\n').includes(line)).map(line => line.trim()));
+    assert.equal(gone[0].length, 4); assert.deepEqual(gone[0].slice(2).map(line => line.match(/\* (.+?) in Sources \*\/,$/)[1]), ['SharedInPlugin.swift', 'SharedStore.swift']); assert.deepEqual(gone[3], ['bridge?.registerPluginInstance(SharedInPlugin())']); assert.match(gone[0][0], /Embed Foundation Extensions \*\/,$/); assert.match(gone[0][1], /PBXTargetDependency \*\/,$/);
+    assert.deepEqual(gone[1], ['<key>com.apple.security.application-groups</key>', '<array><string>$(WAKA_SHARE_GROUP)</string></array>']); assert.deepEqual(gone[2], ['<key>WakaShareGroup</key>', '<string>$(WAKA_SHARE_GROUP)</string>']);
+    assert.match(after[1], /applesignin[\s\S]*<\/dict><\/plist>/);
+  } finally { rmSync(copy, { recursive: true, force: true }); }
+});
+
+/* `SharedInPlugin.java` itself, compiled and run with stand-ins for Android and Capacitor
+   (`test/shared-in-java`): there is no Android SDK here. */
+const javaHere = spawnSync('javac', ['-version']).status === 0;
+test('Android\'s half, run: signed out no picture is opened or on the phone afterwards; signed in, six at most, none of WAKA\'s own', { skip: javaHere || process.env.CI ? false : 'no Java here' }, () => {
+  const stands = fileURLToPath(new URL('./shared-in-java/', import.meta.url)), out = mkdtempSync(join(tmpdir(), 'waka-java-'));
+  try {
+    const sources = readdirSync(stands, { recursive: true }).filter(name => name.endsWith('.java')).map(name => join(stands, name));
+    const made = spawnSync('javac', ['-encoding', 'UTF-8', '-nowarn', '-d', out, ...sources, fileURLToPath(new URL('../android/app/src/main/java/im/waka/app/SharedInPlugin.java', import.meta.url))], { encoding: 'utf8' });
+    assert.equal(made.status, 0, made.stderr);
+    const ran = spawnSync('java', ['-Dfile.encoding=UTF-8', '-cp', out, 'im.waka.app.Trial'], { encoding: 'utf8', timeout: 60_000 });
+    assert.match(ran.stdout, /ALL GOOD/, ran.stderr);
+  } finally { rmSync(out, { recursive: true, force: true }); }
 });

@@ -26,7 +26,7 @@ vi.mock('../src/lib/platform', () => {
     read: async ({ name, type }: { name: string; type: string }) => { if (P.broken) throw new Error('gone'); return new (globalThis as unknown as { File: typeof File }).File([new Uint8Array([1, 2, 3])], name, { type }); },
     onCame: async (listener: () => void) => { P.came = listener; return () => { P.came = null; }; },
   };
-  return { isMobileBuild: true, mobileDiagnosticsEnabled: false, platformServices: async () => ({ shared: P.iphone ? { ...inbox, belongTo: async (who: string) => { P.calls.push(`for ${who}`); } } : inbox }) };
+  return { isMobileBuild: true, mobileDiagnosticsEnabled: false, platformServices: async () => ({ shared: { ...inbox, opens: !P.iphone, belongTo: async (who: string) => { P.calls.push(`for ${who}`); }, nobody: async () => { P.calls.push('for nobody'); } } }) };
 });
 vi.mock('../src/lib/auth-context', async (original) => ({ ...await original<typeof import('../src/lib/auth-context')>(), useOptionalAuth: () => ({ isLoading: false, account: P.who ? { id: P.who } : null }) }));
 import { ShareArrival } from '../src/components/ShareArrival';
@@ -42,7 +42,7 @@ let root: Root, host: HTMLDivElement, go: (to: string) => void, be: (who: WhoIsH
 function App({ first }: { first: WhoIsHere }) {
   const [who, setWho] = useState(first), at = useLocation(); be = setWho; go = useNavigate();
   seen.push(at.pathname); useSharedIn(who);
-  return <Routes><Route path="/share" element={<ShareArrival />} /><Route path="*" element={<output>{at.pathname}{at.search}</output>} /></Routes>;
+  return <Routes><Route path="/share" element={<ShareArrival />} /><Route path="*" element={<output>{at.pathname}{at.search}{at.state ? ` ${JSON.stringify(at.state)}` : ''}</output>} /></Routes>;
 }
 const settle = () => act(async () => { for (let i = 0; i < 6; i += 1) await new Promise((done) => setTimeout(done, 10)); });
 async function open(path = '/', more: Partial<WhoIsHere> = {}) {
@@ -60,7 +60,7 @@ afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi
 
 it('ANDROID: what opened WAKA goes to /share, then waits on home under them, and leaves the app\'s folder', async () => {
   P.waits = [words('one', 'https://example.test/a', { title: 'A page' })];
-  await open(); expect(seen).toContain('/share'); expect(host.textContent).toBe('/'); expect(P.calls).toEqual(['done one']);
+  await open(); expect(seen).toContain('/share'); expect(host.textContent).toBe('/'); expect(P.calls).toEqual(['for account-1', 'done one']);
   expect(takeSharesIn(ME)).toMatchObject([{ title: 'A page', text: 'https://example.test/a', via: 'share' }]);
 });
 it('ANDROID: one that comes while WAKA is open on a talk is carried at once', async () => {
@@ -80,12 +80,13 @@ it('a picture is put where the website\'s waits, under the account, and is their
 it('several come in order, the first first', async () => {
   P.waits = [words('a', 'first'), picture('b'), words('c', 'third')]; await open();
   expect(takeSharesIn(ME).map((one) => one.text || one.pictures)).toEqual(['first', 'b', 'third']);
-  expect(P.calls).toEqual(['done a', 'done b', 'done c']);
+  expect(P.calls).toEqual(['for account-1', 'done a', 'done b', 'done c']);
 });
-it('nobody signed in: the words wait at the door, a picture is kept for nobody and is asked for again', async () => {
-  P.waits = [words('a', 'a line'), picture('pic')]; await open('/', { account: null });
-  expect(host.textContent).toBe('/login'); expect(sharesAtTheDoor()).toMatchObject([{ text: 'a line' }]); expect(sharesAtTheDoor()[0]).not.toHaveProperty('pictures');
-  expect(await holdSharedPictures('pic', ME.profileId)).toBeNull();
+it('nobody signed in: the words wait at the door, and the sign-in page is told to say it of the picture', async () => {
+  /* As the phone leaves it: the picture itself was never copied. */
+  P.waits = [words('pic', 'at the river', { missed: '1' }), words('a', 'a line')]; await open('/onboarding', { account: null });
+  expect(P.calls).toEqual(['for nobody', 'done pic', 'done a']);
+  expect(host.textContent).toBe('/login {"from":"/","shareAgain":true}'); expect(sharesAtTheDoor().map((one) => one.text)).toEqual(['at the river', 'a line']); for (const one of sharesAtTheDoor()) expect(one).not.toHaveProperty('missed');
 });
 it('a chat with somebody else\'s words is refused by the same reader, and nothing of it is kept', async () => {
   P.waits = [words('chat', ['[Kim] [오후 3:01] hello there', '[Lee] [오후 3:02] hello to you', '[Kim] [오후 3:03] see you at the river', '[Lee] [오후 3:04] yes, at six'].join('\n'))];
@@ -95,10 +96,10 @@ it('a chat with somebody else\'s words is refused by the same reader, and nothin
 });
 it('waits for the first questions, for who is here, and for a card in somebody else\'s hands', async () => {
   P.waits = [words('a', 'a line')];
-  await open('/onboarding'); expect(P.calls).toEqual([]);
-  await act(async () => { be({ account: null, known: false, cardHeld: false }); go('/'); }); await settle(); expect(P.calls).toEqual([]);
-  await act(async () => be({ account: 'account-1', known: true, cardHeld: true })); await settle(); expect(P.calls).toEqual([]);
-  await act(async () => be({ account: 'account-1', known: true, cardHeld: false })); await settle(); expect(P.calls).toEqual(['done a']);
+  await open('/onboarding'); expect(P.calls).toEqual(['for account-1']);
+  await act(async () => { be({ account: null, known: false, cardHeld: false }); go('/'); }); await settle(); expect(P.calls).toEqual(['for account-1']);
+  await act(async () => be({ account: 'account-1', known: true, cardHeld: true })); await settle(); expect(P.calls).toEqual(['for account-1']);
+  await act(async () => be({ account: 'account-1', known: true, cardHeld: false })); await settle(); expect(P.calls).toEqual(['for account-1', 'done a']);
 });
 it('AN IPHONE is told whose shares these are, and asks only on home with nothing open', async () => {
   P.iphone = true; P.waits = [words('a', 'a line')];
@@ -106,9 +107,11 @@ it('AN IPHONE is told whose shares these are, and asks only on home with nothing
   await act(async () => go('/?compose=1')); await settle(); expect(P.calls).toEqual(['for account-1']);
   await act(async () => go('/')); await settle(); expect(P.calls).toEqual(['for account-1', 'done a']); expect(sharesAtTheDoor()).toHaveLength(1);
 });
-it('AN IPHONE with nobody signed in is told nothing and asked for nothing', async () => {
+it('AN IPHONE with nobody signed in is told so and asked for nothing', async () => {
   P.iphone = true; P.waits = [words('a', 'a line')]; await open('/', { account: null });
-  expect(P.calls).toEqual([]); expect(sharesAtTheDoor()).toEqual([]);
+  expect(P.calls).toEqual(['for nobody']); expect(sharesAtTheDoor()).toEqual([]);
+  await act(async () => be({ account: 'account-1', known: true, cardHeld: false })); await act(async () => be({ account: null, known: true, cardHeld: false })); await settle(); P.calls = [];
+  await act(async () => be({ account: 'account-1', known: true, cardHeld: false })); await settle(); expect(P.calls[0], 'the same person, back again').toBe('for account-1');
 });
 it('AN IPHONE looks again when they come back to WAKA', async () => {
   P.iphone = true; await open(); P.waits = [words('a', 'a line')];
@@ -117,6 +120,9 @@ it('AN IPHONE looks again when they come back to WAKA', async () => {
 it('a picture that cannot be read is said not to have come, and its words stay', async () => {
   P.broken = true; P.waits = [picture('pic', { text: 'at the river' })]; await open();
   expect(sharesAtTheDoor()).toMatchObject([{ text: 'at the river', missed: 'unknown' }]);
+});
+it('nobody signed in, words alone: the front door, as on the website, with nothing said of a picture', async () => {
+  P.waits = [words('a', 'a line')]; await open('/onboarding', { account: null }); expect(host.textContent).toBe('/'); expect(sharesAtTheDoor()).toMatchObject([{ text: 'a line' }]);
 });
 it('signing out empties the app\'s folder too', async () => {
   P.waits = [words('a', 'a line')]; await clearUnsentDrafts(ME); expect(P.calls).toEqual(['forget']); expect(P.waits).toEqual([]);
