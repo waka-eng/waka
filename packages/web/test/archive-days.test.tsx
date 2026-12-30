@@ -315,6 +315,17 @@ describe('reading on as the thread nears its end (code review, 2026-11-30)', () 
     expect(host.textContent).not.toMatch(/Archived|Shared/);
   });
 
+  it('stands what was added from one session together under its name, on the day it was added', async () => {
+    const from = { key: 'm1', title: 'Opening talk' };
+    state.rows = [save('a', on(10, 29, 9)), { ...save('b', on(10, 29, 10)), fromProgram: from }, save('c', on(10, 29, 11)), { ...save('d', on(10, 29, 12)), fromProgram: from }, { ...save('e', on(10, 28)), fromProgram: from }];
+    await show({ programs });
+    const day = (key: string) => host.querySelector(`[data-day="${key}"]`)!.closest('.waka-days-day')!;
+    expect([...day('2026-11-29').querySelectorAll('[data-save]')].map((node) => node.getAttribute('data-save'))).toEqual(['d', 'b', 'c', 'a']);
+    expect([...day('2026-11-29').querySelectorAll('[data-from]')].map((node) => node.querySelector('h5')?.textContent)).toEqual(['Opening talk']);
+    expect([...day('2026-11-29').querySelectorAll('[data-from] [data-save]')].map((node) => node.getAttribute('data-save'))).toEqual(['d', 'b']);
+    expect(day('2026-11-28').querySelector('[data-from] [data-save="e"]'), 'another day has its own').not.toBeNull();
+  });
+
   it('with no program has no names at the top', async () => {
     await show({ programs: undefined });
     expect(host.querySelector('.waka-tabs')).toBeNull();

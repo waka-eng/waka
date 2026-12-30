@@ -839,6 +839,43 @@ export async function readProgramLinesForProfile(
   }));
 }
 
+/** Where a save came from in a program: its session, or the list where no session is named. */
+export interface SaveFromProgram { key: string; title: string }
+
+/**
+ * Which of these saves were added from a program somebody is still in, and from
+ * which session. Their own link alone, to nobody but them. A list taken down
+ * still names its session: the save stayed, and where it was said is still true.
+ */
+export async function readSavesFromPrograms(
+  db: Db,
+  input: { profileId: string; inspirationIds: readonly string[]; cohortsOn: boolean },
+): Promise<Map<string, SaveFromProgram>> {
+  if (!input.cohortsOn || !input.inspirationIds.length) return new Map();
+  const rows = await db
+    .select({
+      inspirationId: broadcastItemSaves.inspirationId,
+      listId: broadcastLists.id,
+      listTitle: broadcastLists.title,
+      momentId: groupMoments.id,
+      momentTitle: groupMoments.title,
+    })
+    .from(broadcastItemSaves)
+    .innerJoin(broadcastItems, eq(broadcastItems.id, broadcastItemSaves.itemId))
+    .innerJoin(broadcastLists, eq(broadcastLists.id, broadcastItems.listId))
+    .innerJoin(groupMembers, and(eq(groupMembers.groupId, broadcastLists.groupId), eq(groupMembers.profileId, input.profileId)))
+    .leftJoin(
+      groupMoments,
+      and(
+        eq(groupMoments.id, broadcastLists.groupMomentId),
+        eq(groupMoments.groupId, broadcastLists.groupId),
+        isNull(groupMoments.removedAt),
+      ),
+    )
+    .where(and(eq(broadcastItemSaves.profileId, input.profileId), inArray(broadcastItemSaves.inspirationId, [...input.inspirationIds])));
+  return new Map(rows.map((row) => [row.inspirationId!, { key: row.momentId ?? row.listId, title: row.momentTitle ?? row.listTitle }]));
+}
+
 export async function dismissBroadcastItem(
   db: Db,
   input: { profileId: string; itemId: string; cohortsOn: boolean },

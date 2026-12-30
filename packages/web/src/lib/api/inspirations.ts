@@ -74,6 +74,8 @@ export interface ApiInspirationSummary {
   /** In a search: made in the time it named, or found by its words apart. Absent
       when the phrase itself was found, and on a list that is not a search. */
   foundBy?: 'time' | 'words';
+  /** Added from a program they are in: the session it was said in (`key`), or the list where no session is named. */
+  fromProgram?: { key: string; title: string };
   /** In a search: the part of a recording that was found. */
   heard?: string;
 }

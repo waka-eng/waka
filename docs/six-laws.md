@@ -5797,6 +5797,8 @@ the design that is there, and a drawing that removes the days has to answer this
   copy when it is pressed again.
 - **One thing in one place.** The program's page, a talk's page and an old `/lists/:id` link all lead
   to that session here. Before, the same lines stood in two lists that looked nothing alike.
+- **It still says where it came from.** In 내 영감 what was added from a session stands on the day it was
+  added, together, under the session's name.
 - **A week is looked down, not read.** The newest day stands open; an older day is its sessions' names
   until one is pressed. "아직 없어요" stands only under a session that is over, for a week: a transcript
   lives seven days, so after that nothing is on its way.

@@ -10092,6 +10092,9 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 .waka-from { --from-in: var(--sp-24); --from-light: var(--sp-12); --from-gap: var(--sp-26); --from-day: var(--sp-30); }
 .waka-from .waka-days-month-mark { display: block; margin: 0; padding: var(--sp-8) var(--days-gutter) var(--sp-14); font-size: var(--t-ui); font-weight: 400; letter-spacing: 0.02em; color: color-mix(in srgb, var(--ink) 52%, transparent); }
 .waka-from .waka-days-day:not(:last-child)::before { content: none; }
+/* THE DAY'S LIGHT GOES WITH ITS FIRST SESSION HERE (2026-12-30): held at the top
+   it met each smaller light leaving under it. The date alone stays, and says whose they are. */
+.waka-from .waka-days-knot { position: relative; top: auto; }
 .waka-from .waka-days-saves { flex-flow: column nowrap; gap: 0; }
 .waka-days-saves > .waka-from-session.waka-from-session { position: relative; display: block; flex: none; min-width: 0; margin-bottom: var(--from-gap); scroll-margin-top: var(--sp-12); }
 .waka-from-session::before, .waka-from-light {
@@ -10141,6 +10144,14 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 .waka-from-refused { margin: var(--sp-8) var(--sp-16) 0; color: color-mix(in srgb, var(--ink) 72%, transparent); font-size: var(--t-ui); }
 .waka-from-more { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; min-height: var(--sp-44); padding: 0 var(--sp-16); cursor: pointer; color: color-mix(in srgb, var(--ink) 60%, transparent); font-size: var(--t-ui); }
 .waka-from-more:is(:hover, :focus-visible) { color: var(--ink); text-shadow: var(--glow-quiet); }
+/* IN 내 영감, what was added from a session: its name, small, over its rows. */
+.waka-days-saves > .waka-days-from.waka-days-from { display: block; min-width: 0; }
+.waka-days-from-name { margin: 0; padding-top: var(--sp-6); color: color-mix(in srgb, var(--ink) 58%, transparent); font-size: var(--t-ui); font-weight: 400; line-height: 1.45; overflow-wrap: anywhere; }
+/* Close together under their name, and air after the last: what they wrote themselves
+   next is not of that session. */
+.waka-days-from > .waka-from-lines { gap: var(--sp-6); margin-top: var(--sp-8); }
+.waka-days-saves > .waka-days-from:not(:last-child) { margin-bottom: var(--sp-16); }
+.waka-days-from > .waka-from-lines > li { display: flex; min-width: 0; }
 /* MEASURED at 390x664 and 320x568: a phone's lights stand 9px into their column, and two names beside 내 카드 were a second line. */
 @media (max-width: 900px) {
   .waka-from { --from-in: var(--sp-14); --from-light: 9px; --from-day: var(--sp-26); }

@@ -944,7 +944,12 @@ describe('every line of the programs somebody is in (GET /api/lists/lines)', () 
     /* Who else added it is nobody's to see: not a classmate's, not the organizer's. */
     for (const other of [mate, org]) expect(JSON.stringify(await read(other))).not.toContain(inspiration.id);
 
+    /* Their own list says which session it came from, and says it to them alone. */
+    const from = async (who: Person) => ((await (await appFor(who).request('/api/inspirations')).json()) as { inspirations: Array<{ id: string; fromProgram?: { key: string; title: string } }> }).inspirations;
+    expect(await from(member)).toMatchObject([{ id: inspiration.id, fromProgram: { key: momentId, title: 'OpenAI Visit' } }]);
+
     await t.sql`UPDATE group_moments SET removed_at = now() WHERE id = ${momentId}`;
+    expect((await from(member))[0]!.fromProgram).toEqual({ key: list.id, title: 'Said there' });
     expect((await read(member)).map((line) => line.momentId)).toEqual([null, null]);
 
     cohortsOn = false;
@@ -954,5 +959,6 @@ describe('every line of the programs somebody is in (GET /api/lists/lines)', () 
     } finally { cohortsOn = true; }
     await t.sql`DELETE FROM group_members WHERE profile_id = ${member.profileId}`;
     expect(await read(member), 'somebody who left still reads it').toEqual([]);
+    expect((await from(member)).map((row) => [row.id, row.fromProgram]), 'the save went with the seat, or kept its name').toEqual([[inspiration.id, undefined]]);
   });
 });

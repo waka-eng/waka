@@ -21,6 +21,8 @@ import { findByMeaning, MEANING_FALLBACK } from '../lib/meaning-search.js';
 import type { GeminiEmbeddingClient } from '../lib/inspiration-embeddings.js';
 import { getDb } from "../lib/db.js";
 import { together } from '../lib/together.js';
+import { readSavesFromPrograms } from '../lib/broadcast-lists.js';
+import { cohortsAvailable } from '../lib/cohorts.js';
 import { readEmbeddingIndexPolicy } from '../lib/embedding-index-coordination.js';
 import type { AuthEnv } from "../lib/middleware.js";
 import { validationDetails } from "../lib/validation.js";
@@ -266,7 +268,8 @@ export function registerRecallRoutes(
        a top-of-mind entry rests on (`loadAttachmentSummaries`). Read beside
        the rows meaning found, which name the same ids. */
     const ids = [...rows.map((row) => row.id), ...meaning];
-    const [found, summaryByInspiration, reflectionCountRows] = await together(
+    const own = target.profileId === session.profile.id && session.profile.type === 'human';
+    const [found, summaryByInspiration, reflectionCountRows, fromPrograms] = await together(
       () => meaning.length ? db.select({ ...selection, total: sql<number | null>`NULL`, found: sql<number | null>`NULL` }).from(inspirations)
           .leftJoin(inspirationRevisions, and(eq(inspirationRevisions.profileId, inspirations.profileId), eq(inspirationRevisions.inspirationId, inspirations.id)))
           .where(and(eq(inspirations.profileId, target.profileId), inArray(inspirations.id, meaning))) : [],
@@ -285,7 +288,9 @@ export function registerRecallRoutes(
                   isNotNull(reflections.answer),
                 ),
               )
-              .groupBy(reflections.inspirationId) : []);
+              .groupBy(reflections.inspirationId) : [],
+      /* The session a line was added from, for the person themselves. */
+      () => readSavesFromPrograms(db, { profileId: target.profileId, inspirationIds: own ? ids : [], cohortsOn: cohortsAvailable() }));
     const heardIn = (row: { spoken: string | null }) => row.spoken && looked ? whereFound(row.spoken, looked) : null;
     const byId = new Map(found.map(row => [row.id, row]));
     meaning = meaning.filter(id => byId.has(id));
@@ -303,6 +308,7 @@ export function registerRecallRoutes(
             reflectionCount: reflectionCounts.get(row.id) ?? 0,
           }),
           ...(row.found === FOUND.time ? { foundBy: "time" as const } : row.found === FOUND.words ? { foundBy: "words" as const } : {}),
+          ...(fromPrograms.has(row.id) ? { fromProgram: fromPrograms.get(row.id) } : {}),
           ...(heardIn(row) ? { heard: heardIn(row) } : {}),
         })),
         ...(total !== undefined ? { total } : {}),

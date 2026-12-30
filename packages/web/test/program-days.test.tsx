@@ -54,6 +54,8 @@ it('lists a session over with nothing yet, for a week, and never one to come or 
   expect(shape([line('a', 'm1')])[0]).toEqual(['2027-01-20', 'Afternoon:', 'Morning:']);
   expect(JSON.stringify(shape([]))).not.toContain('Tomorrow');
   expect(shape([], seat.moments, NOW + 9 * 24 * HOUR).flat().join()).not.toMatch(/Opening|Morning|Afternoon/);
+  /* Past the week it says nothing, until the organizer adds a line to it by hand. */
+  expect(shape([line('late', 'm1')], seat.moments, NOW + 9 * 24 * HOUR)).toEqual([['2027-01-18', 'Opening:late']]);
   const theirs = [talk('t', 'Tour', '2027-01-20T01:00:00.000Z', { groupingId: 'x', mine: false }), talk('u', 'Mine', '2027-01-20T02:00:00.000Z', { groupingId: 'x', mine: true })] as never;
   expect(shape([], theirs)).toEqual([['2027-01-20', 'Mine:']]);
 });
