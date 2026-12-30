@@ -5206,6 +5206,33 @@ are asked as before. One left out earlier still has its way back on its own page
 on the question still opens. **Held by** `home-asks-of-no-old-one`, `inspiration-relevance.db`,
 `conversation-opening`. **Look next** at everything else home brings up from the past by itself.
 
+### 2026-12-29, a chat shared from another app was offered with "그냥 저장" (found by a walk)
+
+**Law 6, nothing of somebody else's is taken either.** The import has never taken a chat with another
+person's words in it. Shared to WAKA, the same chat stood in the bubble with "그냥 저장" under it, and
+through the iPhone's share button it would have been saved unseen. **The class: one rule about whose words
+these are, kept at one door of several.** Both doors ask the import's own reader now (`readBrought`), with
+no second rule. The bubble says why, in the import's words, and leads to what may come in; the phone says it
+in one sentence. Nothing of the chat is written on the device or sent back. A chat only one person wrote in
+is asked about first, as the import asks. **What it cannot do:** a picture of a chat is not known for one.
+The same day the door stopped reading its address: `?to=cohort` let whoever held the key put something in
+front of the program. What comes from outside is private, always.
+**Held by** `share-lands-in-notepad`, `share-door.db`. **Look next** at a chat pasted into the open note, and
+at what an AI tool sends in: neither asks.
+
+### 2026-12-29, saving with the iPhone's share button was for a program only, and four steps to set up
+
+**Law 1, a way in that somebody cannot finish is not a way in.** Setting it up was: make a key, copy it, open
+the Shortcut, paste. It said "connected" as soon as a key existed, so whoever stopped half way was told it
+worked and could not go on. And it asked who may see each thing, in the one moment nobody wants a question.
+**The class: a state said from what WAKA did, not from what the person has.** Now one press makes the key,
+copies it and opens the Shortcut; it is connected when something has come through it; what is shared is
+private and nothing is asked. It is for everybody with an account, one row in Settings, 다른 앱에서 가져오기,
+drawn only once the Shortcut's link exists. A key that was ended is told to the phone as a sentence.
+**Not seen on an iPhone:** the copy and the Shortcut's page opening from the one press. If it does not copy,
+the key is shown to copy, and nothing opens over it. **Held by** `share-setup`, `share-door.db`. **Look next**
+at the keys in 개발자, and whether one is called connected before anything has used it.
+
 ### Law 1, for whoever reads a report: what the page can tell is told (2026-12-29)
 
 A report is read by two people, and one of them may be in it. **A page that shows somebody a report
@@ -5215,6 +5242,19 @@ same reason nobody is named on the page: it is decided on what was said. And a p
 named only where both are already going to be, read against the schedule each time it is shown, so
 it never sends somebody to a bus the other has left. **Held by** `people-reports.db.test`,
 `admin-reports.test`. **Look next** at any list an organizer reads that can hold the organizer.
+
+### The world never moves, again: a phone somebody else is holding (2026-12-29)
+
+The founder: "와카가 그 컨텍스트 전달 방식의 명함이 되면 좋을 듯". A phone lent for one page is still the
+whole of somebody's notes, one swipe away. **The class: a screen that is safe to look at, on a device that
+is not safe to hold.** Hiding the ways out is not enough: Back, a reload, a link and a notice each open an
+address of their own. So the card stands in front of every address, nothing of theirs is mounted behind
+it, and no word that ends it faces the other person. **What it cannot do:** the phone's own way home, and what other
+apps show. Which way the words face is asked of the phone only where it answers without a question; one
+press on 똑바로 wins over it for good.
+
+Held by `waka-card`, `lies-flat`, `waka-card-absent`. **Look next** at anything else made to be looked at
+over somebody's shoulder: the decorated picture before Send, a film playing, a code to scan.
 
 ### Law 11, where a rule says no: pain is not bad wording (2026-12-29)
 

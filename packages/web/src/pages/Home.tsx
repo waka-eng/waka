@@ -200,6 +200,7 @@ import { useHomeScreenOffer, useHomeScreenWay } from "../lib/home-screen";
 import { HomeScreenOffer } from "../components/HomeScreenOffer";
 import { NoticesOffer } from "../components/NoticesOffer";
 import { useNoticesOffer } from "../lib/notices";
+import { forgetCardLine, forgetGoneCardLines, WAKA_CARD_OPEN, WAKA_CARD_PATH } from "../lib/waka-card";
 import { FilmOffer } from "../components/FilmOffer";
 import { forgetFilmPick, forgetGoneFilmPicks, SEASON_FILM_OPEN, SEASON_FILM_PATH, useSeasonFilmOffer } from "../lib/season-film";
 import { PrinciplesAsterisk } from "../components/PrinciplesAsterisk";
@@ -2031,8 +2032,12 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const offersNotices = useNoticesOffer() && atWall.kind === 'self' && !offline;
   /* The evening a program of theirs ended, once, and before anything else is said. */
   const film = useSeasonFilmOffer(atWall.kind === 'self' && !offline ? storageScope : null, cohort.seats), offersFilm = film.offered;
-  const ownFieldThere = SEASON_FILM_OPEN && phase === 'ready' && atWall.kind === 'self' && !offline;
-  useEffect(() => { if (ownFieldThere && storageScope) void forgetGoneFilmPicks(storageScope, () => loadInspirations(undefined, { scope: storageScope })); }, [ownFieldThere, storageScope]);
+  const ownFieldThere = (SEASON_FILM_OPEN || WAKA_CARD_OPEN) && phase === 'ready' && atWall.kind === 'self' && !offline;
+  useEffect(() => {
+    if (!ownFieldThere || !storageScope) return;
+    const everything = () => loadInspirations(undefined, { scope: storageScope });
+    void forgetGoneFilmPicks(storageScope, everything); void forgetGoneCardLines(storageScope, everything);
+  }, [ownFieldThere, storageScope]);
   const promptLines = useMemo<CompanionPrompt[]>(() => {
     if (correcting) return ['reading'];
     /* What the first line says already is not said again behind it. An early guess
@@ -5628,7 +5633,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const closeAfterSave = useRef(false);
   /* (Where the share may be offered: your own wall, not an agent's, and not
      while home is still opening onto an agent's wall from its address.) */
-  const [offeredShare, setOfferedShare] = useState<{ share: WaitingShare; text: string; site: string | null; preview: string; fromBookmarklet: boolean; pictures: InspirationDraftMedia[]; trouble: MessageKey | null } | null>(null);
+  const [offeredShare, setOfferedShare] = useState<{ share: WaitingShare; text: string; site: string | null; preview: string; fromBookmarklet: boolean; pictures: InspirationDraftMedia[]; trouble: MessageKey | null; /** Their own chat, or one only they can say is theirs: shown note by note, as the import shows it. */ several: NotesToBring | null } | null>(null);
   /** THE READING'S PLACE IS FREE: nothing else is speaking and the creature is
       on its reading line. An introduction, the week's offer and the reading
       take it in that order, each derived from this one rule. */
@@ -5694,7 +5699,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
      and it was gone. What waits is on the device, under this person
      (`lib/shares-waiting`), and is offered one at a time, the first first. */
   const [shares, setShares] = useState<readonly WaitingShare[]>([]);
-  const ownAccount = storageScope?.accountId, ownProfile = storageScope?.profileId;
+  const ownAccount = storageScope?.accountId, ownProfile = storageScope?.profileId, ownName = auth?.profile?.name;
   useEffect(() => {
     if (!ownAccount || !ownProfile) { setShares([]); return; }
     const own = { accountId: ownAccount, profileId: ownProfile };
@@ -5712,17 +5717,19 @@ const RETRY_READ_LIMIT_MS = 20_000;
        you are back on your own. */
     if (phase !== 'ready' || !composerDraft.ready || !ownProfile || standingAsAgent || memoryScope?.profileId !== ownProfile) return;
     const { text, url } = sharedText(nextShare);
-    const words = text.split('\n')[0]!.trim();
+    const found = readBrought(nextShare.text, ownName), several = found.kind === 'many' && found.chat ? found : null;
+    /* A chat's first line is its date or its name: the newest thing said in it is what they would know it by. */
+    const words = (several?.notes.at(-1)?.text ?? text).split('\n')[0]!.trim();
     /* THE PAGE COMES ALONG, AND SAYS SO (audit, 2026-12-06): "Just save it"
        keeps the address too, so under the quoted words the bubble names the
        site it is from, unless the quote already is the address. */
     const offer = { share: nextShare, text, site: url && words !== url ? linkSite(url) : null, preview: words.length > 120 ? `${words.slice(0, 119)}…` : words,
-      fromBookmarklet: nextShare.via === 'bookmarklet' && Boolean(window.opener) };
+      fromBookmarklet: nextShare.via === 'bookmarklet' && Boolean(window.opener), several };
     if (!nextShare.account) { setOfferedShare({ ...offer, pictures: [], trouble: null }); return; }
     let live = true;
     void readSharedOffer(nextShare, text, ownProfile).then(came => { if (live) setOfferedShare({ ...offer, ...came }); });
     return () => { live = false; };
-  }, [phase, memoryScope?.profileId, composerDraft.ready, standingAsAgent, ownProfile, nextShare]);
+  }, [phase, memoryScope?.profileId, composerDraft.ready, standingAsAgent, ownProfile, ownName, nextShare]);
   /** One that could not be written into the draft goes when the save it became lands. */
   const shareTaken = useRef<() => void>(() => undefined);
   /** Saved or put away: it goes from the page at once, and from the device when `after` has it safe. */
@@ -6375,16 +6382,17 @@ const RETRY_READ_LIMIT_MS = 20_000;
      page: a paste in Settings, a file, and a paste in the ordinary note. What
      is chosen joins the line on this device in one write and home says the
      rest, so Settings, or the note, is left as it goes. */
-  const [toBring, setToBring] = useState<(NotesToBring & { note?: { id: string; revision: number; text: string } }) | null>(null);
+  const [toBring, setToBring] = useState<(NotesToBring & { note?: { id: string; revision: number; text: string }; share?: WaitingShare }) | null>(null);
   /* Settings opened on its bring page, or put away: the menu is begun again. */
   const [menuRound, setMenuRound] = useState<{ n: number; startsAt?: 'bring' }>({ n: 0 });
   const myName = auth?.profile?.name;
   const bringNotes = async (texts: string[]) => {
     if (!storageScope || !toBring) return;
     await enqueueBrought(storageScope, pairLast(texts));
-    const note = toBring.note;
+    const { note, share } = toBring;
     setToBring(null); answerImport('files');
-    if (note) await leaveForTheLine({ id: note.id, revision: note.revision }, note.text, []);
+    if (share) doneWithShare(share);
+    else if (note) await leaveForTheLine({ id: note.id, revision: note.revision }, note.text, []);
     else setMenuRound(was => ({ n: was.n + 1 }));
   };
   const pickImports = (files: File[], door: ImportDoor) => {
@@ -6412,7 +6420,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     bringIn: storageScope ? {
       state: importRun === 'bringing' ? 'bringing' as const : importLanded ? 'landed' as const : 'idle' as const,
       trouble: importTrouble,
-      myName, onSeveral: setToBring,
+      myName, onSeveral: setToBring, onShareButton: () => navigate('/share-setup'),
       onPhotos: () => importPhotosRef.current?.click(),
       onFiles: () => importFilesRef.current?.click(),
       onWords: async (words: string) => {
@@ -8723,6 +8731,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       .then(() => {
         inspirationRemovedFromView(serverId, id);
         forgetFilmPick(storageScope, serverId);
+        forgetCardLine(storageScope, serverId);
         settled();
         /* `forget` is per memory: if the reader has moved to another one
            while this was in flight, that one's state is not ours to reset. */
@@ -9458,6 +9467,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         acts: [
           ...(entry.old ? [] : [{ first: true, label: say('worldReadingNotQuite'), run: backHomeTo(() => setNotQuite({ entryId: entry.id, ...(entry.from === 'signal' ? { signal: true as const } : {}), old: entry.body, phase: 'asking' })) }]),
           { label: say('worldShare'), run: backHomeTo(() => setPicturing(true)) },
+          ...(WAKA_CARD_OPEN && atWall.kind === 'self' ? [{ label: say('handCardOpen'), run: () => navigate(WAKA_CARD_PATH) }] : []),
         ] } : {}) };
   };
   /** The old question, what they saved since, and what the one says of the other. */
@@ -12135,17 +12145,21 @@ const RETRY_READ_LIMIT_MS = 20_000;
                 {/* What they shared just now may be the one behind this: it is not lost. */}
                 {shares.length > 1 ? <span className="jar-char-bubble-of" data-more>{say('worldShareMore')}</span> : null}
                 <span className="jar-char-bubble-acts">
+                  {offeredShare.several ? <button type="button" className="jar-char-bubble-act" onClick={() => setToBring({ ...offeredShare.several!, share: offeredShare.share })}>{say('bringApart')}</button> : <>
                   {offeredShare.pictures.length || (!draft.trim() && !composerDraft.draft.media.length)
                     ? <button type="button" className="jar-char-bubble-act" onClick={saveOfferedShare}>{say('worldShareThatsAll')}</button> : null}
-                  <button type="button" className="jar-char-bubble-act" onClick={takeOfferedShare}>{say('worldShareAddNote')}</button>
+                  <button type="button" className="jar-char-bubble-act" onClick={takeOfferedShare}>{say('worldShareAddNote')}</button></>}
                   <button type="button" className="jar-char-bubble-act" onClick={() => doneWithShare(offeredShare.share)}>{say('worldShareNotThis')}</button>
                 </span>
                 </> : <>
                 {/* NOTHING OF IT COULD BE TAKEN: why, and the photo button. */}
                 <span className="jar-char-bubble-reading"><BreathWords text={say(offeredShare.trouble ?? 'worldShareMissed')} /></span>
                 <span className="jar-char-bubble-acts">
-                  <button type="button" className="jar-char-bubble-act" onClick={() => sharePickRef.current?.click()}>{say('worldAddPhoto')}</button>
-                  <button type="button" className="jar-char-bubble-act" onClick={() => doneWithShare(offeredShare.share)}>{say('worldNotNow')}</button>
+                  {/* A chat that is not taken: what is taken, where it is taken. */}
+                  {offeredShare.trouble === 'bringOthers' || offeredShare.trouble === 'bringNothing'
+                    ? <button type="button" className="jar-char-bubble-act" onClick={() => { doneWithShare(offeredShare.share); setMenuRound(was => ({ n: was.n + 1, startsAt: 'bring' })); }}>{say('settingsBringIn')}</button>
+                    : <button type="button" className="jar-char-bubble-act" onClick={() => sharePickRef.current?.click()}>{say('worldAddPhoto')}</button>}
+                  <button type="button" className="jar-char-bubble-act" onClick={() => doneWithShare(offeredShare.share)}>{say(offeredShare.trouble === 'bringOthers' || offeredShare.trouble === 'bringNothing' ? 'worldClose' : 'worldNotNow')}</button>
                 </span>
                 <input ref={sharePickRef} type="file" accept={PHOTO_ACCEPT} multiple hidden onChange={event => {
                   const files = [...(event.currentTarget.files ?? [])];
@@ -13869,7 +13883,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       {conversationScope&&conversationProfile&&viewNavigation.view?.open==='saves'?<SavesOverlay
         canReview={conversationProfile.type==='human'} onRelevanceChanged={()=>verifyReadingRef.current(true)}
         onArchiveChanged={conversationScope.profileId === storageScope?.profileId ? erased => { if (erased) momentLost(erased); refreshPersonalArchive(); } : undefined}
-        onNoteOpen={savedNoteChanged} onNoteEdited={kept.changed}
+        onNoteOpen={savedNoteChanged} onNoteEdited={id => { kept.changed(id); forgetCardLine(conversationScope, id); }}
         broadcast={conversationProfile.type === 'human' && storageScope && conversationScope.profileId === storageScope.profileId ? {
           shared: broadcastFeed.shared,
           archived: broadcastFeed.archived,
@@ -13901,6 +13915,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         locale={locale} profileId={conversationScope.profileId}
         title={say('worldMenuField')}
         onNewSave={conversationProfile.type === 'human' ? startNewInspiration : undefined}
+        onCard={WAKA_CARD_OPEN && conversationProfile.type === 'human' ? () => navigate(WAKA_CARD_PATH) : undefined}
         onFilm={SEASON_FILM_OPEN && conversationProfile.type === 'human' ? () => navigate(SEASON_FILM_PATH) : undefined}
         /* The question under what WAKA says of an inspiration begins a chat on it. */
         onWaka={conversationProfile.type === 'human' && conversationScope.profileId === storageScope?.profileId ? {
