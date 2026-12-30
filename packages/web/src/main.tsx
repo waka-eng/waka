@@ -125,6 +125,7 @@ const Days = lazy(() => import("./pages/Days").then(module => ({ default: module
 const openOnboarding = () => import("./pages/Onboarding");
 const OnboardingPage = lazy(openOnboarding);
 const JoinCohort = lazy(() => import("./pages/JoinCohort"));
+const PeopleLink = lazy(() => import("./pages/PeopleLink"));
 const openTogether = () => import("./pages/Together");
 const Together = lazy(openTogether);
 const Week = lazy(() => import("./pages/Week"));
@@ -297,6 +298,8 @@ else void standUp(root, () => (
               server answers "not available" while WAKA_COHORTS is unset, and
               the page then says the link is not open. */}
           <Route path="/join/:code" element={<SurfaceBoundary surface="a cohort link"><Suspense fallback={<LoadingHome />}><JoinCohort /></Suspense></SurfaceBoundary>} />
+          {/* A FRIEND'S LINK INTO A GROUP. Off, the server knows none and the page says so. */}
+          <Route path="/sit" element={<SurfaceBoundary surface="a friend's link"><Suspense fallback={<LoadingHome />}><PeopleLink /></Suspense></SurfaceBoundary>} />
           <Route path="/share" element={<ShareArrival />} />
           {/* Where the share menu sends a picture; the worker answers it. A
               page load here (Back, a reload) has nothing to show. */}

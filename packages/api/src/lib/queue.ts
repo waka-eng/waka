@@ -132,7 +132,7 @@ import {EmbeddingProviderUnavailableError,configuredEmbeddingClient} from './emb
  * Splitting the guard from the claim is the one move that must not be made.
  */
 
-import { and, asc, eq, inArray, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import {AsyncLocalStorage} from 'node:async_hooks';
 
 import {
@@ -154,6 +154,7 @@ import {
   generationRevisions,
   signalEvidence,
   attachments,
+  hunches,
   reviewSessions,
 } from "../db/index.js";
 import { getDb } from "./db.js";
@@ -780,7 +781,7 @@ export async function enqueueTopOfMindRefresh(
 
 /** The profile's one hunch job; the per-save shapes are jobs queued before
  * round 4, collapsed when claimed. */
-export type GenerateHunchPayload = { burst: true } | { inspirationId: string } | { afterHunchId: string };
+export type GenerateHunchPayload = { burst: true; another?: true } | { inspirationId: string } | { afterHunchId: string };
 
 /** A burst of saves is read once, this long after its first ask: every ask
  * inside the window joins the same run. Kept inside the half minute the home
@@ -821,9 +822,33 @@ async function askForProfileHunch(profileId: string, db: Pick<ReturnType<typeof 
   return upsertProfileHunch(profileId, db, options);
 }
 
+/** At most one guess is asked for with nothing new saved in this long. */
+export const ANOTHER_HUNCH_DAYS = 7;
+/** No sooner than this after the last one was written: what was written yesterday has not had its days. */
+const HUNCH_STANDS_DAYS = 2;
+
+/**
+ * ANOTHER GUESS, FROM SAVES IT HAS READ BEFORE (2026-12-30): home has said every one it
+ * has, and nothing new was saved. The same job and the same writer, inside the same
+ * limits, and once in `ANOTHER_HUNCH_DAYS`, whether or not it found anything to say.
+ */
+export async function enqueueAnotherHunch(profileId: string, db: Pick<ReturnType<typeof getDb>, "execute" | "select"> = getDb()): Promise<EnqueueResult | null> {
+  const [last] = await db.select({ status: backgroundJobs.status, at: backgroundJobs.updatedAt, payload: backgroundJobs.payload }).from(backgroundJobs).where(eq(backgroundJobs.idempotencyKey, hunchJobKey(profileId))).limit(1);
+  const [written] = await db.select({ at: hunches.createdAt }).from(hunches).where(and(eq(hunches.profileId, profileId), eq(hunches.status, "pending"))).orderBy(desc(hunches.createdAt)).limit(1);
+  const within = (at: Date | undefined, days: number) => at !== undefined && Date.now() - at.getTime() < days * 86_400_000;
+  if (last?.status === "pending" || last?.status === "running" || within(written?.at, HUNCH_STANDS_DAYS)) return null;
+  if ((last?.payload as Record<string, unknown> | undefined)?.another === true && within(last!.at, ANOTHER_HUNCH_DAYS)) return null;
+  const [guest, reading] = await together(() => profileIsGuest(db, profileId), () => hasLiveReading(db, profileId));
+  if (guest || reading) return null;
+  /* While WAKA rests it would only wait, and take this week's turn when nothing was written. */
+  const [theirs] = await db.select({ accountId: profiles.accountId }).from(profiles).where(eq(profiles.id, profileId)).limit(1);
+  if (!theirs?.accountId || await cohortSpendHold(db as ReturnType<typeof getDb>, theirs.accountId, new Date())) return null;
+  return upsertProfileHunch(profileId, db, { immediate: true, another: true });
+}
+
 function upsertProfileHunch(profileId: string, transaction?: Pick<ReturnType<typeof getDb>, "execute">,
-  options: { immediate?: boolean } = {}): Promise<EnqueueResult> {
-  return enqueueKeyedJob({ profileId, type: "generate_hunch", payload: { burst: true }, idempotencyKey: hunchJobKey(profileId),
+  options: { immediate?: boolean; another?: boolean } = {}): Promise<EnqueueResult> {
+  return enqueueKeyedJob({ profileId, type: "generate_hunch", payload: { burst: true, ...(options.another ? { another: true as const } : {}) }, idempotencyKey: hunchJobKey(profileId),
     runAfter: new Date(Date.now() + (options.immediate ? 0 : HUNCH_BURST_MS)), rerunAfterMs: HUNCH_BURST_MS,
     ...(options.immediate ? { pullEarlier: true } : {}) }, transaction);
 }
@@ -1598,7 +1623,7 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
       if ((job.payload as Record<string, unknown> | null)?.burst !== true) return dropPoisonPayload(job);
       const provider = await getDefaultModelProvider();
       const { openerWork } = await import('./conversation-replies.js');
-      await writeHunchForProfile(getDb(), provider, { profileId: job.profileId, openerWork,
+      await writeHunchForProfile(getDb(), provider, { profileId: job.profileId, openerWork, another: (job.payload as Record<string, unknown>).another === true,
         beforeCommit: (tx) => assertBackgroundJobOwnership(tx, job, true) });
       return;
     }
@@ -2083,19 +2108,20 @@ function backgroundJobDueTime(alias='candidate'){
 
 /** Hosted claims already serialize their short claim transaction. Derivation
  * for one profile can wait in the queue while other profiles and job types
- * remain runnable. An expired lease does not take a slot. */
-export function signalDerivationSlotAvailable(at: ReturnType<typeof sql>, alias: string) {
+ * remain runnable. An expired lease does not take a slot. `many`: asked of every
+ * due job at once, so who is being derived for is read once. */
+export function signalDerivationSlotAvailable(at: ReturnType<typeof sql>, alias: string, many = false) {
   const job = sql.identifier(alias);
-  return sql`(${job}.type <> 'derive_signals'::background_job_type OR NOT EXISTS (
-    SELECT 1 FROM background_jobs active_derivation
-    WHERE active_derivation.profile_id = ${job}.profile_id
-      AND active_derivation.type = 'derive_signals'::background_job_type
+  return sql`(${job}.type <> 'derive_signals'::background_job_type OR ${many ? sql`${job}.profile_id NOT IN (SELECT active_derivation.profile_id` : sql`NOT EXISTS (SELECT 1`}
+    FROM background_jobs active_derivation
+    WHERE ${many ? sql`` : sql`active_derivation.profile_id = ${job}.profile_id AND`}
+      active_derivation.type = 'derive_signals'::background_job_type
       AND active_derivation.status = 'running'::background_job_status
       AND active_derivation.locked_at >= ${at} - (${STALE_LOCK_SECONDS} || ' seconds')::interval
   ))`;
 }
 
-function runnableBackgroundJobPredicate(nowIso: string,overdueBeforeIso?:string,alias='candidate') {
+function runnableBackgroundJobPredicate(nowIso: string,overdueBeforeIso?:string,alias='candidate',many=false) {
   const row=sql.identifier(alias);
   return sql`
     (
@@ -2119,8 +2145,8 @@ function runnableBackgroundJobPredicate(nowIso: string,overdueBeforeIso?:string,
     -- worker must leave it queued, not claim it and spend unsupported retries.
     -- Peek and claim share this predicate, including stale-lease reclamation.
     AND ${row}.type::text IN (${sql.join(backgroundJobTypeValues.map((type) => sql`${type}`), sql`, `)})
-    AND NOT ${embeddingPolicyWaitBlocked(alias)}
-    ${process.env.AWS_LAMBDA_FUNCTION_NAME ? sql`AND ${signalDerivationSlotAvailable(sql`${nowIso}::timestamptz`,alias)}` : sql``}
+    AND NOT ${embeddingPolicyWaitBlocked(alias,many)}
+    ${process.env.AWS_LAMBDA_FUNCTION_NAME ? sql`AND ${signalDerivationSlotAvailable(sql`${nowIso}::timestamptz`,alias,many)}` : sql``}
     ${overdueBeforeIso?sql`AND ${backgroundJobDueTime(alias)}<=${overdueBeforeIso}::timestamptz`:sql``}
   `;
 }
@@ -2207,40 +2233,47 @@ export async function settleAbandonedExhaustedLeases(database:Pick<ReturnType<ty
  * `started_at` survives completion so a just-served kind steps behind another
  * instead of its next row immediately becoming first again. That fairness
  * fixes the measured August bulk-derivation starvation without changing caps.
+ *
+ * WHY WINDOWS AND NOT A JOIN (2026-12-30). A join of the due jobs to their lines is a little quicker while Postgres
+ * knows how many are due. When everybody comes at once it does not yet, takes them for one or two, and the join
+ * took 300 ms where this took 25. The order did not change: `queue-order.db.test.ts` holds it to the older question.
  */
 function rankedRunnableJobs(nowIso: string,overdueBeforeIso?:string) {
   return sql`
-    SELECT
-      candidate.id,
-      candidate.profile_id,
-      (candidate.status = 'running'::background_job_status) AS reclaimed,
-      -- 3: a chat reply someone is waiting on; 2: a save's reaction someone is watching for;
-      -- 1: a new account's first read; 0: everything else.
-      (CASE WHEN ${waitedReply(sql`candidate`, nowIso)} THEN 3
-      WHEN candidate.type = 'react_to_save'::background_job_type
-        AND GREATEST(candidate.created_at, candidate.run_after) > ${nowIso}::timestamptz - (${SAVE_REACTION_FRESH_SECONDS} || ' seconds')::interval
-        THEN 2
-      WHEN (candidate.type IN ('enrich_attachment'::background_job_type, 'derive_signals'::background_job_type, 'generate_hunch'::background_job_type, 'refresh_top_of_mind'::background_job_type)
-        AND GREATEST(candidate.created_at, candidate.run_after) > ${nowIso}::timestamptz - (${FIRST_READ_FRESH_SECONDS} || ' seconds')::interval
-        AND EXISTS (
-          SELECT 1 FROM profiles AS owner JOIN accounts AS account ON account.id = owner.account_id
-          WHERE owner.id = candidate.profile_id
-            AND account.created_at <= ${nowIso}::timestamptz
-            AND account.created_at > ${nowIso}::timestamptz - (${FIRST_READ_NEW_ACCOUNT_MINUTES} || ' minutes')::interval
-            AND NOT EXISTS (SELECT 1 FROM inspirations AS kept WHERE kept.profile_id = owner.id
-              OFFSET ${FIRST_READ_MAX_SAVES} LIMIT 1))) THEN 1
-      ELSE 0 END) AS waited_on,
-      turn.last_started,
-      candidate.run_after,
-      candidate.created_at
-    FROM background_jobs AS candidate
-    LEFT JOIN (
-      SELECT prior.profile_id, prior.type, max(prior.started_at) AS last_started
-      FROM background_jobs AS prior
-      GROUP BY prior.profile_id, prior.type
-    ) AS turn
-      ON turn.profile_id = candidate.profile_id AND turn.type = candidate.type
-    WHERE ${runnableBackgroundJobPredicate(nowIso,overdueBeforeIso)}
+    SELECT due.id, due.profile_id, due.reclaimed, due.waited_on, due.run_after, due.created_at,
+      -- When this kind of work last started for this profile, whatever became of it: asked once for each line, at its
+      -- first row, and never by reading every job there has ever been (background_jobs_turn_idx).
+      max(CASE WHEN due.lap = 1 THEN (SELECT max(prior.started_at) FROM background_jobs AS prior
+        WHERE prior.profile_id = due.profile_id AND prior.type = due.type) END)
+        OVER (PARTITION BY due.profile_id, due.type) AS last_started
+    FROM (
+      SELECT
+        candidate.id,
+        candidate.profile_id,
+        candidate.type,
+        (candidate.status = 'running'::background_job_status) AS reclaimed,
+        -- 3: a chat reply someone is waiting on; 2: a save's reaction someone is watching for;
+        -- 1: a new account's first read; 0: everything else.
+        (CASE WHEN ${waitedReply(sql`candidate`, nowIso)} THEN 3
+        WHEN candidate.type = 'react_to_save'::background_job_type
+          AND GREATEST(candidate.created_at, candidate.run_after) > ${nowIso}::timestamptz - (${SAVE_REACTION_FRESH_SECONDS} || ' seconds')::interval
+          THEN 2
+        WHEN (candidate.type IN ('enrich_attachment'::background_job_type, 'derive_signals'::background_job_type, 'generate_hunch'::background_job_type, 'refresh_top_of_mind'::background_job_type)
+          AND GREATEST(candidate.created_at, candidate.run_after) > ${nowIso}::timestamptz - (${FIRST_READ_FRESH_SECONDS} || ' seconds')::interval
+          -- The new accounts are found once, not once for each job.
+          AND candidate.profile_id IN (
+            SELECT owner.id FROM profiles AS owner JOIN accounts AS account ON account.id = owner.account_id
+            WHERE account.created_at <= ${nowIso}::timestamptz
+              AND account.created_at > ${nowIso}::timestamptz - (${FIRST_READ_NEW_ACCOUNT_MINUTES} || ' minutes')::interval
+              AND NOT EXISTS (SELECT 1 FROM inspirations AS kept WHERE kept.profile_id = owner.id
+                OFFSET ${FIRST_READ_MAX_SAVES} LIMIT 1))) THEN 1
+        ELSE 0 END) AS waited_on,
+        candidate.run_after,
+        candidate.created_at,
+        row_number() OVER (PARTITION BY candidate.profile_id, candidate.type) AS lap
+      FROM background_jobs AS candidate
+      WHERE ${runnableBackgroundJobPredicate(nowIso,overdueBeforeIso,'candidate',true)}
+    ) AS due
   `;
 }
 
@@ -2322,7 +2355,7 @@ async function readBackgroundJobQueueHead(now: Date,overdueBefore?:Date): Promis
       fair.reclaimed AS "reclaimed",
       ${someoneIsWaiting(sql`headjob`, nowIso)} AS "waited",
       ${retiredGroupWork(sql`headjob`)} AS "retired"
-    FROM (${rankedRunnableJobs(nowIso,overdueBefore?.toISOString())}) AS fair
+    FROM (SELECT * FROM (${rankedRunnableJobs(nowIso,overdueBefore?.toISOString())}) AS fair ${RUNNABLE_JOB_ORDER}) AS fair
     JOIN profiles AS profile ON profile.id = fair.profile_id
     JOIN background_jobs AS headjob ON headjob.id = fair.id
     ${RUNNABLE_JOB_ORDER}
@@ -2382,6 +2415,11 @@ function startsOf(account: SQL, since: Date) {
     ) meter
     WHERE meter.account_id=${account} AND meter.started_at>=${since.toISOString()}::timestamptz`;
 }
+
+/** Postgres compiles a statement it thinks is long, and it thought so of this one at 7,500 due: 190 ms of compiling for
+ * 16 of choosing, while every other worker waits at the fence. It is priced far below that now (`many`); this is so it
+ * stays off at any size. For this transaction only. */
+const PLAIN_PLAN = sql`SELECT set_config('jit', 'off', true)`;
 
 /** One start is counted at a time, for every account and worker of a stage. */
 const CLAIM_FENCE = sql`SELECT pg_advisory_xact_lock(hashtextextended('waka.background-job-claims', 0))`;
@@ -2502,7 +2540,7 @@ async function claimNextBackgroundJob(now = new Date(), overdueBefore?: Date, ca
       -- base row it joins back to. Same snapshot, same predicate, same
       -- order as the head peek — the coherence fact the header relies on.
       SELECT locked.id
-      FROM (${rankedRunnableJobs(nowIso,overdueBefore?.toISOString())}) AS fair
+      FROM (SELECT * FROM (${rankedRunnableJobs(nowIso,overdueBefore?.toISOString())}) AS fair ${RUNNABLE_JOB_ORDER}) AS fair
       JOIN background_jobs AS locked ON locked.id = fair.id
       -- Ranking can retain an older MVCC tuple. Recheck eligibility on the
       -- locked base row so EvalPlanQual cannot claim completed/active work.
@@ -2564,7 +2602,7 @@ async function claimNextBackgroundJob(now = new Date(), overdueBefore?: Date, ca
   // before a lease is armed or work runs.
   const rows = await db.transaction(async tx => {
     await together(() => tx.setTransaction({ isolationLevel: 'read committed' }),
-      () => tx.execute(CLAIM_FENCE));
+      () => tx.execute(PLAIN_PLAN), () => tx.execute(CLAIM_FENCE));
     if (canClaim && !canClaim()) return [];
     return claim(tx);
   });

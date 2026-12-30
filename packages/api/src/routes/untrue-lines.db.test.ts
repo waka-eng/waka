@@ -139,7 +139,10 @@ it('the early guess is held to it too, until they feel something at it', async (
   const guess = async (body: string) => { await t.sql`UPDATE hunches SET status='replaced' WHERE profile_id=${who.profileId}`;
     return (await t.sql`INSERT INTO hunches(profile_id,body,inspiration_ids) VALUES(${who.profileId},${body},${who.saveIds}) RETURNING id`)[0]!.id as string; };
   await guess(FIRST); expect(await now()).toBe(FIRST);
-  const id = await guess(UNTRUE); expect(await now()).toBeNull();
+  const id = await guess(UNTRUE), another = async () => (await readCurrentHunch(t.db as never, who.profileId))?.others.map(row => row.body);
+  /* The one before it is said instead, and the untrue one does not come back as another. */
+  expect(await now()).toBe(FIRST); expect(await another()).toEqual([]);
+  await guess(SECOND); expect(await now()).toBe(SECOND); expect(await another()).toEqual([FIRST]);
   await setLineReaction(t.db as never, { accountId: who.accountId, profileId: who.profileId, entryId: id, line: UNTRUE, kind: 'moved' });
   expect(await now()).toBe(UNTRUE);
 });

@@ -1,5 +1,5 @@
 /** Client for `/api/people`: mirrors `packages/api/src/routes/people.ts`. */
-import { apiPath, getJson, postJson, putJson } from "./http";
+import { apiPath, deleteJson, getJson, postJson, putJson } from "./http";
 
 /** A colour stands for somebody in one talk only. `hue` is degrees on the wheel. */
 export interface ApiPeopleColour { key: string; name: string; hue: number; shade: "pale" | "deep" | null }
@@ -70,3 +70,14 @@ export const leavePeopleChat = (id: string) => press<{ ok: true }>(id, "/leave")
 export const blockPerson = (id: string, person: string) => press<{ ok: true }>(id, "/block", { person });
 export type ApiPeopleReason = "unkind" | "pushing" | "minor" | "scam" | "other";
 export const reportPerson = (id: string, person: string, reason: ApiPeopleReason, message: string | null) => press<{ ok: true }>(id, "/report", { person, reason, message });
+
+/* ── a group by link ── */
+/** What a link says before anybody comes in. `as`: how they would be seen; null while signed out. */
+export interface ApiPeopleLink { topic: string | null; by: { name: string | null; colour: ApiPeopleColour }; as: ApiPeopleColour | null; wakaReads: true; /** They are in it already. */ chatId?: string }
+/** The token is said once, here; the server keeps a hash of it. */
+export const beginPeopleGroup = (topic: string, as: "colour" | "name"): Promise<ApiPeopleChatNow & { link: { token: string; until: string } }> => postJson(apiPath("/people/chats"), { topic, as, night: nightHere() }, "That was not made");
+export const openPeopleLink = (token: string): Promise<{ link: ApiPeopleLink }> => postJson(apiPath("/people/links/open"), { token }, "The link did not open");
+export const joinPeopleLink = (token: string, as: "colour" | "name", answer: string): Promise<ApiPeopleChatNow> => postJson(apiPath("/people/links/join"), { token, as, answer, night: nightHere() }, "That did not go through");
+/** A new link: the one before opens nothing from then on. */
+export const renewPeopleLink = (id: string) => press<{ link: { token: string; until: string } }>(id, "/link");
+export const closePeopleLink = (id: string): Promise<{ link: null }> => deleteJson(onChat(id, "/link"), {}, "That did not go through");

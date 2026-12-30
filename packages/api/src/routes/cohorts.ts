@@ -21,6 +21,7 @@
  *
  * Responses are `Cache-Control: private, no-store`.
  */
+import { cohortSpendStep } from '../lib/cohort-spend.js';
 import { PRINCIPLE_SHARE_CONSENT_VERSION, readSharedPrinciples, sharePrinciple, sharedPrinciplesAvailable, unsharePrinciple } from '../lib/cohort-principles.js';
 import { bodyLimit } from 'hono/body-limit';
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
@@ -514,7 +515,10 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
     if (!available()) return c.json(NOT_AVAILABLE, 404);
     const membership = await organizer(c);
     if (!membership) return c.json(NOT_FOUND, 404);
-    return c.json(await readCohortRoster(getDatabase(), membership.groupId));
+    const [roster, spent] = await Promise.all([readCohortRoster(getDatabase(), membership.groupId),
+      /* the roster is never late or missing for a line about the month */
+      cohortSpendStep(getDatabase(), membership.groupId, new Date()).catch(() => null)]);
+    return c.json({ ...roster, spent });
   });
 
   /* Cohort shared lists (goal `broadcast-lists`, Phase 2): organizer seat only,

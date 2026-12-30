@@ -21,7 +21,7 @@ import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { peopleAnswers, peopleAsks, peopleBlocks, peopleChatMembers, peopleChats, peopleFinding, peopleFoundSides, peopleLinks, peopleLinkTries, peopleMessages, peopleReports, PEOPLE_GROUP_MAX, PEOPLE_MESSAGE_MAX, PEOPLE_TOPIC_MAX,
   profiles, type PeopleReportCopy, type PeopleReportReason } from "../db/index.js";
 import { lockPeople } from "./introductions.js";
-import { membersHere, openWithQuestion, takeTurn, viewAsks, wroteBack, type AskView, type Chat, type Member, type PlanView, type TurnOptions } from "./people-answers.js";
+import { membersHere, openWithOwnQuestion, openWithQuestion, takeTurn, viewAsks, wroteBack, type AskView, type Chat, type Member, type PlanView, type TurnOptions } from "./people-answers.js";
 import { all, drawColour, GONE, GROUPS_PER_DAY, HELD_DAYS, holdChat, inOne, iso, LINKS_PER_DAY, MESSAGES_PER_DAY, MESSAGES_PER_MINUTE, no, one, REPORTS_PER_DAY, uuids, type Db, type Reader, type Refusal, type Tx } from "./people-base.js";
 import { checkWords, nameShown, readWords } from "./people-held.js";
 import { tell, wasRead } from "./people-tellings.js";
@@ -185,7 +185,7 @@ export async function beginGroup(db: Db, profileId: string, input: { topic: stri
     if (!(await countTry(tx, `make:${profileId}`, now, GROUPS_PER_DAY, "day"))) return no(429, "too_many_today");
     const [chat] = await tx.insert(peopleChats).values({ kind: "group", topic, makerId: profileId }).returning();
     await comeIn(tx, chat!, { profileId, showsName: input.as === "name", nightFrom: input.nightFrom });
-    await openWithQuestion(tx, chat!.id, "group", false, now);
+    await openWithOwnQuestion(tx, chat!.id);
     return { ok: true as const, help: said.help, chatId: chat!.id, ...await makeLink(tx, chat!.id, now) };
   });
 }
@@ -258,19 +258,22 @@ export async function openLink(db: Reader, token: string, profileId: string | nu
   if (profileId && !as) return null;
   return { topic: chat.topic, by: { name: maker.showsName ? nameShown(maker.name) : null, colour: colourView(maker.colour, locale) }, as: as ? colourView(as, locale) : null, wakaReads: true, ...(mine ? { chatId: chat.id } : {}) };
 }
-export async function joinByLink(db: Db, profileId: string, input: { token: string; as: "name" | "colour"; nightFrom: number | null }, now: Date): Promise<{ ok: true; chatId: string } | Refusal> {
+export async function joinByLink(db: Db, profileId: string, input: { token: string; as: "name" | "colour"; nightFrom: number | null; answer?: string | null }, now: Date): Promise<{ ok: true; chatId: string; ask: string | null } | Refusal> {
+  /* Words that are refused let nobody in: they are read before the door is. */
+  if (input.answer) { const said = checkWords(input.answer, false); if (!said.ok) return said; }
   const seen = await behindLink(db, input.token, profileId, now);
   if (!seen) return no(404, "link_closed");
+  const first = async (tx: Tx, chatId: string) => (await tx.select({ id: peopleAsks.id }).from(peopleAsks).where(and(eq(peopleAsks.chatId, chatId), eq(peopleAsks.kind, "first"))))[0]?.id ?? null;
   return inOne(db, async (tx) => {
     /* The two people first (a block between them holds the same), then the group. */
     await lockPeople(tx, profileId, seen.maker.profileId);
     await holdChat(tx, seen.chat.id);
     const found = await behindLink(tx, input.token, profileId, now);
     if (!found) return no(404, "link_closed");
-    if (found.mine) return { ok: true as const, chatId: found.chat.id };
+    if (found.mine) return { ok: true as const, chatId: found.chat.id, ask: await first(tx, found.chat.id) };
     if (!(await comeIn(tx, found.chat, { profileId, showsName: input.as === "name", nightFrom: input.nightFrom }))) return no(404, "link_closed");
     await tell(tx, found.chat.id, [found.maker.profileId], "joined");
-    return { ok: true as const, chatId: found.chat.id };
+    return { ok: true as const, chatId: found.chat.id, ask: await first(tx, found.chat.id) };
   });
 }
 
