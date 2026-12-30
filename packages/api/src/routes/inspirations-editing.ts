@@ -1,3 +1,4 @@
+import { onceMore } from '../lib/while-busy.js';
 import { cancelBackgroundJobWakes } from '../lib/background-job-wake.js';
 /**
  * PATCH and DELETE /api/inspirations/:id — changing a capture after the fact.
@@ -122,7 +123,7 @@ export function registerEditingRoutes(
     // One statement carrying the tenant predicate: a capture belonging to
     // another profile matches nothing and comes back as absent, never as
     // forbidden, so this cannot be used to enumerate ids.
-    const updated = await db.transaction(async (tx) => {
+    const updated = await onceMore(() => db.transaction(async (tx) => {
       const [previous] = await tx.select({ visibility: inspirations.visibility, text: inspirations.text }).from(inspirations)
         .where(and(eq(inspirations.id, idCheck.data), eq(inspirations.profileId, target.profileId))).for("update");
       if (!previous) return undefined;
@@ -154,7 +155,7 @@ export function registerEditingRoutes(
       const processing = await requestSignalDerivation({ profileId: target.profileId, inspirationId: row.id,
         reason: "edited" }, tx);
       return { ...row, processing: processing.receipt };
-    });
+    }));
 
     if (!updated) return c.json({ error: "Inspiration not found" }, 404);
     if (updated === "changed") {
@@ -241,7 +242,7 @@ export function registerEditingRoutes(
     // Lock the source before collecting every destination's witnesses.
     // No derivation can add a new source FK after this collection. Lock the
     // affected signal rows too, preserving edits made before this transaction.
-    const deleted = await db.transaction(async (tx) => {
+    const deleted = await onceMore(() => db.transaction(async (tx) => {
       await acquireSignalDerivationLock(tx, target.profileId);
       const [parent] = await tx.select({ id: inspirations.id }).from(inspirations)
         .where(and(eq(inspirations.id, idCheck.data), eq(inspirations.profileId, target.profileId))).for("update");
@@ -315,7 +316,7 @@ export function registerEditingRoutes(
           await liveLeadStandsOn(tx, profileId, idCheck.data) ? "manual" : "signals_changed", tx);
       }
       return removed;
-    });
+    }));
 
     if (deleted === null) {
       return c.json({ error: 'This inspiration changed. Read it again before removing it.', code: 'inspiration_changed' }, 409);

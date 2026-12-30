@@ -25,6 +25,8 @@ there), so either can be up first, for a few minutes.
   field goes in the one list of `packages/web/src/lib/api/older-server.ts`, and the
   request is sent once more without it. A field with the person's own words never
   goes in that list. A new address answers 404, and its caller must do without it.
+  A save the old API kept without its talk is sent again by the page, as the same
+  save, until the new one answers (`talk-owed.ts`); it then stands on the talk's page.
 - **Old page, new API.** A page stays open for days. A field or an address it uses
   is not taken away, and a new field is never required.
 

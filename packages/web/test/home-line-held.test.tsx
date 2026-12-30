@@ -276,7 +276,7 @@ it('its line gone, or put away, home opens as it does', async () => {
 it('home\'s chat opens on the words left unsent before a new thought, on the line they answer', async () => {
   const scope = { accountId: 'account-1', profileId: VIEWER_ID }, id = '33333333-3333-4333-8333-333333333333', OLD = { id, body: 'You trust whoever answers late.' };
   STATE.lines = [FIRST, OLD];
-  const chat = () => click(world!.container.querySelector('.waka-home-bar-round[aria-label="Chat"]') ?? [...world!.container.querySelectorAll('.waka-home-bar-round')].at(-1));
+  const chat = () => click(world!.container.querySelector('.waka-home-bar-chat') ?? [...world!.container.querySelectorAll('.waka-home-bar-round')].at(-1));
   await mount(); await chat(); expect((STATE.opener as { ask: string }).ask).toBe(FIRST.body);
   storeConversationDraft(scope, `new:opening:en-US:top_of_mind_entry:${id}:true::`, { id: crypto.randomUUID(), writer: crypto.randomUUID(), updatedAt: Date.now(), revision: 0, pending: false, content: 'Only once',
     opening: { version: 1, locale: 'en-US', hash: 'a'.repeat(64), kind: 'source', source: { kind: 'top_of_mind_entry', id, hash: 'h' }, why: true, supports: [] } });

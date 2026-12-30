@@ -4350,7 +4350,7 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
  * centred as home's is. It had a size, a side and a width of its own. */
 .onb .onb-entry-bubble.waka-public-bubble { max-width: min(320px, 100%); }
 /* the bubble's own label, on the page's heading: an `h1` in a bubble is its sentence */
-.onb .waka-public-bubble .waka-public-title { font-size: var(--bubble-label); letter-spacing: normal; color: color-mix(in srgb, var(--waka-on-light) 60%, transparent); }
+.onb .waka-public-bubble .waka-public-title { font-size: var(--bubble-label); letter-spacing: normal; color: color-mix(in srgb, var(--waka-on-light) 64%, transparent); }
 .onb .waka-public-bubble .waka-public-aside { margin-top: var(--sp-4); color: color-mix(in srgb, currentColor 64%, transparent); }
 
 /* The address, on the page that could not be opened: quiet words above the
@@ -4813,8 +4813,13 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
    the dots, so nothing behind the first line could be reached (MEASURED at 320x568 with the text at 200%: 145px out). */
 .jar-char-bubble > .jar-char-bubble-body > :is(.jar-char-bubble-reading, .waka-reading-old, .jar-char-bubble-all),
 .jar-char-bubble > .jar-char-bubble-body > .waka-reading-preview > .jar-char-bubble-reading,
-.jar-char-bubble > .jar-char-bubble-body > .waka-broadcast-bubble-btn > .jar-char-bubble-reading { flex: 0 1 auto; min-height: 1lh; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: none; }
+.jar-char-bubble > .jar-char-bubble-body > .waka-broadcast-bubble-btn > .jar-char-bubble-reading,
+.jar-char-bubble > .jar-char-bubble-body > .waka-ask--bubble > .jar-char-bubble-reading { flex: 0 1 auto; min-height: 1lh; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: none; }
 .jar-char-bubble > .jar-char-bubble-body > .waka-reading-preview { min-height: calc(var(--bubble-text) * var(--bubble-lh)); }
+/* "Is this you?" of a principle is one box further in too, with no `.jar-pick` round it (MEASURED at 320x568 and
+   390x664 with the text at 200%: the last line of an English one stood under the bubble's foot, on WAKA). */
+.jar-char-bubble > .jar-char-bubble-body > .waka-ask--bubble { flex: 0 1 auto; min-height: 0; }
+.jar-char-bubble > .jar-char-bubble-body > .waka-ask--bubble > .jar-char-bubble-of { flex: none; }
 /* More than one thing to read (what was shared, what an answer means): they scroll as one. */
 .jar-char-bubble-all { display: flex; flex-direction: column; align-items: center; gap: var(--sp-6); width: 100%; }
 .jar-char-bubble-all > * { flex: none; }
@@ -5039,7 +5044,7 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
   font-size: var(--bubble-label);
   line-height: var(--bubble-lh);
   letter-spacing: normal;
-  color: color-mix(in srgb, var(--waka-on-light) 60%, transparent);
+  color: color-mix(in srgb, var(--waka-on-light) 64%, transparent);
 }
 /* The way to where it came from (`BubbleOf`): the name itself, with the mark of a row that opens. Its press is 44
    high, and reaches up and to the sides, so the words under it keep theirs. */
@@ -6436,7 +6441,7 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
    bubble ends where its slot ends and its acts stay at its foot. */
 .waka-reading-preview { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; width: 100%; }
 /* Everything a bubble scrolls says in light that there is more (`marksMore`); never over half of what is seen. */
-.jar-char-bubble-body :is(.jar-char-bubble-reading, .waka-reading-old, .jar-char-bubble-all)[data-more] {
+.jar-char-bubble-body :is(.jar-char-bubble-reading, .waka-reading-old, .jar-char-bubble-all, .jar-pick-said)[data-more] {
   -webkit-mask-image: linear-gradient(to bottom, currentColor calc(100% - min(2.4em, 45%)), transparent);
   mask-image: linear-gradient(to bottom, currentColor calc(100% - min(2.4em, 45%)), transparent);
 }
@@ -6541,6 +6546,19 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
    words (2026-11-10). */
 .waka-home-bar-row { display: flex; align-items: center; justify-content: center; gap: var(--bar-gap); }
 .waka-home-bar-row > .waka-home-bar-round { flex: none; }
+/* ═══ THE OUTER TWO SAY THEIR WORD (2026-12-30; docs/six-laws.md, Law 1) ═══
+   Two equal places whichever word is longer, so the pill keeps WAKA's own line. A Korean word fits the
+   circle that was there. MEASURED: "Inspirations" is 77px at 15 and 67 at 13. */
+.waka-home-bar:not(.waka-home-bar--page) { container: home-bar / inline-size; }
+.waka-home-bar-row:has(> nav):has(> .waka-home-bar-saves.waka-home-bar-word) { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); width: fit-content; max-width: 100%; margin-inline: auto; }
+.waka-home-bar-row > nav { grid-column: 2; }
+.waka-home-bar-row > .waka-home-bar-word.waka-home-bar-chat { grid-column: 3; }
+.waka-home-bar-row > .waka-home-bar-round.waka-home-bar-word.waka-home-bar-word { width: auto; padding: 0 var(--bar-word-pad, var(--sp-4)); border-radius: var(--bar-radius); font-family: var(--waka-face); font-size: var(--bar-word, min(var(--t-body), 18px)); line-height: 1; white-space: nowrap; }
+/* As wide as the circle until there is no room for that. */
+.waka-home-bar-word > span:last-child { box-sizing: border-box; flex: 0 1 auto; min-width: max-content; width: calc(var(--bar-word-round, var(--bar-height)) - 2 * var(--bar-word-pad, var(--sp-4))); text-align: center; }
+.waka-home-bar:lang(en) { --bar-word: min(var(--t-ui), 3.7vw); }
+/* MEASURED from 480 up: room for the size a button's word has everywhere, and for air at its ends. */
+@media (min-width: 480px) { .waka-home-bar.waka-home-bar { --bar-word: min(var(--t-body), 20px); --bar-word-pad: var(--sp-10); } }
 /* Saves first, Talk last, whatever stands between them (an answer, the pill). */
 .waka-home-bar-row > .waka-home-bar-saves { order: -1; }
 .waka-home-bar-row > .waka-home-bar-chat { order: 1; }
@@ -6571,6 +6589,10 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
   .waka-home-bar .waka-home-bar-field { padding-inline: var(--sp-12) 0; }
   .waka-home-bar .waka-home-bar-glyph { width: var(--sp-40); }
   .waka-home-bar .waka-home-bar-row > .waka-home-bar-round { width: var(--sp-56); height: var(--sp-56); }
+  .waka-home-bar { --bar-word-round: var(--sp-56); --bar-word-pad: var(--sp-2); }
+  /* MEASURED at 320, English: 69px for a word of 67. The words' own pad gives four, and it is a size smaller. */
+  .waka-home-bar:lang(en) { --bar-word: min(var(--t-meta), 5.2vw); }
+  .waka-home-bar:lang(en) .waka-home-bar-field { padding-inline: var(--sp-8) 0; }
 }
 /* MEASURED 2026-12-29 at 300, 260 and 195 (390 zoomed to 130, 150 and 200
    percent; no phone is this narrow): "저…". The glyphs come in to 36, which is
@@ -6581,6 +6603,7 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
   .waka-home-bar .waka-home-bar-field { padding-inline: var(--sp-8) 0; }
   .waka-home-bar .waka-home-bar-glyph { width: var(--sp-36); }
   .waka-home-bar .waka-home-bar-row > .waka-home-bar-round { width: var(--sp-48); height: var(--sp-48); }
+  .waka-home-bar { --bar-word-round: var(--sp-48); }
 }
 /* MEASURED at 260 and 195: no room for the glyphs and the words both. */
 @media (max-width: 289px) {
@@ -6592,6 +6615,16 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
   .waka-home-bar .waka-home-bar-row { gap: var(--sp-4); }
   .waka-home-bar .waka-home-bar-field { padding-inline: var(--sp-4); }
   .waka-home-bar .waka-home-bar-row > .waka-home-bar-round { width: var(--sp-40); height: var(--sp-40); }
+  .waka-home-bar.waka-home-bar { --bar-word-round: var(--sp-40); --bar-word: min(var(--t-ui), 6vw); }
+  .waka-home-bar.waka-home-bar:lang(en) { --bar-word: min(var(--t-ui), 5.2vw); }
+}
+/* LARGER TEXT ON A NARROW PHONE: THE PICTURE AND THE MIC GIVE WAY, and the three words are whole. The page the middle one
+   opens has both. MEASURED at 320 with the text at 200%: with them there "영감 저장" had 60px for 74, and read "영감…". */
+@container home-bar (min-width: 287px) and (max-width: 343px) and (max-width: 17.5rem) {
+  .waka-home-bar-row > nav > .waka-home-bar-glyph.waka-home-bar-glyph { display: none; }
+  .waka-home-bar-row > nav > .waka-home-bar-field.waka-home-bar-field { padding-inline: var(--sp-12); }
+  .waka-home-bar-row:has(> nav) { --bar-word: min(var(--t-body), 20px); }
+  .waka-home-bar-row:has(> nav):lang(en) { --bar-word: min(var(--t-ui), 17px); }
 }
 /* MEASURED 2026-12-28, Korean, all three standing: at 360 the pill was 184px
    and "저장하기", 55px, was given 46, so it read "저장…"; at 375 and wider it
@@ -6873,10 +6906,6 @@ button.waka-card-line { cursor: pointer; }
   padding: 0; border: 0; border-radius: 50%; background: var(--waka-raised); color: var(--ink); cursor: pointer;
   position: relative;
 }
-/* THE LIST'S NAME, ONCE (2026-12-29): over its button, as light, until they do the next thing. */
-.waka-home-bar-name { position: absolute; bottom: calc(100% + var(--sp-6)); left: 50%; transform: translateX(-50%); color: var(--ink); font-size: var(--t-ui); line-height: 1.2; white-space: nowrap; text-shadow: var(--glow-lit); pointer-events: none; animation: waka-home-bar-name 600ms var(--ease-settle) backwards; }
-@keyframes waka-home-bar-name { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .waka-home-bar-name { animation: none; } }
 /* ═══ SOMETHING IS HELD OVER HOME (founder, 2026-12-27: "drag and drop
    screenshots right into the Waka surface") ═══ Only light answers: the
    pill, where the notepad will open, wears the lit edge of a primary act
@@ -8508,7 +8537,7 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   margin-top: var(--sp-6);
   font-size: var(--bubble-label);
   line-height: var(--bubble-lh);
-  color: color-mix(in srgb, var(--waka-on-light) 58%, transparent);
+  color: color-mix(in srgb, var(--waka-on-light) 64%, transparent);
   text-wrap: balance;
 }
 
@@ -9342,12 +9371,12 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
    creature says is; the two quiet answers a step softer than the first. */
 .waka-ask--bubble { align-self: stretch; align-items: center; gap: var(--sp-4); }
 .waka-ask--bubble .waka-ask-words { text-align: center; }
-.waka-ask--bubble .waka-ask-edit { color: var(--waka-on-light); text-align: center; min-width: min(60vw, 16rem); }
+.waka-ask--bubble .waka-ask-edit { color: var(--waka-on-light); text-align: center; min-width: min(60vw, 256px); /* px: at 844x390 with the text at 200% it stood 60px out at both sides */ }
 /* What their own words win over: one more line of the same field, a step
    back in light, and the ask is its placeholder (phase 4). */
 .waka-ask-over { color: color-mix(in srgb, currentColor 72%, transparent); }
 .waka-ask-over::placeholder { color: color-mix(in srgb, currentColor 62%, transparent); opacity: 1; }
-.waka-ask--bubble .waka-ask-failed { color: color-mix(in srgb, var(--waka-on-light) 60%, transparent); }
+.waka-ask--bubble .waka-ask-failed { color: color-mix(in srgb, var(--waka-on-light) 64%, transparent); }
 }
 @layer chrome {
 /* ═══ HOME SAYS ONE THING (founder, 2026-12-28: "too much going on") ═══
@@ -9923,6 +9952,17 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   .jar-mouth[data-larger] .waka-pair-pick .jar-char-bubble-close-to-words.jar-char-bubble-close-to-words { -webkit-line-clamp: 2; line-clamp: 2; }
 }
 .jar-mouth[data-larger] .jar-char-bubble:not([data-opened]) { padding-top: calc(var(--waka-corner) + var(--sp-12) + env(safe-area-inset-top)); }
+/* MEASURED at 844x390 with the text at 200%: on a phone on its side the corners are not over the bubble, and keeping
+   clear of them left a thought one line of its three. The words have the room there first, and then the air over them. */
+@media (max-height: 500px) and (min-width: 600px) {
+  .jar-mouth[data-larger] .jar-char-bubble:not([data-opened]) { padding-top: var(--sp-6); }
+  .jar-mouth[data-larger] .jar-char-bubble::before { flex-shrink: 99; }
+}
+/* MEASURED at 320x568 with the text at 200%: a press that did not go took three lines and ran 20px out of the bubble,
+   and what their words win over was asked in half a line. */
+.jar-mouth[data-larger] .waka-ask-failed { --ask-failed: 17px; font-size: var(--ask-failed); flex: none; line-height: 1.25; }
+.jar-mouth[data-larger] .waka-ask-over { flex: none; }
+.jar-mouth[data-larger] .waka-ask-over::placeholder { --ask-over: 0.56em; font-size: var(--ask-over); }
 /* MEASURED at 320x568: a long line behind the first stood 26px over the way to settings. Only the first line had its
    place kept; on a phone, where the bubble is as wide as the page, every one ends under the corners and scrolls. */
 @media (max-width: 599px) { :where(.jar-mouth) .jar-char-bubble:where(:not([data-opened], .jar-char-bubble--reading, :has(.waka-pair-pick), :has(> .waka-said-whole))) { padding-top: calc(var(--waka-corner) + var(--sp-12) + env(safe-area-inset-top)); } }

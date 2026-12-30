@@ -23,6 +23,7 @@ import type { AuthEnv } from "../lib/middleware.js";
 import { enqueueReflectionQuestion, reflectionQuestionJobKey, wakeCommittedBackgroundJobs } from "../lib/queue.js";
 import { validationDetails } from "../lib/validation.js";
 import { requestSignalDerivation } from "../lib/inspiration-derivation-requests.js";
+import { onceMore } from '../lib/while-busy.js';
 import { InspirationSaveError, inspirationSaveFailure, parseInspirationSaveRequestId, runInspirationSave } from '../lib/inspiration-save-requests.js';
 import { readSavedReflection } from './inspirations-save-requests.js';
 import { loadReflectionQuestionContext } from '../lib/reflection-question-context.js';
@@ -179,7 +180,7 @@ export function registerReflectionRoutes(
           answer: parsed.data.answer ?? null, skipped: parsed.data.skipped ?? false },
       }, async (tx) => {
         const [parent] = await tx.select({ id: inspirations.id }).from(inspirations)
-          .where(and(eq(inspirations.id, idCheck.data), eq(inspirations.profileId, target.profileId))).limit(1);
+          .where(and(eq(inspirations.id, idCheck.data), eq(inspirations.profileId, target.profileId))).limit(1).for('no key update');
         if (!parent) throw new InspirationSaveError(404, 'inspiration_not_found', 'Inspiration not found');
         const [row] = await tx.insert(reflections).values({
           profileId: target.profileId,
@@ -284,7 +285,10 @@ export function registerReflectionRoutes(
     const target = await resolveTargetProfile(db, session, query.data.profile, "write");
     if (!target.ok) return c.json(target.body, target.status);
 
-    const deleted = await db.transaction(async (tx) => {
+    const deleted = await onceMore(() => db.transaction(async (tx) => {
+      /* The inspiration first, as everywhere: a job that reads it holds it and then its answers. */
+      await tx.select({ id: inspirations.id }).from(inspirations)
+        .where(and(eq(inspirations.id, idCheck.data), eq(inspirations.profileId, target.profileId))).for('no key update');
       const [row] = await tx
       .delete(reflections)
       .where(
@@ -298,7 +302,7 @@ export function registerReflectionRoutes(
       if (row) await requestSignalDerivation({ profileId: target.profileId, inspirationId: idCheck.data,
         reason: "edited" }, tx);
       return row;
-    });
+    }));
 
     if (!deleted) return c.json({ error: "Reflection not found" }, 404);
 

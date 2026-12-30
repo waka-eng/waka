@@ -6,7 +6,10 @@
  * `authMiddleware` (a fixture owner). The columns, the triggers, the queue, the
  * gates, the routes and the stored lines run on real disposable SQL. */
 import { randomUUID } from 'node:crypto';
+import { sql } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/postgres-js';
 import { Hono, type MiddlewareHandler } from 'hono';
+import postgres from 'postgres';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
 import { createInspirationsRoutes } from '../routes/inspirations.js';
@@ -230,4 +233,46 @@ it('the whole way, from the door to the bubble', async () => {
   expect(react).toHaveBeenCalledTimes(1);
   expect(await (await app.request(`/api/inspirations/${id}/reaction`)).json()).toEqual({ phase: 'none', still: true });
   expect((await kept(id)).tender).toBe(true);
+});
+
+/* The second connection begins while the first has written and not yet let go, and has to wait for it. */
+describe('two at the same moment', () => {
+  async function together(first: (tx: never) => Promise<unknown>, second: (db: never) => Promise<unknown>) {
+    const name = `tender-${t.schemaName}`, other = postgres(process.env.DB_CONNECTION_URL!, { max: 1, prepare: false, connection: { search_path: t.schemaName, application_name: name } });
+    let later: Promise<unknown> | undefined;
+    try {
+      await t.db.transaction(async tx => {
+        await first(tx as never); later = second(drizzle(other) as never); later.catch(() => undefined);
+        await vi.waitFor(async () => {
+          await tx.execute(sql`SELECT pg_stat_clear_snapshot()`);
+          expect((await tx.execute(sql`SELECT wait_event_type AS at FROM pg_stat_activity WHERE application_name=${name}`))[0]?.at).toBe('Lock');
+        }, { timeout: 5_000, interval: 20 });
+      });
+      return await later;
+    } finally { await other.end(); }
+  }
+  const words = async (id: string) => (await t.sql`SELECT tender_text_hash = evidence_text_hash AS own FROM inspirations WHERE id=${id}`)[0]!.own as boolean | null;
+  const setUp = async (text: string) => { const { profileId } = await person(), id = await save(profileId, text); return { id, of: { profileId, inspirationId: id, revision: await revision(id), whole: true } }; };
+
+  it("a reader's yes is not written over by the daily sweep", async () => {
+    const { id, of } = await setUp('회의 중간에 혹시 좋은 생각이 나면');
+    await keepTender(t.db as never, { ...of, read: false, listed: true });
+    expect(await together(tx => keepTender(tx, { ...of, read: true, listed: false }), db => letGoOfListed(db))).toBe(0);
+    expect((await kept(id)).tender).toBe(true); expect(await words(id), "the reader's, not the list's").toBe(true);
+  });
+  it.each([['no', false, false], ['no, and the list', false, true], ['nothing, and the list', null, true]] as const)("nor by another reader who says %s", async (_name, read, listed) => {
+    const { id, of } = await setUp('a chair nobody moves');
+    expect(await together(tx => keepTender(tx, { ...of, read: true, listed: false }), db => keepTender(db, { ...of, read, listed }))).toEqual({ yes: true, turned: false });
+    expect((await kept(id)).tender).toBe(true); expect(await words(id), "the reader's, not the list's").toBe(true);
+  });
+  it('and a yes that comes while a no is being kept still wins', async () => {
+    const { id, of } = await setUp('a chair nobody moves');
+    expect(await together(tx => keepTender(tx, { ...of, read: false, listed: false }), db => keepTender(db, { ...of, read: true, listed: false }))).toEqual({ yes: true, turned: true });
+    expect((await kept(id)).tender).toBe(true);
+  });
+  it.each([true, false])('an answer (%s) about words being changed at that moment is not kept for the new ones', async read => {
+    const { id, of } = await setUp('a chair nobody moves');
+    await together(async tx => { await (tx as typeof t.db).execute(sql`UPDATE inspirations SET text='a new lamp' WHERE id=${id}::uuid`); }, db => keepTender(db, { ...of, read, listed: false }));
+    expect((await kept(id)).tender).toBeNull();
+  });
 });

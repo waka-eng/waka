@@ -247,8 +247,6 @@ describe("nothing visible loses its press", () => {
                press in them. */
             ".jar-char-lines",
             ".waka-home-bar-beckon",
-            /* the list's name over its button, which is the thing to press */
-            ".waka-home-bar-name",
             /* Day one import (2026-11-27): the lights rising from the bar into
                the creature are aria-hidden paint, one span each. */
             ".waka-import-lights",

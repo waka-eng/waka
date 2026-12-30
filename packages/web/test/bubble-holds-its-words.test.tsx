@@ -19,11 +19,12 @@ import { ImportAsk } from '../src/components/ImportAsk';
 import { IntroductionBubble } from '../src/components/IntroductionVisit';
 import { LastNightLine } from '../src/components/LastNightLine';
 import { NoticesOffer } from '../src/components/NoticesOffer';
+import { PrincipleQuestion } from '../src/components/PrincipleQuestion';
 import { ReadingBubbleText } from '../src/components/ReadingBubbleText';
 import { WhatStayed } from '../src/components/WhatStayed';
 import type { Brought } from '../src/lib/brought-back';
 import { CREATURE_PRESENT } from '../src/character/sizes';
-import { underWaka } from '../src/lib/space-for-words';
+import { spaceForWords, underWaka } from '../src/lib/space-for-words';
 
 const src = resolve(__dirname, '../src');
 const sheet = (name: string) => readFileSync(resolve(src, 'styles', name), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
@@ -62,6 +63,8 @@ describe('words stay in the bubble and can be read to the end', () => {
     ['the film', inBubble(<FilmOffer locale="en-US" onPick={none} onLater={none} />)],
     ['notices', inBubble(<NoticesOffer locale="en-US" />)],
     ['last night', inBubble(<LastNightLine body={LINE} locale="en-US" onOpen={none} />)],
+    /* Missed until 2026-12-30: what was looked at stood it inside a `.jar-pick`, which has a rule of its own. Home does not. */
+    ['"Is this you?" of a principle', inBubble(<PrincipleQuestion row={{ id: 'p', statement: 'I hang the net before anybody has to jump' } as Parameters<typeof PrincipleQuestion>[0]['row']} locale="en-US" onAnswered={none} />)],
     ['what stayed a month after', <WhatStayed brought={back('stayed')} locale="en-US" onNew={none} />],
     ['one of theirs brought back, and a press that did not arrive', <BroughtBack brought={back('quiet', true)} locale="en-US" onOver={none} />],
     ['meeting someone', <IntroductionBubble locale="en-US" intro={{ stage: 'ask-consent', busy: false, turnOn: none, declineAsk: none } as unknown as Parameters<typeof IntroductionBubble>[0]['intro']} />],
@@ -83,7 +86,19 @@ describe('words stay in the bubble and can be read to the end', () => {
   });
 });
 
+it('asks for room for all of a sentence one box further in, and for what a bubble keeps under itself', () => {
+  const slot = document.createElement('div'); slot.innerHTML = '<span class="jar-char-bubble-body"><span class="waka-ask waka-ask--bubble"><span class="jar-char-bubble-reading">words</span></span></span>';
+  const sized = (of: Element, sizes: Record<string, number>) => Object.defineProperties(of, Object.fromEntries(Object.entries(sizes).map(([name, value]) => [name, { value }])));
+  sized(slot.firstElementChild!, { offsetHeight: 100 }); sized(slot.querySelector('.jar-char-bubble-reading')!, { scrollHeight: 150, clientHeight: 50 });
+  expect(spaceForWords(slot)).toBe(208);
+});
+
 describe('what is under WAKA can each be pressed', () => {
+  /* MEASURED at 844x390 and 667x375 with the text at 200%: the bar begins 110px under WAKA's middle, and a face with its word is 67 tall. */
+  it('ends the faces over the bar on a phone on its side with larger text', () => {
+    const y = Number(sheet('under-waka.css').match(/\[data-larger\] \.waka-feel-one\[data-at\] \{ --y: (\d+)px/)![1]);
+    expect(y - 22 + 67 + 8).toBeLessThanOrEqual(110);
+  });
   it('counts the lowest thing there, whatever it is and however many rows it takes', () => {
     const box = (name: string, top: number, tall: number) => { const one = document.createElement('span'); one.className = name; Object.defineProperties(one, { offsetTop: { value: top }, offsetHeight: { value: tall } }); return one; };
     const under = document.createElement('div'), acts = document.createElement('div'); acts.className = 'waka-under-acts'; under.append(acts);

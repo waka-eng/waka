@@ -172,7 +172,6 @@ import { type CreatureSpot } from '../components/CrossingCompanion';
 import { bubbleNow } from '../lib/bubble-comes-along';
 import { carryFromSave, carryToSave, raiseSheet } from '../lib/carry';
 import { onWakaFeels, wakaFeels } from '../lib/waka-feels';
-import { CAUGHT_MS } from '../character/gesture';
 import { FIRST_FEW, ownWords } from '../lib/own-words';
 import { isHard } from '../lib/hard-words';
 import { useLineFromBefore } from '../lib/line-from-before';
@@ -426,8 +425,6 @@ const CREATURE_PULL = 56;
 /** How long a brought-in save's light takes to rise from the bar into the
     creature; `.waka-import-light`'s animation is the same length. */
 const IMPORT_FLIGHT_MS = 1100;
-/** On this device, per person: the list was named. */
-const LIST_NAMED = 'list:named';
 /** How long a save may hold the note before it goes on by itself in the
     outbox (`week-outbox`) and the next one can be written. */
 const DIRECT_SAVE_MS = 3_000;
@@ -1325,7 +1322,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      taps); the bar lights only when what the creature then says is asking
      for a save, and only right then (`beckonLit`, when it was decided). */
   const [barBeckon, setBarBeckon] = useState(0);
-  const [beckonLit, setBeckonLit] = useState<{ n: number; at: number; to: 'save' | 'chat' | 'star' | 'saves' }>({ n: 0, at: 0, to: 'save' });
+  const [beckonLit, setBeckonLit] = useState<{ n: number; at: number; to: 'save' | 'chat' | 'star' }>({ n: 0, at: 0, to: 'save' });
   const litTimer = useRef<number | null>(null);
   /* ═══ THE BUBBLE IS A BREATH (design "WAKA dreamy pass", a) ═══════════
      A tap on the creature lets whatever bubble is showing (the reading, a
@@ -2652,6 +2649,12 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      answer if it still stands; sent or put away, they go. */
   const typedBack = useRef(false);
   const answerPutAway = (about: string) => keepTyped(storageScope, about, null);
+  /* IT DID NOT GO: their words are back in the field, also when they had gone on
+     to another page meanwhile (2026-12-30; they stayed on the device and home said
+     nothing). Never over another answer they have begun since. */
+  const profileNow = useRef(storageScope?.profileId); profileNow.current = storageScope?.profileId;
+  const didNotGo = (asked: NonNullable<typeof notQuite>, text: string) => { if (profileNow.current === storageScope?.profileId)
+    setNotQuite(was => was && was.entryId !== asked.entryId ? was : { ...asked, unsent: text }); };
   const sendNotQuite = useCallback((text: string) => {
     const asked = notQuiteRef.current;
     if (!asked) return;
@@ -2663,13 +2666,13 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
         const question = asked.asked;
         void orStalled(correctAsked(question, asked.old, text)).then(() => { keepTyped(storageScope, asked.about!, null);
           setTopOfMind(was => was?.asked?.id === question ? { ...was, asked: { ...was.asked, closer: text } } : was); })
-          .catch(() => setNotQuite(was => was && { ...asked, unsent: text }));
+          .catch(() => didNotGo(asked, text));
         return;
       }
       void orStalled(correctSaveReaction(save, asked.old, text, { profile: storageScope?.profileId })).then(() => { if (asked.about) keepTyped(storageScope, asked.about, null); keptRef.current.changed(save); pairGone(save);
         /* An early guess can be that very thought. */
         setHunch(was => guessPutRight(was, asked.old, text)); })
-        .catch(() => setNotQuite(was => was && { ...asked, unsent: text }));
+        .catch(() => didNotGo(asked, text));
       return;
     }
     setNotQuite({ ...asked, unsent: undefined, typed: undefined, phase: 'thinking' });
@@ -2685,7 +2688,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
       notQuiteTimers.current.push(window.setTimeout(() => setNotQuite(was => was && { ...was, phase: 'slow' }), 90_000));
       notQuiteTimers.current.push(window.setTimeout(() => setNotQuite(null), 96_000));
     /* It did not go, so nothing is being rethought: the words are back in the field. */
-    }).catch(() => setNotQuite(was => was && { ...asked, unsent: text }));
+    }).catch(() => didNotGo(asked, text));
   }, [storageScope, pairGone]);
   /* Going on to anything else is going on from it. */
   const heardStands = notQuite?.phase === 'heard';
@@ -10258,27 +10261,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /* Going through the rest of theirs, while the server says it is. (Eyes down
      for "I'll read it first" was tried: 3px, and nobody would see it.) */
   const seeking = keptMoment?.kind === 'looking' && keptMoment.at === 'comparing';
-  /* ═══ WHERE IT WENT, NAMED ONCE (2026-12-29) ═══ The first save brings the
-     round list button in, a glyph nobody has met. As the words reach WAKA it
-     wears its name and the bar's own light, and WAKA looks at it. No clock
-     takes the name away: they do, by doing the next thing. */
-  const [listNamed, setListNamed] = useState(false), countBefore = useRef<number | null>(null);
-  const namesList = useRef(false); namesList.current = atWall.kind === 'self' && readProfileText(storageScope, LIST_NAMED) === '';
-  useEffect(() => {
-    const before = countBefore.current; countBefore.current = savedCount;
-    if (before !== 0 || !savedCount || !namesList.current) return undefined;
-    const timer = window.setTimeout(() => {
-      writeProfileText(storageScope, LIST_NAMED, '1');
-      setListNamed(true); setBeckonLit(b => ({ n: b.n + 1, at: Date.now(), to: 'saves' }));
-    }, prefersStillness() ? 0 : CAUGHT_MS);
-    return () => window.clearTimeout(timer);
-  }, [savedCount === null ? null : savedCount > 0]);
-  const nameShown = listNamed && homeChromeShown;
-  const nameWasShown = useRef(false);
-  useEffect(() => { if (nameWasShown.current && !nameShown) setListNamed(false); nameWasShown.current = nameShown; }, [nameShown]);
-  const looksAtList = nameShown && beckonLit.to === 'saves' && beckonLit.at > 0;
-  attention.current.to = !homeChromeShown ? null : seeking || looksAtList ? 'inspirations' : null;
-  useEffect(attend, [homeChromeShown, seeking, looksAtList]);
+  attention.current.to = !homeChromeShown ? null : seeking ? 'inspirations' : null;
+  useEffect(attend, [homeChromeShown, seeking]);
   useEffect(() => {
     let own = false;
     const carries = (event: DragEvent) => {
@@ -13310,6 +13294,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
               </span>
             </p>
           ) : null}
+          {/* Not saved: the words are still in the field, and Save is the way to try again. */}
+          {editing.open?.kind === "memory" && editing.open.id === panelId && editing.open.failed ? (
+            <p className="jar-panel-warn" role="alert">{say("worldNotSaved")}</p>
+          ) : null}
           {/* WHY THE PICTURE DID NOT GO ON, UNDER THE ROW THAT OFFERED IT.
               The commonest reason is now a refusal rather than a fault:
               `attachTo` sniffs the bytes, so choosing a file this product does
@@ -14221,7 +14209,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
              flashes in and out. Also opens for somebody in a program, whose
              lines stand beside their own. */
           pull={savesOpen ? undefined : standingAsAgent ? { onOpen: openSheet }
-            : (!inspirations || inspirations.length + fieldBeyond === 0) && cohort.seats.length === 0 ? undefined : { onOpen: openSheet, named: nameShown }}
+            : (!inspirations || inspirations.length + fieldBeyond === 0) && cohort.seats.length === 0 ? undefined : { onOpen: openSheet }}
         />
       ) : null}
       {/* THE DAY ONE ASK'S TWO PICKERS, mounted with the page rather than

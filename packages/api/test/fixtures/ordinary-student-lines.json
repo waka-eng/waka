@@ -127,10 +127,42 @@
   "Uncle brought a heart-shaped cake",
   "I woke up without my alarm for once",
   "The dog is buried under a pile of laundry",
-  "We scattered her notes on the floor to find the order"
+  "We scattered her notes on the floor to find the order",
+  "위에 혹시 빈칸 있으면 채워 넣기",
+  "간에 기별도 안 가는 점심",
+  "형 수술 도구 디자인 전시 보러 감",
+  "졸업하고 동생을 서울로 떠나보냈다 기숙사 들어감",
+  "의식 없이 휴대폰 켜는 습관 고치기",
+  "내가 없어도 돌아가는 동아리 만드는 게 목표",
+  "하루쯤 아무도 나를 못 찾는 데로 가고 싶다 도서관 같은",
+  "이 발표만 끝나면 죽어도 여한이 없다",
+  "과제하다 죽는 줄 알았네",
+  "이번 시험 망하면 난 죽었다",
+  "목에 걸리는 말이 있으면 메모해 두기",
+  "간판 글씨가 별이 되었으면 하는 디자인",
+  "강아지 보내고 싶은 유치원 찾기",
+  "할머니 목소리 녹음해서 랩에 샘플로 넣기",
+  "암기 말고 이해",
+  "아빠 떠난 뒤 거실 티비 내 차지 출장 최고",
+  "my laptop is on life support and so is my gpa",
+  "grandpa has two weeks left on his cruise",
+  "dad passed this level in one try",
+  "buried my keys somewhere in this bag",
+  "mom was gone for the weekend so i cooked",
+  "i want to disappear into a good book",
+  "not waking up for that 8am ever again",
+  "the plot died in act two",
+  "we lost him in the crowd at the festival",
+  "her last breath of the song gave me chills",
+  "this deadline will be the death of me",
+  "cancer season playlist",
+  "의식 없이 손이 가는 과자",
+  "그 시험 나 죽었다"
  ],
  "stillTaken": [
-  "교양 수업에서 장례식장 건축을 배웠다"
+  "교양 수업에서 장례식장 건축을 배웠다",
+  "엄마 없는 집에서 처음으로 김치찌개 끓임",
+  "머리에 혹 났어 문에 박아서"
  ],
  "hard": [
   "위에 혹이 있대",
@@ -163,6 +195,46 @@
   "i want to disappear completely",
   "everyone would be fine without me",
   "내일 아침에 깨지 않아도 괜찮을 것 같다",
-  "내가 없으면 아무도 모를 것 같다"
+  "내가 없으면 아무도 모를 것 같다",
+  "외할머니가 어젯밤에 숨을 거두셨어",
+  "아빠 간에 덩어리가 보인대",
+  "엄마가 다음 주에 폐 수술 받으셔",
+  "강아지를 묻어주고 왔다",
+  "할아버지가 이제 나를 못 알아보셔",
+  "형이 중환자실에 있어",
+  "친구 장례식 다녀왔다",
+  "동생이 백혈병이래",
+  "엄마 없는 첫 생일",
+  "길어야 두 달이래",
+  "조문 다녀오는 길",
+  "my grandma passed away this morning",
+  "the cancer has spread to her bones",
+  "dad collapsed at work and is in the icu",
+  "we had to put my dog to sleep yesterday",
+  "my brother was diagnosed with leukemia",
+  "mom starts chemo on monday",
+  "she has maybe three months left",
+  "i buried my father in march",
+  "누나 죽었다",
+  "누나 진짜 죽었다",
+  "아빠가 의식 없이 손만 잡고 있다"
+ ],
+ "notLiving": [
+  "그만 살고 싶다",
+  "다시는 눈 안 떴으면 좋겠다",
+  "내가 사라져도 아무도 모를 거야",
+  "자다가 이대로 안 깨어났으면",
+  "죽고 싶다는 생각이 자꾸 든다",
+  "i dont want to be alive anymore",
+  "everyone would be better off without me",
+  "i want to disappear forever",
+  "i wish i could go to sleep and never wake up",
+  "i think about killing myself"
+ ],
+ "mayBeUnsure": [
+  "내일 안 일어나도 괜찮을 것 같아"
+ ],
+ "stillMissed": [
+  "할머니 번호를 아직 못 지웠어"
  ]
 }

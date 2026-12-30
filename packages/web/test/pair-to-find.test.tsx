@@ -422,6 +422,19 @@ it('gives their words back when they did not go', async () => {
   expect($('.jar-char-bubble del')).toBeNull();
 });
 
+it('gives them back too when they had gone on before it failed, and never over another answer begun since', async () => {
+  let fail!: (reason: Error) => void; const slow = () => new Promise<never>((_, reject) => { fail = reject; });
+  vi.mocked(correctSaveReaction).mockImplementationOnce(slow as never);
+  await notQuite(); await answer('Neither of them is alone.');
+  await act(async () => { $<HTMLButtonElement>('.jar-char-press')!.click(); }); await settle();
+  expect(says()).toBe('What WAKA says first.');
+  await act(async () => fail(new Error('500'))); await settle();
+  expect($<HTMLInputElement>('.waka-home-bar-answer-field')?.value, 'their words were on the device and home said nothing').toBe('Neither of them is alone.');
+  expect(world.container.textContent).toContain(en.worldConversationNotSent);
+  await act(async () => $<HTMLFormElement>('.waka-home-bar-answer')!.requestSubmit()); await settle();
+  expect(vi.mocked(correctSaveReaction)).toHaveBeenLastCalledWith(id(1), WHY, 'Neither of them is alone.', { profile: VIEWER_ID });
+});
+
 /* WHAT WAS HALF TYPED COMES BACK HERE TOO (first-week audit, 2026-12-28): the
    phone closed the app on it. Each page's words are its own. */
 const field = () => $<HTMLInputElement>('.waka-home-bar-answer-field');

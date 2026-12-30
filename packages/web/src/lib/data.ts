@@ -269,6 +269,7 @@ export interface Entry {
   also?: ApiStates[];
   /** What they felt at this line (`line-reactions`). */
   reaction?: LineReaction | null;
+  /** Said the old way: not shown behind the first. */ notBehind?: boolean;
   /** Its writer's own word for what the sentence does (`line-answers`); absent on one from before. */ does?: string | null;
   /** Home's first line when it is not one of the reading's own (`home-lines`). `id` is
       then that of the pattern, the line of an earlier reading, the principle or the early guess. */
@@ -389,6 +390,7 @@ function toEntry(row: ApiTopOfMindEntry): Entry {
     chatId: typeof row.chatId === 'string' ? row.chatId : null,
     createdMs: ms(row.createdAt),
     ...(row.states !== undefined ? { states: row.states } : {}),
+    ...(row.notBehind === true ? { notBehind: true } : {}),
     ...(Array.isArray(row.also) ? { also: row.also } : {}),
     ...(row.reaction ? { reaction: row.reaction } : {}),
     ...(row.does ? { does: row.does } : {}),

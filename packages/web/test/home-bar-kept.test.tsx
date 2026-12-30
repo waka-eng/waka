@@ -33,7 +33,10 @@ async function draw(locale: SupportedLocale, onOpen?: () => void): Promise<HTMLE
 
 it('stands Saves, the pill and Talk in that order, and says no numeral', async () => {
   const row = await draw('en-US', () => undefined);
-  expect([...row.children].map(child => child.getAttribute('aria-label'))).toEqual(['Inspirations', 'Save', 'Chat']);
+  expect([...row.children].map(child => child.getAttribute('aria-label') ?? child.textContent)).toEqual(['Inspirations', 'Save', 'Chat']);
+  /* The two outer places say their word, seen and heard once (2026-12-30): a drawing alone said nothing. */
+  for (const place of ['saves', 'chat']) expect(host.querySelector(`.waka-home-bar-${place} :is(svg, [aria-hidden])`), place).toBeNull();
+  expect(host.querySelectorAll('.waka-home-bar-pill .waka-home-bar-glyph svg')).toHaveLength(2);
   expect(host.querySelector('.waka-home-bar-pill .waka-home-bar-field')?.textContent?.trim()).toBe('New');
   expect(host.textContent, 'a numeral reached the bar').not.toMatch(/\d/);
   expect(host.querySelector('.waka-home-bar-pull'), 'the old handle is still drawn').toBeNull();
@@ -41,7 +44,7 @@ it('stands Saves, the pill and Talk in that order, and says no numeral', async (
 
 it('names Saves in Korean', async () => {
   await draw('ko-KR', () => undefined);
-  expect(host.querySelector('.waka-home-bar-saves')?.getAttribute('aria-label')).toBe('내 영감');
+  expect(host.querySelector('.waka-home-bar-saves')?.textContent).toBe('내 영감'); expect(host.querySelector('.waka-home-bar-chat')?.textContent).toBe('대화');
 });
 
 it('opens Saves once per press', async () => {

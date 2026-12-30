@@ -5180,7 +5180,7 @@ answered with a receipt.**
 - **And nothing found is not said, to anybody.** "이런 건 처음이네요. 이어지는 게 생기면 알려 줄게요." met 181 of
   184 invented painful lines, because it fits anything. No list closes that, so the line is gone: with no thought,
   "저장했어요", and the bubble settles. **The class: a cheerful line said because there was nothing to say.**
-- **Where it went is named once**, by the light the bar already had, and stays until they do the next thing.
+- **Where it went was named once**, over a mark in the bar. The place is its word since 2026-12-30, so nothing is named.
 - **The next day home opens on the thought that landed overnight, and with none on their line**, once, with the
   way to it. It used to ask them for photos. Their top of mind, once there is one, still comes first.
 - **Inside another app the browser is the way to an account.** The page held them there for answers it had
@@ -6205,6 +6205,32 @@ thought is made or said. They are a small net: of thirty new lines about not wan
 widening them set off ordinary lines. **Held by** `line-reactions-home`, `opened-again`, `talk-goes-on`, `still-days.db`,
 `weary-lines-later.json` (`missed`). **Look next** at what a reader that misses one still shows.
 
+### Law 2, again: a button half behind the foot (2026-12-30)
+
+On a small phone, a picture and three lines of an older one left "더 들어보기" half gone behind the foot. **The class: a
+thing to press that the window cuts.** Tried at 390x664, 320x568 and 1000x575: a smaller picture (too small to see, and
+still cut at 320), an older one of one line (their words cut, and still faded), the button beside WAKA (still cut at 320).
+**The rule: what is pressed is whole or it is not there.** The foot of a page that is read is empty between its two
+round buttons, so the button waits there and goes to its own place under WAKA as the page goes down. Nothing of theirs
+moves. A picture with no room at all was also drawn as large as with nothing under it; it is as small as it goes.
+At 320x568 with the text at 200% WAKA's bubble begins under the window, and the button was cut there after all: it is
+held by the whole page's column now, and no longer by WAKA's part of it.
+**Held by** `opened-again`. **Look next** at a page whose foot is a full bar, where there is no empty place.
+
+### Law 5, again: a sentence under its own bubble at twice the text size (2026-12-30)
+
+"Is this you?" in English ran a line out of its bubble, on WAKA, at 390x664 and 320x568. **The class: a rule that names
+the boxes words stand in, and a box it does not name.** It was missed by a walk of 384 states because that walk drew its
+bubbles by hand, and stood this one inside the slip that a guess about them has; on home a principle's has no slip
+round it. **The rule: what is looked at is what home draws, never a drawing of it.** The sentence scrolls and fades in
+its bubble, its height is counted when WAKA makes room, and so are the 8px a bubble keeps under itself: the last of
+three lines was cut for want of them. On a phone on its side the words now have the empty room over them (a thought
+showed one line of three), and the faces end over the bar. **Held by** `bubble-holds-its-words`. **Look next** at any
+bubble with a field in it.
+Walked again on home's own markup, in both languages: a face that had been given lay on up to 64px of the line that says
+what a thought is, and on the arrow that opens it. It had been mended at 320 alone, where it was first seen. That line now
+begins at the side and stops growing where the face's word does, at every width. **Held by** `phone-breakpoints`.
+
 ### Law 6, again: the week was over, and it was asked for more (2026-12-30)
 
 A week after a death, with nothing else saved, home asked for screenshots again and a chat said "아직 꺼낼 말이 없어요. 먼저 말해
@@ -6218,7 +6244,47 @@ since no reader is handed it: whoever asks only for the mark took it for any oth
 Widened lists took "과제 기일", "문제의식" and "I finally passed this exam" for a loss or an illness, and "나 없이도 세상이 잘 돌아가게
 하는 시스템" for not wanting to live. **The class: a word found inside another word, and a mark that outlived the mistake.** A
 yes that only the list gave says so, and goes with the corrected list. **Held by** `ordinary-student-lines.json` (both
-lists and the one of being hurt) and `tender.db`. **Look next** at the first new word added without its ordinary neighbours.
+lists and the one of being hurt) and `tender.db`. The same evening the mend for
+"난 죽었다" had let go of "누나 죽었다", and two judgements at one moment could write a reader's yes over: they are kept one at a time now.
+**Look next** at the first new word added without its ordinary neighbours.
+
+### What they wrote gave way to our own work (2026-12-30)
+
+Found by review, never seen by anybody: an edit or an answer made in the second WAKA read that save came back as a
+failure, and nothing was kept. **The class: our work and theirs want the same rows in two orders, and theirs is the one
+that is ended.** WAKA takes the save first and claims its work after, or gives way. Should the two still meet, what they
+wrote is written once more by itself. **Held by** `written-while-read.db` and `claim-order`. **Look next** at two saves
+under one guess: one judged hard while the other is edited.
+
+### Law 12, again: disliked first is disliked second (2026-12-30)
+
+The founder, of a 또 드는 생각 that hedged and gave a riddle for a reason: had any of what they said changed it? **The class: a
+rule for the first line, and the same words under another name one press away.** One that hedges, supposes or permits is no
+longer shown behind the first, nor takes a turn as the first; by its words, so one written tomorrow is held to it too. It is
+stored, stays in 그동안 든 생각, and is left alone when they pinned, kept, rewrote, said yes to or felt something at it. **Whoever
+else says a line asks the same**: the public page, their agents, a chat, the questions written ahead, a line for others.
+**Held by** `old-form`, `unshown-lines`. **Look next** at the first line itself: an old one that hedges keeps its place until the new writer.
+
+### Law 2 and Law 1, again: a failure costs no words (2026-12-30)
+
+No founder words. Every field in the app was tried against a server that answers 500 once. Most
+keep the words, say so, and send again. Four did not, and one lost words on a success.
+
+- **An answer that failed after they had gone on.** The words were on the device and home said
+  nothing. They are back in the field, never over another answer begun since. Held by `pair-to-find`.
+- **The older card said nothing at all,** and closed over what was typed when the note was not found
+  (REPLACES "the words changing under you is the explanation"). Held by `editing-stale-answer`,
+  `home-memory`.
+- **A thought's own words: "Couldn't load this", said of a save.** It says it was not saved. Held by
+  `reading-details`.
+- **The line other people see, changed on another device.** What was typed was replaced by that one.
+  Both are there now; Cancel takes the other. Held by `people-line`, `people-pair`.
+
+- **Letters typed while a message to a person was on its way** went with it. They stay
+  (`lib/typed-since`). Held by `people-talk`.
+
+**The class: a failure may change what the page says, never what the person typed.** Where to look
+next: any `catch` that reads the page again, and any field emptied before the answer is in.
 
 ## How to use this
 
@@ -6245,5 +6311,14 @@ by itself, on any day. **The rule: what is WAKA's own mark has its word, always,
 - **The dots could not be pressed on a short phone**: the middle face stood on them. It stands clear.
 
 What a line does was also lost as a reading was read, so every thought still had the same faces. **Held by**
-`line-reactions-home`, `space-under`, `api`. **Look next** at the list mark in home's bar, which opens 내 영감 and is named
-only once, and at "open as a page" and "paste" in the notepad, on a desk.
+`line-reactions-home`, `space-under`, `api`. **Look next** at "open as a page" and "paste" in the notepad, on a desk.
+
+### Law 1, again: a menu that was no menu (2026-12-30)
+
+The same words, of home's bar. Its left mark was three lines, the drawing of a menu and of "write" here, and it opened
+내 영감; its right one was a bare bubble. The first had its name over it once, after the first save. **The class: a name
+said once, for a place they go every day.** The two outer places are their word now, 내 영감 and 대화, and nothing is
+drawn in them; "새 대화" stands in the same round place in the list of chats. A picture and a microphone are what they are
+drawn as, and stay. No place is wider in Korean and none is brighter. With larger text on a narrow phone the picture and
+the microphone give way to the three words, since the page the middle one opens has both. **Held by** `home-bar-kept`,
+`chat-list-new-hugs`. **Look next** at the search glass over the lists.

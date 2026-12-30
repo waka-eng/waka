@@ -88,6 +88,10 @@ it('an invitation’s page and words leave with the document, whoever opens it',
   all.view.__wakaInvited!.faces();
   expect(all.all.slice(-FACES.length).map((link) => `${link.rel} ${link.href}`)).toEqual(FACES);
   expect(run('/join/AB12', known).view.__wakaInvited).toBeUndefined();
+  /* The same address with a slash after it is the same invitation. */
+  const slashed = run('/join/AB12/', null);
+  expect(slashed.view.__wakaInvited!.door).toBe(door);
+  expect(slashed.sent.map(([url]) => url)).toEqual(['/api/auth/me', '/api/groups/join/AB12?locale=en-US']);
   expect(run('/join/', null).sent.map(([url]) => url)).toEqual(['/api/auth/me']);
 });
 it('a slow line has the three lights until the app is drawn, where the waiting screen has them', () => {

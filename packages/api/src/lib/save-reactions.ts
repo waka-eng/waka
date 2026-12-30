@@ -56,7 +56,7 @@ import { gateStance } from './save-stance.js';
 import { gateSaveReactionAsk, judgeSaveReaction, TIME_APART, type GatedSaveReaction, type SaveReactionRefusal } from './save-reaction-gates.js';
 import { readInspirationRevision } from './inspiration-processing.js';
 import { acquireSignalDerivationLock } from './signal-match-or-mint.js';
-import { isTender, keepTender, listsSayTender, notTender, reactionSayable } from './tender.js';
+import { isTender, holdSaves, keepTender, listsSayTender, notTender, reactionSayable } from './tender.js';
 import { withdrawFromSignals } from './withdraw-from-signals.js';
 import { asksOrOffers } from '../../../web/src/lib/line-asks.js';
 import { onlyAlike, pointsAtText } from './borrowed-feeling.js';
@@ -243,8 +243,9 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
     const yes = read === true || loaded.listed;
     try {
       return await whenFree(() => db.transaction(async (tx) => {
-        await input.beforeCommit?.(tx);
         if (yes) await acquireSignalDerivationLock(tx, input.profileId);
+        await holdSaves(tx, input.profileId, [input.inspirationId]);
+        await input.beforeCommit?.(tx);
         const kept = await keepTender(tx, { profileId: input.profileId, inspirationId: input.inspirationId, read, listed: loaded.listed, revision: loaded.revision, whole: loaded.whole });
         if (kept.yes) await withdrawFromSignals(tx, input.profileId, input.inspirationId, 'if_it_stood');
         return kept.yes;
@@ -378,7 +379,6 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
   /* What they might ask next, only under the thought it was written after. */
   const next = thought && line === thought.line ? gateOpeningAsks(asks, line) : null;
   return whenFree(() => db.transaction(async (tx) => {
-    await input.beforeCommit?.(tx);
     /* The save it reacted to is still the save (its words, question,
        answers and what was read off it) and each save it cites still reads
        the same and is in memory: a fingerprint of exactly that, read under
@@ -404,6 +404,7 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
       .onConflictDoNothing().returning({ id: saveReactions.inspirationId });
     if (written.length && next) await tx.insert(chatOpenings).values({ profileId: input.profileId, subjectHash: openingSubjectHash('inspiration', input.inspirationId, ''), line, asks: next, inspirationId: input.inspirationId, otherInspirationId: cites[0] ?? null })
       .onConflictDoUpdate({ target: [chatOpenings.profileId, chatOpenings.subjectHash], set: { line, asks: next, answers: null, otherInspirationId: cites[0] ?? null } });
+    await input.beforeCommit?.(tx); // last: an edit that holds one of these waits for what this holds (`holdSaves`)
     return written.length ? 'written' : 'skipped';
   }));
 }
