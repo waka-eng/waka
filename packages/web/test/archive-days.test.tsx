@@ -526,8 +526,9 @@ describe('on a phone (≤900px), the top is pinned', () => {
     const css = readFileSync(resolve(process.cwd(), 'src/styles/claims.css'), 'utf8'), block = css.slice(css.indexOf('SEARCH IS WHERE THE THUMB IS'));
     const phone = block.slice(block.indexOf('@media (max-width: 899px)'), block.indexOf('\n}\n'));
     for (const list of ['.waka-days-pin', '.chat-list-head']) expect(phone).toContain(list);
-    expect(phone).toMatch(/> \.waka-over-find \{\s*position: fixed;[^}]*bottom: var\(--find-foot\)/);
+    expect(phone).toMatch(/> \.waka-over-find\.waka-over-find \{\s*position: fixed;[^}]*bottom: var\(--find-foot\)/);
     expect(phone).toMatch(/\[data-keyboard\] \{ --find-foot: calc\(100% - var\(--dialog-visible-top\) - var\(--dialog-visible-height\)/);
+    expect(phone, 'search is over the past chats\' own door').toMatch(/--find-end: calc\(var\(--find-side\) \+ var\(--bar-height\) \+ var\(--sp-8\)\)/);
     expect(phone, 'the last rows are under the keys').toMatch(/waka-days-card\[data-keyboard\] \{[^}]*height: var\(--dialog-visible-height\)/);
   });
 

@@ -9799,20 +9799,21 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
    REPLACES, on a phone, "the month and the search glyph share the first row"
    (2026-11-30). */
 @media (max-width: 899px) {
-  .waka-over:is(.waka-days-card, .waka-over--chats) { --find-foot: var(--bar-bottom); --find-end: var(--sp-16); }
-  .waka-over--chats { --find-end: calc(var(--sp-16) + var(--bar-height) + var(--sp-8)); }
+  .waka-over:is(.waka-days-card, .waka-over--chats) { --find-foot: var(--bar-bottom); --find-side: var(--sp-16); --find-end: var(--find-side); }
+  /* a new chat keeps the line's end, and the line is the bar's own width */
+  .waka-over.waka-over--chats.waka-over--chats { --find-side: calc((100% - var(--bar-width)) / 2); --find-end: calc(var(--find-side) + var(--bar-height) + var(--sp-8)); }
   .waka-over:is(.waka-days-card, .waka-over--chats)[data-keyboard] { --find-foot: calc(100% - var(--dialog-visible-top) - var(--dialog-visible-height) + var(--bar-bottom-keyboard)); }
   /* the list ends at the keys too, or its last rows were under them */
-  .waka-over.waka-days-card[data-keyboard] { top: var(--dialog-visible-top); height: var(--dialog-visible-height); }
+  .waka-over.waka-days-card[data-keyboard] { margin-block: 0 auto; top: var(--dialog-visible-top); height: var(--dialog-visible-height); }
   .waka-days-card[data-keyboard] .waka-surface-foot { bottom: var(--find-foot); }
   .waka-days-card .waka-days-top.waka-days-pin { z-index: 41; }
-  :is(.waka-days-pin > .waka-days-tools, .chat-list-head) > .waka-days-find-open,
-  :is(.waka-days-pin, .chat-list-head) > .waka-over-find {
-    position: fixed; z-index: 3; bottom: var(--find-foot); inset-inline-end: var(--find-end); margin: 0; box-sizing: border-box; height: var(--bar-height);
+  :is(.waka-days-pin > .waka-days-tools, .chat-list-head) > .waka-days-find-open.waka-days-find-open,
+  :is(.waka-days-pin, .chat-list-head) > .waka-over-find.waka-over-find {
+    position: fixed; z-index: 3; bottom: var(--find-foot); inset-inline-end: var(--find-end); margin: 0; box-sizing: border-box; height: var(--bar-height); min-height: var(--bar-height);
   }
-  :is(.waka-days-pin > .waka-days-tools, .chat-list-head) > .waka-days-find-open { place-content: center; justify-content: center; width: var(--bar-height); border-radius: 50%; background: var(--waka-raised); color: var(--ink); }
+  :is(.waka-days-pin > .waka-days-tools, .chat-list-head) > .waka-days-find-open.waka-days-find-open { place-content: center; justify-content: center; width: var(--bar-height); border-radius: 50%; background: var(--waka-raised); color: var(--ink); }
   :is(.waka-days-pin > .waka-days-tools, .chat-list-head) > .waka-days-find-open > svg { width: var(--sp-20); height: var(--sp-20); }
-  :is(.waka-days-pin, .chat-list-head) > .waka-over-find { width: min(360px, calc(100% - var(--sp-16) - var(--bar-height) - var(--sp-8) - var(--find-end))); border-radius: var(--r-pill); background: var(--waka-raised); }
+  :is(.waka-days-pin, .chat-list-head) > .waka-over-find.waka-over-find { width: min(360px, calc(100% - var(--find-side) - var(--bar-height) - var(--sp-8) - var(--find-end))); border-radius: var(--r-pill); background: var(--waka-raised); }
 }
 }
 
