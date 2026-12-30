@@ -199,7 +199,7 @@ export function PeopleTalk({ id, locale, onClose, onTalk }: { id: string; locale
         {pick.for === "report" ? <button type="button" className="waka-people-row" data-people-act="report-none" disabled={talk.busy} onClick={() => void chosen(null)}>{say("reportNone")}</button> : null}
         <button type="button" className="waka-people-row" data-people-act="unpick" onClick={() => setPick(null)}>{say("cancel")}</button>
       </div> : <ChatBar locale={locale} onBack={onClose} action={<button type="button" className="chat-send chat-pebble waka-note-bar-action" data-people-act="send" aria-label={say("send")} title={say("send")}
-          disabled={talk.busy || !draft.trim()} data-ready={draft.trim() ? "1" : undefined} onClick={() => void send()}><HomeActionIcon kind="send" /></button>}>
+          disabled={talk.busy || !draft.trim()} data-ready={draft.trim() ? "1" : undefined} onMouseDown={(event) => event.preventDefault() /* the keyboard stays, and the button under the finger with it */} onClick={() => void send()}><HomeActionIcon kind="send" /></button>}>
         <label className="chat-input-label"><span>{answering ? ask!.text : say("message")}</span><textarea ref={field} rows={1} dir="auto" lang={textLang(draft)} value={draft} maxLength={answering ? ANSWER_MAX : MESSAGE_MAX} placeholder={say(answering ? "answerHint" : "message")}
           onChange={(event) => { setDraft(event.target.value); setSays(null); }}
           onPaste={(event) => { if (event.clipboardData.files.length && !event.clipboardData.getData("text")) { event.preventDefault(); setSays(say("noPhoto")); } }}

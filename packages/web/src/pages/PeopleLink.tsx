@@ -29,6 +29,8 @@ import { refusedAs } from "../lib/people-refused";
 import { peopleSay } from "../lib/people-words";
 import { textLang } from "../lib/text-lang";
 import { usePageFollowsKeyboard } from "../lib/use-page-follows-keyboard";
+/* Home brings these for its own bar; this page is reached without it. */
+import "../styles/chat.css";
 import "../styles/people.css";
 
 const HELD = "waka:sit", ANSWER_MAX = 200;
@@ -92,7 +94,7 @@ export default function PeopleLink(): JSX.Element {
     </PeopleAround>
     <footer className="waka-people-foot">
       <PeopleSeenAs as={as} colour={link.as} locale={locale} onChange={setAs} />
-      <ChatBar locale={locale} onBack={() => { hold(null); navigate("/", { replace: true }); }} action={<button type="button" className="chat-send chat-pebble waka-note-bar-action" data-people-act="join" aria-label={say("comeIn")} title={say("comeIn")} disabled={busy || !draft.trim()} data-ready={draft.trim() ? "1" : undefined} onClick={() => void join()}><HomeActionIcon kind="send" /></button>}>
+      <ChatBar locale={locale} onBack={() => { hold(null); navigate("/", { replace: true }); }} action={<button type="button" className="chat-send chat-pebble waka-note-bar-action" data-people-act="join" aria-label={say("comeIn")} title={say("comeIn")} disabled={busy || !draft.trim()} data-ready={draft.trim() ? "1" : undefined} onMouseDown={(event) => event.preventDefault()} onClick={() => void join()}><HomeActionIcon kind="send" /></button>}>
         <label className="chat-input-label"><span>{words}</span><textarea rows={1} dir="auto" lang={textLang(draft)} value={draft} maxLength={ANSWER_MAX} placeholder={say("answerIn")} onChange={(event) => { setDraft(event.target.value); setSays(null); }} /></label>
       </ChatBar>
     </footer>
