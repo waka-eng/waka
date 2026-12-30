@@ -1057,6 +1057,7 @@
   "shareSetupFull": "You already have several keys. Remove one you don’t use in Settings, Developer, then try again.",
   "shareSetupOn": "An iPhone can send to you now.",
   "shareSetupOnNote": "Press share and choose Save to WAKA. Only you see it.",
+  "shareSetupStays": "It stays on after you sign out, so disconnect it before you pass the iPhone on.",
   "shareSetupElsewhere": "Open WAKA on your iPhone, then Settings, Bring in from other apps.",
   "shareSetupOff": "Disconnect it",
   "weekWaiting": "Waiting for the network. It will send itself.",
