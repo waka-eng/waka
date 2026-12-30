@@ -162,3 +162,15 @@ it("still sends the newer keep when the older one fails", async () => {
   expect(cards.find((c) => c.id === "a")?.preview).toBe("Y");
   expect(editing.open).toMatchObject({ text: "Y", saved: true });
 });
+
+it.each([500, 404, 0])("keeps the words of an edit the server answered with %s, says so, and sends them on the next press", async (status) => {
+  await act(async () => editing.begin("memory", "a", "words for a"));
+  await act(async () => editing.keep());
+  await act(async () => WRITE.settle!.reject(new ApiError({ status, message: "no" })));
+  expect(editing.open).toMatchObject({ id: "a", text: "words for a", saving: false, saved: false, failed: true });
+
+  await act(async () => editing.keep());
+  expect(editing.open).toMatchObject({ saving: true, failed: false });
+  await act(async () => WRITE.settle!.resolve());
+  expect(editing.open).toMatchObject({ saved: true });
+});

@@ -81,7 +81,15 @@ it("on: the same card, a changed line goes at once, and stopping says what stays
 it("a line that went with its thought is asked for again; one changed elsewhere is read again, never written over", async () => {
   server.finding = { on: true, line: null, revision: 2, lineGone: true, thoughtChanged: false }; await open(); expect(q("textarea")).toBeTruthy(); expect(host.textContent).toContain(en.lineGone);
   await write("Mine"); refuse = { status: 409, code: "line_changed_elsewhere" }; server.finding = { on: true, line: "From the other phone", revision: 5, lineGone: false, thoughtChanged: false };
-  await press("line"); expect(q(".waka-people-line")!.textContent).toBe("From the other phone"); expect(q("[role=alert]")!.textContent).toBe(en.elsewhere);
+  await press("line"); expect(q("[role=alert]")!.textContent).toBe(en.elsewhereLine.replace("{line}", "From the other phone")); expect(sent).toHaveLength(1);
+  /* What they typed is still theirs to send, over a line they have now read; or to let go of. */
+  expect(q<HTMLTextAreaElement>("textarea")!.value).toBe("Mine"); refuse = null; await press("line"); expect(sent[1]).toMatchObject({ line: "Mine", from: null, revision: 5 }); expect(q(".waka-people-line")!.textContent).toBe("Mine");
+  server.finding = { ...server.finding, line: "Again elsewhere", revision: 9 }; await press("edit"); await write("Mine too"); refuse = { status: 409, code: "line_changed_elsewhere" }; await press("line");
+  await act(async () => [...host.querySelectorAll<HTMLButtonElement>(".waka-people-acts button")].find((one) => one.textContent === en.cancel)!.click()); expect(q(".waka-people-line")!.textContent).toBe("Again elsewhere");
+});
+it("a server in trouble leaves the typed line in the field, and the same press sends it", async () => {
+  server.finding = { on: true, line: "What they see", revision: 3, lineGone: false, thoughtChanged: false }; await open(); await press("edit"); await write("A new line"); refuse = { status: 500, code: "x" }; await press("line");
+  expect(q<HTMLTextAreaElement>("textarea")!.value).toBe("A new line"); expect(q("[role=alert]")!.textContent).toBe(en.failed); refuse = null; await press("line"); expect(sent[1]).toMatchObject({ line: "A new line", revision: 3 });
 });
 it("somebody who was stopped reads that and where to write, and nothing to press", async () => {
   server = { stopped: { text: "You cannot use this any more.", writeTo: "write@example.test" }, lines: [] }; await open();

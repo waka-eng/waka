@@ -80,9 +80,9 @@ export function PeopleLine({ locale, back, onDone, stepBack, titleRef }: {
     setDraft({ line, from: next.finding.line ? null : first?.id ?? null });
     setEditing(!line);
   }, []);
-  const load = useCallback(() => fetchPeople().then((next) => { if (alive.current) land(next); }, () => { if (alive.current) setUnread(true); }), [land]);
+  const load = useCallback(() => fetchPeople().then((next) => { if (alive.current) land(next); return next; }, () => { if (alive.current) setUnread(true); return null; }), [land]);
   useEffect(() => { void load(); }, [load]);
-  useAgainByItself(unread, load);
+  useAgainByItself(unread, () => load().then(() => undefined));
 
   const change = async (next: Parameters<typeof setFinding>[0]): Promise<boolean> => {
     if (busy) return false;
@@ -94,7 +94,11 @@ export function PeopleLine({ locale, back, onDone, stepBack, titleRef }: {
       const moved = error instanceof ApiError && (error.status === 409 || error.status === 403);
       const refused = refusedAs(error);
       setTrouble(moved ? "elsewhere" : refused.word ?? "failed"); setHelp(refused.help);
-      if (moved) await load();
+      const now = moved ? await load() : null;
+      /* What they typed stays in the field, under what the other device says now; Cancel takes that one. */
+      if (alive.current && now && !("stopped" in now) && next.line && next.line !== now.finding.line) {
+        setDraft({ line: draft.line, from: null }); setEditing(true); if (now.finding.line) setTrouble("elsewhereLine");
+      }
       return false;
     } finally { if (alive.current) setBusy(false); }
   };
@@ -126,7 +130,7 @@ export function PeopleLine({ locale, back, onDone, stepBack, titleRef }: {
   if (step === "know") return frame(<div ref={top} className="waka-people waka-people--act">
     {rules(KNOW, "waka-people-know")}
     {row("knowAll", "all")}
-    {trouble ? <p className="waka-account-failed" role="alert">{say(trouble)}</p> : null}
+    {trouble ? <p className="waka-account-failed" role="alert">{say(trouble, { line: finding.line ?? "" })}</p> : null}
     <button type="button" className="waka-people-go" data-people-act="on" data-settings-commit disabled={busy || !written} onClick={() => void start()}>{say("turnOn")}</button>
   </div>);
   const asks = !finding.on && !editing;
@@ -146,7 +150,7 @@ export function PeopleLine({ locale, back, onDone, stepBack, titleRef }: {
       </>}
     </section>
     {help ? <p className="waka-people-rule waka-people-help" role="alert">{help}</p> : null}
-    {trouble ? <p className="waka-account-failed" role="alert">{say(trouble)}</p> : null}
+    {trouble ? <p className="waka-account-failed" role="alert">{say(trouble, { line: finding.line ?? "" })}</p> : null}
     {editing ? (finding.lineGone ? <p className="waka-people-rule">{say("lineGone")}</p> : null) : <>
       {finding.on ? <p className="waka-people-rule" role="status">{say(finding.thoughtChanged ? "changed" : "looking")}</p> : null}
       <p className="waka-people-rule">{say("asColour")}{seenAs.name ? <> {say("asName", { name: seenAs.name })}</> : null}</p>

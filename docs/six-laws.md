@@ -6245,6 +6245,27 @@ stored, stays in 그동안 든 생각, and is left alone when they pinned, kept,
 else says a line asks the same**: the public page, their agents, a chat, the questions written ahead, a line for others.
 **Held by** `old-form`, `unshown-lines`. **Look next** at the first line itself: an old one that hedges keeps its place until the new writer.
 
+### Law 2 and Law 1, again: a failure costs no words (2026-12-30)
+
+No founder words. Every field in the app was tried against a server that answers 500 once. Most
+keep the words, say so, and send again. Four did not, and one lost words on a success.
+
+- **An answer that failed after they had gone on.** The words were on the device and home said
+  nothing. They are back in the field, never over another answer begun since. Held by `pair-to-find`.
+- **The older card said nothing at all,** and closed over what was typed when the note was not found
+  (REPLACES "the words changing under you is the explanation"). Held by `editing-stale-answer`,
+  `home-memory`.
+- **A thought's own words: "Couldn't load this", said of a save.** It says it was not saved. Held by
+  `reading-details`.
+- **The line other people see, changed on another device.** What was typed was replaced by that one.
+  Both are there now; Cancel takes the other. Held by `people-line`, `people-pair`.
+
+- **Letters typed while a message to a person was on its way** went with it. They stay
+  (`lib/typed-since`). Held by `people-talk`.
+
+**The class: a failure may change what the page says, never what the person typed.** Where to look
+next: any `catch` that reads the page again, and any field emptied before the answer is in.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
