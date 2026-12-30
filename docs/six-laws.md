@@ -5768,6 +5768,23 @@ words that were there already, with no model. The same for being hurt by somebod
 the row that one of not wanting to live shows. **Held by** `care-now.db`.
 **Look next** at a phone with no network, where nothing of ours is reached: the words would have to be on it.
 
+### Law 2, for a hall that signs up at once: a full doorway is not a locked one (2026-12-30)
+
+150 students are to open one link in one hour. Of 40 who pressed in the same second, on a database 60 ms away, 5 got
+in. The others were told by Google's way back that verification cannot be used, which was not so, and an account that
+failed half way had still used one of the hour's fifty.
+
+- **A turn is as short as the work in it.** The count is taken by one person at a time, and a turn was nine trips to
+  the database. It is one. The same 40, and 50 over ten seconds, all get in.
+- **WAKA tries again before it says no**, once, each person at their own moment within four seconds. Their form, or
+  their way back from Google or Apple, just takes a little longer.
+- **It says which of the two it is.** A crowd: "지금 가입하는 사람이 많아요. 잠시 뒤 다시 눌러 주세요." The hour is full:
+  "한 시간쯤 뒤에 다시". What they typed stays, and the press stays.
+- **What was not made is not counted.**
+
+**Held by** `signup-admission.db` and `signup-way-on`. **Look next** at every other place that says "later" without
+saying how much later.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
