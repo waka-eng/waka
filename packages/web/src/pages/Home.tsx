@@ -1607,7 +1607,8 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      line says nothing of it. The line's own reading does: read again, it leaves out what they said no to, what
      rested on something deleted or now tender, and has their words where they put it right. Of the lines that stand
      in from elsewhere the newest answer is asked for one, the first (`standingId`): only that one, not named, is
-     gone. It is not asked of a guess, nor answered beside a pinned line. Not known, it stays. */
+     gone. It is not asked of a guess, nor answered beside a pinned line, with no line at all, or of their own words
+     over a line, which give way there to a reading of the same saves. Not known, it stays. */
   const [olderHeard, setOlderHeard] = useState<ReadonlyMap<string, readonly Entry[]>>(() => new Map());
   const saidOf = (row: Entry, reading: string | null): readonly Entry[] | null => row.from && atWall.kind === 'self' ? homeHeard.current.answers ? homeHeard.current.entries : null : reading === null || reading === topOfMind?.id ? notes : olderHeard.get(reading) ?? null;
   /** Among what the server says now, or `in` an answer of it. */
@@ -1617,7 +1618,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     const theirs = own.find(one => row.from ? false : one.id === row.id || one.old === row.body); if (theirs) return theirs;
     const also = own.flatMap(one => [...(one.also ?? []), ...(one.states ? [one.states] : [])]).find(one => one.old === row.body);
     return also ? { ...row, body: also.text, old: also.old } : null; };
-  const answerKnows = (row: Entry) => !row.from || row.from !== 'guess' && row.id === homeHeard.current.asked && !homeHeard.current.entries.some(one => one.pinned);
+  const answerKnows = (row: Entry) => !row.from || row.from !== 'guess' && !row.old && homeHeard.current.entries.length > 0 && row.id === homeHeard.current.asked && !homeHeard.current.entries.some(one => one.pinned);
   /** They said no to it here or elsewhere, or what it rests on was changed or deleted; on a quiet day, whatever the server says no more. Held never beats these. A no pressed here stands to be taken back until they leave. */
   const lineTaken = (row: Entry, reading: string | null) => { if (row.from === 'nothing') return false;
     const own = saidOf(row, reading), noHere = feltHere.of(row.body, row.reaction)?.kind === 'no';
