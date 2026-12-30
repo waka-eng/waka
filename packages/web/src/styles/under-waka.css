@@ -72,6 +72,8 @@
 /* MEASURED at 320x568 and 375x600: 32px higher, the middle face stood on the dots, and two of the four could not be
    pressed. 16 leaves 11px between them; the dots stand closer to WAKA by 8. */
 @media (max-height: 610px) and (max-width: 599px), (min-height: 501px) and (max-height: 610px) { .jar-char-lines { translate: 0 calc(-1 * var(--sp-8)); } }
+/* MEASURED at 320x568 with the text at 200%: two answers under a question lay 4px on the bar. They come up with the dots. */
+@media (max-height: 610px) and (max-width: 599px) { .waka-under-acts > .jar-char-bubble-acts { top: 88px; } }
 @media (max-height: 610px) { .waka-under { --lift: 16px; } }
 /* MEASURED (2026-12-30) at 390x664: the middle word ends 164 under WAKA's middle, and the way on stands under it. Where
    the bar is nearer than that, WAKA steps up by what is missing (`lib/space-under`). */
