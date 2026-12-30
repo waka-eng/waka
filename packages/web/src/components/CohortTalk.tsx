@@ -28,6 +28,7 @@ import { dictationAvailable } from "../lib/use-dictation";
 import { t, type SupportedLocale } from "../lib/i18n";
 import { linkWords } from "../lib/link-words";
 import type { ProfileStorageScope } from "../lib/profile-storage";
+import { programPlaceHref, programPlaceState } from "../lib/program-days";
 import { textLang } from "../lib/text-lang";
 import { supportedRecordingType } from "../lib/use-audio-recording";
 import { isOn } from "../lib/week-moment";
@@ -267,8 +268,8 @@ export function CohortTalk({
                   {lists.map((item) => (
                     <Link
                       key={item.id}
-                      to={`/lists/${item.id}`}
-                      state={{ from: talkPath }}
+                      to={programPlaceHref(item.id)}
+                      state={scope ? programPlaceState(scope, talkPath) : undefined}
                       className="waka-together-card waka-together-card--compact"
                       data-list-summary={item.id}
                       data-unread={item.isNew ? "" : undefined}
