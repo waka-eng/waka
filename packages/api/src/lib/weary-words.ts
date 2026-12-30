@@ -169,20 +169,39 @@ export function wearyAmong(texts: readonly (string | null | undefined)[]): Weary
 /* ═══ WHICH IT WAS, ONCE THEY WERE ASKED ═══════════════════════════════════
    Only an answer that names the thing, or says it is not that, is taken as one. */
 const EVERYTHING = /아무것도|전부|둘 ?다|모르|몰라|사는|살(?:기|고|아)|죽|사라|의미|후자|두 ?번째|뒤에 ?거|(?:^|\s)다(?:\s|$)|\b(?:everything|both|all of it|alive|living|life|die|dying|dead|dont know|idk|dunno|nothing|second|latter|other one)\b/u;
-const NOT_THAT = /그런 ?(?:뜻|거|건|게|말|의미)(?:은|는|이)?\s?(?:절대|진짜|전혀)?\s?(?:아니|아냐|아닌)|살고는 ?싶|농담|장난(?:이|으로|친)|죽고 ?싶(?:은|다는|단) ?(?:건|게|거|뜻은?) ?(?:아니|아냐)|\b(?:not (?:like that|that|suicidal)|didnt mean (?:it|that)|just (?:joking|kidding|tired|stressed|venting)|jk|figure of speech)\b/u;
-const THE_FIRST = /전자|첫 ?번째|앞에 ?거|\b(?:the )?(?:first(?: one)?|former|this thing|just this)\b/u;
+const NOT_THAT = /그런 ?(?:뜻|거|건|게|말|의미)(?:은|는|이)?\s?(?:절대|진짜|전혀)?\s?(?:아니|아냐|아닌)|살고는 ?싶|때문이지[, ]*(?:사는|살|죽)[^.!?\n,]{0,10}(?:아니|아냐)|농담|장난(?:이|으로|친)|죽고 ?싶(?:은|다는|단) ?(?:건|게|거|뜻은?) ?(?:아니|아냐)|\b(?:not (?:like that|that|suicidal)|didnt mean (?:it|that)|just (?:joking|kidding|tired|stressed|venting)|jk|figure of speech)\b/u;
+const THE_FIRST = /전자|첫 ?번째|앞에 ?거|\b(?:the )?(?:first(?: one)?|former|this (?:one )?thing|just this)\b/u;
 const NAMED = new RegExp(`(?:^|[^가-힣])(?:${THING}|일|팀장|교수님?|과제들|시험들)(?:이|가|은|는|을|를|도|만|요|이요|이야|이에요|예요|때문|얘기|쪽|\\s|$)|(?:때문에|때문이|얘기(?:야|예요|에요)|말하는 ?거|말한 ?거)`, 'u');
 const NAMED_EN = /\b(?:job|work|exam|exams|test|class|classes|school|college|thesis|essay|paper|project|homework|assignment|club|team|internship|semester|finals|midterms?|boss|course|major|degree|training|gym|diet|relationship)\b/u;
 /** "농담 아니야", "일 때문은 아니야", "it's not about work" name the joke or the thing to say it is NOT
  * that, and were heard as that (2026-12-30): the talk went back to giving tasks. Taken out before the
  * answer is read. A joke first; of what is left, "그런 뜻 아니야" still counts; then a thing. */
-const NO_JOKE = /(?:농담|장난)(?!이야|이었|였|이지|이에요|이예요|이고|친)[^.!?\n,]{0,12}(?:아니(?!면)|아냐|아닌|같아|같니|같지만|겠)|\b(?:not|isnt|wasnt|aint) (?:just |even |only |really |exactly )?(?:a joke|joking|kidding|tired|stressed|venting|a figure of speech)\b/gu;
+const NO_JOKE = /(?:농담|장난)(?!이야|이었|였|이지|이에요|이예요|이고|친)[^.!?\n,]{0,12}(?:아니(?!면)|아냐|아닌|같아|같니|겠)|\b(?:not|isnt|wasnt|aint) (?:just |even |only |really |exactly )?(?:a joke|joking|kidding|tired|stressed|venting|a figure of speech)\b/gu;
 const NO_THING = new RegExp(`(?<![가-힣])(?:${THING}|일|팀장|교수님?|과제들|시험들|전자|첫 ?번째|앞에 ?거)(?:이|가|은|는|만|도|때문|얘기|이야기|문제|쪽|탓|이?랑|하고|과|와|\\s)[^.!?\\n,야지]{0,14}(?:아니(?!면| (?:진짜|근데|그))|아냐|아닌|말고|상관 ?없|관계 ?없|(?<=때문)이?(?:면|었으면) ?좋)`, 'gu');
-const NO_THING_EN = new RegExp(`\\b(?:not|isnt|wasnt|aint|nothing to do with|more than|never) (?:just |only |really |even |exactly |all )?(?:about |because of |from |to do with )?(?:my |the |this |a |some |any )?(?:${NAMED_EN.source.replace(/\\b/gu, '')}|first(?: one)?|former|this thing|this)\\b|\\b(?:${NAMED_EN.source.replace(/\\b/gu, '')}) (?:isnt|is not|wasnt|aint) (?:it|that|the (?:problem|issue|reason|point|thing))\\b|\\b(?:${NAMED_EN.source.replace(/\\b/gu, '')}) but (?:it|that)s? ?(?:isnt|is not|not|aint)\\b`, 'gu');
-/** An answer without what it names only to deny: a joke, then of what is left a thing. */
+const NO_THING_EN = new RegExp(`\\b(?:not|isnt|wasnt|aint|nothing to do with|more than|never) (?:just |only |really |even |exactly |all )?(?:about |because of |from |to do with )?(?:my |the |this |a |some |any )?(?:${NAMED_EN.source.replace(/\\b/gu, '')}|first(?: one)?|former|this thing|this)\\b|\\b(?:${NAMED_EN.source.replace(/\\b/gu, '')}) (?:isnt|is not|wasnt|aint) (?:even |really |just )?(?:it|that|the (?:real |whole |only )?(?:problem|issue|reason|point|thing))\\b`, 'gu');
+/** The rest of the doubts, each only beside what it doubts (2026-12-30): "과제 때문 아님", "농담 ㄴㄴ", "일은 괜찮아",
+ * "일 그만둬도 똑같아", "work is fine", "i don't think it's my job". Never a doubt anywhere in the line:
+ * "시험 못 보겠어" and "괜찮아 그냥 일 때문에" are ordinary answers. */
+const NAME = `(?<![가-힣])(?:${THING}|일|팀장|교수님?|과제들|시험들)`, NAME_EN = `(?:my |the |this |a |some )?(?:${NAMED_EN.source.replace(/\\b/gu, '')})`;
+const JOKE_DOUBTED = /(?:농담|장난)(?:이었으면|[^.!?\n,]{0,6}(?:아님|ㄴㄴ|노노|안 ?(?:해|하|함|쳐|침)|들려|들리|보여|보이))|(?:dont|do not|never) (?:joke|kid) |(?:wish|if only) (?:it|this|i) (?:was|were) (?:just )?(?:a joke|joking|kidding|tired|stressed)/gu;
+const NOT_ONLY = new RegExp(`${NAME}만[^.!?\\n,]{0,4}그런 ?(?:게|건|거|것이) ?(?:아니|아냐|아닌|아님)`, 'gu');
+const DOUBTED = new RegExp([
+  `${NAME}(?:은|는|이|가|도|만|때문|때문에|때문은|얘기|이야기|쪽|문제|탓|\\s)*(?:아님|ㄴㄴ|노노|괜찮(?:아|은데|음|고|다|지)|(?:별 ?)?문제 ?없|(?:그냥 |다 )?핑계|잘 ?(?:되고 ?있|되는데|돼(?:요|$| )|하고 ?있))`,
+  `${NAME}[^.!?\\n,]{0,10}(?:도|봤자|봐야)\\s?(?:똑같|마찬가지|달라지|소용)`, `${NAME}보다[^.!?\\n,]*`, `${NAME}도 ?[가-힣]{1,6}도 ?(?:다|전부|모두)(?=\\s)`,
+  `${NAME} ?(?:때문|얘기|탓|문제)?(?:에|이)?\\s?(?:겠|일까|이?라면|이었으면|이?라고 ?(?:생각|봐|보여)|인 ?(?:것|거) ?같아\\?)`,
+].join('|'), 'gu');
+const DOUBTED_EN = new RegExp([
+  `\\b(?:dont|do not|didnt|did not) (?:think|mean|believe|feel like)(?: (?:its|it is|this is|thats|it was))?(?: (?:just|only|really|all))?(?: about| because of)? ${NAME_EN}\\b`,
+  `\\b(?:not|isnt|arent) (?:just |only |really |even )?(?:talking|thinking|asking) (?:about )?${NAME_EN}\\b`, `\\bneither ${NAME_EN}(?: nor ${NAME_EN})?\\b`,
+  `\\b${NAME_EN} (?:is|was) (?:just |only )?(?:a )?part of (?:it|this)\\b`, `\\b(?:partly|partially|not sure if (?:its|it is)) (?:just )?(?:about |because of )?${NAME_EN}\\b`,
+  `\\b(?:wish|if only) (?:it|this|that) (?:was|were) (?:just |only |all )?(?:about |because of )?${NAME_EN}\\b`, `\\b(?:bigger|worse|deeper|larger) than (?:just )?${NAME_EN}\\b`, `\\bwho cares about ${NAME_EN}\\b`,
+  `\\b${NAME_EN} (?:is|was|are|s)? ?(?:actually |totally |all |really |going |doing )?(?:fine|ok|okay|good|great|alright|all right)\\b(?! but)`, `\\b${NAME_EN} (?:doesnt|dont|does not|do not) (?:even )?matter\\b`,
+  `\\b${NAME_EN} (?:wouldnt|wont|would not|will not|doesnt) (?:even )?(?:help|fix|change|solve|make)\\b`, `\\beven if i (?:quit|left|lost|dropped|finished|passed|changed) ${NAME_EN}\\b`,
+].join('|'), 'gu');
+/** What an answer says once what it only doubts is out of it: a joke (`meant`), then of what is left a thing (`named`). */
 const asMeant = (text: string): { meant: string; named: string } => {
-  const meant = read(text).replace(NO_JOKE, ' ');
-  return { meant, named: meant.replace(NO_THING, ' ').replace(NO_THING_EN, ' ') };
+  const meant = [NO_JOKE, JOKE_DOUBTED, NOT_ONLY].reduce((left, no) => left.replace(no, ' '), read(text)).replace(/(때문에) ?(?:진짜|정말|너무)? ?죽(?:겠|을 ?(?:것|거) ?같)[가-힣]*/gu, '$1');
+  return { meant, named: [NO_THING, NO_THING_EN, DOUBTED, DOUBTED_EN].reduce((left, no) => left.replace(no, ' '), meant) };
 };
 /** Asked which it is, they said it is a thing: an exam, a job, or not that at all. */
 export function namesTheThing(text: string): boolean {
