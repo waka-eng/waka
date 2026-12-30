@@ -79,11 +79,11 @@ export async function wornBehind(db: Db, profileId: string, ids: readonly string
   const level = wearyAmong(await ownWordsSince(db, profileId, new Date(now.getTime() - MINDED_HOURS * 3_600_000), ids));
   return level === 'plain' || new Set(ids).size === 1 ? level : null;
 }
-/** Their own words in this one save, as they stand: typed, answered or said aloud. */
-export async function ownWordsIn(db: Db, profileId: string, id: string): Promise<string[]> {
-  const save = (await readMaterials(db, profileId, [id])).get(id);
-  return save ? theirWords(save) : [];
+/** Their own words in each of these saves, as they stand: typed, answered or said aloud. */
+export async function ownWordsOf(db: Db, profileId: string, ids: readonly string[]): Promise<Map<string, string[]>> {
+  return new Map([...await readMaterials(db, profileId, ids)].map(([id, save]) => [id, theirWords(save)]));
 }
+export const ownWordsIn = async (db: Db, profileId: string, id: string): Promise<string[]> => (await ownWordsOf(db, profileId, [id])).get(id) ?? [];
 /** What they wrote or said in WAKA itself since then: never what was brought in or shared in from
     elsewhere, what an agent saved, or what a picture or a link says. All of it, however much came after.
     `ids`: in these saves only. `not`: this one left out. */
