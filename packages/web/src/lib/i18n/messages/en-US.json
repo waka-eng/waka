@@ -1696,6 +1696,7 @@
   "handCardNone": "One line is enough. Press one first.",
   "handCardGive": "Hand it over",
   "handCardChange": "Change",
+  "handCardRest": "See other lines",
   "handCardFailed": "I couldn’t get your lines just now.",
   "handCardWhich": "What would you ask me about?",
   "handCardWhichHow": "Press one",
