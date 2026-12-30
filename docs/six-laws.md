@@ -6377,6 +6377,20 @@ No founder words; found by walking it with a slow and a failing server.
 **Held by** `reading-not-quite`, `hunch-bubble`, `line-reactions`, `line-reactions-home`. A face pressed just before the app is
 closed is kept on the device and goes on the next opening (2026-12-31, `felt-unsent`).
 
+### Law 6, again: a full house said to be a dead line (2026-12-30)
+
+Nobody has complained yet; it was found by counting. The host answers a set number of requests at one moment and turns the
+next away before our code runs. Five people opening home together on ten places met "Can't reach WAKA right now" with
+nothing wrong, and parts of home were left out for the whole visit without a word. **The class: a moment's refusal shown
+as the state of things.** A read that leaves no line is asked once more, a second or two later, and the page hears only
+the second answer (`lib/api/once-more.ts`). Never a save or a press, never what our own server refused, never a third
+time. The two reads home cannot do without leave a line that they were read, so those are asked again only where our code
+never ran. **A press is never repeated by itself, so it has to say what is true:** "Make account" told somebody turned away
+at the gate to check what they had typed. It says the account isn't made yet, what they typed and the check they passed
+stay, and one press is all; the sign-up check, signing in and a yes to an invitation the same. **Held by** `once-more`,
+`press-turned-away`, and in the API `once-more.db`. **Look next** at Google and Apple: they come back as a whole page, and
+one turned away there is the host's own words, with nothing of ours around them.
+
 ### Overlapping buttons, again: what opens or speaks over a page (2026-12-31)
 
 Founder, before: "also overlapping buttons". Two more, both at 390x664. The menu of an opened inspiration lay UNDER the
@@ -6446,3 +6460,12 @@ drawn in them; "새 대화" stands in the same round place in the list of chats.
 drawn as, and stay. No place is wider in Korean and none is brighter. With larger text on a narrow phone the picture and
 the microphone give way to the three words, since the page the middle one opens has both. **Held by** `home-bar-kept`,
 `chat-list-new-hugs`. **Look next** at the search glass over the lists.
+
+### Law 1, again: a button the server refuses (2026-12-30)
+
+In the console, 링크 닫기 stood beside every program's link, and where the admin menu is off its press was refused each
+time. **The class: a button shown on one permission and answered on another.** The console asks for the program's own
+seat; closing a link asks for the admin menu and a listed, proven address. The seat was not made enough, since that
+would let in an organizer who was taken off the list. The server now says whether this person may close it, by the
+door's own check, and without a yes there is no button. **Held by** `cohort-console`, `admin-cohort-members`. **Look
+next** at whatever else the console sends to `/api/admin`.
