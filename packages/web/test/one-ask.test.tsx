@@ -9,7 +9,7 @@
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): what is waiting is the server's word, so it is given
  * by `lib/data` (the reading), `lib/api` (the guess, the patterns, a pair, somebody to agree
- * to), `lib/api/principles` and `lib/api/brought-back`; `lib/season-film` and `lib/notices`
+ * to), `lib/api/principles` and `lib/api/brought-back`; `lib/season-film`, `lib/home-screen` and `lib/notices`
  * say whether their offers stand, and `useBroadcastFeed` of `lib/use-together-door` what came in for a list. `lib/auth-context` is a signed-in owner, through
  * `helpers/render-home`, and `helpers/canvas-stub` stands in for drawing. Whether WAKA rests
  * is told to the shipped `lib/resting`. Home, its dots and every rule are the shipped ones.
@@ -23,7 +23,7 @@ import en from '../src/lib/i18n/messages/en-US.json';
 import { heardResting } from '../src/lib/resting';
 
 const FACTS = vi.hoisted(() => ({ inspirations: Array.from({ length: 8 }, (_, i) => ({ id: `kept-${i}`, text: `Something ${i}`, daysAgo: i + 1 })) }));
-const HAS = vi.hoisted(() => ({ entries: [] as unknown[], hunch: null as unknown, claims: [] as unknown[], principles: [] as unknown[], back: null as unknown, pair: null as unknown, intro: null as unknown, shared: [] as unknown[], late: null as unknown, says: { phase: 'none' } as unknown, film: false, notices: false }));
+const HAS = vi.hoisted(() => ({ entries: [] as unknown[], hunch: null as unknown, claims: [] as unknown[], principles: [] as unknown[], back: null as unknown, pair: null as unknown, intro: null as unknown, shared: [] as unknown[], late: null as unknown, says: { phase: 'none' } as unknown, film: false, notices: false, homeScreen: null as 'steps' | null }));
 vi.mock('../src/lib/data', async original => ({ ...await original<typeof import('../src/lib/data')>(), ...dataMockFrom(FACTS),
   loadTopOfMind: async () => ({ id: 'reading', version: 1, reason: 'initial', createdMs: Date.now(), entries: HAS.entries }) }));
 vi.mock('../src/lib/api', async original => ({ ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS),
@@ -37,6 +37,7 @@ vi.mock('../src/lib/api/brought-back', async original => ({ ...await original<ty
   fetchBroughtBack: async () => HAS.back, reportBroughtShown: async () => undefined }));
 vi.mock('../src/lib/season-film', async original => ({ ...await original<typeof import('../src/lib/season-film')>(), useSeasonFilmOffer: () => ({ offered: HAS.film, answered: () => undefined }) }));
 vi.mock('../src/lib/notices', async original => ({ ...await original<typeof import('../src/lib/notices')>(), useNoticesOffer: () => HAS.notices }));
+vi.mock('../src/lib/home-screen', async original => ({ ...await original<typeof import('../src/lib/home-screen')>(), useHomeScreenOffer: () => HAS.homeScreen }));
 vi.mock('../src/lib/auth-context', async original => ({ ...await original<typeof import('../src/lib/auth-context')>(),
   useOptionalAuth: () => ({ status: 'authenticated', account: { id: 'owner', email: 'owner@example.test' }, profile: { id: VIEWER_ID, type: 'human', name: 'Owner', preferredLocale: 'en-US' } }) }));
 
@@ -59,6 +60,7 @@ const WAITS = {
   list: () => { HAS.shared = [{ id: 's1', listId: 'l', listTitle: 'Talk', groupId: 'g', groupName: 'Tuesday group', position: 0, kind: 'text', body: SAID.list, secondaryText: null, attribution: null, url: null, revision: 1, saveTimes: 0, publishedAt: at, dismissedAt: null }]; },
   film: () => { HAS.film = true; },
   notices: () => { HAS.notices = true; },
+  'home screen': () => { HAS.homeScreen = 'steps'; },
   resting: () => heardResting(VIEWER_ID, true),
   'quiet 48 h': () => undefined,
 } as const;
@@ -67,7 +69,7 @@ type Waits = keyof typeof WAITS;
 /** What a dot says, by its words. One that ends in "?" waits for an answer. */
 const NAMES: readonly (readonly [string, string])[] = [
   [SAID.reading, 'reading'], [SAID.guess, 'guess'], [SAID.save, 'said of a save'], [SAID.list, 'list'], [SAID.pattern, 'pattern?'], [SAID.principle, 'principle?'], [SAID.month, 'month?'],
-  [en.backWeekHomeAsk, 'week?'], ['You kept what people said late.', 'week read?'], [en.pairAsk, 'pair?'], [en.wakaRests, 'rests'], [en.worldNothingToSayToday, 'nothing today'],
+  [en.backWeekHomeAsk, 'week?'], ['You kept what people said late.', 'week read?'], [en.pairAsk, 'pair?'], [en.noticesTell, 'notices?'], [en.homeScreenGives, 'home screen?'], [en.filmOffer, 'film?'], [en.wakaRests, 'rests'], [en.worldNothingToSayToday, 'nothing today'],
 ];
 let world: MountedWorld | undefined;
 const settle = async (turns = 8) => { for (let turn = 0; turn < turns; turn += 1) { await world!.step(60); await act(async () => { await vi.advanceTimersByTimeAsync(200); }); await new Promise(done => setImmediate(done)); } };
@@ -84,7 +86,7 @@ const everyDot = async (waits: readonly Waits[]) => {
   return seen;
 };
 beforeAll(() => { installCanvasStub(); setViewport(390, 844); (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
-beforeEach(() => { localStorage.clear(); sessionStorage.clear(); Object.assign(HAS, { entries: [], hunch: null, claims: [], principles: [], back: null, pair: null, intro: null, shared: [], late: null, says: { phase: 'none' }, film: false, notices: false }); heardResting(VIEWER_ID, false);
+beforeEach(() => { localStorage.clear(); sessionStorage.clear(); Object.assign(HAS, { entries: [], hunch: null, claims: [], principles: [], back: null, pair: null, intro: null, shared: [], late: null, says: { phase: 'none' }, film: false, notices: false, homeScreen: null }); heardResting(VIEWER_ID, false);
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); });
 afterEach(() => { world?.unmount(); world = undefined; heardResting(VIEWER_ID, false); vi.useRealTimers(); });
 vi.setConfig({ testTimeout: 90_000 });
@@ -94,9 +96,9 @@ const TABLE: readonly (readonly [readonly Waits[], readonly string[]])[] = [
   [[], ['nothing today']],
   [['pattern'], ['pattern?']],
   [['principle'], ['principle?']],
-  [['month'], ['nothing today', 'month?']],
-  [['pattern', 'month'], ['nothing today', 'month?']],
-  [['principle', 'month'], ['nothing today', 'month?']],
+  [['month'], ['month?']],
+  [['pattern', 'month'], ['month?']],
+  [['principle', 'month'], ['month?']],
   [['principle', 'pattern'], ['principle?']],
   [['guess', 'pattern'], ['guess', 'pattern?']],
   [['guess', 'pattern', 'month'], ['guess', 'month?']],
@@ -111,7 +113,7 @@ const TABLE: readonly (readonly [readonly Waits[], readonly string[]])[] = [
   [['resting', 'pattern', 'month'], ['rests', 'month?']],
   [['resting', 'principle', 'month'], ['rests', 'month?']],
   [['resting', 'reading', 'principle', 'month'], ['reading', 'month?']],
-  [['week'], ['nothing today', 'week?']],
+  [['week'], ['week?']],
   [['resting', 'week'], ['rests']],
   [['resting', 'week', 'pattern'], ['pattern?']],
   [['resting', 'week read'], ['rests', 'week read?']],
@@ -120,18 +122,38 @@ const TABLE: readonly (readonly [readonly Waits[], readonly string[]])[] = [
   [['reading', 'pair'], ['reading', 'pair?']],
   [['reading', 'month', 'pair'], ['reading', 'month?']],
   [['reading', 'month', 'notices'], ['reading', 'month?']],
+  /* an offer asks too */
+  [['reading', 'notices'], ['reading', 'notices?']],
+  [['reading', 'pattern', 'notices'], ['reading', 'pattern?']],
+  [['reading', 'principle', 'notices'], ['reading', 'principle?']],
+  [['reading', 'home screen'], ['reading', 'home screen?']],
+  [['reading', 'home screen', 'notices'], ['reading', 'home screen?']],
+  [['reading', 'pattern', 'home screen'], ['reading', 'pattern?']],
+  [['reading', 'film', 'pattern', 'notices'], ['reading', 'film?']],
+  [['pattern', 'notices'], ['pattern?']],
+  [['principle', 'notices'], ['principle?']],
+  [['guess', 'pattern', 'notices'], ['guess', 'pattern?']],
 ];
 /* THE FIRST ONE IS THEIR OWN (founder, 2026-12-30: "the first one should always say top of mind"). */
 const OWN_FIRST: typeof TABLE = [
   [['reading', 'list'], ['reading', 'list']],
   [['guess', 'list'], ['guess', 'list']],
   [['guess of a save', 'list'], ['guess', 'list']],
-  [['said of a save', 'list'], ['nothing today', 'said of a save', 'list']],
+  [['said of a save', 'list'], ['said of a save', 'list']],
+  [['said of a save'], ['said of a save']],
+  [['said of a save', 'month'], ['said of a save', 'month?']],
+  [['said of a save', 'resting'], ['said of a save', 'rests']],
   [['pattern', 'list'], ['pattern?', 'list']],
-  [['list'], ['nothing today', 'list']],
+  [['list'], ['list']],
   [['guess of a save', 'list', 'month'], ['guess', 'list', 'month?']],
 ];
 it.each(OWN_FIRST.map(([waits, dots]) => [waits.join(' + '), waits, dots] as const))('what came in from others is behind their own: %s', async (_, waits, dots) => { expect(await everyDot(waits)).toEqual(dots); });
+it('that there is nothing to say stays while it is read; what came in meanwhile is a dot, and takes the place at their press', async () => {
+  expect(await everyDot([])).toEqual(['nothing today']); await settle(20);
+  WAITS.list(); await world!.rerender(); await settle(4); expect(says(), 'it went from under them').toBe('nothing today');
+  const dots = () => [...world!.container.querySelectorAll<HTMLButtonElement>('.jar-char-line-go')]; expect(dots()).toHaveLength(2);
+  await act(async () => dots()[1]!.click()); await settle(5); expect(says()).toBe('list'); expect(dots().length).toBeLessThan(2);
+});
 describe('what is waiting, and what each dot says', () => {
   it.each(TABLE.map(([waits, dots]) => [waits.join(' + ') || 'nothing', waits, dots] as const))('%s', async (_, waits, dots) => {
     expect(dots.filter(one => one.includes('?')).length, 'the table itself holds two questions').toBeLessThan(2);
@@ -143,6 +165,6 @@ describe('what is waiting, and what each dot says', () => {
     const alone = await everyDot(['reading', 'consent', 'pattern']); expect(alone).toHaveLength(2); expect(alone[1]).toMatch(/^asks\?/);
   });
   it('the film of the evening goes before that evening’s own', async () => {
-    const seen = await everyDot(['reading', 'film', 'month']); expect(seen).toHaveLength(2); expect(seen[1]).toMatch(/^asks\?/);
+    const seen = await everyDot(['reading', 'film', 'month']); expect(seen).toEqual(['reading', 'film?']);
   });
 });
