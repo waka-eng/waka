@@ -19,6 +19,7 @@
  * word is synthetic; no model is reached. `components/Companion` is the shipped one with
  * its `look` noted as it is drawn (jsdom paints no eyes). The stylesheet and Home's source
  * are read from disk, unmocked. */
+import { underWaka } from './helpers/under-waka';
 import {act} from 'react';
 import {readFileSync} from 'node:fs';
 import {resolve,dirname} from 'node:path';
@@ -129,12 +130,12 @@ describe('the chat already begun on a line is the one a press goes back to',()=>
 
 describe('the gone state, when it honestly happens',()=>{
   const goneSave={locale:'ko-KR' as const,text:'지운 메모',source:{kind:'inspiration' as const,id:'55555555-5555-4555-8555-555555555555'}};
-  it('is the creature with one sentence in its bubble and the way on at the bubble’s foot; what was typed stays',async()=>{
+  it('is the creature with one sentence in its bubble and the way on under it; what was typed stays',async()=>{
     await open(goneSave,{quote:'지운 메모'},'ko-KR');
     const gone=host.querySelector('.chat-creature[data-gone] .chat-creature-says.chat-gone')!;
     expect(gone,'the gone state is not the creature’s to say').toBeTruthy();
     expect(gone.querySelector('.chat-gone-line')?.textContent).toBe('그 내용은 바뀌었거나 지워졌어요.');
-    const acts=[...gone.querySelectorAll<HTMLButtonElement>('.jar-char-bubble-act')];
+    const acts=underWaka(host);
     expect(acts.map(act=>act.textContent)).toEqual(['그냥 대화하기']);
     expect(host.querySelectorAll('.chat-reply-status:not(.sr-only)').length,'the grey line is still there as well').toBe(0);
     await type('적어 둔 말');

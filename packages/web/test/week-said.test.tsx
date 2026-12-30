@@ -101,19 +101,20 @@ it('nothing is written until asked; the week read on request, with its saves as 
   expect(server.asks).toBe(1);
   expect(line()).toBe('이번 주 저장은 당도계와 yield forecast 쪽으로 돌아와요');
   /* 2026-12-28 ("뭔지 모르겠는데 좀 이상함"): no card and no visible label in the
-     bubble; what it came from is behind one press at the foot */
+     bubble; what it came from is behind one press under WAKA */
   expect(cards()).toEqual([]); expect(host.querySelector('.waka-week-says .jar-char-bubble-of')).toBeNull();
   await from();
   expect(cards()).toEqual(['밭마다 센서를 달아 당도계 숫자를 모으고 싶다', 'a yield forecast must be simple enough for a farmer']);
   await leave(); expect(cards()).toEqual([]);
-  /* the answers are the bubble's own, in its foot: the yes in ink, the others quiet */
-  const foot = host.querySelector('.waka-week-says .jar-char-bubble-acts')!;
+  /* the answers stand under WAKA (2026-12-30), and the bubble holds nothing to press: the yes in full light, the others quiet */
+  expect(host.querySelector('.waka-week-says button')).toBeNull();
+  const foot = host.querySelector('.waka-under-flow .jar-char-bubble-acts')!;
   expect([...foot.querySelectorAll<HTMLButtonElement>('button[data-act]')].map((b) => [b.dataset.act, b.className.includes('--quiet')])).toEqual([['yes', false], ['partly', true], ['not-me', true]]);
   expect(host.querySelector('[data-act="knew"]')).toBeNull();
   await press('yes');
   expect(server.answers).toEqual([['w-1', 'true', null]]);
   /* the second step stands where the three stood: one row of answers, never two */
-  expect(host.querySelectorAll('.waka-week-says .jar-char-bubble-acts').length).toBe(1);
+  expect([...host.querySelectorAll('.waka-under-flow .jar-char-bubble-acts')].filter(row => row.querySelector('[data-act="knew"], [data-act="yes"]')).length).toBe(1);
   expect(host.querySelector('[data-act="yes"]')).toBeNull();
   expect(host.querySelector('[data-act="knew"]')?.textContent).toBe('알던 거예요');
   await press('new');

@@ -19,6 +19,7 @@
  * (`helpers/canvas-stub`). The page, the bubble and the queue are the
  * shipped ones.
  */
+import { actName, underWaka } from './helpers/under-waka';
 import { act } from 'react';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
@@ -71,7 +72,7 @@ const ASK = 'Got screenshots, or things you wrote in other apps?';
 const ONE = { id: 'river', text: 'Walked home the long way to hear the river.', daysAgo: 1 };
 const notice = () => world!.container.querySelector('.waka-home-bar-notice')?.textContent ?? '';
 const bubble = () => world!.container.querySelector('.jar-char-bubble')?.textContent ?? '';
-const act_ = (label: string) => [...world!.container.querySelectorAll<HTMLButtonElement>('.jar-char-bubble-act')].find(b => b.textContent === label);
+const act_ = (label: string) => underWaka(world!.container).find(b => actName(b) === label);
 const photo = (name: string) => new File([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])], name, { type: 'image/png' });
 async function pick(door: 'photos' | 'files', files: File[]) {
   const input = world!.container.querySelector<HTMLInputElement>(`input[data-import-door="${door}"]`)!;
@@ -88,8 +89,8 @@ it('asks a new person once, and Not now is remembered for this profile', async (
   expect(bubble()).toContain(ASK);
   expect(act_('Photos') && act_('Words') && act_('Not now'), 'the ask has no Photos, Words and Not now').toBeTruthy();
   expect(world.container.querySelector('.jar-char-bubble')?.getAttribute('data-invites'), 'a tap on the creature would light the notepad').toBeNull();
-  /* One line only (founder: strip descriptive text; Photos and Words already say what comes in). */
-  expect(world.container.querySelector('.jar-char-bubble .jar-char-bubble-of'), 'a second line came back under the ask').toBeNull();
+  /* One line, and what kind of thing it is (founder, 2026-12-30: "still label this as like what type of thing it is"). */
+  expect(world.container.querySelector('.jar-char-bubble .jar-char-bubble-of')?.textContent).toBe('WAKA asks');
   expect(world.container.querySelector('.waka-home-bar-glyph--lit'), 'the bar\'s photo door is not lit beside the ask').not.toBeNull();
   await act(async () => act_('Not now')!.click()); await settle();
   expect(bubble()).not.toContain(ASK);
@@ -237,7 +238,7 @@ it.each([['Yes', 'Good to know. I’ll remember.'], ['Not really', 'Got it. Not 
     lastEvidenceAt: '2026-10-01T00:00:00.000Z', locked: false, unsupported: false, sharedGroupIds: [], createdAt: '2026-10-01T00:00:00.000Z',
     statementRevision: '1', from: [] }] }) as unknown as Awaited<ReturnType<typeof listClaims>>);
   world = await mountWorld(FACTS); await settle();
-  await act(async () => [...world!.container.querySelectorAll<HTMLButtonElement>('.jar-char-bubble-act')].find(row => row.textContent === answer)!.click());
+  await act(async () => underWaka(world!.container).find(row => actName(row) === answer)!.click());
   await settle(400);
   expect(bubble()).toContain(goodbye);
 });

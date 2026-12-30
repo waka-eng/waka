@@ -34,6 +34,7 @@
  * (a signed-in owner) and the canvas (`helpers/canvas-stub`). The page, the
  * cards and the navigation are the shipped ones.
  */
+import { actName, underWaka } from './helpers/under-waka';
 import { act } from 'react';
 import { useLocation } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
@@ -74,7 +75,7 @@ afterEach(() => { world?.unmount(); world = undefined; vi.useRealTimers(); });
 async function settle() { for (let turn = 0; turn < 8; turn += 1) { await world!.step(100); await act(async () => { await vi.advanceTimersByTimeAsync(100); }); } }
 
 const cards = () => [...document.querySelectorAll<HTMLButtonElement>('.waka-over--line .waka-line-from')];
-const acts = () => [...world!.container.querySelectorAll<HTMLButtonElement>('.jar-char-bubble .jar-char-bubble-act')].map(b => b.textContent || b.getAttribute('aria-label'));
+const acts = () => underWaka(world!.container).map(b => actName(b));
 
 const press = async (node: Element) => act(async () => {
   node.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: 5, clientY: 5 }));
@@ -112,7 +113,8 @@ it('a reading with no saves under it still opens, to its question alone', async 
   GROUNDS.saves = [];
   world = await mountWorld(FACTS, { routerTools: <Where /> }); await settle();
   expect(world.container.querySelector('.jar-char-bubble .jar-char-bubble-reading')?.textContent).toBe('You keep choosing places over plans.');
-  expect(acts()).toEqual(['Tell me more', 'Share as a picture']);
+  /* With no save under it that hand stays empty: its words are the way in (2026-12-30). */
+  expect(acts()).toEqual(['Share as a picture']);
   await press(world.container.querySelector('.jar-char-bubble .jar-char-bubble-reading')!); await settle();
   const page = document.querySelector<HTMLElement>('.waka-over--line')!;
   expect(cards()).toEqual([]);
