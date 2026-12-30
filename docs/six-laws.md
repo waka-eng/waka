@@ -5569,6 +5569,19 @@ class: two places that each work out for themselves what one place decides.** Bo
 words; where home says none, nothing is 지금. **Held by** `past-thoughts`. **Look next** at anything that reads the
 newest of a list to say what is on their mind.
 
+### Law 4, again: what it said yesterday is not news today (2026-12-30)
+
+Found by living twelve quiet days as three students. Four things saved in one sitting are no reading (the founder's
+rule, and it stays), so home said one guess on day 1, 2, 5 and 12, word for word. 🤔 said "며칠 뒤에 다시 꺼낼게요" and
+the guess stood there the next morning. After 🙅 one sentence stood on both dots. An old line outlived what they had
+saved since, a bare pattern stood where a thought should, and the second day opened on the reply to the first save.
+**The class: something standing first because nothing had been chosen, not because it was today's.** Now guesses take
+turns as lines do, three days each and never again; what WAKA said of each save takes a turn, for no call; and with
+nothing left it says so in one light line with one easy thing. **Held by** `guess-turns`, `hunch-bubble`,
+`first-line-stands` and `hunches.db`. The ask to bring things in, which
+had no end either, has the same three days. **Look next** at a reading of one sentence: once that is put down, a bare
+pattern still stands in for it under "top of mind".
+
 ### Law 4, again: asking friends one thing is the whole of a group's link (2026-12-30)
 
 The founder asked for "a way to share group chat link to let others join". Drawn eight ways, then three. A name for

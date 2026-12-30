@@ -19,6 +19,7 @@ import { ADMIN_BULK_ADD_MAX_EMAILS, joinCohort, listCohortsFor } from '../lib/co
 import type { AuthEnv } from '../lib/middleware.js';
 import type { AuthenticatedSession } from '../lib/session.js';
 import { createAdminCohortRoutes } from './admin-cohorts.js';
+import { createAdminUsersRoutes } from './admin-users.js';
 import { createListRoutes } from './lists.js';
 
 interface Person {
@@ -112,6 +113,15 @@ function appFor(
   app.route(
     '/api/admin/cohorts',
     createAdminCohortRoutes({
+      getDatabase: () => t.db as never,
+      authMiddleware,
+      hubAvailable: () => opts.hubOn ?? true,
+      cohortsOn: () => opts.cohortsOn ?? true,
+    }),
+  );
+  app.route(
+    '/api/admin/users',
+    createAdminUsersRoutes({
       getDatabase: () => t.db as never,
       authMiddleware,
       hubAvailable: () => opts.hubOn ?? true,
@@ -391,5 +401,147 @@ describe('/api/admin/cohorts/:groupId/members', () => {
     const reAdd = await appFor(admin).request(`/api/admin/cohorts/${cohort.id}/members`, json({ emails: ['alice@snu.ac.kr'] }));
     expect(reAdd.status).toBe(200);
     expect(((await reAdd.json()) as typeof addBody).added.map((p) => p.profileId)).toEqual([alice.profileId]);
+  });
+
+  it('supports GET /api/admin/users directory search/filters/pagination without polluting group_read_ledger and POST profileIds placement', async () => {
+    const admin = await seedPerson('Admin', { email: 'admin@waka.im' });
+    const regular = await seedPerson('Regular', { email: 'regular@snu.ac.kr' });
+    const alice = await seedPerson('Alice Kim', { email: 'alice_100%@snu.ac.kr' });
+    const bob = await seedPerson('Bob Park', { email: 'bob@snu.ac.kr', verified: false });
+    const carol = await seedPerson('Carol Lee', { email: 'carol@snu.ac.kr' });
+    const guest = await seedPerson('Guest User', { email: 'guest@snu.ac.kr', guest: true });
+    const agent = await seedPerson('Agent Profile', { email: 'agent@snu.ac.kr', agent: true });
+
+    // Backdate Carol so `recent` filter (last 7d) excludes her cleanly
+    await t.sql`UPDATE accounts SET created_at = now() - interval '15 days' WHERE id = ${carol.accountId}`;
+    // Give Alice private memory to ensure directory never exposes it
+    await t.sql`INSERT INTO inspirations (profile_id, text) VALUES (${alice.profileId}, 'Private thought never exposed')`;
+
+    const c1Res = await appFor(admin).request('/api/admin/cohorts', json({ name: 'SNU January', timezone: 'Asia/Seoul' }));
+    const { cohort: c1 } = (await c1Res.json()) as { cohort: { id: string } };
+    const c2Res = await appFor(admin).request('/api/admin/cohorts', json({ name: 'Founders Winter', timezone: 'Asia/Seoul' }));
+    const { cohort: c2 } = (await c2Res.json()) as { cohort: { id: string } };
+
+    // Auth / flag gates on GET /api/admin/users
+    expect((await appFor(null).request('/api/admin/users')).status).toBe(401);
+    expect((await appFor(regular).request('/api/admin/users')).status).toBe(403);
+    expect((await appFor(guest).request('/api/admin/users')).status).toBe(403);
+    expect((await appFor(agent).request('/api/admin/users')).status).toBe(403);
+    expect((await appFor(admin, { hubOn: false }).request('/api/admin/users')).status).toBe(404);
+    expect((await appFor(admin, { cohortsOn: false }).request('/api/admin/users')).status).toBe(404);
+    expect((await appFor(admin).request('/api/admin/users?filter=bogus')).status).toBe(400);
+    expect((await appFor(admin).request('/api/admin/users?cursor=not-valid')).status).toBe(400);
+
+    // Seat Alice in c2 only so cohort badges & filters are exercised
+    await appFor(admin).request(`/api/admin/cohorts/${c2.id}/members`, json({ profileIds: [alice.profileId] }));
+    // Clear ledger to assert GET /api/admin/users writes ZERO ledger lines for unrelated accounts
+    const ledgerBefore = await t.sql`SELECT count(*)::int AS c FROM group_read_ledger`;
+
+    // All human non-guest users (excludes guest & agent)
+    const allRes = await appFor(admin).request('/api/admin/users?filter=all');
+    expect(allRes.status).toBe(200);
+    const allBody = (await allRes.json()) as {
+      users: Array<{ profileId: string; email: string; name: string; verified: boolean; cohorts: Array<{ id: string; name: string }> }>;
+      nextCursor: string | null;
+      totalMatching: number;
+    };
+    expect(allBody.totalMatching).toBe(5);
+    expect(allBody.users.map((u) => u.profileId)).not.toContain(guest.profileId);
+    expect(allBody.users.map((u) => u.profileId)).not.toContain(agent.profileId);
+    // Minimal payload check — no private text leaks
+    expect(JSON.stringify(allBody)).not.toContain('Private thought never exposed');
+    expect(allBody.users.find((u) => u.profileId === alice.profileId)?.cohorts).toEqual([
+      { id: c2.id, name: 'Founders Winter', role: 'member' },
+    ]);
+
+    // Ledger count unchanged after browsing global directory!
+    const ledgerAfter = await t.sql`SELECT count(*)::int AS c FROM group_read_ledger`;
+    expect(ledgerAfter[0]!.c).toBe(ledgerBefore[0]!.c);
+
+    // Escaped wildcard search (`100%`) matches Alice only
+    const searchRes = await appFor(admin).request('/api/admin/users?q=100%25');
+    const searchBody = (await searchRes.json()) as typeof allBody;
+    expect(searchBody.users.map((u) => u.profileId)).toEqual([alice.profileId]);
+
+    // Unverified filter matches Bob only
+    const unverifiedRes = await appFor(admin).request('/api/admin/users?filter=unverified');
+    expect(((await unverifiedRes.json()) as typeof allBody).users.map((u) => u.profileId)).toEqual([bob.profileId]);
+
+    // Recent filter excludes 15-day-old Carol
+    const recentRes = await appFor(admin).request('/api/admin/users?filter=recent');
+    expect(((await recentRes.json()) as typeof allBody).users.map((u) => u.profileId)).not.toContain(carol.profileId);
+
+    // Unassigned filter excludes admin (owner of c1/c2) and alice (member of c2)
+    const unassignedRes = await appFor(admin).request('/api/admin/users?filter=unassigned');
+    const unassignedIds = ((await unassignedRes.json()) as typeof allBody).users.map((u) => u.profileId).sort();
+    expect(unassignedIds).toEqual([regular.profileId, bob.profileId, carol.profileId].sort());
+
+    // not_in_cohort excludes admin (owner of c1) but includes alice (only in c2)
+    const notInC1Res = await appFor(admin).request(`/api/admin/users?filter=not_in_cohort&cohortId=${c1.id}`);
+    const notInC1Ids = ((await notInC1Res.json()) as typeof allBody).users.map((u) => u.profileId).sort();
+    expect(notInC1Ids).toEqual([regular.profileId, alice.profileId, bob.profileId, carol.profileId].sort());
+
+    // Cursor pagination (limit=2) returns all 5 users with zero duplicates or gaps
+    const seenIds: string[] = [];
+    let cursor: string | null = null;
+    for (let guard = 0; guard < 10; guard += 1) {
+      const url = cursor ? `/api/admin/users?limit=2&cursor=${encodeURIComponent(cursor)}` : '/api/admin/users?limit=2';
+      const pageRes = await appFor(admin).request(url);
+      expect(pageRes.status).toBe(200);
+      const page = (await pageRes.json()) as typeof allBody;
+      seenIds.push(...page.users.map((u) => u.profileId));
+      cursor = page.nextCursor;
+      if (!cursor) break;
+    }
+    expect(new Set(seenIds).size).toBe(5);
+    expect(seenIds).toHaveLength(5);
+
+    // POST profileIds placement into c1: adds Alice + Bob, preserves admin owner in alreadyIn,
+    // puts guest/unknown UUID in notFound, puts malformed string in invalid, records read ledger
+    const missingUuid = '00000000-0000-4000-8000-000000000099';
+    const placeRes = await appFor(admin).request(
+      `/api/admin/cohorts/${c1.id}/members`,
+      json({
+        profileIds: [
+          alice.profileId,
+          alice.profileId,
+          bob.profileId,
+          admin.profileId,
+          guest.profileId,
+          agent.profileId,
+          missingUuid,
+          'not-a-uuid',
+        ],
+      }),
+    );
+    expect(placeRes.status).toBe(200);
+    const placeBody = (await placeRes.json()) as {
+      added: Array<{ profileId: string }>;
+      alreadyIn: Array<{ profileId: string }>;
+      notFound: string[];
+      invalid: string[];
+      people: number;
+    };
+    expect(placeBody.added.map((p) => p.profileId).sort()).toEqual([alice.profileId, bob.profileId].sort());
+    expect(placeBody.alreadyIn.map((p) => p.profileId)).toEqual([admin.profileId]);
+    expect(placeBody.notFound.sort()).toEqual([guest.profileId, agent.profileId, missingUuid].sort());
+    expect(placeBody.invalid).toEqual(['not-a-uuid']);
+    expect(placeBody.people).toBe(2);
+
+    // No fake group_consents created, and read ledger recorded for Alice & Bob in c1
+    expect(await t.sql`SELECT * FROM group_consents WHERE group_id = ${c1.id}`).toHaveLength(0);
+    const c1Ledger = await t.sql`
+      SELECT read_profile_id FROM group_read_ledger
+      WHERE group_id = ${c1.id} AND reader_profile_id = ${admin.profileId} AND door = 'admin_members'`;
+    expect(c1Ledger.map((r) => r.read_profile_id).sort()).toEqual([alice.profileId, bob.profileId].sort());
+
+    // Admin directory reads MUST have been audit-logged in admin_directory_reads
+    const auditRows = await t.sql`
+      SELECT actor_profile_id, filter, had_query, result_count
+      FROM admin_directory_reads
+      WHERE actor_profile_id = ${admin.profileId}`;
+    expect(auditRows.length).toBeGreaterThanOrEqual(5);
+    expect(auditRows.some((r) => r.filter === 'not_in_cohort')).toBe(true);
+    expect(auditRows.some((r) => r.had_query === true)).toBe(true);
   });
 });

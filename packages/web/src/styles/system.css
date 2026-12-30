@@ -258,6 +258,28 @@
      hairline between rows (`.waka-settings-list`, claims.css). */
   --list-group-fill: color-mix(in srgb, var(--ink) 3.5%, transparent);
   --list-group-r: var(--sp-14);
+  /* ═══ ADMIN CONSOLE SEMANTIC PALETTE (`/admin*`, 2026-12-30) ═══════════════
+     Declared here so `claims.css` uses named tokens + `color-mix()` only,
+     with zero raw colour literals outside `system.css`. */
+  --adm-bg: #0b0f17;
+  --adm-rail: #0f1522;
+  --adm-card: #141b2a;
+  --adm-card-elev: #1a2336;
+  --adm-ink: #f1f5f9;
+  --adm-ink-soft: #cbd5e1;
+  --adm-muted: #8b9bb4;
+  --adm-slate: #94a3b8;
+  --adm-blue: #60a5fa;
+  --adm-blue-light: #93c5fd;
+  --adm-indigo: #6366f1;
+  --adm-emerald: #34d399;
+  --adm-amber: #fbbf24;
+  --adm-violet: #a78bfa;
+  --adm-cyan: #22d3ee;
+  --adm-rose: #fb7185;
+  --adm-toast-bg: #13222a;
+  --adm-border: color-mix(in srgb, var(--adm-slate) 14%, transparent);
+  --adm-border-strong: color-mix(in srgb, var(--adm-slate) 24%, transparent);
   --list-row-pad: var(--sp-14);
   /* THE CREATURE'S TWO SIZES, for a stylesheet that makes room for it. The
      rule and the numbers are `character/sizes.ts`; `creature-sizes.test.ts`
