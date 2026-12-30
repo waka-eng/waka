@@ -142,6 +142,7 @@ export default $config({
       ? (requestedSignupMode === "off" || requestedSignupMode === "turnstile" ? requestedSignupMode : "closed")
       : (requestedSignupMode || "off");
     const turnstileSecret = isModelProfileStage && signupAdmissionMode === "turnstile" ? new sst.Secret("TurnstileSecret") : undefined;
+    const tiroApiKey = isModelProfileStage && process.env.WAKA_TIRO === "on" ? new sst.Secret("TiroApiKey") : undefined;
 
 
     // -----------------------------------------------------------------------
@@ -499,6 +500,7 @@ export default $config({
           WAKA_TURNSTILE_SITE_KEY: process.env.WAKA_TURNSTILE_SITE_KEY || "",
           WAKA_TURNSTILE_SECRET: turnstileSecret.value,
         } : {}),
+        ...(tiroApiKey ? { TIRO_API_KEY: tiroApiKey.value } : {}),
         // Which function to wake when work is enqueued. Absent (local, tests)
         // means the in-process drain owns it instead.
         WAKA_BACKGROUND_WORKER_FUNCTION: backgroundWorker.name,

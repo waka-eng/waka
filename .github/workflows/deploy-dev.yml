@@ -178,6 +178,8 @@ jobs:
         env:
           WAKA_ADMIN_EMAILS: ${{ secrets.WAKA_ADMIN_EMAILS_DEVELOPMENT }}
           WAKA_COHORT_ORGANIZERS: ${{ secrets.WAKA_COHORT_ORGANIZERS_DEVELOPMENT }}
+          WAKA_TIRO: ${{ secrets.TIRO_API_KEY_DEVELOPMENT != '' && 'on' || '' }}
+          TIRO_API_KEY: ${{ secrets.TIRO_API_KEY_DEVELOPMENT }}
         run: node scripts/validate-stage-options.mjs
 
       - name: Verify separate configured database targets
@@ -241,6 +243,14 @@ jobs:
           ANTHROPIC_API_KEY: ${{ env.WAKA_GENERATION_PROVIDER == 'anthropic' && secrets.ANTHROPIC_API_KEY_DEVELOPMENT || '' }}
         run: node scripts/set-generation-secret.mjs
 
+      - name: Set development Tiro secret through stdin
+        if: ${{ secrets.TIRO_API_KEY_DEVELOPMENT != '' }}
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID_APP }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY_APP }}
+          TIRO_API_KEY: ${{ secrets.TIRO_API_KEY_DEVELOPMENT }}
+        run: node scripts/set-openai-secret.mjs --tiro
+
       # The migration runner and deployed functions must use the same target.
       - name: Set development database secret
         env:
@@ -268,6 +278,7 @@ jobs:
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY_APP }}
           WAKA_ADMIN_EMAILS: ${{ secrets.WAKA_ADMIN_EMAILS_DEVELOPMENT }}
           WAKA_COHORT_ORGANIZERS: ${{ secrets.WAKA_COHORT_ORGANIZERS_DEVELOPMENT }}
+          WAKA_TIRO: ${{ secrets.TIRO_API_KEY_DEVELOPMENT != '' && 'on' || '' }}
         run: pnpm sst deploy --stage "$SST_STAGE"
 
       - name: Verify idle queue polling is absent

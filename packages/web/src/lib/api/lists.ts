@@ -274,6 +274,28 @@ export interface ApiBroadcastExtractionResult {
   sourceKind: "tiro" | "external";
 }
 
+export interface ApiBroadcastSources {
+  tiro: boolean;
+}
+
+export interface ApiTiroWorkspace {
+  id: string;
+  name: string;
+}
+
+export interface ApiTiroRecording {
+  id: string;
+  title: string;
+  recordedAt: string | null;
+  seconds: number | null;
+}
+
+export interface ApiTiroRecordingPage {
+  workspaceId: string;
+  recordings: ApiTiroRecording[];
+  nextCursor: string | null;
+}
+
 export async function broadcastToAdminCohorts(
   input: BroadcastToCohortsPayload,
 ): Promise<ApiBroadcastToCohortsResult> {
@@ -284,9 +306,59 @@ export async function broadcastToAdminCohorts(
   );
 }
 
+/** GET /api/admin/cohorts/broadcast/sources — whether Tiro API is connected on this stage. */
+export async function fetchAdminBroadcastSources(signal?: AbortSignal): Promise<ApiBroadcastSources> {
+  try {
+    const body = await getJson<Partial<ApiBroadcastSources>>(
+      apiPath("/admin/cohorts/broadcast/sources"),
+      "Failed to check talk sources",
+      signal,
+    );
+    return { tiro: body.tiro === true };
+  } catch {
+    return { tiro: false };
+  }
+}
+
+/** GET /api/admin/cohorts/broadcast/tiro/workspaces — list connected Tiro workspaces. */
+export async function fetchTiroWorkspaces(signal?: AbortSignal): Promise<ApiTiroWorkspace[]> {
+  const body = await getJson<{ workspaces: ApiTiroWorkspace[] }>(
+    apiPath("/admin/cohorts/broadcast/tiro/workspaces"),
+    "Failed to load Tiro workspaces",
+    signal,
+  );
+  return Array.isArray(body.workspaces) ? body.workspaces : [];
+}
+
+/** GET /api/admin/cohorts/broadcast/tiro/recordings — list recordings in a Tiro workspace. */
+export async function fetchTiroRecordings(
+  input: { workspace?: string; cursor?: string } = {},
+  signal?: AbortSignal,
+): Promise<ApiTiroRecordingPage> {
+  const params = new URLSearchParams();
+  if (input.workspace) params.set("workspace", input.workspace);
+  if (input.cursor) params.set("cursor", input.cursor);
+  const query = params.toString();
+  const path = query
+    ? `/admin/cohorts/broadcast/tiro/recordings?${query}`
+    : "/admin/cohorts/broadcast/tiro/recordings";
+  const body = await getJson<Partial<ApiTiroRecordingPage>>(
+    apiPath(path),
+    "Failed to load Tiro recordings",
+    signal,
+  );
+  return {
+    workspaceId: typeof body.workspaceId === "string" ? body.workspaceId : "",
+    recordings: Array.isArray(body.recordings) ? body.recordings : [],
+    nextCursor: typeof body.nextCursor === "string" && body.nextCursor ? body.nextCursor : null,
+  };
+}
+
 export async function extractAdminBroadcastCards(
   input: {
-    source: { kind: "text"; text: string; fileName?: string };
+    source:
+      | { kind: "text"; text: string; fileName?: string }
+      | { kind: "tiro"; id: string; title?: string };
     language: ApiBroadcastExtractionLanguage;
     speaker?: string | null;
   },

@@ -505,6 +505,78 @@ async function main() {
         assert.equal(extractedRows.length, 1, "Extracted list must land in E2E Gamma");
         assert.equal(extractedRows[0]!.source_kind, "external", "DB source_kind must record external");
         assert.equal(extractedRows[0]!.item_count, 3, "DB must persist all 3 extracted + appended items");
+
+        // 4c. Tiro picker flow when /broadcast/sources reports { tiro: true }
+        step("4c. /admin/send Tiro picker: browse recordings, extract directly, verify source_kind = 'tiro'");
+        await page.route("**/api/admin/cohorts/broadcast/sources", (route) =>
+          route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ tiro: true }) }),
+        );
+        await page.route("**/api/admin/cohorts/broadcast/tiro/workspaces", (route) =>
+          route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({ workspaces: [{ id: "ws_snu", name: "SNUTI 2027" }] }),
+          }),
+        );
+        await page.route("**/api/admin/cohorts/broadcast/tiro/recordings*", (route) =>
+          route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({
+              workspaceId: "ws_snu",
+              recordings: [
+                {
+                  id: "tiro_note_01",
+                  title: "SNUTI Opening Talk",
+                  recordedAt: "2027-01-10T01:00:00Z",
+                  seconds: 2400,
+                },
+              ],
+              nextCursor: null,
+            }),
+          }),
+        );
+        await page.route("**/api/admin/cohorts/broadcast/extract", async (route) => {
+          const reqBody = route.request().postDataJSON() as { source: { kind: string; id?: string } };
+          assert.equal(reqBody.source.kind, "tiro");
+          assert.equal(reqBody.source.id, "tiro_note_01");
+          await route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({
+              title: "SNUTI Opening Talk",
+              intro: "Imported directly from Tiro.",
+              sourceKind: "tiro",
+              items: [{ kind: "text", body: "Find the people who raise what you dare to attempt.", attribution: "Kim" }],
+            }),
+          });
+        });
+
+        await page.goto(`${baseUrl}/admin/send`, { waitUntil: "networkidle" });
+        await page.locator('[data-act="toggle-extract"]').click();
+        await page.locator('[data-act="extract-choose-tiro"]').waitFor({ state: "visible", timeout: 5_000 });
+        await page.locator('[data-act="extract-choose-tiro"]').click();
+        await page.locator('[data-tiro-recording="tiro_note_01"]').waitFor({ state: "visible", timeout: 5_000 });
+        await snap(page, "05e-admin-send-tiro-picker-1440-en");
+        await page.locator('[data-tiro-recording="tiro_note_01"]').click();
+        await page.locator("[data-item-details]").waitFor({ state: "visible", timeout: 8_000 });
+        await page.locator(`[data-send-program="${p3.id}"] input[type="checkbox"]`).check();
+        await page.locator('[data-act="send-publish"]').click();
+        await page.locator("[data-send-confirm]").waitFor({ state: "visible", timeout: 5_000 });
+        await page.locator('[data-act="confirm-send"]').click();
+        await page.locator("[data-send-result]").waitFor({ state: "visible", timeout: 8_000 });
+
+        await page.unroute("**/api/admin/cohorts/broadcast/sources");
+        await page.unroute("**/api/admin/cohorts/broadcast/tiro/workspaces");
+        await page.unroute("**/api/admin/cohorts/broadcast/tiro/recordings*");
+        await page.unroute("**/api/admin/cohorts/broadcast/extract");
+
+        const tiroRows = await sql`
+          SELECT bl.source_kind FROM broadcast_lists bl
+          WHERE bl.title = 'SNUTI Opening Talk' AND bl.group_id = ${p3.id}
+        `;
+        assert.equal(tiroRows.length, 1);
+        assert.equal(tiroRows[0]!.source_kind, "tiro", "DB source_kind must record tiro");
       } finally {
         await ctx.close();
       }
