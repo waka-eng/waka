@@ -1,13 +1,13 @@
 /**
- * Privacy-safe analytics for `/admin/analytics` and `/admin` status
+ * Aggregate analytics for `/admin` and `/admin/analytics`
  * (goal `admin-console`).
  *
  * Privacy and operational invariants:
  * - Zero personal data: returns no names, emails, profile ids, or private text.
- * - Every people count passes through `heldBack` / `allOrNone` (`OUTCOMES_FLOOR = 5`)
- *   with complement suppression against every containing whole.
- * - People metrics exclude guests, agent profiles, allowlisted admin accounts,
- *   and cohort owners, and count finished `Asia/Seoul` days only.
+ * - Verified WAKA admins see exact aggregate counts (no under-5 floor hiding),
+ *   excluding guests (except dedicated guest metrics), agent profiles,
+ *   allowlisted admin accounts, and cohort owners, and counting finished
+ *   `Asia/Seoul` days for product sections.
  * - Sections run sequentially (respecting Lambda pool max 1), each inside its
  *   own read-only transaction with a 3-second statement timeout and fault
  *   isolation so one failing query never blanks the page.
@@ -29,7 +29,7 @@ import { countListReach } from './broadcast-lists.js';
 import { spendMonth } from './cohort-spend.js';
 import type { getDb } from './db.js';
 import { COHORT_MODEL_CEILING_USD, modelBudgetStarts } from './model-budget.js';
-import { allOrNone, heldBack, OUTCOMES_FLOOR, readOutcomesReport, tooFew, type OutcomesReport } from './outcomes-report.js';
+import { readOutcomesReport, type OutcomesReport } from './outcomes-report.js';
 import { PRINCIPLE_ASK_SINCE } from './principle-proposal.js';
 import { readBackgroundJobRecoveryState } from './queue.js';
 import { median } from './seen-evaluation.js';
@@ -255,14 +255,11 @@ export function groupFailedJobsByKind(
   });
 }
 
-/** Computes monthly USD spend and projected end-of-month pace; returns nulls below floor. */
+/** Computes monthly USD spend and projected end-of-month pace for any program. */
 export function computeProgramSpend(
   input: { students: number; micros: number; ceilingUsd: number },
   now: Date,
 ): { usd: AnalyticsCount; paceUsd: AnalyticsCount; ceilingUsd: number } {
-  if (input.students < OUTCOMES_FLOOR) {
-    return { usd: null, paceUsd: null, ceilingUsd: input.ceilingUsd };
-  }
   const usdRaw = input.micros / 1_000_000;
   const monthStartMs = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1);
   const nextMonthStartMs = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1);
@@ -302,7 +299,7 @@ export function deriveNeedsLook(input: {
   return reasons;
 }
 
-/** Pure suppression for the People section so every boundary can be unit-tested directly. */
+/** Exact aggregate shaping for the People section (verified admin dashboard shows counts < 5 directly). */
 export function suppressPeopleCounts(raw: {
   totalAccounts?: number;
   newYesterday: number;
@@ -336,103 +333,42 @@ export function suppressPeopleCounts(raw: {
   const totalRaw = raw.totalAccounts ?? Math.max(weekRaw, raw.activeMonth ?? raw.activeWeek);
   const activeMonthRaw = raw.activeMonth ?? raw.activeWeek;
   const returningRaw = raw.returningWeek ?? 0;
-  const saversWeekRaw = raw.saversWeek ?? raw.activeWeek;
-  const earlierWeekSaversRaw = raw.earlierWeekSavers ?? 0;
   const rawDaily = raw.daily ?? [];
-  const yesterdaySaversRaw = raw.yesterdaySavers ?? (rawDaily.length > 0 ? rawDaily[rawDaily.length - 1]!.savers : 0);
-
-  const totalAccounts = heldBack(totalRaw);
-  // Guard newWeek against totalAccounts AND against activeWeek/activeMonth minus newWeek (exposes 1..4 older active users).
-  const rawNewWeek = totalAccounts === null ? null : heldBack(weekRaw, totalRaw);
-  const newWeek =
-    rawNewWeek === null || tooFew(raw.activeWeek - weekRaw) || tooFew(activeMonthRaw - weekRaw)
-      ? null
-      : rawNewWeek;
-  const split =
-    newWeek === null
-      ? { yesterday: null, earlier: null }
-      : allOrNone(
-          { yesterday: raw.newYesterday, earlier: raw.newEarlier },
-          raw.newYesterday,
-          raw.newEarlier,
-        );
-
-  // Never show 0 on firstDay when newAccounts.earlier is held back (a visible 0 leaks earlier >= 5).
-  const firstDaySaved = split.earlier === null ? null : heldBack(raw.firstDaySaved, raw.newEarlier, weekRaw);
-  const firstDayGotLine =
-    firstDaySaved === null ? null : heldBack(raw.firstDayGotLine, raw.firstDaySaved, raw.newEarlier, weekRaw);
-
-  const activeMonth = totalAccounts === null ? null : heldBack(activeMonthRaw, totalRaw);
-  const activeWeek = activeMonth === null ? null : heldBack(raw.activeWeek, activeMonthRaw, totalRaw);
-  const activeYesterday =
-    activeWeek === null ? null : heldBack(raw.activeYesterday, raw.activeWeek, activeMonthRaw, totalRaw);
-
-  // Returning check: guard against sibling subtraction (activeWeek - returning - newWeek) and dormant remainder.
-  const dormantLeak =
-    (raw.dormantReturnedWeek !== undefined && tooFew(raw.dormantReturnedWeek)) ||
-    (raw.newActiveWeek !== undefined && tooFew(weekRaw - raw.newActiveWeek)) ||
-    (newWeek !== null && tooFew(raw.activeWeek - returningRaw - weekRaw));
-  const returningWeek =
-    activeWeek === null || dormantLeak
-      ? null
-      : heldBack(returningRaw, raw.activeWeek, activeMonthRaw, totalRaw);
-
   const g = raw.guests;
-  const guestLive = g ? heldBack(g.live) : 0;
-  const guestWithSaves = !g ? 0 : guestLive === null ? null : heldBack(g.withSaves, g.live);
-  const guestSaves = !g ? 0 : guestWithSaves === null ? null : g.saves;
-  const guestStartedYesterday = !g
-    ? 0
-    : guestLive === null || tooFew(Math.abs(g.startedYesterday - g.live))
-      ? null
-      : heldBack(g.startedYesterday);
-
-  const dailyNewAllowed =
-    newWeek !== null &&
-    split.yesterday !== null &&
-    split.earlier !== null &&
-    !rawDaily.some((point) => tooFew(point.newAccounts));
-  const dailySavesAllowed =
-    activeWeek !== null &&
-    heldBack(saversWeekRaw, raw.activeWeek, activeMonthRaw, totalRaw) !== null &&
-    !tooFew(earlierWeekSaversRaw) &&
-    heldBack(yesterdaySaversRaw, saversWeekRaw, raw.activeYesterday, raw.activeWeek, totalRaw) !== null &&
-    rawDaily.every((point) => heldBack(point.savers, saversWeekRaw) !== null);
-  const daily: AdminDailyPoint[] = rawDaily.map((point) => ({
-    day: point.day,
-    activeUsers: activeWeek === null ? null : heldBack(point.activeUsers, raw.activeWeek, activeMonthRaw, totalRaw),
-    newAccounts: dailyNewAllowed ? heldBack(point.newAccounts, weekRaw, totalRaw) : null,
-    savedInspirations: dailySavesAllowed ? point.savedInspirations : null,
-  }));
 
   return {
-    totalAccounts,
+    totalAccounts: totalRaw,
     newAccounts: {
-      yesterday: split.yesterday,
-      earlier: split.earlier,
-      week: newWeek,
+      yesterday: raw.newYesterday,
+      earlier: raw.newEarlier,
+      week: weekRaw,
     },
     firstDay: {
-      saved: firstDaySaved,
-      gotLine: firstDayGotLine,
+      saved: raw.firstDaySaved,
+      gotLine: raw.firstDayGotLine,
     },
     active: {
-      yesterday: activeYesterday,
-      week: activeWeek,
-      month: activeMonth,
+      yesterday: raw.activeYesterday,
+      week: raw.activeWeek,
+      month: activeMonthRaw,
     },
-    returningWeek,
+    returningWeek: returningRaw,
     guests: {
-      live: guestLive,
-      withSaves: guestWithSaves,
-      saves: guestSaves,
-      startedYesterday: guestStartedYesterday,
+      live: g ? g.live : 0,
+      withSaves: g ? g.withSaves : 0,
+      saves: g ? g.saves : 0,
+      startedYesterday: g ? g.startedYesterday : 0,
     },
-    daily,
+    daily: rawDaily.map((point) => ({
+      day: point.day,
+      activeUsers: point.activeUsers,
+      newAccounts: point.newAccounts,
+      savedInspirations: point.savedInspirations,
+    })),
   };
 }
 
-/** Pure suppression for the Memory section. */
+/** Exact aggregate shaping for the Memory section (verified admin dashboard shows counts < 5 directly). */
 export function suppressMemoryCounts(raw: {
   totalAccounts?: number;
   activeYesterday?: number;
@@ -479,149 +415,55 @@ export function suppressMemoryCounts(raw: {
   weekReadingsAnswered: number;
   putRight: number;
 }): AdminMemorySection {
-  const totalAccounts = raw.totalAccounts ?? raw.activeWeek;
-  const activeYesterday = raw.activeYesterday ?? raw.activeWeek;
-  const totalAccountsOk = heldBack(totalAccounts) !== null;
-  const activeWeekOk = totalAccountsOk && heldBack(raw.activeWeek, totalAccounts) !== null;
+  const rawMedian = raw.countsPerSaver.length > 0 ? median(raw.countsPerSaver) : null;
+  const insp = raw.inspirations;
   const lay = raw.layers;
-  const peopleWithInspirations = !lay ? 0 : !totalAccountsOk ? null : heldBack(lay.peopleWithInspirations, totalAccounts);
-  const saversBase = !activeWeekOk ? null : heldBack(raw.savers, raw.activeWeek, totalAccounts);
-  // Guard Layer 1 minus weekly own savers (e.g. 22 all-time vs 20 this week exposes 2 people).
-  const savers =
-    saversBase === null || (lay && peopleWithInspirations !== null && tooFew(lay.peopleWithInspirations - raw.savers))
-      ? null
-      : saversBase;
-  const rawMedian = savers === null ? null : median(raw.countsPerSaver);
-  const fromSharedLists = !activeWeekOk ? null : heldBack(raw.fromSharedLists, raw.activeWeek, totalAccounts);
+  const ch = raw.chats;
+  const mcp = raw.mcp;
 
-  // Grouped waysToSave: when savers is held back or ANY save type is held back, hide all six (zeros included).
-  const wayKeys = ['words', 'link', 'photo', 'voice', 'file', 'chat'] as const;
-  const waysSuppressed =
-    savers === null ||
-    wayKeys.some((key) => heldBack(raw.waysToSave[key], raw.savers, raw.activeWeek, totalAccounts) === null);
-  const waysToSave: AdminMemorySection['waysToSave'] = waysSuppressed
-    ? { words: null, link: null, photo: null, voice: null, file: null, chat: null }
-    : { ...raw.waysToSave };
-
-  const answers = allOrNone(
-    {
+  return {
+    inspirations: {
+      total: insp ? insp.total : 0,
+      week: insp ? insp.week : 0,
+      yesterday: insp ? insp.yesterday : 0,
+      ownWeek: insp ? insp.ownWeek : 0,
+      fromListsWeek: insp ? insp.fromListsWeek : 0,
+    },
+    layers: {
+      peopleWithInspirations: lay ? lay.peopleWithInspirations : 0,
+      peopleWithSignals: lay ? lay.peopleWithSignals : 0,
+      activeSignals: lay ? lay.activeSignals : 0,
+      peopleWithTopOfMind: lay ? lay.peopleWithTopOfMind : 0,
+      peopleWithPrinciples: lay ? lay.peopleWithPrinciples : 0,
+      heldPrinciples: lay ? lay.heldPrinciples : 0,
+    },
+    chats: {
+      peopleWeek: ch ? ch.peopleWeek : 0,
+      messagesWeek: ch ? ch.messagesWeek : 0,
+      totalMessages: ch ? ch.totalMessages : 0,
+    },
+    mcp: {
+      peopleMonth: mcp ? mcp.peopleMonth : 0,
+      readsMonth: mcp ? mcp.readsMonth : 0,
+    },
+    savers: raw.savers,
+    medianPerSaver: rawMedian === null ? null : Math.round(rawMedian * 10) / 10,
+    waysToSave: { ...raw.waysToSave },
+    fromSharedLists: raw.fromSharedLists,
+    answers: {
       true: raw.answers.trueEvents,
       partly: raw.answers.partlyEvents,
       notTrue: raw.answers.notTrueEvents,
     },
-    raw.answers.truePeople,
-    raw.answers.partlyPeople,
-    raw.answers.notTruePeople,
-  );
-
-  const insp = raw.inspirations;
-  const inspWeekAllowed = insp ? activeWeekOk && heldBack(insp.weekSavers, raw.activeWeek, totalAccounts) !== null : true;
-  const inspTotalAllowed = insp
-    ? totalAccountsOk &&
-      heldBack(insp.allTimeSavers, totalAccounts) !== null &&
-      (!inspWeekAllowed || (!tooFew(insp.priorSavers ?? 0) && !tooFew(insp.total - insp.week)))
-    : true;
-  const inspYesterdayAllowed = insp
-    ? inspWeekAllowed &&
-      !tooFew(insp.earlierWeekSavers ?? 0) &&
-      !tooFew(insp.week - insp.yesterday) &&
-      heldBack(insp.yesterdaySavers, insp.weekSavers, activeYesterday, raw.activeWeek, totalAccounts) !== null
-    : true;
-  const inspWeekSplit = insp
-    ? inspWeekAllowed &&
-      savers !== null &&
-      fromSharedLists !== null &&
-      heldBack(insp.ownWeekSavers, insp.weekSavers) !== null &&
-      heldBack(insp.fromListsWeekSavers, insp.weekSavers) !== null
-      ? allOrNone(
-          { ownWeek: insp.ownWeek, fromListsWeek: insp.fromListsWeek },
-          insp.ownWeekSavers,
-          insp.fromListsWeekSavers,
-        )
-      : { ownWeek: null, fromListsWeek: null }
-    : { ownWeek: 0, fromListsWeek: 0 };
-
-  // Four-layer progression: suppress whenever a parent layer is held back or an adjacent layer gap is 1..4.
-  const peopleWithSignals =
-    !lay ? 0 : peopleWithInspirations === null ? null : heldBack(lay.peopleWithSignals, lay.peopleWithInspirations, totalAccounts);
-  const peopleWithTopOfMind =
-    !lay
-      ? 0
-      : peopleWithSignals === null || tooFew(Math.abs(lay.peopleWithSignals - lay.peopleWithTopOfMind))
-        ? null
-        : heldBack(lay.peopleWithTopOfMind, lay.peopleWithSignals, lay.peopleWithInspirations, totalAccounts);
-  const peopleWithPrinciples =
-    !lay
-      ? 0
-      : peopleWithTopOfMind === null || tooFew(Math.abs(lay.peopleWithTopOfMind - lay.peopleWithPrinciples))
-        ? null
-        : heldBack(
-            lay.peopleWithPrinciples,
-            lay.peopleWithTopOfMind,
-            lay.peopleWithSignals,
-            lay.peopleWithInspirations,
-            totalAccounts,
-          );
-
-  const ch = raw.chats;
-  const chatPeopleWeek = !ch
-    ? 0
-    : !activeWeekOk
-      ? null
-      : heldBack(ch.peopleWeek, ch.allTimePeople, raw.activeWeek, totalAccounts);
-  const chatMessagesWeek = !ch ? 0 : chatPeopleWeek === null ? null : ch.messagesWeek;
-  const chatAllTimeAllowed = !ch
-    ? true
-    : totalAccountsOk &&
-      heldBack(ch.allTimePeople, totalAccounts) !== null &&
-      (chatMessagesWeek === null || (!tooFew(ch.priorPeople ?? 0) && !tooFew(ch.totalMessages - ch.messagesWeek)));
-
-  const mcp = raw.mcp;
-  const mcpPeopleMonth = !mcp ? 0 : !totalAccountsOk ? null : heldBack(mcp.peopleMonth, totalAccounts);
-
-  const weekReadingsGiven = !totalAccountsOk ? null : heldBack(raw.weekReadingsGiven, totalAccounts);
-  const weekReadingsAnswered =
-    weekReadingsGiven === null ? null : heldBack(raw.weekReadingsAnswered, raw.weekReadingsGiven);
-
-  return {
-    inspirations: {
-      total: insp ? (inspTotalAllowed ? insp.total : null) : 0,
-      week: insp ? (inspWeekAllowed ? insp.week : null) : 0,
-      yesterday: insp ? (inspYesterdayAllowed ? insp.yesterday : null) : 0,
-      ownWeek: inspWeekSplit.ownWeek,
-      fromListsWeek: inspWeekSplit.fromListsWeek,
-    },
-    layers: {
-      peopleWithInspirations,
-      peopleWithSignals,
-      activeSignals: lay ? (peopleWithSignals === null ? null : lay.activeSignals) : 0,
-      peopleWithTopOfMind,
-      peopleWithPrinciples,
-      heldPrinciples: lay ? (peopleWithPrinciples === null ? null : lay.heldPrinciples) : 0,
-    },
-    chats: {
-      peopleWeek: chatPeopleWeek,
-      messagesWeek: chatMessagesWeek,
-      totalMessages: ch ? (chatAllTimeAllowed ? ch.totalMessages : null) : 0,
-    },
-    mcp: {
-      peopleMonth: mcpPeopleMonth,
-      readsMonth: mcp ? (mcpPeopleMonth === null ? null : mcp.readsMonth) : 0,
-    },
-    savers,
-    medianPerSaver: rawMedian === null ? null : Math.round(rawMedian * 10) / 10,
-    waysToSave,
-    fromSharedLists,
-    answers,
     weekReadings: {
-      given: weekReadingsGiven,
-      answered: weekReadingsAnswered,
+      given: raw.weekReadingsGiven,
+      answered: raw.weekReadingsAnswered,
     },
-    putRight: !activeWeekOk ? null : heldBack(raw.putRight, raw.activeWeek, totalAccounts),
+    putRight: raw.putRight,
   };
 }
 
-/** Pure suppression for the shared-list follow-on funnel. */
+/** Exact aggregate shaping for the shared-list follow-on funnel. */
 export function suppressAfterSavingCounts(raw: {
   savers: number;
   withThought: number;
@@ -629,19 +471,11 @@ export function suppressAfterSavingCounts(raw: {
   ownSaveWithin7Days: number;
   fromSharedListsWeek?: number;
 }): AdminSharedListsSection['afterSaving'] {
-  const saversBase = heldBack(raw.savers);
-  // Guard all-time shared-list savers minus this week's shared-list savers (e.g. 12 vs 10 exposes 2 people).
-  const savers =
-    saversBase === null || (raw.fromSharedListsWeek !== undefined && tooFew(raw.savers - raw.fromSharedListsWeek))
-      ? null
-      : saversBase;
-  const withThought = savers === null ? null : heldBack(raw.withThought, raw.savers);
-  const settled = savers === null ? null : heldBack(raw.settled, raw.savers);
   return {
-    savers,
-    withThought,
-    settled,
-    ownSaveWithin7Days: settled === null ? null : heldBack(raw.ownSaveWithin7Days, raw.settled, raw.savers),
+    savers: raw.savers,
+    withThought: raw.withThought,
+    settled: raw.settled,
+    ownSaveWithin7Days: raw.ownSaveWithin7Days,
   };
 }
 
@@ -742,7 +576,7 @@ async function readRunningSection(
 
   const toLatency = (row: { people: number; median_ms: number | null; p90_ms: number | null } | undefined) => {
     const people = Number(row?.people ?? 0);
-    if (people < OUTCOMES_FLOOR || row?.median_ms == null || row?.p90_ms == null) {
+    if (people < 1 || row?.median_ms == null || row?.p90_ms == null) {
       return { medianMs: null, p90Ms: null };
     }
     return { medianMs: Math.round(Number(row.median_ms)), p90Ms: Math.round(Number(row.p90_ms)) };
@@ -769,7 +603,7 @@ async function readRunningSection(
       WHERE in_hour >= ${modelBudgetStarts(false)}
     `),
   );
-  const atHourlyLimit = heldBack(Number(limitRow?.people ?? 0));
+  const atHourlyLimit = Number(limitRow?.people ?? 0);
 
   const signupInfo = signupLimitInfo(opts.signupConfig ?? signupConfiguration());
   const stageFilter = signupInfo.stage ? sql`AND stage = ${signupInfo.stage}` : sql``;
@@ -813,7 +647,7 @@ async function readRunningSection(
         );
   const signups: AdminRunningSection['signups'] = {
     mode: signupInfo.mode,
-    busiestHour: heldBack(Number(signupRow?.busiest ?? 0)),
+    busiestHour: Number(signupRow?.busiest ?? 0),
     limit: signupInfo.limit,
   };
 
@@ -1451,7 +1285,7 @@ async function readSharedListsSection(
     .limit(MAX_ANALYTICS_LISTS);
 
   const listIds = listRows.map((row) => row.id);
-  const reachByList = listIds.length ? await countListReach(tx, listIds, { before: todayStart }) : new Map();
+  const reachByList = listIds.length ? await countListReach(tx, listIds, { before: todayStart, floor: 0 }) : new Map();
 
   const itemRows = listIds.length
     ? await tx
@@ -1485,11 +1319,7 @@ async function readSharedListsSection(
       saved: reach ? reach.saved : 0,
       lines: items.map((item) => ({
         position: item.position,
-        savers: reach
-          ? reach.itemSavers.has(item.id)
-            ? reach.itemSavers.get(item.id)!
-            : heldBack(0, reach.savedRaw, reach.openedRaw, reach.couldOpenRaw)
-          : 0,
+        savers: reach ? (reach.itemSavers.get(item.id) ?? 0) : 0,
       })),
     };
   });
@@ -1605,6 +1435,7 @@ async function readProgramsSection(
       excludeAdminEmails: opts.adminEmails,
       requireConsent: true,
       before: opts.bounds.todayStart,
+      floor: 0,
     });
     rows.push({
       id: cohort.id,
@@ -1619,7 +1450,7 @@ async function readProgramsSection(
   return { rows };
 }
 
-const SNAPSHOT_SCHEMA_VERSION = 2;
+const SNAPSHOT_SCHEMA_VERSION = 3;
 
 interface FrozenDailySnapshot {
   version: number;

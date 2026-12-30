@@ -535,8 +535,8 @@ describe('/api/admin/analytics seeded metrics, privacy allow-list, Seoul boundar
       const smallSpend = data.running.spend.find((s) => s.groupId === smallCohort.id)!;
       expect(bigSpend.usd).toBe(15);
       expect(bigSpend.paceUsd).toBeGreaterThan(20);
-      expect(smallSpend.usd).toBeNull(); // < 5 students -> suppressed
-      expect(smallSpend.paceUsd).toBeNull();
+      expect(smallSpend.usd).toBe(2); // Exact spend shown even for < 5 students
+      expect(smallSpend.paceUsd).toBeGreaterThan(2);
     }
 
     // People (20 total eligible: 5 earlier + 5 yesterday + 4 small + 6 veterans; 2 post-midnight & 4 non-eligible excluded;
@@ -581,7 +581,7 @@ describe('/api/admin/analytics seeded metrics, privacy allow-list, Seoul boundar
       waysToSave: { words: 5, link: 0, photo: 0, voice: 5, file: 0, chat: 0 },
       fromSharedLists: 5,
       answers: { true: 5, partly: 5, notTrue: 0 },
-      weekReadings: { given: 6, answered: null },
+      weekReadings: { given: 6, answered: 5 },
       putRight: 5,
     });
 
@@ -603,7 +603,7 @@ describe('/api/admin/analytics seeded metrics, privacy allow-list, Seoul boundar
       });
     }
 
-    // Programs (SNU Winter runs=true, students=10; Tiny Pilot runs=false, belowFloor=true, students=null)
+    // Programs (SNU Winter runs=true, students=10; Tiny Pilot runs=false, exact students=4 excluding seated admin)
     expect(data.programs.state).toBe('ok');
     if (data.programs.state === 'ok') {
       const bigRow = data.programs.rows.find((r) => r.id === bigCohort.id)!;
@@ -612,8 +612,8 @@ describe('/api/admin/analytics seeded metrics, privacy allow-list, Seoul boundar
       expect(bigRow.belowFloor).toBe(false);
       expect(bigRow.students).toBe(10);
       expect(smallRow.runs).toBe(false);
-      expect(smallRow.belowFloor).toBe(true);
-      expect(smallRow.students).toBeNull();
+      expect(smallRow.belowFloor).toBe(false);
+      expect(smallRow.students).toBe(4);
     }
 
     // Frozen daily snapshot check: converting a guest, deleting an account, and removing a cohort student

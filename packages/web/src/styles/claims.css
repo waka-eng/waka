@@ -10215,17 +10215,32 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
 .waka-bring-foot > span { margin-inline-start: auto; display: flex; align-items: center; gap: var(--sp-4); }
 .jar-inspiration-composer .waka-note-bar-state button[data-note-apart] { min-height: var(--sp-44); margin-block: calc(-1 * var(--sp-8)); font-size: var(--t-ui); }
 
-/* Desktop-first visual Admin Dashboard (`/admin*`, Moonlight tokens only) */
+/* Desktop-first visual Admin Dashboard (`/admin*`, semantic dark analytics palette) */
 .waka-adm-shell {
+  --adm-bg: #0b0f17;
+  --adm-rail: #0f1522;
+  --adm-card: #141b2a;
+  --adm-card-elev: #1a2336;
+  --adm-border: rgba(148, 163, 184, 0.14);
+  --adm-border-strong: rgba(148, 163, 184, 0.24);
+  --adm-ink: #f1f5f9;
+  --adm-ink-soft: #cbd5e1;
+  --adm-muted: #8b9bb4;
+  --adm-blue: #60a5fa;
+  --adm-emerald: #34d399;
+  --adm-amber: #fbbf24;
+  --adm-violet: #a78bfa;
+  --adm-cyan: #22d3ee;
+  --adm-rose: #fb7185;
   display: grid;
   grid-template-columns: 248px minmax(0, 1fr);
   min-height: 100dvh;
   width: 100%;
   background:
-    radial-gradient(900px 480px at 84% -8%, color-mix(in srgb, var(--moon-warm) 4.5%, transparent), transparent 65%),
-    radial-gradient(680px 480px at 14% 108%, color-mix(in srgb, var(--ink) 3%, transparent), transparent 60%),
-    var(--bg);
-  color: var(--ink);
+    radial-gradient(960px 440px at 85% -6%, rgba(96, 165, 250, 0.08), transparent 65%),
+    radial-gradient(720px 440px at 14% 106%, rgba(167, 139, 250, 0.06), transparent 60%),
+    var(--adm-bg);
+  color: var(--adm-ink);
   font-family: var(--waka-face);
   box-sizing: border-box;
 }
@@ -10237,8 +10252,8 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   flex-direction: column;
   gap: var(--sp-20);
   padding: var(--sp-22) var(--sp-16) var(--sp-18);
-  background: color-mix(in srgb, var(--bg) 94%, var(--ink));
-  border-right: 1px solid var(--line);
+  background: var(--adm-rail);
+  border-right: 1px solid var(--adm-border);
   overflow-y: auto;
   box-sizing: border-box;
 }
@@ -10254,15 +10269,15 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   width: var(--sp-22);
   height: var(--sp-22);
   border-radius: 50%;
-  background: radial-gradient(circle at 38% 32%, var(--moon-warm) 0%, color-mix(in srgb, var(--moon-warm) 75%, var(--bg)) 68%, color-mix(in srgb, var(--ink) 45%, var(--bg)) 100%);
-  box-shadow: 0 0 18px color-mix(in srgb, var(--moon-warm) 30%, transparent);
+  background: radial-gradient(circle at 38% 32%, #93c5fd 0%, #60a5fa 48%, #6366f1 100%);
+  box-shadow: 0 0 18px rgba(96, 165, 250, 0.35);
   flex: none;
 }
 .waka-adm-wordmark {
   font-size: var(--t-lead);
-  font-weight: 500;
+  font-weight: 600;
   letter-spacing: 0.14em;
-  color: var(--moon-warm);
+  color: var(--adm-ink);
 }
 .waka-adm-tag {
   font-size: var(--t-meta);
@@ -10270,8 +10285,9 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   text-transform: uppercase;
   padding: var(--sp-2) var(--sp-8);
   border-radius: var(--r-pill);
-  border: 1px solid color-mix(in srgb, var(--moon-warm) 18%, transparent);
-  color: var(--muted);
+  border: 1px solid rgba(96, 165, 250, 0.28);
+  background: rgba(96, 165, 250, 0.1);
+  color: var(--adm-blue);
 }
 .waka-adm-pulse {
   display: flex;
@@ -10279,25 +10295,29 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   gap: var(--sp-10);
   padding: var(--sp-10) var(--sp-12);
   border-radius: var(--sp-12);
-  border: 1px solid var(--line);
-  background: color-mix(in srgb, var(--moon-warm) 3%, transparent);
-  color: var(--ink-soft);
+  border: 1px solid rgba(52, 211, 153, 0.24);
+  background: rgba(52, 211, 153, 0.08);
+  color: var(--adm-emerald);
   font-size: var(--t-ui);
   text-decoration: none;
   box-sizing: border-box;
 }
 .waka-adm-pulse--look {
-  border-color: color-mix(in srgb, var(--moon-warm) 32%, transparent);
-  background: color-mix(in srgb, var(--moon-warm) 8%, transparent);
-  color: var(--moon-warm);
+  border-color: rgba(251, 113, 133, 0.36);
+  background: rgba(251, 113, 133, 0.11);
+  color: var(--adm-rose);
 }
 .waka-adm-pulse-dot {
   width: var(--sp-8);
   height: var(--sp-8);
   border-radius: 50%;
-  background: var(--moon-warm);
-  box-shadow: 0 0 10px color-mix(in srgb, var(--moon-warm) 75%, transparent);
+  background: var(--adm-emerald);
+  box-shadow: 0 0 10px rgba(52, 211, 153, 0.75);
   flex: none;
+}
+.waka-adm-pulse--look .waka-adm-pulse-dot {
+  background: var(--adm-rose);
+  box-shadow: 0 0 10px rgba(251, 113, 133, 0.8);
 }
 .waka-adm-rail-group { display: grid; gap: var(--sp-6); }
 .waka-adm-rail-label {
@@ -10305,7 +10325,7 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   font-size: var(--t-meta);
   text-transform: uppercase;
   letter-spacing: 0.09em;
-  color: var(--muted);
+  color: var(--adm-muted);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -10321,7 +10341,7 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   border-radius: var(--sp-12);
   border: 1px solid transparent;
   background: transparent;
-  color: var(--ink-soft);
+  color: var(--adm-ink-soft);
   text-decoration: none;
   text-align: left;
   font-family: inherit;
@@ -10332,9 +10352,10 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   transition: background 160ms var(--ease-settle), border-color 160ms var(--ease-settle), color 160ms var(--ease-settle);
 }
 .waka-adm-nav-link--active {
-  background: color-mix(in srgb, var(--moon-warm) 9%, transparent);
-  border-color: color-mix(in srgb, var(--moon-warm) 20%, transparent);
-  color: var(--moon-warm);
+  background: rgba(96, 165, 250, 0.14);
+  border-color: rgba(96, 165, 250, 0.3);
+  color: var(--adm-blue);
+  font-weight: 500;
 }
 .waka-adm-btn:focus-visible,
 .waka-adm-nav-link:focus-visible,
@@ -10344,7 +10365,7 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
 .waka-adm-pulse:focus-visible,
 .waka-adm-back:focus-visible,
 .waka-adm-select:focus-visible {
-  outline: 2px solid var(--moon-warm);
+  outline: 2px solid var(--adm-blue);
   outline-offset: 2px;
 }
 .waka-adm-nav-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -10353,14 +10374,14 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   font-variant-numeric: tabular-nums;
   padding: var(--sp-2) var(--sp-8);
   border-radius: var(--r-pill);
-  background: color-mix(in srgb, var(--moon-warm) 7%, transparent);
-  color: var(--ink-soft);
+  background: rgba(148, 163, 184, 0.14);
+  color: var(--adm-ink-soft);
   flex: none;
 }
 .waka-adm-rail-foot {
   margin-top: auto;
   padding-top: var(--sp-14);
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--adm-border);
 }
 .waka-adm-back {
   display: inline-flex;
@@ -10368,7 +10389,7 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   gap: var(--sp-8);
   padding: var(--sp-8) var(--sp-10);
   border-radius: var(--sp-10);
-  color: var(--muted);
+  color: var(--adm-muted);
   text-decoration: none;
   font-size: var(--t-ui);
 }
@@ -10387,22 +10408,34 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
 .waka-adm-topbar {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   gap: var(--sp-16);
 }
 .waka-adm-title {
   margin: 0;
   font-size: var(--t-reading);
-  font-weight: 500;
+  font-weight: 600;
   line-height: 1.2;
-  color: var(--moon-warm);
+  color: var(--adm-ink);
 }
 .waka-adm-sub {
   margin: var(--sp-4) 0 0;
   font-size: var(--t-ui);
-  color: var(--muted);
+  color: var(--adm-muted);
   line-height: 1.45;
+}
+.waka-adm-fresh-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-8);
+  padding: var(--sp-6) var(--sp-12);
+  border-radius: var(--r-pill);
+  border: 1px solid var(--adm-border-strong);
+  background: var(--adm-card);
+  color: var(--adm-ink-soft);
+  font-size: var(--t-meta);
+  font-variant-numeric: tabular-nums;
 }
 .waka-adm-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-10); }
 .waka-adm-btn {
@@ -10413,9 +10446,9 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   min-height: var(--sp-36);
   padding: var(--sp-8) var(--sp-14);
   border-radius: var(--r-pill);
-  border: 1px solid color-mix(in srgb, var(--moon-warm) 20%, transparent);
-  background: color-mix(in srgb, var(--moon-warm) 4%, transparent);
-  color: var(--ink);
+  border: 1px solid var(--adm-border-strong);
+  background: var(--adm-card-elev);
+  color: var(--adm-ink);
   font-family: inherit;
   font-size: var(--t-ui);
   line-height: 1.3;
@@ -10427,23 +10460,28 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
 }
 .waka-adm-btn:disabled { opacity: 0.36; cursor: default; }
 .waka-adm-btn--primary {
-  background: var(--moon-warm);
-  border-color: var(--moon-warm);
-  color: var(--bg);
-  font-weight: 500;
+  background: var(--adm-blue);
+  border-color: var(--adm-blue);
+  color: #0b0f17;
+  font-weight: 600;
 }
 .waka-adm-btn--danger {
-  border-color: color-mix(in srgb, var(--moon-warm) 36%, transparent);
-  background: color-mix(in srgb, var(--moon-warm) 10%, transparent);
-  color: var(--moon-warm);
+  border-color: rgba(251, 113, 133, 0.45);
+  background: rgba(251, 113, 133, 0.14);
+  color: var(--adm-rose);
+}
+.waka-adm-btn--alert {
+  border-color: rgba(251, 113, 133, 0.45);
+  background: rgba(251, 113, 133, 0.14);
+  color: var(--adm-rose);
 }
 .waka-adm-btn--ghost {
   border-color: transparent;
   background: transparent;
-  color: var(--muted);
+  color: var(--adm-muted);
 }
 
-/* Bento Grid & Visual Cards */
+/* Bento Grid & Semantic Cards */
 .waka-adm-sections { display: grid; gap: var(--sp-28); }
 .waka-adm-section { display: grid; gap: var(--sp-14); }
 .waka-adm-section-head {
@@ -10453,26 +10491,28 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   justify-content: space-between;
   gap: var(--sp-10);
   padding-bottom: var(--sp-8);
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--adm-border);
 }
 .waka-adm-section-title {
   margin: 0;
   font-size: var(--t-ui);
-  font-weight: 500;
-  letter-spacing: 0.04em;
-  color: var(--ink);
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--adm-ink);
 }
 .waka-adm-fresh {
   font-size: var(--t-meta);
-  color: var(--muted);
+  color: var(--adm-muted);
   font-variant-numeric: tabular-nums;
 }
 .waka-adm-fresh--live {
+  display: inline-flex;
+  align-items: center;
   padding: var(--sp-2) var(--sp-10);
   border-radius: var(--r-pill);
-  border: 1px solid color-mix(in srgb, var(--moon-warm) 24%, transparent);
-  background: color-mix(in srgb, var(--moon-warm) 7%, transparent);
-  color: var(--moon-warm);
+  border: 1px solid rgba(52, 211, 153, 0.3);
+  background: rgba(52, 211, 153, 0.1);
+  color: var(--adm-emerald);
 }
 .waka-adm-alert {
   display: flex;
@@ -10482,18 +10522,30 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   gap: var(--sp-12);
   padding: var(--sp-12) var(--sp-16);
   border-radius: var(--sp-14);
-  border: 1px solid color-mix(in srgb, var(--moon-warm) 36%, transparent);
-  background: color-mix(in srgb, var(--moon-warm) 9%, transparent);
+  border: 1px solid rgba(251, 113, 133, 0.38);
+  background: rgba(251, 113, 133, 0.1);
 }
-.waka-adm-alert-text { font-size: var(--t-ui); color: var(--moon-warm); font-weight: 500; }
+.waka-adm-alert-text {
+  display: inline-flex;
+  align-items: center;
+  font-size: var(--t-ui);
+  color: var(--adm-rose);
+  font-weight: 500;
+}
+.waka-adm-inline-alert {
+  margin: 0;
+  font-size: var(--t-ui);
+  color: var(--adm-rose);
+  font-weight: 500;
+}
 .waka-adm-grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-16); }
 .waka-adm-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-16); }
 .waka-adm-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-16); }
 .waka-adm-stack { display: grid; gap: var(--sp-16); }
 .waka-adm-stack-sm { display: grid; gap: var(--sp-10); }
-.waka-adm-divider { height: 1px; background: var(--line); margin: var(--sp-2) 0; }
+.waka-adm-divider { height: 1px; background: var(--adm-border); margin: var(--sp-2) 0; }
 .waka-adm-kpi-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-8); }
-.waka-adm-kpi-unit { font-size: var(--t-meta); color: var(--muted); font-variant-numeric: tabular-nums; }
+.waka-adm-kpi-unit { font-size: var(--t-meta); color: var(--adm-muted); font-variant-numeric: tabular-nums; }
 .waka-adm-spend-item { display: grid; gap: var(--sp-4); }
 .waka-adm-spend-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .waka-adm-status-chips { display: flex; flex-wrap: wrap; gap: var(--sp-8); }
@@ -10505,21 +10557,33 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   border-radius: 50%;
   margin-right: var(--sp-6);
   vertical-align: middle;
+  flex: none;
 }
-.waka-adm-dot--true { background: var(--moon-warm); }
-.waka-adm-dot--partly { background: color-mix(in srgb, var(--ink) 55%, transparent); }
-.waka-adm-dot--not { background: color-mix(in srgb, var(--moon-warm) 35%, var(--bg)); border: 1px solid var(--line); }
+.waka-adm-dot--blue { background: var(--adm-blue); }
+.waka-adm-dot--emerald { background: var(--adm-emerald); }
+.waka-adm-dot--amber { background: var(--adm-amber); }
+.waka-adm-dot--violet { background: var(--adm-violet); }
+.waka-adm-dot--cyan { background: var(--adm-cyan); }
+.waka-adm-dot--rose { background: var(--adm-rose); }
+.waka-adm-dot--silver { background: var(--adm-muted); }
 .waka-adm-card {
-  background: linear-gradient(180deg, color-mix(in srgb, var(--moon-warm) 3.5%, transparent) 0%, color-mix(in srgb, var(--bg) 96%, var(--ink)) 100%);
-  border: 1px solid var(--line);
-  border-radius: var(--sp-18);
+  position: relative;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.02) 0%, transparent 100%), var(--adm-card);
+  border: 1px solid var(--adm-border);
+  border-radius: var(--sp-16);
   padding: var(--sp-18) var(--sp-20);
   display: grid;
   align-content: start;
   gap: var(--sp-14);
   box-sizing: border-box;
   min-width: 0;
+  overflow: hidden;
 }
+.waka-adm-card--blue { border-top: 3px solid var(--adm-blue); }
+.waka-adm-card--emerald { border-top: 3px solid var(--adm-emerald); }
+.waka-adm-card--amber { border-top: 3px solid var(--adm-amber); }
+.waka-adm-card--violet { border-top: 3px solid var(--adm-violet); }
+.waka-adm-card--cyan { border-top: 3px solid var(--adm-cyan); }
 .waka-adm-card-head {
   display: flex;
   flex-wrap: wrap;
@@ -10530,34 +10594,40 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
 .waka-adm-card-title {
   margin: 0;
   font-size: var(--t-meta);
-  font-weight: 500;
+  font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--muted);
+  letter-spacing: 0.07em;
+  color: var(--adm-ink-soft);
 }
 .waka-adm-card-meta {
   font-size: var(--t-meta);
-  color: var(--muted);
+  color: var(--adm-muted);
   font-variant-numeric: tabular-nums;
 }
 .waka-adm-kpi-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-14); }
 .waka-adm-well {
   padding: var(--sp-14) var(--sp-16);
-  border-radius: var(--sp-14);
-  background: color-mix(in srgb, var(--bg) 82%, var(--list-group-fill));
-  border: 1px solid var(--line);
+  border-radius: var(--sp-12);
+  background: var(--adm-card-elev);
+  border: 1px solid var(--adm-border);
   display: grid;
   gap: var(--sp-10);
   min-width: 0;
 }
 .waka-adm-kpi-num {
-  font-size: var(--t-reading);
-  font-weight: 500;
+  font-size: clamp(1.5rem, 2.4vw, 2rem);
+  font-weight: 600;
   line-height: 1.1;
-  color: var(--moon-warm);
+  color: var(--adm-ink);
   font-variant-numeric: tabular-nums;
 }
-.waka-adm-kpi-label { font-size: var(--t-meta); color: var(--muted); }
+.waka-adm-kpi-num--blue { color: var(--adm-blue); }
+.waka-adm-kpi-num--emerald { color: var(--adm-emerald); }
+.waka-adm-kpi-num--amber { color: var(--adm-amber); }
+.waka-adm-kpi-num--violet { color: var(--adm-violet); }
+.waka-adm-kpi-num--cyan { color: var(--adm-cyan); }
+.waka-adm-kpi-num--rose { color: var(--adm-rose); }
+.waka-adm-kpi-label { font-size: var(--t-meta); color: var(--adm-muted); }
 .waka-adm-kv {
   display: flex;
   align-items: baseline;
@@ -10565,98 +10635,107 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   gap: var(--sp-12);
   font-size: var(--t-ui);
 }
-.waka-adm-kv-label { color: var(--muted); }
-.waka-adm-kv-val { color: var(--ink); font-variant-numeric: tabular-nums; font-weight: 500; }
+.waka-adm-kv-label { color: var(--adm-muted); }
+.waka-adm-kv-val { color: var(--adm-ink); font-variant-numeric: tabular-nums; font-weight: 500; }
+.waka-adm-val--emerald { color: var(--adm-emerald); font-weight: 600; }
+.waka-adm-val--amber { color: var(--adm-amber); font-weight: 600; }
+.waka-adm-val--rose { color: var(--adm-rose); font-weight: 600; }
+.waka-adm-val--cyan { color: var(--adm-cyan); font-weight: 600; }
 
-/* Pills & Privacy-Suppressed Hatched Bars */
+/* Semantic Pills */
 .waka-adm-pill {
   display: inline-flex;
   align-items: center;
   gap: var(--sp-6);
   padding: var(--sp-2) var(--sp-10);
   border-radius: var(--r-pill);
-  border: 1px solid var(--line);
-  background: color-mix(in srgb, var(--moon-warm) 6%, transparent);
-  color: var(--ink-soft);
+  border: 1px solid var(--adm-border-strong);
+  background: rgba(148, 163, 184, 0.1);
+  color: var(--adm-ink-soft);
   font-size: var(--t-meta);
   white-space: nowrap;
 }
-.waka-adm-pill--warm {
-  border-color: color-mix(in srgb, var(--moon-warm) 30%, transparent);
-  background: color-mix(in srgb, var(--moon-warm) 13%, transparent);
-  color: var(--moon-warm);
+.waka-adm-pill--warm,
+.waka-adm-pill--amber {
+  border-color: rgba(251, 191, 36, 0.34);
+  background: rgba(251, 191, 36, 0.12);
+  color: var(--adm-amber);
 }
-.waka-adm-pill--ok {
-  border-color: color-mix(in srgb, var(--ink) 22%, transparent);
-  background: color-mix(in srgb, var(--ink) 7%, transparent);
-  color: var(--ink);
+.waka-adm-pill--ok,
+.waka-adm-pill--emerald {
+  border-color: rgba(52, 211, 153, 0.34);
+  background: rgba(52, 211, 153, 0.12);
+  color: var(--adm-emerald);
 }
-.waka-adm-held-pill {
-  display: inline-flex;
-  align-items: center;
-  padding: var(--sp-2) var(--sp-8);
-  border-radius: var(--r-pill);
-  border: 1px dashed color-mix(in srgb, var(--ink) 32%, transparent);
-  background: color-mix(in srgb, var(--ink) 8%, transparent);
-  color: var(--ink-soft);
-  font-size: var(--t-meta);
-  white-space: nowrap;
+.waka-adm-pill--blue {
+  border-color: rgba(96, 165, 250, 0.34);
+  background: rgba(96, 165, 250, 0.12);
+  color: var(--adm-blue);
 }
-.waka-adm-held-bar {
-  height: var(--sp-10);
-  width: 100%;
-  border-radius: var(--r-pill);
-  border: 1px dashed color-mix(in srgb, var(--ink) 30%, transparent);
-  background: repeating-linear-gradient(
-    -45deg,
-    color-mix(in srgb, var(--ink) 12%, transparent),
-    color-mix(in srgb, var(--ink) 12%, transparent) 5px,
-    color-mix(in srgb, var(--bg) 70%, transparent) 5px,
-    color-mix(in srgb, var(--bg) 70%, transparent) 10px
-  );
-  box-sizing: border-box;
+.waka-adm-pill--violet {
+  border-color: rgba(167, 139, 250, 0.34);
+  background: rgba(167, 139, 250, 0.12);
+  color: var(--adm-violet);
 }
-.waka-adm-held-bar--tall { height: var(--sp-22); border-radius: var(--sp-8); }
+.waka-adm-pill--cyan {
+  border-color: rgba(34, 211, 238, 0.34);
+  background: rgba(34, 211, 238, 0.12);
+  color: var(--adm-cyan);
+}
+.waka-adm-pill--rose {
+  border-color: rgba(251, 113, 133, 0.38);
+  background: rgba(251, 113, 133, 0.13);
+  color: var(--adm-rose);
+}
+.waka-adm-pill--silver {
+  border-color: var(--adm-border-strong);
+  background: rgba(148, 163, 184, 0.1);
+  color: var(--adm-ink-soft);
+}
 
 /* Visual Meters, Funnels, Whiskers, Segmented Bars */
 .waka-adm-track {
   position: relative;
   height: var(--sp-10);
   border-radius: var(--r-pill);
-  background: color-mix(in srgb, var(--ink) 11%, transparent);
+  background: rgba(148, 163, 184, 0.14);
 }
 .waka-adm-track--labeled { margin-top: var(--sp-18); }
-.waka-adm-track--tall { height: var(--sp-18); border-radius: var(--sp-8); }
+.waka-adm-track--tall { height: var(--sp-16); border-radius: var(--sp-8); }
 .waka-adm-fill {
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, color-mix(in srgb, var(--moon-warm) 70%, transparent), var(--moon-warm));
+  background: linear-gradient(90deg, rgba(96, 165, 250, 0.72), var(--adm-blue));
 }
-.waka-adm-fill--silver {
-  background: linear-gradient(90deg, color-mix(in srgb, var(--ink) 36%, transparent), color-mix(in srgb, var(--ink) 74%, transparent));
-}
+.waka-adm-fill--blue { background: linear-gradient(90deg, rgba(96, 165, 250, 0.65), var(--adm-blue)); }
+.waka-adm-fill--emerald { background: linear-gradient(90deg, rgba(52, 211, 153, 0.65), var(--adm-emerald)); }
+.waka-adm-fill--amber { background: linear-gradient(90deg, rgba(251, 191, 36, 0.65), var(--adm-amber)); }
+.waka-adm-fill--violet { background: linear-gradient(90deg, rgba(167, 139, 250, 0.65), var(--adm-violet)); }
+.waka-adm-fill--cyan { background: linear-gradient(90deg, rgba(34, 211, 238, 0.65), var(--adm-cyan)); }
+.waka-adm-fill--rose { background: linear-gradient(90deg, rgba(251, 113, 133, 0.68), var(--adm-rose)); }
+.waka-adm-fill--silver { background: linear-gradient(90deg, rgba(148, 163, 184, 0.45), rgba(203, 213, 225, 0.8)); }
 .waka-adm-gate-tick {
   position: absolute;
   top: calc(-1 * var(--sp-4));
   bottom: calc(-1 * var(--sp-4));
   width: var(--sp-2);
   border-radius: var(--sp-2);
-  background: var(--moon-warm);
+  background: var(--adm-ink-soft);
 }
 .waka-adm-gate-label {
   position: absolute;
   top: calc(-1 * var(--sp-18));
   transform: translateX(-50%);
   font-size: var(--t-meta);
-  color: var(--muted);
+  color: var(--adm-muted);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 .waka-adm-whisker-track { position: relative; height: var(--sp-16); display: flex; align-items: center; }
-.waka-adm-whisker-rail { width: 100%; height: var(--sp-4); border-radius: var(--r-pill); background: color-mix(in srgb, var(--ink) 14%, transparent); }
-.waka-adm-whisker-span { position: absolute; height: var(--sp-4); border-radius: var(--r-pill); background: linear-gradient(90deg, var(--moon-warm), color-mix(in srgb, var(--ink) 50%, transparent)); }
-.waka-adm-whisker-dot { position: absolute; width: var(--sp-10); height: var(--sp-10); border-radius: 50%; background: var(--moon-warm); transform: translateX(-50%); }
-.waka-adm-whisker-p90 { position: absolute; width: var(--sp-2); height: var(--sp-10); border-radius: var(--sp-2); background: var(--ink-soft); transform: translateX(-50%); }
+.waka-adm-whisker-rail { width: 100%; height: var(--sp-4); border-radius: var(--r-pill); background: rgba(148, 163, 184, 0.16); }
+.waka-adm-whisker-span { position: absolute; height: var(--sp-4); border-radius: var(--r-pill); background: linear-gradient(90deg, var(--adm-blue), var(--adm-cyan)); }
+.waka-adm-whisker-dot { position: absolute; width: var(--sp-10); height: var(--sp-10); border-radius: 50%; background: var(--adm-blue); box-shadow: 0 0 8px rgba(96, 165, 250, 0.55); transform: translateX(-50%); }
+.waka-adm-whisker-p90 { position: absolute; width: var(--sp-2); height: var(--sp-10); border-radius: var(--sp-2); background: var(--adm-cyan); transform: translateX(-50%); }
 .waka-adm-funnel-row {
   display: grid;
   grid-template-columns: 164px minmax(0, 1fr) minmax(88px, auto);
@@ -10664,34 +10743,33 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   gap: var(--sp-12);
   font-size: var(--t-ui);
 }
-.waka-adm-funnel-val { text-align: right; font-variant-numeric: tabular-nums; color: var(--ink); font-weight: 500; }
-.waka-adm-seg-wrap { position: relative; padding-top: var(--sp-24); margin-top: var(--sp-20); }
+.waka-adm-funnel-val { text-align: right; font-variant-numeric: tabular-nums; color: var(--adm-ink); font-weight: 500; }
 .waka-adm-seg-bar {
   display: flex;
-  height: var(--sp-22);
+  height: var(--sp-20);
   border-radius: var(--sp-8);
   overflow: hidden;
   gap: var(--sp-2);
-  background: color-mix(in srgb, var(--ink) 10%, transparent);
+  background: rgba(148, 163, 184, 0.12);
 }
-.waka-adm-seg-true { background: var(--moon-warm); }
-.waka-adm-seg-partly { background: color-mix(in srgb, var(--ink) 55%, transparent); }
-.waka-adm-seg-not { background: color-mix(in srgb, var(--moon-warm) 35%, var(--bg)); }
+.waka-adm-seg-true { background: var(--adm-emerald); }
+.waka-adm-seg-partly { background: var(--adm-amber); }
+.waka-adm-seg-not { background: var(--adm-rose); }
 .waka-adm-seg-legend {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
   gap: var(--sp-10);
-  margin-top: var(--sp-10);
+  margin-top: var(--sp-6);
   font-size: var(--t-ui);
-  color: var(--ink-soft);
+  color: var(--adm-ink-soft);
   font-variant-numeric: tabular-nums;
 }
 .waka-adm-trend-box { width: 100%; height: 210px; min-width: 0; }
 .waka-adm-chart-mini { width: 100%; height: 84px; min-width: 0; }
 .waka-adm-layer-row {
   display: grid;
-  grid-template-columns: minmax(140px, 1.35fr) minmax(80px, 1fr) minmax(96px, auto);
+  grid-template-columns: minmax(156px, 1.38fr) minmax(80px, 1fr) minmax(104px, auto);
   align-items: center;
   gap: var(--sp-12);
   font-size: var(--t-ui);
@@ -10703,17 +10781,17 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
 .waka-adm-table th {
   text-align: left;
   font-size: var(--t-meta);
-  font-weight: 500;
+  font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: var(--muted);
+  color: var(--adm-muted);
   padding: 0 var(--sp-8) var(--sp-10);
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--adm-border);
   line-height: 1.25;
 }
 .waka-adm-table td {
   padding: var(--sp-12) var(--sp-8);
-  border-bottom: 1px solid color-mix(in srgb, var(--moon-warm) 5%, transparent);
+  border-bottom: 1px solid rgba(148, 163, 184, 0.09);
   vertical-align: middle;
   font-variant-numeric: tabular-nums;
 }
@@ -10728,18 +10806,19 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   font-size: var(--t-meta);
   text-transform: none;
   letter-spacing: 0;
-  color: var(--moon-warm);
+  color: var(--adm-emerald);
 }
 .waka-adm-table tr:last-child td { border-bottom: 0; }
 .waka-adm-mini-bar {
   width: var(--sp-64);
   height: var(--sp-4);
   border-radius: var(--r-pill);
-  background: color-mix(in srgb, var(--ink) 14%, transparent);
+  background: rgba(148, 163, 184, 0.16);
   margin-top: var(--sp-4);
   overflow: hidden;
 }
-.waka-adm-mini-fill { height: 100%; border-radius: inherit; background: var(--moon-warm); }
+.waka-adm-mini-fill { height: 100%; border-radius: inherit; background: var(--adm-blue); }
+.waka-adm-mini-fill--emerald { background: var(--adm-emerald); }
 
 /* People & Cohorts Placement Studio */
 .waka-adm-buckets {
@@ -10753,30 +10832,30 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   gap: var(--sp-8);
   padding: var(--sp-14) var(--sp-16);
   border-radius: var(--sp-14);
-  border: 1px solid var(--line);
-  background: color-mix(in srgb, var(--bg) 92%, var(--ink));
-  color: var(--ink);
+  border: 1px solid var(--adm-border);
+  background: var(--adm-card);
+  color: var(--adm-ink);
   text-align: left;
   cursor: pointer;
   transition: border-color 160ms var(--ease-settle), background 160ms var(--ease-settle), box-shadow 160ms var(--ease-settle);
 }
 .waka-adm-bucket--active {
-  border-color: color-mix(in srgb, var(--moon-warm) 36%, transparent);
-  background: color-mix(in srgb, var(--moon-warm) 8%, var(--bg));
+  border-color: rgba(96, 165, 250, 0.45);
+  background: rgba(96, 165, 250, 0.1);
 }
 .waka-adm-bucket--drop {
-  border-color: var(--moon-warm);
-  background: color-mix(in srgb, var(--moon-warm) 15%, var(--bg));
-  box-shadow: 0 0 28px color-mix(in srgb, var(--moon-warm) 22%, transparent);
+  border-color: var(--adm-blue);
+  background: rgba(96, 165, 250, 0.18);
+  box-shadow: 0 0 28px rgba(96, 165, 250, 0.24);
 }
-.waka-adm-bucket-name { font-size: var(--t-body); font-weight: 500; color: var(--moon-warm); }
+.waka-adm-bucket-name { font-size: var(--t-body); font-weight: 600; color: var(--adm-ink); }
 .waka-adm-bucket-meta {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--sp-8);
   font-size: var(--t-meta);
-  color: var(--muted);
+  color: var(--adm-muted);
   font-variant-numeric: tabular-nums;
 }
 .waka-adm-mono { font-family: var(--font-mono); font-size: var(--t-meta); }
@@ -10786,10 +10865,10 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   right: var(--sp-10);
   padding: var(--sp-2) var(--sp-8);
   border-radius: var(--r-pill);
-  background: var(--moon-warm);
-  color: var(--bg);
+  background: var(--adm-blue);
+  color: #0b0f17;
   font-size: var(--t-meta);
-  font-weight: 500;
+  font-weight: 600;
 }
 .waka-adm-split {
   display: grid;
@@ -10803,23 +10882,23 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   flex-direction: column;
   min-height: 580px;
   max-height: calc(100dvh - 240px);
-  border-radius: var(--sp-18);
-  border: 1px solid var(--line);
-  background: color-mix(in srgb, var(--bg) 93%, var(--ink));
+  border-radius: var(--sp-16);
+  border: 1px solid var(--adm-border);
+  background: var(--adm-card);
   overflow: hidden;
   box-sizing: border-box;
 }
 .waka-adm-pane--drop {
-  border-color: var(--moon-warm);
-  box-shadow: 0 0 36px color-mix(in srgb, var(--moon-warm) 18%, transparent);
+  border-color: var(--adm-blue);
+  box-shadow: 0 0 36px rgba(96, 165, 250, 0.2);
 }
 .waka-adm-drop-veil {
   position: absolute;
   inset: var(--sp-12);
   z-index: 20;
   border-radius: var(--sp-12);
-  border: 2px dashed var(--moon-warm);
-  background: color-mix(in srgb, var(--bg) 86%, transparent);
+  border: 2px dashed var(--adm-blue);
+  background: rgba(11, 15, 23, 0.88);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -10831,10 +10910,10 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
 }
 .waka-adm-pane-head {
   padding: var(--sp-16) var(--sp-18) var(--sp-14);
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--adm-border);
   display: grid;
   gap: var(--sp-12);
-  background: color-mix(in srgb, var(--moon-warm) 2%, transparent);
+  background: rgba(255, 255, 255, 0.015);
 }
 .waka-adm-pane-row {
   display: flex;
@@ -10848,29 +10927,47 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   min-height: var(--sp-40);
   padding: var(--sp-8) var(--sp-12);
   border-radius: var(--sp-10);
-  border: 1px solid var(--line);
-  background: var(--bg);
-  color: var(--ink);
+  border: 1px solid var(--adm-border-strong);
+  background: var(--adm-bg);
+  color: var(--adm-ink);
   font-family: inherit;
   font-size: var(--t-ui);
   box-sizing: border-box;
 }
-.waka-adm-input:focus { border-color: color-mix(in srgb, var(--moon-warm) 36%, transparent); outline: none; }
+.waka-adm-input:focus { border-color: var(--adm-blue); outline: none; }
 .waka-adm-chips { display: flex; flex-wrap: wrap; gap: var(--sp-6); }
 .waka-adm-chip {
+  display: inline-flex;
+  align-items: center;
   padding: var(--sp-4) var(--sp-10);
   border-radius: var(--r-pill);
-  border: 1px solid var(--line);
+  border: 1px solid var(--adm-border);
   background: transparent;
-  color: var(--muted);
+  color: var(--adm-muted);
   font-family: inherit;
   font-size: var(--t-meta);
   cursor: pointer;
 }
 .waka-adm-chip--active {
-  border-color: color-mix(in srgb, var(--moon-warm) 32%, transparent);
-  background: color-mix(in srgb, var(--moon-warm) 12%, transparent);
-  color: var(--moon-warm);
+  border-color: rgba(96, 165, 250, 0.45);
+  background: rgba(96, 165, 250, 0.14);
+  color: var(--adm-blue);
+  font-weight: 500;
+}
+.waka-adm-chip--emerald {
+  border-color: rgba(52, 211, 153, 0.45);
+  background: rgba(52, 211, 153, 0.14);
+  color: var(--adm-emerald);
+}
+.waka-adm-chip--amber {
+  border-color: rgba(251, 191, 36, 0.45);
+  background: rgba(251, 191, 36, 0.14);
+  color: var(--adm-amber);
+}
+.waka-adm-chip--blue {
+  border-color: rgba(96, 165, 250, 0.45);
+  background: rgba(96, 165, 250, 0.14);
+  color: var(--adm-blue);
 }
 .waka-adm-toolbar {
   display: flex;
@@ -10883,7 +10980,7 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   color: var(--muted);
 }
 .waka-adm-check-label { display: inline-flex; align-items: center; gap: var(--sp-8); cursor: pointer; }
-.waka-adm-checkbox { width: var(--sp-16); height: var(--sp-16); accent-color: var(--moon-warm); cursor: pointer; flex: none; }
+.waka-adm-checkbox { width: var(--sp-16); height: var(--sp-16); accent-color: var(--adm-blue); cursor: pointer; flex: none; }
 .waka-adm-scroll {
   flex: 1 1 auto;
   overflow-y: auto;
@@ -10903,8 +11000,8 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   user-select: none;
 }
 .waka-adm-user-row--selected {
-  background: color-mix(in srgb, var(--moon-warm) 9%, transparent);
-  border-color: color-mix(in srgb, var(--moon-warm) 26%, transparent);
+  background: rgba(96, 165, 250, 0.12);
+  border-color: rgba(96, 165, 250, 0.34);
 }
 .waka-adm-user-row--dragging { opacity: 0.4; }
 .waka-adm-grip {
@@ -10925,11 +11022,11 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   width: var(--sp-32);
   height: var(--sp-32);
   border-radius: 50%;
-  background: color-mix(in srgb, var(--moon-warm) 10%, transparent);
-  border: 1px solid color-mix(in srgb, var(--moon-warm) 18%, transparent);
-  color: var(--moon-warm);
+  background: rgba(96, 165, 250, 0.14);
+  border: 1px solid rgba(96, 165, 250, 0.28);
+  color: var(--adm-blue);
   font-size: var(--t-meta);
-  font-weight: 500;
+  font-weight: 600;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -10998,12 +11095,12 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   gap: var(--sp-8);
   padding: var(--sp-8) var(--sp-16);
   border-radius: var(--r-pill);
-  background: var(--moon-warm);
-  color: var(--bg);
+  background: var(--adm-blue);
+  color: #0b0f17;
   font-family: var(--waka-face);
   font-size: var(--t-ui);
-  font-weight: 500;
-  box-shadow: 0 12px 30px color-mix(in srgb, var(--bg) 68%, transparent);
+  font-weight: 600;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
   pointer-events: none;
 }
 .waka-adm-toast {
@@ -11016,9 +11113,9 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   gap: var(--sp-12);
   padding: var(--sp-12) var(--sp-16);
   border-radius: var(--sp-14);
-  border: 1px solid color-mix(in srgb, var(--moon-warm) 30%, transparent);
-  background: color-mix(in srgb, var(--bg) 96%, var(--moon-warm));
-  color: var(--moon-warm);
+  border: 1px solid rgba(52, 211, 153, 0.36);
+  background: #13222a;
+  color: var(--adm-emerald);
   font-size: var(--t-ui);
 }
 
@@ -11080,14 +11177,14 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   padding-top: var(--sp-8);
 }
 @media (hover: hover) {
-  .waka-adm-nav-link:hover { background: color-mix(in srgb, var(--moon-warm) 5%, transparent); color: var(--ink); }
-  .waka-adm-back:hover { color: var(--moon-warm); }
-  .waka-adm-btn:not(:disabled):hover { background: color-mix(in srgb, var(--moon-warm) 10%, transparent); border-color: color-mix(in srgb, var(--moon-warm) 32%, transparent); }
-  .waka-adm-btn--primary:not(:disabled):hover { background: var(--ink); border-color: var(--ink); color: var(--bg); }
-  .waka-adm-user-row:hover { background: color-mix(in srgb, var(--moon-warm) 4%, transparent); border-color: var(--line); }
-  .waka-adm-roster-row:hover { background: color-mix(in srgb, var(--moon-warm) 4%, transparent); }
-  .waka-adm-bucket:hover { border-color: color-mix(in srgb, var(--moon-warm) 22%, transparent); }
-  .waka-adm-chip:hover { color: var(--ink); border-color: color-mix(in srgb, var(--moon-warm) 22%, transparent); }
+  .waka-adm-nav-link:hover { background: rgba(148, 163, 184, 0.08); color: var(--adm-ink); }
+  .waka-adm-back:hover { color: var(--adm-blue); }
+  .waka-adm-btn:not(:disabled):hover { background: rgba(148, 163, 184, 0.16); border-color: rgba(148, 163, 184, 0.36); }
+  .waka-adm-btn--primary:not(:disabled):hover { background: #93c5fd; border-color: #93c5fd; color: #0b0f17; }
+  .waka-adm-user-row:hover { background: rgba(148, 163, 184, 0.08); border-color: var(--adm-border); }
+  .waka-adm-roster-row:hover { background: rgba(148, 163, 184, 0.08); }
+  .waka-adm-bucket:hover { border-color: rgba(96, 165, 250, 0.36); }
+  .waka-adm-chip:hover { color: var(--adm-ink); border-color: var(--adm-border-strong); }
 }
 /* MEASURED at 960x800: the 248px admin left rail and two-column split stack cleanly below 1024px. */
 @media (max-width: 1024px) {

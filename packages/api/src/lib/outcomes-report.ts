@@ -79,8 +79,9 @@ export function allOrNone<K extends string>(figures: Record<K, number>, ...peopl
 export async function readOutcomesReport(
   db: Executor,
   groupId: string,
-  opts?: { excludeAdminEmails?: readonly string[]; requireConsent?: boolean; before?: Date },
+  opts?: { excludeAdminEmails?: readonly string[]; requireConsent?: boolean; before?: Date; floor?: number },
 ): Promise<OutcomesReport> {
+  const floor = opts?.floor ?? OUTCOMES_FLOOR;
   const adminEmails = opts?.excludeAdminEmails;
   const beforeIso = opts?.before?.toISOString() ?? null;
   const beforeCol = (col: ReturnType<typeof sql>) =>
@@ -154,17 +155,17 @@ export async function readOutcomesReport(
       count(*) FILTER (WHERE pod_made)::int AS pod_made
     FROM per`));
   const n = (key: string) => Number(row?.[key] ?? 0);
-  const empty = { groupId, floor: OUTCOMES_FLOOR, students: null, figures: null };
+  const empty = { groupId, floor, students: null, figures: null };
   if (!row?.found) return { ...empty, found: false, belowFloor: false };
-  if (n('students') < OUTCOMES_FLOOR) return { ...empty, found: true, belowFloor: true };
+  if (floor > 0 && n('students') < floor) return { ...empty, found: true, belowFloor: true };
   const counts: Record<OutcomeFigure | 'students', number> = {
     students: n('students'), saved: n('saved'), putInCohort: n('put_in'), givenReading: n('given'), answeredReading: n('answered'),
     readingTrueOrPartly: n('true_or_partly'), metSomeone: n('met_someone'), bothKeepTalking: n('both_yes'),
     inPod: n('in_pod'), podMetTwice: n('pod_twice'), podMadeSomething: n('pod_made'),
   };
   const figures = Object.fromEntries((Object.keys(OUTCOME_FIGURES) as OutcomeFigure[])
-    .map((key) => [key, heldBack(counts[key], counts.students, counts[OUTCOME_FIGURES[key]])])) as Record<OutcomeFigure, number | null>;
-  return { groupId, found: true, belowFloor: false, floor: OUTCOMES_FLOOR, students: counts.students, figures };
+    .map((key) => [key, floor <= 0 ? counts[key] : heldBack(counts[key], counts.students, counts[OUTCOME_FIGURES[key]])])) as Record<OutcomeFigure, number | null>;
+  return { groupId, found: true, belowFloor: false, floor, students: counts.students, figures };
 }
 
 const LABELS: Record<OutcomeFigure, string> = {

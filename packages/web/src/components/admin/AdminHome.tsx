@@ -16,7 +16,7 @@ import {
 } from "../../lib/api/admin-analytics";
 import { ApiError } from "../../lib/api/http";
 import { fetchReportsWaiting } from "../../lib/api/people-reports";
-import { t, type SupportedLocale } from "../../lib/i18n";
+import { formatMessage, t, type SupportedLocale } from "../../lib/i18n";
 import { Door } from "../Door";
 import { AdminAnalyticsBody } from "./AdminAnalytics";
 import { AdminShell } from "./AdminShell";
@@ -90,15 +90,10 @@ export function AdminHome({
           <h1 className="waka-adm-title">{say("adminNavOverview")}</h1>
           <p className="waka-adm-sub">{say("adminDoorAnalyticsHint")}</p>
         </div>
-        {cohortsOn ? (
-          <div className="waka-adm-actions">
-            <Link to="/admin/people" className="waka-adm-btn waka-adm-btn--primary">
-              {say("adminNavPeople")}
-            </Link>
-            <Link to="/admin/send" className="waka-adm-btn">
-              {say("adminDoorSend")}
-            </Link>
-          </div>
+        {analytics ? (
+          <span className="waka-adm-fresh-pill" data-analytics-window>
+            {formatMessage(locale, "adminAnalyticsWindow", { from: analytics.days.from, to: analytics.days.to })}
+          </span>
         ) : null}
       </div>
 

@@ -974,8 +974,9 @@ export interface ListReach {
 export async function countListReach(
   db: Pick<Db, 'select'>,
   listIds: readonly string[],
-  opts?: { before?: Date },
+  opts?: { before?: Date; floor?: number },
 ): Promise<Map<string, ListReach>> {
+  const unfloored = opts?.floor !== undefined && opts.floor <= 0;
   const uniqueIds = [...new Set(listIds)];
   const result = new Map<string, ListReach>();
   if (!uniqueIds.length) return result;
@@ -1118,16 +1119,16 @@ export async function countListReach(
     const rawItems = savedByListItem.get(row.id);
     if (rawItems) {
       for (const [itemId, set] of rawItems) {
-        itemMap.set(itemId, heldBack(set.size, savedRaw, openedRaw, couldOpenRaw));
+        itemMap.set(itemId, unfloored ? set.size : heldBack(set.size, savedRaw, openedRaw, couldOpenRaw));
       }
     }
     result.set(row.id, {
       couldOpenRaw,
       openedRaw,
       savedRaw,
-      couldOpen: heldBack(couldOpenRaw),
-      opened: heldBack(openedRaw, couldOpenRaw),
-      saved: heldBack(savedRaw, openedRaw, couldOpenRaw),
+      couldOpen: unfloored ? couldOpenRaw : heldBack(couldOpenRaw),
+      opened: unfloored ? openedRaw : heldBack(openedRaw, couldOpenRaw),
+      saved: unfloored ? savedRaw : heldBack(savedRaw, openedRaw, couldOpenRaw),
       itemSavers: itemMap,
     });
   }

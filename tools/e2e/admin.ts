@@ -140,6 +140,11 @@ async function main() {
     }
     const betaStudent = await joinAs("Beta Student", p2.joinCode);
     const gammaStudent = await joinAs("Gamma Student", p3.joinCode);
+    for (const [cohort, student] of [[p2, betaStudent], [p3, gammaStudent]] as const) {
+      await sql`UPDATE accounts SET created_at = now() - interval '3 days' WHERE id = ${student.accountId}`;
+      await sql`UPDATE group_members SET created_at = now() - interval '3 days' WHERE group_id = ${cohort.id} AND profile_id = ${student.profileId}`;
+      await sql`UPDATE group_consents SET accepted_at = now() - interval '3 days' WHERE group_id = ${cohort.id} AND profile_id = ${student.profileId}`;
+    }
     // Three existing WAKA accounts NOT yet in any program, for checkbox, drag-and-drop & bulk paste placement
     const manualOne = await signUp({ baseUrl, name: "Manual Student 1" });
     const manualTwo = await signUp({ baseUrl, name: "Manual Student 2" });
@@ -185,7 +190,7 @@ async function main() {
         const analyticsText = await page.locator("[data-admin-analytics]").innerText();
         assert.ok(analyticsText.includes("E2E Alpha"), "Analytics should show E2E Alpha");
         assert.ok(analyticsText.includes("E2E Beta"), "Analytics should show E2E Beta");
-        assert.ok(analyticsText.includes("Held back"), "Analytics should show Held back for suppressed cells");
+        assert.ok(!analyticsText.includes("Held back"), "Admin dashboard should show exact counts without under-5 hiding");
         assert.ok(!analyticsText.includes("Alpha Student 1"), "Analytics must never leak student names");
         await snap(page, "03-admin-analytics-1440-en");
 
@@ -375,7 +380,8 @@ async function main() {
         await page.locator('[data-number-group="running"]').waitFor({ state: "visible", timeout: 8_000 });
         await assertNoHorizontalOverflow(page, "/admin/analytics 1280 KO");
         const koAnalytics = await page.locator("[data-admin-analytics]").innerText();
-        assert.ok(koAnalytics.includes("비공개"), "KO analytics should show 비공개 for held-back figures");
+        assert.ok(!koAnalytics.includes("비공개"), "KO admin analytics should show exact counts without under-5 hiding");
+        assert.ok(!koAnalytics.includes("Alpha Student 1"), "KO analytics must never leak student names");
         await snap(page, "09-admin-analytics-1280-ko");
 
         await page.goto(`${baseUrl}/admin/people`, { waitUntil: "networkidle" });

@@ -147,14 +147,14 @@ const SAMPLE_ANALYTICS: ApiAdminAnalytics = {
   people: {
     state: "ok",
     totalAccounts: 48,
-    newAccounts: { yesterday: null, earlier: null, week: 12 },
-    firstDay: { saved: 7, gotLine: null },
+    newAccounts: { yesterday: 3, earlier: 9, week: 12 },
+    firstDay: { saved: 7, gotLine: 4 },
     active: { yesterday: 10, week: 15, month: 28 },
     returningWeek: 8,
     guests: { live: 14, withSaves: 8, saves: 23, startedYesterday: 6 },
     daily: [
       { day: "2027-01-13", activeUsers: 6, newAccounts: 0, savedInspirations: 14 },
-      { day: "2027-01-14", activeUsers: null, newAccounts: 0, savedInspirations: null },
+      { day: "2027-01-14", activeUsers: 4, newAccounts: 0, savedInspirations: 9 },
       { day: "2027-01-15", activeUsers: 11, newAccounts: 5, savedInspirations: 22 },
       { day: "2027-01-16", activeUsers: 9, newAccounts: 0, savedInspirations: 18 },
       { day: "2027-01-17", activeUsers: 8, newAccounts: 0, savedInspirations: 15 },
@@ -205,9 +205,20 @@ const SAMPLE_ANALYTICS: ApiAdminAnalytics = {
         id: SAMPLE_COHORTS[1]!.id,
         name: "Founders Spring",
         runs: false,
-        belowFloor: true,
-        students: null,
-        figures: null,
+        belowFloor: false,
+        students: 3,
+        figures: {
+          saved: 2,
+          putInCohort: 1,
+          givenReading: 2,
+          answeredReading: 1,
+          readingTrueOrPartly: 1,
+          metSomeone: 0,
+          bothKeepTalking: 0,
+          inPod: 0,
+          podMetTwice: 0,
+          podMadeSomething: 0,
+        },
       },
     ],
   },
@@ -341,25 +352,26 @@ describe("unified Admin Console (/admin*)", () => {
       host.querySelector<HTMLButtonElement>('[data-trend-series="savedInspirations"]')!.click();
     });
     expect(host.querySelector('[data-trend-series="savedInspirations"]')?.getAttribute("aria-selected")).toBe("true");
-    expect(host.querySelector('[data-analytics-held-note]')?.textContent).toContain("held back");
+    expect(host.querySelector('[data-analytics-window]')?.textContent).toContain("Finished days (Seoul): 2027-01-13 to 2027-01-19");
     expect(host.querySelector('[data-admin-alert]')?.textContent).toContain("Needs a look: Failed work.");
     expect(host.querySelector('[data-number-group="running"]')?.textContent).toContain("Needs a look: Failed work.");
     expect(host.querySelector('[data-number-group="running"]')?.textContent).toContain("None late");
     expect(host.querySelector('[data-number-group="running"]')?.textContent).toContain("8 s · slowest tenth 41 s");
+    expect(host.querySelector('[data-number-group="running"]')?.textContent).toContain("No data yet");
 
-    // Null counts render "Held back", never "0" or misleading "Under 5"
+    // Counts under 5 render exact numbers directly (no under-5 floor hiding)
     expect(kpiText).toContain("New accounts (this week)12");
-    expect(kpiText).toContain("New accounts yesterdayHeld back");
+    expect(kpiText).toContain("New accounts yesterday3");
     const peopleText = host.querySelector('[data-number-group="people"]')?.textContent ?? "";
     expect(peopleText).toContain("Signups 2027-01-13 → 2027-01-18 (full first day)");
-    expect(peopleText).toContain("Got a first line on day oneHeld back");
+    expect(peopleText).toContain("Got a first line on day one4 · 44%");
 
-    // Program links ONLY appear for runs === true; below-floor card still explains Under 5
+    // Program links ONLY appear for runs === true; small (<5) cohort renders its exact numbers directly
     expect(host.querySelector(`[data-program-numbers-link="${SAMPLE_COHORTS[0]!.id}"]`)?.getAttribute("href")).toBe(
       `/cohort-console/c/${SAMPLE_COHORTS[0]!.id}/numbers`,
     );
     expect(host.querySelector(`[data-program-numbers-link="${SAMPLE_COHORTS[1]!.id}"]`)).toBeNull();
-    expect(host.querySelector(`[data-analytics-program="${SAMPLE_COHORTS[1]!.id}"]`)?.textContent).toContain("Under 5 people");
+    expect(host.querySelector(`[data-analytics-program="${SAMPLE_COHORTS[1]!.id}"]`)?.textContent).toContain("Founders Spring32 67%");
 
     // When memory succeeds, Core KPI strip & Four-layer memory depth render real volumes, chats, principles, and MCP reads
     mocks.fetchAdminAnalytics.mockResolvedValueOnce({
