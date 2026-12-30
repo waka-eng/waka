@@ -72,3 +72,39 @@ One PR targeting `dev` delivering a unified, Moonlight-calm `/admin` console:
   - On a phone the menu took 526px of 844 before a page said its name; it is 160 with the status line and slides sideways.
   - A program's days on its card are on the program's clock; they were on the admin's.
   - Not done: a schedule is still typed one talk at a time (four fields and a save each), and one program's link cannot be closed alone.
+- 2026-12-30 — **Numbers that can be checked** (founder: *"Improve the integrity of the data for the dashboards. have a small button to show the query that's used for each."*).
+  - Every card has a Query button: what is counted, in words, when it was counted, and the SQL that was sent. What is shown is the statement that ran; admin addresses are written as `(admin address)`, and a database test runs each one as text.
+  - **Active was a real 0 for days nobody wrote down.** `account_activity_days` began with migration 0151 and has no earlier rows, so the week, the four weeks and "returning" were too low and looked exact. Those days are now blank, the card says since when, and returning waits for four recorded weeks.
+  - Active means: opened WAKA while signed in, on that day in Seoul. Beside it now stands how many saved, chatted or answered.
+  - "Met someone" counted WAKA's introductions, so it says introduced. A third layer needs a reading with something in it. True or partly is out of those who answered.
+  - A snapshot from an older version of the dashboard was worked out again on every load, forever; it is replaced now.
+  - Twelve whole weeks, beside the seven days. What needs doing, above the numbers: reports, talks that ended with no list, lists saved for later, a program with no talks or nobody in it. A talk's row opens the list screen with that talk chosen.
+  - On a phone the memory layers' counts were cut off by the card (364px of row in 316).
+  - Not done: a snapshot is still only taken when an admin opens the page.
+- 2026-12-30 — **Cards that can be checked against the talk** (founder: *"Double check the inspiration generating logic once i provide a file / tiro note import"*, *"sharing a list flow can be improved, especially via tiro"*).
+  - Each card made from a talk stands over the line it came from and who said it. That line is in memory only: not stored, not in the draft, not sent when the list is shared.
+  - What code could not settle used to be thrown away with nothing said. A talk says "삼십 퍼센트", the card says 30%, and a true card was gone. It is kept now, marked to look at, and the last step says how many are still marked. Cards that are left out are counted.
+  - Found by running the checks on made-up talks: two unnamed people in a row became one; "배운 점:" was read as a person and its words cut; a card was lost when the model miscounted the passage by two; a card could be credited to Steve Jobs for being mentioned, or to another speaker; a translation's numbers were not looked at, so an invented 300% passed; locked parts of a recording went unsaid.
+  - Language and speaker stand above the recordings, since pressing one starts at once. A recording made while a talk was on is that talk's: it is chosen, first in the list, and its speaker is filled in. A title is looked for in older recordings too, up to ten pages.
+  - Word files are read (Tiro's own app gives Word and PDF); a PDF says plainly that it is not.
+  - A Tiro answer that starts and never ends is given up on; the clock used to stop at its first byte.
+  - Not done: no real Tiro recording and no model was called.
+- 2026-12-30 — **Setting up a program** (the two things left undone above, and the people page).
+  - A whole schedule goes on at once: rows from a sheet, or a message with a day over its talks. The talks are shown as they will be before anything is saved. A line that could not be read is listed; a missing end and a bare "4:00" (read as the afternoon) are marked. One already on the schedule is not added twice, and nothing on it is changed (`lib/paste-schedule.ts`, no model).
+  - One program's link can be closed, and the same link opened again (`groups.join_closed_at`, migration 0164). Closed, it shows a stranger nothing, seats nobody, and no longer lets a sign-up past the hourly limit. Somebody already in is still in when they press it in their chat, and one an admin added can still read the notice and agree.
+  - The people page said "Joined via link" of anybody who had agreed, so one put in by an admin who agreed later was said to have come by it. It says who has not agreed yet, with the day they joined, and gives their emails to copy.
+  - On a phone, who is in a program stands above who could be; it was under fifty accounts.
+- 2026-12-30 — **Better cards from a talk** (founder: *"improve the logic and quality of extracting inspirations"*).
+  - True cards were being thrown away. A card must point at the talk's own words, and those were compared letter for letter with a transcript; of five ordinary copies ("음" left out, 오픈 에이아이 written as one word, a word said twice) four were lost. Words are now found with the pauses, the spacing and a few letters different. A number or a "not" may never differ (`talk-anchor.ts`).
+  - One misshapen card cost the whole answer; it costs itself now. Cards past the tenth were cut in the order they were said, so the end of a talk went first.
+  - The model is asked for more than the list shows, by how long the talk is, and says how strong each one is. The choice is made in code: strongest first, spread over the talk, fewer when the rest are weak (`talk-card-choice.ts`). The good ones left over stand under the list, one press from it.
+  - The instruction says what earns a card, how to read a machine's transcript, that a card is read alone, and shows a weak and a good one in each language. The words are found first, then the card is written, then weighed.
+  - Two cards with one idea are one, and the stronger stays. Nearly the talk's words in quotation marks lose the marks. Two more things are marked to look at: a name the talk never said (English), and a card that leans on something not on it.
+  - The line under a card takes in the sentences beside it that the card also tells; it showed one of three.
+  - `pnpm eval:talk-cards` judges cards on made-up talks whose good lines are known. Without `--live` the answers are hand-written.
+  - Not done: no model was called, so whether the new instruction writes better cards is not measured. `WAKA_EVAL_LIVE=1 pnpm eval:talk-cards --live` makes three calls and says.
+- 2026-12-30 — **Tests for the admin console** (founder: *"create tests for the admin console"*).
+  - Every earlier test of a screen answered in place of the functions that send its requests, so a request to the wrong address would have passed. `packages/web/test/helpers/admin-server.tsx` replaces `fetch` alone, uses the app's own table of pages, and fails on an address the API's route files do not serve.
+  - `admin-doors.test.ts` asks every admin address, read off the routers, as everybody who may not: refused, with nothing read.
+  - Five faults found by writing them, and fixed: a time zone nobody has said "press it again" forever (both forms); `/admin/people` said nothing and offered nothing when the programs did not load; a program that is not there said there were no programs; the next page of Tiro recordings failing hid the ones already there; an admin's own agent could read the job queue and start a job over, where that page is switched on.
+  - Checked by breaking the code in 23 places. Two breaks went unseen, and those tests were made stricter.

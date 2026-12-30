@@ -875,7 +875,8 @@ export interface AskedAnswerResult { answer: { span: string; sentence: string; n
 
 /** Source-agnostic talk/reading extraction into broadcast cards (`broadcast-extraction.ts`). */
 export type BroadcastExtractionLanguage = 'source' | 'ko' | 'en' | 'en_ko';
-export interface ExtractionPassage { at: number; speaker: string | null; text: string }
+/** `voice`: a label that names nobody ("Speaker 2"), kept so two unnamed people are not one. */
+export interface ExtractionPassage { at: number; speaker: string | null; text: string; voice?: string }
 export interface BroadcastExtractionModelInput {
   passages: ExtractionPassage[];
   language: BroadcastExtractionLanguage;
@@ -891,11 +892,17 @@ export interface RawExtractedBroadcastCard {
   url: string | null;
   at: number;
   anchor: string;
+  /** The idea in a few words: two cards with one idea are one card. */
+  idea?: string;
+  /** 1 to 5, the model's own judgement. Unsaid counts as 3. */
+  strength?: number;
 }
 export interface BroadcastExtractionModelResult {
   title: string;
   intro: string | null;
   cards: RawExtractedBroadcastCard[];
+  /** Cards in the answer that could not be read. */
+  misshapen?: number;
 }
 
 export interface ModelProvider {

@@ -115,6 +115,7 @@ const REGISTER: Record<string, string> = {
   sayYesToPod: "sayNoToPod",
   sayNoToPod: "sayYesToPod",
   createCohort: "RULED: an organizer makes the cohort once for the week; there is no unmake in the console, because a cohort holds students' consents and saves, and those leave only by each student's own Leave or erasure (`the-week-comes-home`, G1)",
+  setAdminJoinLink: "RULED: its own way back; Close the link is undone by Open the link, which brings back the same link, and neither touches anybody already in the program",
   createAdminCohort: "RULED: an admin makes a cohort once for a program; there is no unmake in the admin hub, because a cohort holds students' consents and saves, and those leave only by each student's own Leave or erasure",
   replaceCohortMoments: "RULED: the schedule is replaced whole, so its way back is saving it again as it was; a talk that holds saves cannot be removed (409), so no student's save loses its talk",
   proposePods: "RULED: proposals are only proposals; asking again replaces what still waits, and nothing is a pod until the organizer approves (ruling 2)",

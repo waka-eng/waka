@@ -65,6 +65,7 @@ const NO_OTHER_PERSON = [
 
 /** Every admin-cohort route whose answer holds counts or writes only, never another person's id or name. */
 const ADMIN_NO_OTHER_PERSON = [
+  'PUT /:groupId/join-link', // whether the link is open, of the program itself
   'GET /',
   'POST /',
   'POST /broadcast',

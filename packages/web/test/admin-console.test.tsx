@@ -306,6 +306,97 @@ afterEach(() => {
   host.remove();
 });
 
+describe("how each number is counted", () => {
+  const people = SAMPLE_ANALYTICS.people as Extract<ApiAdminAnalytics["people"], { state: "ok" }>;
+  const activeCard = () => host.querySelector("[data-took-part]")!.closest("article")!;
+
+  it("opens the meaning and the SQL that ran from the card's own button, and closes on Escape", async () => {
+    mocks.fetchAdminAnalytics.mockResolvedValue({
+      ...SAMPLE_ANALYTICS,
+      people: {
+        ...people, activeSince: "2026-12-01", tookPart: { yesterday: 4, week: 9, month: 20 }, countedAt: "2027-01-20T03:00:00.000Z",
+        queries: [{ id: "accounts", sql: "SELECT 'accounts'" }, { id: "active", sql: "SELECT 'active'" }],
+      },
+    });
+    await renderAt("/admin/analytics");
+    await flush();
+    const button = host.querySelector<HTMLButtonElement>('[data-card-query="adminHowActive"]')!;
+    act(() => button.click());
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+    expect(dialog.textContent).toContain("A person is active on a day they open WAKA while signed in.");
+    expect(dialog.textContent).toContain("SELECT 'active'");
+    expect(dialog.textContent).not.toContain("SELECT 'accounts'");
+    act(() => { dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it("gives every card with numbers on it a button", async () => {
+    await renderAt("/admin/analytics");
+    await flush();
+    const cards = [...host.querySelectorAll("article.waka-adm-card, [data-number-group='shared-lists'], [data-number-group='programs']")];
+    expect(cards.length).toBeGreaterThan(10);
+    for (const card of cards) expect(card.querySelector("[data-card-query]"), card.querySelector("h3")?.textContent ?? "").not.toBeNull();
+  });
+
+  it("says since when openings were recorded, and gives no share of users for part of a week", async () => {
+    mocks.fetchAdminAnalytics.mockResolvedValue({
+      ...SAMPLE_ANALYTICS,
+      people: { ...people, activeSince: "2027-01-18", returningWeek: null, tookPart: { yesterday: 4, week: 9, month: 20 } },
+    });
+    await renderAt("/admin/analytics");
+    await flush();
+    expect(activeCard().querySelector("[data-active-since]")?.textContent).toBe("Openings have been recorded since 2027-01-18. Earlier days are not known.");
+    expect(activeCard().textContent).not.toContain("% of users");
+    expect(activeCard().textContent).toContain("Returning (prior 3 wks)—");
+    expect(activeCard().textContent).toContain("Saved, chatted or answered9");
+  });
+
+  it("says nothing about it once four whole weeks are recorded", async () => {
+    mocks.fetchAdminAnalytics.mockResolvedValue({
+      ...SAMPLE_ANALYTICS,
+      people: { ...people, activeSince: "2026-12-23", tookPart: { yesterday: 4, week: 9, month: 20 } },
+    });
+    await renderAt("/admin/analytics");
+    await flush();
+    expect(activeCard().querySelector("[data-active-since]")).toBeNull();
+    expect(activeCard().textContent).toContain("31% of users");
+  });
+
+  it("takes a share of those who could: true or partly out of those who answered", async () => {
+    await renderAt("/admin/analytics");
+    await flush();
+    const row = host.querySelector(`[data-analytics-program="${SAMPLE_COHORTS[0]!.id}"]`)!;
+    expect(row.textContent).toContain("58 89%");
+    expect(row.textContent).toContain("40 57%");
+  });
+});
+
+describe("what needs doing, on the admin home", () => {
+  const over = () => ({ ...SAMPLE_COHORTS[0]!.talks[0]!, startsAt: new Date(Date.now() - 7_200_000).toISOString(), endsAt: new Date(Date.now() - 3_600_000).toISOString(), shared: false });
+
+  it("lists it above the numbers, and opens the list screen with that talk chosen", async () => {
+    mocks.fetchAdminCohorts.mockResolvedValue([{ ...SAMPLE_COHORTS[0]!, drafts: 0, talks: [over()] }, SAMPLE_COHORTS[1]!]);
+    await renderAt("/admin");
+    await flush();
+    const row = host.querySelector<HTMLAnchorElement>('[data-todo="talks"]')!;
+    expect(row.textContent).toBe("Share a list from “Opening Keynote”SNU January");
+    await renderAt(row.getAttribute("href")!);
+    await flush();
+    expect(host.querySelector<HTMLSelectElement>("select")?.value).toBe(SAMPLE_COHORTS[0]!.talks[0]!.id);
+  });
+
+  it("says so when there is nothing, and says nothing when the programs could not be read", async () => {
+    mocks.fetchAdminCohorts.mockResolvedValue([SAMPLE_COHORTS[1]!]);
+    await renderAt("/admin");
+    await flush();
+    expect(host.querySelector("[data-admin-todo]")?.textContent).toContain("Nothing needs doing right now.");
+    mocks.fetchAdminCohorts.mockRejectedValue(new Error("offline"));
+    await renderAt("/admin");
+    await flush();
+    expect(host.querySelector("[data-admin-todo]")).toBeNull();
+  });
+});
+
 describe("unified Admin Console (/admin*)", () => {
   it("leaves /admin open with Analytics only when cohorts are off, shows all doors when on, and shows retryable error on failure", async () => {
     mocks.fetchAdminAnalytics.mockResolvedValue({
@@ -797,6 +888,28 @@ describe("unified Admin Console (/admin*)", () => {
     expect(host.querySelector("[data-remove-error]")?.textContent).toContain("owner");
   });
 
+  it("on /admin/c/:groupId/people: says who has yet to agree to the notice, never how they came, and hands over their emails and the link", async () => {
+    const cohort = { ...SAMPLE_COHORTS[0]!, joinOpen: false };
+    const person = (id: string, consented: boolean) => ({ profileId: id, name: id, email: `${id}@snu.ac.kr`, role: "member", joinedAt: "2027-01-02T00:00:00Z", consented, verified: true });
+    mocks.fetchAdminCohortMembers.mockResolvedValue({ cohort, members: [person("yes", true), person("wait", false)] });
+    const copied: string[] = [];
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (text: string) => { copied.push(text); } } });
+    await renderAt(`/admin/c/${cohort.id}/people`);
+    await flush();
+    const rows = () => [...host.querySelectorAll("[data-member-row]")].map((row) => row.getAttribute("data-member-row"));
+    expect(rows()).toEqual(["yes", "wait"]);
+    expect(host.querySelector('[data-member-row="yes"] [data-waiting]')).toBeNull();
+    expect(host.querySelector('[data-member-row="yes"]')!.textContent).toContain("Joined Jan 2");
+    expect(host.querySelector("[data-link-closed]")).not.toBeNull();
+    await act(async () => { host.querySelector<HTMLButtonElement>('[data-act="only-waiting"]')!.click(); });
+    expect(rows()).toEqual(["wait"]);
+    expect(host.querySelector("[data-link-closed]")).toBeNull();
+    await act(async () => { host.querySelector<HTMLButtonElement>('[data-act="copy-waiting"]')!.click(); });
+    expect(copied).toEqual(["wait@snu.ac.kr"]);
+    await act(async () => { setInputValue(host.querySelector<HTMLInputElement>('[data-roster-dropzone] input[type="search"]')!, "zzz"); });
+    expect(host.querySelector("[data-roster-empty]")!.textContent).toBe("Nobody here matches.");
+  });
+
   it("on /admin/c/:groupId/people: handles seat_required 403 and missing 404 distinctly", async () => {
     const cohort = SAMPLE_COHORTS[0]!;
     mocks.fetchAdminCohortMembers.mockRejectedValueOnce(
@@ -1188,5 +1301,118 @@ describe("unified Admin Console (/admin*)", () => {
     );
     expect(host.querySelector("[data-item-details]")).not.toBeNull();
     expect(host.querySelector<HTMLInputElement>('input[aria-label="Title"]')!.value).toBe("Founder Fireside");
+  });
+});
+
+describe("cards made from a talk", () => {
+  const cohort = SAMPLE_COHORTS[0]!, keynote = cohort.talks[0]!;
+  const click = async (sel: string) => { await act(async () => { host.querySelector<HTMLElement>(sel)!.click(); }); await flush(); };
+  const made: ApiBroadcastExtractionResult = {
+    title: "Small teams", intro: null, sourceKind: "tiro", locked: 2, leftOut: { notInTalk: 1, repeated: 3, unusable: 0 },
+    items: [{ kind: "text", body: "Revenue grew 30%.", attribution: "Kim" }, { kind: "text", body: "Ask first.", attribution: "Kim" }],
+    checks: [{ quote: "Revenue grew thirty percent that year.", speaker: "Kim", look: ["number"] }, { quote: "You have to ask first.", speaker: null, look: [] }],
+  };
+  const tiro = (recordings: Array<{ id: string; title: string; recordedAt: string | null; seconds: number | null }>, nextCursor: string | null = null) => {
+    mocks.fetchAdminBroadcastSources.mockResolvedValue({ tiro: true });
+    mocks.fetchTiroWorkspaces.mockResolvedValue([{ id: "ws_1", name: "Main" }]);
+    mocks.fetchTiroRecordings.mockReset().mockResolvedValueOnce({ workspaceId: "ws_1", recordings, nextCursor });
+  };
+
+  it("shows the talk's own line under each card, says what to check and what was left out, and keeps the lines out of storage", async () => {
+    tiro([{ id: "r1", title: "Voice memo", recordedAt: null, seconds: 60 }]);
+    mocks.extractAdminBroadcastCards.mockReset().mockResolvedValueOnce(made);
+    await renderAt(`/admin/send?program=${cohort.id}&talk=${keynote.id}`);
+    await flush();
+    // Come for a talk: the maker is already open, and its speaker is known
+    expect(host.querySelector<HTMLInputElement>('input[aria-label="Speaker (optional)"]')!.value).toBe("Kim");
+    await click('[data-tiro-recording="r1"]');
+    expect(mocks.extractAdminBroadcastCards).toHaveBeenLastCalledWith(expect.objectContaining({ speaker: "Kim" }), expect.any(AbortSignal));
+
+    const origins = host.querySelectorAll("[data-card-origin]");
+    expect(origins).toHaveLength(2);
+    expect(origins[0]!.textContent).toContain("Revenue grew thirty percent that year.");
+    expect(origins[0]!.textContent).toContain("not in the talk as digits");
+    expect(origins[1]!.querySelector('[data-act="card-looked"]')).toBeNull();
+    // What only repeated another card is nothing to tell
+    expect(host.querySelector("[data-extract-left-out]")!.textContent).toBe("1 card left out: the words were not in the talk, or could not be used. 2 parts are locked in Tiro and could not be read.");
+    expect(JSON.stringify(localStorage)).not.toContain("thirty percent");
+
+    await click('[data-act="send-publish"]');
+    expect(host.querySelector("[data-unlooked]")!.textContent).toBe("1 card still to check.");
+    await click('[data-act="cancel-send-confirm"]');
+    await click('[data-act="card-looked"]');
+    await click('[data-act="send-publish"]');
+    expect(host.querySelector("[data-unlooked]")).toBeNull();
+    mocks.broadcastToAdminCohorts.mockReset().mockRejectedValueOnce(new Error("offline"));
+    await click('[data-act="confirm-send"]');
+    expect(Object.keys((mocks.broadcastToAdminCohorts.mock.calls[0]![0] as { items: object[] }).items[0]!).sort())
+      .toEqual(["attribution", "body", "kind", "secondaryText", "url"]);
+  });
+
+  it("offers the good cards that were not chosen, and puts one at the end of the list when it is asked for", async () => {
+    tiro([{ id: "r1", title: "Voice memo", recordedAt: null, seconds: 60 }]);
+    const spare = (body: string, look: Array<"name" | "alone"> = []) => ({ item: { kind: "text" as const, body, attribution: "Kim" }, check: { quote: `Kim said: ${body}`, speaker: "Kim", look } });
+    mocks.extractAdminBroadcastCards.mockReset().mockResolvedValueOnce({ ...made, spare: [spare("Keep a list.", ["alone", "name"]), spare("Hire late.")] });
+    await renderAt(`/admin/send?program=${cohort.id}&talk=${keynote.id}`);
+    await flush();
+    await click('[data-tiro-recording="r1"]');
+    expect(host.querySelectorAll("[data-extract-spare] li")).toHaveLength(2);
+    expect(host.querySelectorAll("[data-draft-item]")).toHaveLength(2);
+
+    await click('[data-act="add-spare"]');
+    expect(host.querySelectorAll("[data-draft-item]")).toHaveLength(3);
+    const last = [...host.querySelectorAll("[data-card-origin]")].at(-1)!;
+    expect(last.textContent).toContain("Kim said: Keep a list.");
+    expect(last.textContent).toContain("It may not make sense without the talk.");
+    expect(last.textContent).toContain("It names something the talk does not.");
+    expect(host.querySelector("[data-extract-spare]")!.textContent).not.toContain("Keep a list.");
+
+    await click('[data-act="add-spare"]');
+    expect(host.querySelector("[data-extract-spare]")).toBeNull();
+    expect(host.querySelectorAll("[data-draft-item]")).toHaveLength(4);
+  });
+
+  it("ties a recording to the talk that was on when it was made, and takes that talk's speaker", async () => {
+    tiro([
+      { id: "lunch", title: "Lunch", recordedAt: "2027-01-23T12:30:00+09:00", seconds: 60 },
+      { id: "key", title: "New recording", recordedAt: "2027-01-23T09:50:00+09:00", seconds: 3600 },
+    ]);
+    mocks.extractAdminBroadcastCards.mockReset().mockRejectedValueOnce(new ApiError({ status: 422, code: "nothing_matched", message: "x" }));
+    await renderAt(`/admin/send?program=${cohort.id}`);
+    await flush();
+    await click('[data-act="toggle-extract"]');
+    await click('[data-tiro-recording="key"]');
+    expect(host.querySelector<HTMLSelectElement>("[data-send-choose] select")!.value).toBe(keynote.id);
+    expect(mocks.extractAdminBroadcastCards).toHaveBeenLastCalledWith(expect.objectContaining({ speaker: "Kim" }), expect.any(AbortSignal));
+    expect(host.querySelector("[data-extract-error]")!.textContent).toContain("none could be matched");
+    // Its own recording now stands first and says so
+    expect([...host.querySelectorAll("[data-tiro-recording]")].map((row) => row.getAttribute("data-tiro-recording"))).toEqual(["key", "lunch"]);
+    expect(host.querySelectorAll("[data-this-talk]")).toHaveLength(1);
+  });
+
+  it("looks for a title in older recordings by itself", async () => {
+    tiro([{ id: "a", title: "Lunch", recordedAt: null, seconds: 60 }], "2");
+    mocks.fetchTiroRecordings
+      .mockResolvedValueOnce({ workspaceId: "ws_1", recordings: [{ id: "b", title: "Dinner", recordedAt: null, seconds: 60 }], nextCursor: "3" })
+      .mockResolvedValueOnce({ workspaceId: "ws_1", recordings: [{ id: "c", title: "Founder Fireside", recordedAt: null, seconds: 60 }], nextCursor: "4" });
+    await renderAt("/admin/send");
+    await flush();
+    await click('[data-act="toggle-extract"]');
+    await act(async () => { setInputValue(host.querySelector<HTMLInputElement>("[data-tiro-filter]")!, "fireside"); });
+    expect(host.querySelector("[data-tiro-empty]")!.textContent).toContain("Looking through older recordings.");
+    await vi.waitFor(async () => { await flush(); expect(host.querySelector('[data-tiro-recording="c"]')).not.toBeNull(); }, 4_000);
+    // Found: the fourth page is not asked for
+    expect(mocks.fetchTiroRecordings).toHaveBeenCalledTimes(3);
+  });
+
+  it("says a PDF cannot be read, before reading it", async () => {
+    await renderAt("/admin/send");
+    await flush();
+    await click('[data-act="toggle-extract"]');
+    const input = host.querySelector<HTMLInputElement>("[data-extract-file-input]")!;
+    Object.defineProperty(input, "files", { configurable: true, value: [new File(["%PDF"], "talk.pdf", { type: "application/pdf" })] });
+    await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true })); });
+    await flush();
+    expect(host.querySelector("[data-extract-error]")!.textContent).toContain("PDF");
   });
 });

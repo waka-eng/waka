@@ -42,6 +42,7 @@ import {
   listCohortsForAdmin,
   loadCohortForAdmin,
   removeCohortMemberForAdmin,
+  setJoinLink,
   type AdminCohortSummary,
 } from '../lib/cohorts.js';
 import { cohortSpendStep } from '../lib/cohort-spend.js';
@@ -65,6 +66,8 @@ const createAdminCohortSchema = z.object({
   name: z.string().trim().min(1).max(120),
   timezone: z.string().trim().min(1).max(64).refine(isTimezone, 'Unknown timezone'),
 }).strict();
+
+const joinLinkSchema = z.object({ open: z.boolean() }).strict();
 
 const addMembersSchema = z.union([
   z.object({
@@ -156,9 +159,12 @@ export function createAdminCohortRoutes(deps: AdminCohortRouteDependencies = {})
       name: created.name,
       timezone: created.timezone ?? body.timezone,
       joinCode: created.joinCode,
+      joinOpen: true,
       people: 0,
       seated: true,
       runs: true,
+      createdAt: created.createdAt.toISOString(),
+      drafts: 0,
       talks: [],
     };
     return c.json({ cohort }, 201);
@@ -198,6 +204,16 @@ export function createAdminCohortRoutes(deps: AdminCohortRouteDependencies = {})
       tiro: deps.extractTiro,
     }),
   );
+
+  /* Close one program's link, or open it again. Everybody in it stays. */
+  routes.put('/:groupId/join-link', async (c) => {
+    const cohort = await requireCohort(c);
+    if (!cohort) return c.json({ error: 'Cohort not found' }, 404);
+    const body = await readBody(c, joinLinkSchema);
+    if (!body) return c.json({ error: 'Invalid join link' }, 400);
+    const said = await setJoinLink(getDatabase(), cohort.id, body.open);
+    return said ? c.json(said) : c.json({ error: 'Cohort not found' }, 404);
+  });
 
   /* Temporary SNU one-time manual & bulk member placement (existing accounts only).
      Requires the calling admin to hold a seat in the cohort so every read of named
