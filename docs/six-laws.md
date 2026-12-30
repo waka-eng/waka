@@ -5943,6 +5943,15 @@ With no guess to say, home asks "내 얘기 같아요?" first. Two were waiting,
 at once. **The class: a queue that hears "not now" as "next".** One put off is the last one asked first on that visit;
 the others keep their dot. **Held by** `hunch-bubble`. **Look next** at a review: Later there ends it, and must go on doing so.
 
+### Law 6, again: asked for more over the worst day (2026-12-30)
+
+A first save was a death. Three days later home said "캡처나 카톡에 적어 둔 메모도 있죠?"; with the reader down it said so
+after twenty seconds, and offline "하나만 저장해 볼래요?" stood over the save that was waiting. **The class: an ask that is
+timed by the clock, and not by what they last did.** Nothing more is asked for while something hard is the last thing
+they saved, for a week, nor before anybody has read the newest; somebody hurting them quiets home as wanting to die
+does; one waiting to be sent is one saved. **Held by** `still-days.db`, `inspirations-pair.db`, `still-days-newest-read`,
+`home-capture-recovery`. **Look next** at what goes out by mail or push in that week.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

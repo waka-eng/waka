@@ -1,4 +1,4 @@
-import { mayBeStill, wordsChanged } from "../still-days";
+import { mayBeStill, newestRead, wordsChanged } from "../still-days";
 import { measureJourney } from '../journey-performance';
 /**
  * Client for `/api/inspirations` — mirrors `packages/api/src/routes/inspirations.ts`.
@@ -380,7 +380,8 @@ export type SaveReaction = { phase: "pending"; /** No line came. It is saved, an
 export type SaveReactionAsk = { question: string; options: string[] };
 export async function fetchSaveReaction(id: string, options: ProfileScoped = {}, signal?: AbortSignal): Promise<SaveReaction> {
   return getJson<SaveReaction>(apiPath(`/inspirations/${encodeURIComponent(id)}/reaction${options.profile ? `?profile=${encodeURIComponent(options.profile)}` : ''}`), "Failed to read the reaction", signal)
-    .then(answer => { if (answer.phase === "none" && answer.still && options.profile) mayBeStill(options.profile); return answer; });
+    .then(answer => { if (answer.phase === "none" && answer.still && options.profile) mayBeStill(options.profile);
+      else if (answer.phase !== "pending" && options.profile) newestRead(options.profile); return answer; });
 }
 
 /** The person's own earlier saves this one is close to: what its line cited,

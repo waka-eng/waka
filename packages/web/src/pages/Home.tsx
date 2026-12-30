@@ -4520,10 +4520,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /* WITH NO READING YET: what is true now (2026-12-30). One save has nothing to
      connect to, and two stand still between readings; it says it is looking only
      while something of theirs is being read. Else it has them, and asks for
-     nothing, in the same words whatever the save was about. */
+     nothing, in the same words whatever the save was about. One waiting on the phone for the
+     network is one they have saved: home had asked for "just one" over it. */
   const beingRead = readingRefresh.busy || sourceProcessing.phase === 'queued' || sourceProcessing.phase === 'processing';
   const savedInAll = (inspirations?.length ?? 0) + fieldBeyond;
-  const personalResting = !savedInAll ? 'worldEmptyAsk' : restsNow ? 'wakaRests' : savedInAll > 1 && beingRead ? 'worldPersonalReadingNotReady' : 'worldPersonalResting';
+  const personalResting = !savedInAll ? outbox.waiting ? 'worldPersonalResting' : 'worldEmptyAsk' : restsNow ? 'wakaRests' : savedInAll > 1 && beingRead ? 'worldPersonalReadingNotReady' : 'worldPersonalResting';
   const restingWord = standingAsAgent
     ? agentIsEmpty ? say("worldAgentNoMemories") : wallChromeNow.get(spaceKey(atWall))?.formingAlt ?? say("worldFormingNothingAdopted")
     : say(personalResting);
