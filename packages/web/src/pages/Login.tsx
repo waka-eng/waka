@@ -67,7 +67,7 @@ import type { ApiViewer, LoginFieldErrors, SignupFieldErrors } from "../lib/api"
 import { hasSignedInHere, useAuth } from "../lib/auth-context";
 import { applyDocumentLocale, formatMessage, isSupportedLocale, readStoredLocale, t, writeStoredLocale } from "../lib/locales";
 import type { MessageKey, SupportedLocale } from "../lib/locales";
-import { resolveRedirect, safeInAppPath } from "../lib/sign-in-destination";
+import { inviteIn, resolveRedirect, safeInAppPath } from "../lib/sign-in-destination";
 import { insideAnApp, opensABrowser } from "../lib/in-app-browser";
 import { OpenElsewhere } from "../components/OpenElsewhere";
 import { caretAtADesk } from "../lib/desk-focus";
@@ -257,11 +257,14 @@ function PasswordForm({
       if (onSignedIn) onSignedIn(viewer);
       else navigate(destination ?? resolveRedirect(location, viewer.account.id), { replace: true });
     };
+    /* the program link they came with has places of its own */
+    const invite = inviteIn(destination ?? resolveRedirect(location));
     try {
       const created = await signup({
         email,
         password: values.password,
         preferredLocale: values.preferredLocale,
+        ...(invite ? { invite } : {}),
       });
       /* EMAIL AND PASSWORD ONLY (founder, 2026-11-26, from the iOS and
          simplicity audit: "do all 6"): the name and language are asked by

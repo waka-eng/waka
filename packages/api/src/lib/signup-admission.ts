@@ -5,6 +5,7 @@ import {sql} from 'drizzle-orm';
 import type {Context} from 'hono';
 import {getCookie,setCookie} from 'hono/cookie';
 import type {getDb} from './db.js';
+import {programInvitedTo} from './program-invite.js';
 
 type Db=ReturnType<typeof getDb>;
 type Tx=Parameters<Parameters<Db['transaction']>[0]>[0];
@@ -124,24 +125,32 @@ async function pruneAdmissions(tx:Tx){await tx.execute(sql.raw(PRUNE));}
  * each of them reads what is true when its own turn comes, so the count is
  * taken AFTER the lock. A line of statements takes no parameters: everything
  * in it is ours (a digest this process made, a stage and a flow from a fixed
- * list, a number), and all four are checked again here. */
-async function takePlace(db:Db,grant:Extract<SignupGrant,{kind:'server'}>,flow:SignupFlow):Promise<boolean>{
+ * list, a number, a program's id), and all five are checked again here. */
+async function takePlace(db:Db,grant:Extract<SignupGrant,{kind:'server'}>,flow:SignupFlow,program:string|null):Promise<boolean>{
  const {stage,limits}=grant.config,id=grant.nonceHash,ceiling=limits.createHour;
- if(!/^[0-9a-f]{64}$/.test(id)||!['development','dev','production','local','test'].includes(stage)||!['password','google','apple'].includes(flow)||!Number.isSafeInteger(ceiling)||ceiling<1)throw new SignupAdmissionError('signup_closed',503);
+ if(!/^[0-9a-f]{64}$/.test(id)||!['development','dev','production','local','test'].includes(stage)||!['password','google','apple'].includes(flow)||!Number.isSafeInteger(ceiling)||ceiling<1||program!==null&&!/^[0-9a-f-]{36}$/.test(program))throw new SignupAdmissionError('signup_closed',503);
+ /* Equal digests mark a server reservation in the existing schema. These rows
+    share the creation ceiling but do not spend Turnstile verify slots. */
+ const place=(invited:string|null,free:string)=>`INSERT INTO signup_admissions(nonce_hash,token_hash,stage,flow,state,expires_at,creation_started_at,invited_to)
+ SELECT '${id}','${id}','${stage}','${flow}','creating',clock_timestamp()+interval '5 minutes',clock_timestamp(),${invited?`'${invited}'`:'NULL'} WHERE ${free} RETURNING nonce_hash;`;
  let answers:unknown;
  try{answers=await db.execute(sql.raw(`SET TRANSACTION ISOLATION LEVEL READ COMMITTED;
 SET LOCAL statement_timeout='${TURN_MS+500}ms';SET LOCAL lock_timeout='${TURN_MS}ms';
 SELECT pg_advisory_xact_lock(hashtextextended('${LOCK}',0));
--- Equal digests mark a server reservation in the existing schema. These rows
--- share the creation ceiling but do not spend Turnstile verify slots.
-INSERT INTO signup_admissions(nonce_hash,token_hash,stage,flow,state,expires_at,creation_started_at)
- SELECT '${id}','${id}','${stage}','${flow}','creating',clock_timestamp()+interval '5 minutes',clock_timestamp()
- WHERE (SELECT count(*) FROM signup_admissions WHERE stage='${stage}' AND flow<>'guest' AND creation_started_at>clock_timestamp()-interval '1 hour')<${ceiling}
- RETURNING nonce_hash;
+${program?place(program,`(SELECT count(*) FROM signup_admissions WHERE stage='${stage}' AND invited_to='${program}' AND creation_started_at>clock_timestamp()-interval '7 days')<${PROGRAM_PLACES}
+  AND (SELECT count(*) FROM group_members WHERE group_id='${program}')<${PROGRAM_PLACES}`):''}
+${place(null,`(SELECT count(*) FROM signup_admissions WHERE stage='${stage}' AND flow<>'guest' AND invited_to IS NULL AND creation_started_at>clock_timestamp()-interval '1 hour')<${ceiling}
+  AND NOT EXISTS(SELECT 1 FROM signup_admissions WHERE nonce_hash='${id}')`)}
 ${PRUNE}`));}
  catch(error){if(isBusy(error))throw new SignupAdmissionError('signup_busy',429,3);throw error;}
  return (answers as unknown[][]).some(rows=>Array.isArray(rows)&&rows.some(row=>(row as {nonce_hash?:string}).nonce_hash===id));
 }
+/** A PROGRAM'S OWN PLACES: 150 people and thirty to spare. New accounts made
+ * with one program's link in any seven days, and none once that many are in it.
+ * They neither use the hour's fifty nor add to it, and with these gone its link
+ * is worth no more than having none: the ordinary hour counts. So a link that
+ * leaks can make this many accounts in a week and no more. */
+export const PROGRAM_PLACES=180;
 const aMoment=()=>new Promise<void>(done=>{setTimeout(done,500+Math.random()*3500);});
 /** No provider retry, including uncertain HTTP. Full response shapes come from
  * fake transports in tests; vendor dummy responses cannot bypass field checks. */
@@ -198,13 +207,14 @@ export function readSignupGrant(c:Context,flow:SignupFlow):SignupGrant|null{
  * A server reservation is given back (`giveBackSignupPlace`). In a crowd it
  * asks a second time by itself, a few seconds spread apart, so 150 people do
  * not come back in the same one; their form and their sign-in just wait. */
-export async function beginSignupCreation(db:Db,grant:SignupGrant|null,flow:SignupFlow,{pause=aMoment}:{pause?:()=>Promise<void>}={}){if(!grant)return;
- try{await begin(db,grant,flow);}
- catch(error){if(!(error instanceof SignupAdmissionError)||error.code!=='signup_busy')throw error;await pause();await begin(db,grant,flow);}
+export async function beginSignupCreation(db:Db,grant:SignupGrant|null,flow:SignupFlow,{invite=null,pause=aMoment}:{/** the code of the link they came with (`program-invite.ts`) */invite?:string|null;pause?:()=>Promise<void>}={}){if(!grant)return;
+ const program=grant.kind==='server'?await programInvitedTo(db,invite):null;
+ try{await begin(db,grant,flow,program);}
+ catch(error){if(!(error instanceof SignupAdmissionError)||error.code!=='signup_busy')throw error;await pause();await begin(db,grant,flow,program);}
 }
-async function begin(db:Db,grant:SignupGrant,flow:SignupFlow){
+async function begin(db:Db,grant:SignupGrant,flow:SignupFlow,program:string|null){
  if(grant.kind==='server'){
-  if(!await takePlace(db,grant,flow))throw new SignupAdmissionError('signup_capacity',429,3600);
+  if(!await takePlace(db,grant,flow,program))throw new SignupAdmissionError('signup_capacity',429,3600);
   return;
  }
  await fenced(db,async tx=>{
