@@ -140,7 +140,6 @@ import { useSettingsWrites } from '../lib/use-settings-writes';
 import { DraftProblem, draftProblem, forkDraftAndClear } from '../lib/draft-problem';
 import { supportedRecordingType, useAudioRecording } from '../lib/use-audio-recording';
 import { ArchiveRecorderFallback, useArchiveClips } from '../lib/archive-recorder';
-import type { ReadWords } from '../components/InspirationComposer';
 import { useVisits, PeopleList, PeopleTalk, ConversationPanel, ConversationsOverlay, HomePicture, InspirationAttachments, InspirationComposer, LinePage, PairShare, PastThoughts, PrincipleShare, PrinciplesOverlay, SavesOverlay, ShareSheet, SomebodyThere, fetchLatePieces, fetchLatePiecesWhenQuiet, bringHands, wakaHands } from '../components/home-pieces';
 import { SecretAsk } from '../components/SecretAsk';
 import { SECRET_ON, useSecret } from '../lib/waka-secret';
@@ -259,7 +258,7 @@ import {
   type Ball,
   type BornSeed,
 } from "../space/inspiration/orb";
-import { inventedDataAllowed, showsDebug } from "../lib/dev-build";
+import { showsDebug } from "../lib/dev-build";
 import type { AgentBundle } from "../lib/agent-contract";
 /* THE ONLY TWO IMPORTS IN THE PRODUCT THAT REACH INVENTED DATA, and they are
    deliberately on their own lines so that a grep for `lib/fixture` over `src/`
@@ -5831,20 +5830,6 @@ const RETRY_READ_LIMIT_MS = 20_000;
      draft — and not by the notepad merely being closed, which it also is
      while it is on its way open (and may blink through while the page's
      own address settles). */
-  /* "THE WORDS I READ" IN THE NOTEPAD (design E3). The server reads an
-     image's words only AFTER the save (`enrichment.words`), so a draft's
-     photo has none yet: the words land on the "Kept" bubble (`keptWords`)
-     and on the saved note (`SavedImageWords`), and this answers null for a
-     draft. A dev build may preview the states via the window hook below. */
-  const readWordsFor = (media: readonly InspirationDraftMedia[]): ReadWords | null => {
-    void media;
-    /* DEV ONLY, FOR LOOKING AT THE STATES: with no API behind the seam yet,
-       a dev build lets `window.wakaReadWordsPreview` stand in, so the three
-       states can be seen and reviewed. `inventedDataAllowed()` is false in
-       every production build, so a real notepad never reads it. */
-    if (inventedDataAllowed()) return (window as { wakaReadWordsPreview?: ReadWords }).wakaReadWordsPreview ?? null;
-    return null;
-  };
   /** The way out that keeps the words: the page folds, the draft stays. */
   const saveAsDraft = useCallback((then: () => void = () => viewNavigationRef.current.closeToHome()) => {
     if (preparingInspirationRef.current) {
@@ -12608,7 +12593,6 @@ const RETRY_READ_LIMIT_MS = 20_000;
              reading API is being built separately; until it lands nothing
              answers, so the quote is not drawn. Wire it here — keyed by the
              hero attachment's id — and `InspirationComposer` does the rest. */
-          readWords={readWordsFor(inputMedia)}
           arrival={shareArrived}
           /* SPEECH HAS ITS OWN VIEW (founder, 2026-11-08): while dictation
              listens, the bar gives way to `ListeningView`; Done stops it and

@@ -5620,6 +5620,19 @@ and with neither there is one line in both and a press. **Held by** `first-hello
 `one-language`, `words-hang`, `pages-ahead`. **Look next** at every other button that only dims
 while something is fetched.
 
+### Law 4, again: what WAKA reads is for WAKA (2026-12-30)
+
+Founder, of an opened screenshot with the row "사진에서 읽은 글" under it: "못생겼고 헷갈림. 사진에서 가져온 글은
+굳이 없어도 되는거 같아 its for waka to read whats in screenshot to capture inspiration". *Law 4, everything earns
+its place.* REPLACES the fold of 2026-12-28, the "글을 읽는 중…" before it, and the correcting of those words.
+
+**The class: WAKA's own working put on a person's page.** The picture is what they saved and it already says its
+words. They are still read, for WAKA's thoughts, for search and for the row in 내 영감; a correction made before stands.
+A recording keeps its row, because nobody can read a recording. Somebody who cannot see the picture hears its words.
+**Held by** `pictures-as-saves`, `inspiration-composer`, `image-words-ui`.
+**Look next** at the rest of that page, which is being drawn again (`claude/opened-again`): too many kinds of things
+in one column, and no telling who is speaking.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
