@@ -4524,7 +4524,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
      network is one they have saved: home had asked for "just one" over it. */
   const beingRead = readingRefresh.busy || sourceProcessing.phase === 'queued' || sourceProcessing.phase === 'processing';
   const savedInAll = (inspirations?.length ?? 0) + fieldBeyond;
-  const personalResting = !savedInAll ? outbox.waiting ? 'worldPersonalResting' : 'worldEmptyAsk' : restsNow ? 'wakaRests' : savedInAll > 1 && beingRead ? 'worldPersonalReadingNotReady' : 'worldPersonalResting';
+  /* and until the list has it: for a second between the two it asked again */
+  const waitedFor = useRef<string | null>(null);
+  if (savedInAll) waitedFor.current = null; else if (outbox.waiting) waitedFor.current = storageScope?.profileId ?? null;
+  const firstOnItsWay = !savedInAll && waitedFor.current !== null && waitedFor.current === (storageScope?.profileId ?? null);
+  const personalResting = !savedInAll ? firstOnItsWay ? 'worldPersonalResting' : 'worldEmptyAsk' : restsNow ? 'wakaRests' : savedInAll > 1 && beingRead ? 'worldPersonalReadingNotReady' : 'worldPersonalResting';
   const restingWord = standingAsAgent
     ? agentIsEmpty ? say("worldAgentNoMemories") : wallChromeNow.get(spaceKey(atWall))?.formingAlt ?? say("worldFormingNothingAdopted")
     : say(personalResting);
@@ -6340,7 +6344,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
      glasses the onboarding question wore. The bar is where it is answered
      (`data-invites="save"` lights it). Glasses otherwise stay the review's
      alone (2026-11-09). */
-  const asksForFirst = !saveUnderway && !stillDays && !standingAsAgent && atWall.kind === 'self' && phase === 'ready' && savedCount === 0 &&
+  const asksForFirst = !saveUnderway && !firstOnItsWay && !stillDays && !standingAsAgent && atWall.kind === 'self' && phase === 'ready' && savedCount === 0 &&
     !askToImport && !importRun && !lead && !hunch && !canOfferReview && companionPrompt === 'reading';
   /* Before it asks for one of theirs it offers one of its own, once (`SecretAsk`), without glasses. */
   const secret = useSecret(storageScope, { asks: asksForFirst, writing: mouthOpen, offline });

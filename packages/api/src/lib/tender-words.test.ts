@@ -28,6 +28,14 @@ describe('our own list', () => {
     expect(caught.length).toBeLessThan(15);
   });
 
+  /* With no reader these are all WAKA has to go by (2026-12-30: "Surgery next week", and home went on asking). */
+  it('knows an illness in the family by how it is told', () => {
+    for (const line of ['엄마가 검사 결과가 안 좋다고 전화했다. 다음 주에 수술한다', '아빠 암이래', '동생이 중환자실에 있다', 'Mom called about her test results. Surgery is next week', 'my brother is in intensive care'])
+      expect(saysTender(line), line).toBe(true);
+    for (const line of ['시험 결과가 안 좋다', '비밀 암호라는 말', '처방전 없는 약국 간판', '그 영화 결말이 암시하는 것', 'the difficulty of choosing', 'my test results for the driving exam'])
+      expect(saysTender(line), line).toBe(false);
+  });
+
   it('does not take an ordinary save for one', () => {
     for (const line of ['반죽이 부풀어 오르는 소리', '가죽 지갑 색이 예쁘다', '배고파 죽겠다', '핸드폰 배터리 죽었다', '웃겨 죽는 줄', '맞았다! 정답', '다이어트 말고 산책', '비를 맞고 걸었다', '바람에게 맞서는 나무', '병원 앞 빵집 소금빵', '머리 아파서 산책',
       'my phone died on the train', 'dying to try that ramen', 'a cake to die for', 'deadline moved to friday', 'the dead sea looks unreal', 'pain au chocolat', 'diagram of a doctor who set', 'I hit snooze', 'the band killed it', 'a therapist joke that landed'])

@@ -31,9 +31,9 @@ export const TENDER_RULE = `If a source speaks of ${TENDER_THINGS}, do not write
    question from coming back. A yes here is kept with the save and WAKA stays
    away from it for good, so an ordinary save must not trip it. */
 const OUTRIGHT = new RegExp([
-  "(?<![\\p{L}\\p{N}])(?:deaths?|died|dying|passed away|funerals?|mourn(?:ed|ing)|bereave\\w*|grie(?:f|ving|ved)|cancer|tumou?rs?|chemo\\w*|dementia|hospice|hospitali[sz]ed|hospital|seizures?|biopsy|overdos\\w*|miscarr\\w*|suicid\\w*|self[- ]harm\\w*|abus(?:e|ed|ive|er)|assault(?:ed)?|raped?|molest\\w*|bull(?:ied|ying)|depress(?:ed|ion)|panic attacks?|my therapist|(?:he|she|they|dad|mom|father|mother) (?:hits?|beats?|beat|choked|raped) me|(?:cut|cutting|hurt|hurting) (?:myself|my (?:arms?|wrists?|legs?)))(?![\\p{L}\\p{N}])",
+  "(?<![\\p{L}\\p{N}])(?:deaths?|died|dying|passed away|funerals?|mourn(?:ed|ing)|bereave\\w*|grie(?:f|ving|ved)|cancer|tumou?rs?|chemo\\w*|dementia|hospice|hospitali[sz]ed|hospital|seizures?|biopsy|overdos\\w*|miscarr\\w*|suicid\\w*|self[- ]harm\\w*|abus(?:e|ed|ive|er)|assault(?:ed)?|raped?|molest\\w*|bull(?:ied|ying)|depress(?:ed|ion)|panic attacks?|my therapist|intensive care|icu|(?:her|his) (?:test results|surgery|diagnosis)|(?:he|she|they|dad|mom|father|mother) (?:hits?|beats?|beat|choked|raped) me|(?:cut|cutting|hurt|hurting) (?:myself|my (?:arms?|wrists?|legs?)))(?![\\p{L}\\p{N}])",
   "죽음|죽었|죽은 ?(?:우리|내|아빠|엄마|할)|돌아가[셨신]|장례|빈소|영정|납골|발인|화장터|사별|유품|유언장|추모|세상을 떠|하늘나라|무지개다리",
-  "투병|항암|암 ?(?:진단|수술|병동)|조직 ?검사|병원 ?(?:복도|침대|밥)|병실|응급실|입원|치매|우울증|우울해|공황|발작|유산했|아파서",
+  "투병|항암|암 ?(?:진단|수술|병동)|조직 ?검사|병원 ?(?:복도|침대|밥)|병실|응급실|중환자실|검사 ?결과가 ?(?:안 ?좋|좋지 ?않|나쁘)|(?<![가-힣])암(?:이래|이라고|이라는|에 ?걸)|입원|치매|우울증|우울해|공황|발작|유산했|아파서",
   "자살|자해|손목을 그|약을 한 ?움큼|학대|폭행|성추행|성폭[행력]|강간|왕따|(?:한테|에게) ?(?:또 |자주 |매일 )?맞(?:았|고|는다)|맞고 ?(?:자랐|살)|목을 졸[라랐]",
 ].join('|'), 'iu');
 /* Said of a joke, a battery, a dish: none of the five. */

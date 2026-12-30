@@ -159,6 +159,8 @@ it('a server in trouble is not called their internet; the words follow the netwo
     createdAt:new Date().toISOString(),updatedAt:new Date().toISOString(),attachments:[],reflections:[]} as ApiInspiration));
   await act(async()=>{document.dispatchEvent(new Event('visibilitychange'));});
   await vi.waitFor(async()=>{await act(async()=>{});expect(weekOutboxWaiting(scope)).toBe(0);});
+  /* gone, and the list has not brought it yet */
+  expect(document.body.textContent,'asked for "just one" as the one that waited went').not.toContain('save just one');
   expect(new Set(vi.mocked(createInspiration).mock.calls.map(call=>call[1]?.requestId)).size,'one save, one id').toBe(1);
 });
 
