@@ -203,7 +203,7 @@ it('nobody is grouped by a save judged tender, and no organizer reads one as the
   }
   const between = async () => (await readCohortAffinity(t.db as never, cohort.id, people.map((p) => p.profileId))).between(pair[0]!.profileId, pair[1]!.profileId);
   const judged = await between();
-  type Why = Proposals & { proposals: Array<{ why: { words: string[] } }> };
+  type Why = { proposals: Array<Proposals['proposals'][number] & { why: { words: string[] } }> };
   const propose = async () => await (await appFor(organizer).request(`/api/groups/${cohort.id}/pod-proposals`, json({}))).json() as Why;
   expect((await propose()).proposals.flatMap((p) => p.why.words)).toEqual(expect.arrayContaining(['cardigan', 'hallway', 'hook']));
   await t.sql`UPDATE inspirations SET tender=true, tender_revision=1 WHERE id = ANY(${theirs})`;
