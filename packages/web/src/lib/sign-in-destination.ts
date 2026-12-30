@@ -88,6 +88,11 @@ export function safeInAppPath(value: unknown): string | null {
   }
 }
 
+/** The code in `/join/CODE`, or null (the API reads it the same way, `lib/program-invite.ts`). */
+export function inviteIn(path: string): string | null {
+  return /^\/join\/([A-Za-z0-9]{4,64})\/?(?:[?#]|$)/.exec(path)?.[1]?.toUpperCase() ?? null;
+}
+
 /**
  * Resolve the post-auth destination. Honours `location.state.from` if it
  * looks like an in-app path the route-guard set when bouncing the user to

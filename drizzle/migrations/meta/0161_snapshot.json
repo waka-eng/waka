@@ -1,5 +1,5 @@
 {
-  "id": "d659a71e-8f82-4a6a-b662-467dabcc77ba",
+  "id": "7f28363c-94bb-420d-9f15-b7abac71fe53",
   "prevId": "3a6fdec0-9200-46de-b279-5c9fb135cb93",
   "version": "7",
   "dialect": "postgresql",
@@ -8749,34 +8749,6 @@
           "method": "btree",
           "with": {}
         },
-        "background_jobs_turn_idx": {
-          "name": "background_jobs_turn_idx",
-          "columns": [
-            {
-              "expression": "profile_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "type",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "started_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"background_jobs\".\"started_at\" IS NOT NULL",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "background_jobs_idempotency_key_unique_idx": {
           "name": "background_jobs_idempotency_key_unique_idx",
           "columns": [
@@ -10027,6 +9999,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "invited_to": {
+          "name": "invited_to",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "oauth_state_hash": {
           "name": "oauth_state_hash",
           "type": "text",
@@ -10094,6 +10072,28 @@
             }
           ],
           "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "signup_admissions_invited_idx": {
+          "name": "signup_admissions_invited_idx",
+          "columns": [
+            {
+              "expression": "invited_to",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "creation_started_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"signup_admissions\".\"invited_to\" IS NOT NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}
