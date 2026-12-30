@@ -130,3 +130,24 @@ it('never over the earlier save they are reading: what came for it is said there
   await act(async () => kept.pressedOn('a')); expect(kept.standing[0]!.moment).toMatchObject({ kind: 'link' });
   await act(async () => kept.pressedOn(null)); expect(said()).toEqual(['Of a.']);
 });
+
+/* A real answer takes a moment, and the page draws in between (review, 2026-12-31): one that was heard began the looking again, and the next answer was thrown away. */
+const taking = () => { looks.mockImplementation(async id => { times.push([id, (Date.now() - start) / 1000]); const said = answers[id] ?? pending; await new Promise(resolve => setTimeout(resolve, 300)); return said; }); };
+const slowly = async (seconds: number) => { while (Date.now() < start + seconds * 1000) await act(async () => { await vi.advanceTimersByTimeAsync(100); }); };
+it.each([['by the last look', false], ['while it was in a pocket', true]])('three written %s are all heard, each asked once', async (_when, pocket) => {
+  taking(); for (const [n, id] of [...'abc'].entries()) { await act(async () => kept.put(save(id))); await slowly(n + 1); }
+  if (pocket) { await slowly(70); await show('hidden'); }
+  await slowly(255); for (const id of 'abc') answers[id] = thinks(`Of ${id}.`); times = [];
+  if (pocket) await show('visible');
+  await slowly(400); expect(said().sort()).toEqual(['Of a.', 'Of b.', 'Of c.']); expect(times.map(([id]) => id)).toEqual(['c', 'b', 'a']);
+});
+it('one the server asks for quiet over, first in a look: the others are not asked about', async () => {
+  taking(); for (const [n, id] of [...'abc'].entries()) { await act(async () => kept.put(save(id))); await slowly(n + 1); }
+  await slowly(68); answers.c = { phase: 'none', still: true }; answers.b = thinks('Of b.'); times = [];
+  await slowly(400); expect(times.map(([id]) => id)).toEqual(['c']); expect(said()).toEqual([]);
+});
+it('a glance at another page uses up none of the first looks', async () => {
+  taking(); await act(async () => kept.put(save('a'))); await slowly(8);
+  for (let n = 0; n < 25; n += 1) { await show('hidden'); await show('visible'); await slowly((Date.now() - start) / 1000 + 0.4); }
+  expect(kept.looking).not.toBeNull(); expect(times.length).toBeLessThan(20);
+});

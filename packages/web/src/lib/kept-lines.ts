@@ -4,7 +4,7 @@ import { fetchSaveReaction, type SaveReaction } from './api';
 import { lookedEnough, momentSays, momentSettled, reactionLooks, readFor, saidAtOnce, savedMoment, type SavedMoment } from './kept-bubble';
 import { useVisitRef, type HomeVisit } from './home-visit';
 import { sameWords } from './same-words';
-import { useSlowLooks } from './slow-looks';
+import { AGAIN_MS, useSlowLooks } from './slow-looks';
 import type { InspirationDetail } from './data';
 
 /**
@@ -50,10 +50,12 @@ const waits = (line: KeptLine) => !line.done && !line.late && Boolean(line.own.t
 /** A request that fails this many times in a row ends the looking; fewer are a bad moment on a train. */
 export const MISSES = 3;
 
-/** That long, or until they come back to the page: a phone in a pocket stops its clock. */
+/** That long, or until they come back to the page: a phone in a pocket stops its clock. Only a glance away is not that:
+    each used up one of the looks, and it gave up in seconds. */
 const untilLooked = (ms: number) => new Promise<void>(resolve => {
   const done = () => { window.clearTimeout(timer); document.removeEventListener('visibilitychange', back); resolve(); };
-  const back = () => { if (document.visibilityState === 'visible') done(); }, timer = window.setTimeout(done, ms);
+  let left = Date.now();
+  const back = () => { if (document.visibilityState === 'hidden') left = Date.now(); else if (Date.now() - left > AGAIN_MS) done(); }, timer = window.setTimeout(done, ms);
   document.addEventListener('visibilitychange', back);
 });
 

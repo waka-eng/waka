@@ -31,7 +31,7 @@ const SLOW_LOOKS_END_MS = 300_000;
 /** The newest this many: a look holds one place on the server, for this many answers at most. */
 const SLOW_LOOKS_OF = 3;
 /** Back and forth between two pages is one coming back. */
-const AGAIN_MS = 5_000;
+export const AGAIN_MS = 5_000;
 
 type Owed = { save: KeptSave; at: number; times: readonly number[] };
 
@@ -56,7 +56,7 @@ export function useSlowLooks(state: { visit?: HomeVisit; owner: string | null; p
     else if (momentSettled(answer) || answer.phase === 'pending' && answer.later) over(id);
   }, [hush, over]);
 
-  const { owner, profileId, online, quiet } = state;
+  const { owner, profileId, online, quiet } = state, replan = useRef(() => {});
   useEffect(() => {
     if (!owner || !online || quiet) return undefined;
     let live = true, timer = 0, last = 0, asking = false;
@@ -72,7 +72,8 @@ export function useSlowLooks(state: { visit?: HomeVisit; owner: string | null; p
       if (asking || document.visibilityState === 'hidden') return;
       asking = true; last = Date.now();
       for (const { save } of mine().reverse()) {
-        if (to.current.busy(save.id)) continue;
+        /* Over by now: they wrote of something hard, or deleted it, while another was asked for. */
+        if (to.current.busy(save.id) || !owed.current.some(one => one.save.id === save.id)) continue;
         const answer = await fetchSaveReaction(save.id, profileId ? { profile: profileId } : {}).catch((error: { status?: number }) => { if (live && error?.status === 404) over(save.id); return null; });
         if (!live) return;
         if (!answer || !owed.current.some(one => one.save.id === save.id)) continue;
@@ -82,9 +83,12 @@ export function useSlowLooks(state: { visit?: HomeVisit; owner: string | null; p
       asking = false; plan();
     };
     const back = () => { if (document.visibilityState === 'visible' && Date.now() - last > AGAIN_MS && mine().length) void look(); };
-    plan();
+    replan.current = plan; plan();
     document.addEventListener('visibilitychange', back);
-    return () => { live = false; window.clearTimeout(timer); document.removeEventListener('visibilitychange', back); };
-  }, [owner, profileId, online, quiet, turn, owed, over, heard]);
+    return () => { live = false; replan.current = () => {}; window.clearTimeout(timer); document.removeEventListener('visibilitychange', back); };
+  }, [owner, profileId, online, quiet, owed, over, heard]);
+  /* One more or one fewer is only another time to look at: a look under way goes on. Begun again for each, it threw away the
+     second answer it had just heard, and after the last time nothing asked for it. */
+  useEffect(() => { replan.current(); }, [turn]);
   return { saved, heard, over };
 }
