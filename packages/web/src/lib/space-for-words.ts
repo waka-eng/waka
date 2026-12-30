@@ -9,18 +9,34 @@ export function spaceForWords(slot: HTMLElement): number | null {
   const body = slot.querySelector<HTMLElement>(':scope > .jar-char-bubble-body, :scope > * > .jar-char-bubble-body');
   if (!body || slot.hasAttribute('data-opened') || slot.querySelector('.waka-pair-pick')) return null;
   let tall = body.offsetHeight;
-  for (const part of body.querySelectorAll<HTMLElement>('.jar-char-bubble-reading, .waka-pair-own')) {
+  for (const part of body.querySelectorAll<HTMLElement>('.jar-char-bubble-reading, .waka-reading-old, .jar-char-bubble-all, .waka-pair-own')) {
     const most = parseFloat(getComputedStyle(part).maxHeight) || Infinity;
     tall += Math.max(0, Math.min(part.scrollHeight, most) - part.clientHeight);
   }
   return Math.ceil((parseFloat(getComputedStyle(slot).paddingTop) || 0) + tall);
 }
 
-/** From a bubble's foot to the lowest thing under WAKA (`styles/under-waka.css`): WAKA itself, and the smile. */
-const UNDER_WAKA = 232;
-const lowest = () => {
-  const bar = document.querySelector('.waka-feel') && document.querySelector('.waka-home-bar')?.getBoundingClientRect();
-  return bar && bar.top > UNDER_WAKA ? bar.top - UNDER_WAKA : Infinity;
+/** From WAKA's middle to the end of the lowest thing under it: the faces with their words, or the answers, on as many
+    rows as they take (`styles/under-waka.css`). Where they are laid, and never where they are on their way to. */
+export function underWaka(within: ParentNode): number {
+  let end = 0;
+  for (const one of within.querySelectorAll<HTMLElement>('.waka-feel-one, .waka-under-acts > .jar-char-bubble-acts')) end = Math.max(end, one.offsetTop + one.offsetHeight);
+  return end;
+}
+/** A bubble's foot stands over WAKA's middle by half of it and 12px, and 8px of night over the bar. */
+const FOOT = 12, OVER_BAR = 8;
+/** The lowest a bubble's foot may stand, so that what is under WAKA is clear of the bar. */
+const lowest = (within: HTMLElement, end: number) => {
+  const bar = end ? document.querySelector('.waka-home-bar')?.getBoundingClientRect() : null;
+  const over = end + (parseFloat(getComputedStyle(within).getPropertyValue('--jar-char')) || 120) / 2 + FOOT + OVER_BAR;
+  return bar && bar.top > over ? bar.top - over : Infinity;
+};
+
+/** What a bubble holds back says so: its foot fades until it has been read to the end. A line of `ReadingBubbleText`
+    says it itself, since a press on it then opens the whole. */
+const marksMore = (within: HTMLElement) => {
+  for (const part of within.querySelectorAll<HTMLElement>('.jar-char-bubble-body > :is(.jar-char-bubble-reading, .waka-reading-old, .jar-char-bubble-all), .waka-broadcast-bubble-btn > .jar-char-bubble-reading'))
+    part.toggleAttribute('data-more', part.scrollHeight - part.scrollTop - part.clientHeight > 2);
 };
 
 /**
@@ -29,10 +45,10 @@ const lowest = () => {
  * screen with nothing in it. The words get that room. It takes the lowest place
  * any line so far has needed and keeps it, so a dot turns the line and not the
  * page; a window of another size starts again. Never so low that what is under
- * WAKA would lie on the bar (2026-12-30): words past that open whole at a press.
+ * WAKA would lie on the bar (2026-12-30): words past that scroll, and open whole at a press.
  */
 export function useSpaceForWords(place: RefObject<HTMLElement | null>, here: boolean, way: MakeWay) {
-  const most = useRef(0);
+  const most = useRef(0), end = useRef(0);
   useEffect(() => {
     const within = place.current;
     if (!here || !within || typeof ResizeObserver === 'undefined' || typeof MutationObserver === 'undefined') return;
@@ -41,20 +57,22 @@ export function useSpaceForWords(place: RefObject<HTMLElement | null>, here: boo
       const slot = [...within.querySelectorAll<HTMLElement>('.jar-char-bubble')].at(-1);
       const larger = wordsAreLarger();
       within.toggleAttribute('data-larger', larger);
-      if (!larger) { most.current = 0; if (asked) { asked = false; way(null); } return; }
+      marksMore(within);
+      const body = slot?.querySelector('.jar-char-bubble-body') ?? null;
+      if (body !== seen) { if (seen) sizes.unobserve(seen); seen = body; if (body) sizes.observe(body); }
+      if (!larger) { most.current = end.current = 0; if (asked) { asked = false; way(null); } return; }
       const need = slot ? spaceForWords(slot) : null;
       if (!slot || need === null) return;
-      const body = slot.querySelector('.jar-char-bubble-body')!;
-      if (body !== seen) { if (seen) sizes.unobserve(seen); seen = body; sizes.observe(body); }
-      most.current = Math.max(most.current, need); asked = true;
-      way(Math.min(most.current, lowest()), true);
+      most.current = Math.max(most.current, need); end.current = Math.max(end.current, underWaka(within)); asked = true;
+      way(Math.min(most.current, lowest(within, end.current)), true);
     };
     const soon = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(fit); };
     const sizes = new ResizeObserver(soon), drawn = new MutationObserver(soon);
-    const again = () => { most.current = 0; soon(); };
+    const again = () => { most.current = end.current = 0; soon(); };
     drawn.observe(within, { childList: true, subtree: true });
-    window.addEventListener('resize', again);
+    const read = () => marksMore(within);
+    window.addEventListener('resize', again); within.addEventListener('scroll', read, true);
     fit();
-    return () => { cancelAnimationFrame(frame); sizes.disconnect(); drawn.disconnect(); window.removeEventListener('resize', again); };
+    return () => { cancelAnimationFrame(frame); sizes.disconnect(); drawn.disconnect(); window.removeEventListener('resize', again); within.removeEventListener('scroll', read, true); };
   }, [here, place, way]);
 }

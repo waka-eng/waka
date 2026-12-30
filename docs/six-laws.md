@@ -5750,6 +5750,23 @@ failed half way had still used one of the hour's fifty.
 **Held by** `signup-admission.db` and `signup-way-on`. **Look next** at every other place that says "later" without
 saying how much later.
 
+### Law 5, again: a rule that named a child, and words one box further in (2026-12-30)
+
+At 320 wide with the text at 200%, an early guess ran out of its bubble over WAKA, "대답하기" lay on the faces, and the
+dots could not be pressed, so nothing behind the first line was reached. **The class: the rule that keeps words in the
+bubble named the sentences directly in it, and seven kinds had theirs in a box of their own.** All 31 kinds were put in
+the bubble at five sizes, three text sizes and two languages. Even at the usual size, a press of "대답하기" was a press
+of the face behind it.
+
+- **Wherever a sentence is in a bubble, it scrolls there**, and its foot fades while there is more to read. A label
+  with two things under it scrolls them as one.
+- **What is under WAKA is measured, not known.** The faces, and the answers on as many rows as they take, are clear of
+  the bar. The way on stands under the faces' words; on a short phone the faces go without them.
+- **On its side**, the bubble ends over what is under it.
+- **The Principles line is not there until they go up to it.** On a very short page its foot was behind the top of home.
+
+**Held by** `bubble-holds-its-words`. **Look next** at a page or a sheet whose words are in a box with a set height.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
