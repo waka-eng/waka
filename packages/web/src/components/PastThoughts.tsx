@@ -77,7 +77,7 @@ export function PastThoughts({ past, now: standing, cards, locale, gesture = nul
         {state === 'failed' ? <p className="waka-past-says" role="status">{say(thoughts.length ? 'worldCouldntLoadRest' : 'worldDaysFail')}<button type="button" className="waka-line-aside" onClick={older}>{say('worldRetry')}</button></p>
           : state === 'reading' || !thoughts.length && state === 'none' ? <p className="waka-past-says" role="status"><span className="chat-thinking-dots" aria-hidden="true"><i /><i /><i /></span><span className="sr-only">{say('worldSourceChecking')}</span></p> : null}
         <ol className="waka-past-all" ref={all}>{downward.map((one, at) => {
-          const moved = cards(one.movedBy).map((card, index) => ({ ...card, lit: undefined, talk: one.movedBy[index]!.talk })), now = Boolean(stands) && at === downward.length - 1, felt = feltAt(one), as = felt && saidAs(felt.kind, felt.to);
+          const moved = cards(one.movedBy).map((card, index) => ({ ...card, talk: one.movedBy[index]!.talk })), now = Boolean(stands) && at === downward.length - 1, felt = feltAt(one), as = felt && saidAs(felt.kind, felt.to);
           return <li key={now ? 'now' : one.id} className="waka-past-one" data-apart={!one.follows && at > 0 ? '' : undefined} data-now={now ? '' : undefined}>
             {one.follows ? moved.length ? <>{stem(true)}<ul className="waka-past-moved" aria-label={say('pastBetween')}>{eachOnce(moved).map(save => <li key={save.id}>
               <button type="button" className="waka-line-from" data-ground-save={save.id} onClick={() => onSave(save.id)}>

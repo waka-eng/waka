@@ -378,8 +378,7 @@ export type SaveLink = { save: CloseSave; why: string | null; keptPromise?: true
     `pending`, `link` is the first candidate with `why: null`: the pair can be
     drawn before the line exists. `ready` may then name a DIFFERENT earlier
     save (the one the line is about), so compare `link.save.id`.
-    `own.words` is the new save as the server shows it: the string
-    `link.save.ownLit` and each candidate's `ownLit` index. */
+    `own.words` is the new save as the server shows it. */
 export type SaveReaction = { phase: "pending"; /** No line came. It is saved, and waits only to hear whether WAKA leaves it alone. */ saved?: true; /** Not within the time anyone waits: it is said another time they are home (2026-12-29). */ later?: true; /** One of their first few: it is being looked at with the ones before (2026-12-29). Never which. */ comparing?: true; candidates?: CloseSave[]; link?: SaveLink | null; own?: OwnShown }
   | { phase: "none"; /** Words of not wanting to live, said plainly: the way to somebody who answers, and nothing else. `now`: something was just done. */ help?: "any" | "now"; /** Nothing they saved after it says so: its page shows the way too. */ last?: true; /** Nothing of theirs is said back over it, and it never says why; home may have to be asked about (`lib/still-days`). */ still?: true; outcome?: SaveMomentOutcome | null; link?: SaveLink | null; own?: OwnShown }
   | { phase: "ready"; /** What the line does, in its writer's own word (`line-answers`). */ does?: string; outcome?: SaveMomentOutcome | null; link?: SaveLink | null; /** WAKA's own thought about this save, when no earlier save carries a line (2026-12-28). */ thought?: string; /** What they might ask next after WAKA's own line, written with it. */ asks?: string[]; ask?: SaveReactionAsk | null; own?: OwnShown;
@@ -395,18 +394,7 @@ export async function fetchSaveReaction(id: string, options: ProfileScoped = {},
 
 /** The person's own earlier saves this one is close to: what its line cited,
     then the nearest by meaning, a few at most (founder, 2026-12-26). */
-/** WHAT MAY BE LIT (the API's `lib/shared-words.ts`, lead 2026-12-27): a
-    span of the string it is served for, as JavaScript string indices, half
-    open, so `shown.slice(start, end) === text`. `text` rides along: when the
-    string on screen is not the one served (clipped, edited since), that
-    equality fails and NOTHING is lit; never search for it or light a near
-    match. A span never splits an emoji or a combined character. */
-export type LitSpan = { start: number; end: number; text: string };
-/** What a span rests on: the person's own quoted words stored for the save
-    ('quote'), the words the stored why-line names in both saves ('line'), or
-    content words both saves hold, found by code ('overlap'). */
-export type LitSource = "quote" | "line" | "overlap";
-/** The save the others are shown beside, in the words `ownLit` indexes. */
+/** The save the others are shown beside, in the words shown for it. */
 export type OwnShown = { words: string };
 /** An earlier save as the save it is, with all its card needs: no second
     request. `kind`: 'note' when the person typed words; else its picture
@@ -415,22 +403,18 @@ export type OwnShown = { words: string };
     picture or its description; the link's title; the transcript), and
     `wordsAre` whose: the person's ('own'), words really in what they saved
     ('read'), or a machine's description of a wordless picture ('scene').
-    `lit` are spans of `words`; `ownLit` spans of the response's `own.words`
-    (the save this one is shown beside). Both present or both absent: a pair
-    with no real basis in the words shown has nothing lit. All optional so an
-    older server reads as "nothing lit, a plain card". */
+    All optional so an older server reads as a plain card. */
 export type CloseSave = { id: string; words: string; photoId: string | null; savedAt: string;
-  kind?: "note" | "image" | "link" | "audio" | "file"; wordsAre?: "own" | "read" | "scene"; link?: { title: string | null; host: string | null };
-  lit?: LitSpan[]; ownLit?: LitSpan[]; litFrom?: LitSource };
+  kind?: "note" | "image" | "link" | "audio" | "file"; wordsAre?: "own" | "read" | "scene"; link?: { title: string | null; host: string | null } };
 /** GET /inspirations/:id/close as it is served: the saves, and the opened
-    save in the words their `ownLit` spans index (absent with no saves). */
+    save in the words shown for it (absent with no saves). */
 export type CloseSavesBeside = { saves: CloseSave[]; own?: OwnShown };
 export async function fetchCloseSaves(id: string, options: ProfileScoped = {}, signal?: AbortSignal): Promise<CloseSave[]> {
   return (await getJson<{ saves: CloseSave[] }>(apiPath(`/inspirations/${encodeURIComponent(id)}/close${options.profile ? `?profile=${encodeURIComponent(options.profile)}` : ''}`), "Failed to read what this is close to", signal)).saves ?? [];
 }
 /** GET /inspirations/:id/beside: the others WAKA has already written about
-    together with this one, one after another. `id` is whose line it is;
-    `save.ownLit` indexes `own.words`. A server from before it answers 404. */
+    together with this one, one after another. `id` is whose line it is.
+    A server from before it answers 404. */
 export type Beside = { id: string; save: CloseSave; why: string; asks: string[] | null };
 export type BesideOwn = { own: OwnShown | null; beside: Beside[] };
 export async function fetchBeside(id: string, options: ProfileScoped = {}, signal?: AbortSignal): Promise<BesideOwn> {

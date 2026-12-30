@@ -377,20 +377,17 @@
 .onb .onb-entry-bubble { position: relative; width: max-content; max-width: min(300px, 100%); }
 .onb .onb-say-note { margin: var(--sp-2) 0 0; color: #5b5549; }
 /* THE HELLO'S EXAMPLE (2026-12-28): two saves on the night, in plain words, and
-   the sentence they made in the bubble under them; the light is a line page's
-   (`.waka-lit`, claims.css). The bubble keeps its floor, so the creature stands
+   the sentence they made in the bubble under them. The bubble keeps its floor, so the creature stands
    where it does on every page; only where the words need more room than there
    is over it (a short phone, large text) does it stand lower. */
 .onb-shown { margin-bottom: var(--sp-32); text-align: center; }
 .onb-shown > p { margin: 0 0 var(--sp-12); color: var(--ink-soft); font-size: var(--t-page-body); line-height: 1.4; }
 .onb-shown > ul { display: grid; justify-items: center; margin: 0; padding: 0; list-style: none; }
-.onb-shown .jar-char-bubble-close-to-words.jar-char-bubble-close-to-words { display: block; overflow: visible; white-space: normal; color: var(--ink-soft); font-size: var(--t-page-body); line-height: 1.5; text-wrap: balance; }
-.onb-shown .waka-lit { white-space: nowrap; }
-/* First one, then the other, then the light between them and the word they share, then what joins them. */
+.onb-shown .jar-char-bubble-close-to-words.jar-char-bubble-close-to-words { display: block; overflow: visible; white-space: normal; color: var(--ink); font-size: var(--t-page-body); line-height: 1.5; text-wrap: balance; }
+/* First one, then the other, then the light between them, then what joins them. */
 .onb-shown[data-tells] > ul > li { animation: jar-bubble-arrive 500ms 250ms var(--ease-settle) backwards; }
 .onb-shown[data-tells] > ul > li:last-child { animation-delay: 900ms; }
 .onb-shown[data-tells] > ul > .waka-line-light { animation: waka-line-comes 700ms 1300ms var(--ease) backwards; }
-.onb-shown[data-tells] .waka-lit { animation: waka-line-lights 600ms 1500ms var(--ease) backwards; }
 .onb .onb-shown[data-tells] + .onb-entry-bubble { animation: jar-bubble-arrive 500ms 1900ms var(--ease-settle) backwards; }
 /* MEASURED at 390x664 and 320x568: with the light at its full size WAKA stood 24px
    lower than on the next page and the short one scrolled by 6. It takes its room

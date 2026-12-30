@@ -69,12 +69,12 @@ describe.each<Locale>(['ko-KR', 'en-US'])('what answered it, on home (%s)', loca
     expect($('.jar-char-bubble')!.textContent, 'nothing of the inspiration or the question on home').not.toContain(ASKED.question);
     expect($('.jar-char-bubble [data-ground-save]')).toBeNull();
   });
-  it('opens the question with its month, what answered it with those words lit, the sentence, and the next question', async () => {
+  it('opens the question with its month, what answered it, the sentence, and the next question', async () => {
     await open(locale); await dot(1); await pressed(S.opens);
     const column = [...page()!.querySelectorAll('.waka-line-asked,.waka-line-from,.waka-line-said')].map(node => node.classList[0]);
     expect(column).toEqual(['waka-line-said', 'waka-line-asked', 'waka-line-from']);
     expect($('.waka-line-asked')!.textContent).toBe(S.then + ASKED.question);
-    expect($('.waka-line-from')!.dataset.groundSave).toBe('sign'); expect($('.waka-line-from .waka-lit')!.textContent).toBe(ASKED.span);
+    expect($('.waka-line-from')!.dataset.groundSave).toBe('sign'); expect($('.waka-line-from')!.textContent).toContain(ASKED.span);
     expect($('.waka-line-said')!.textContent).toBe(ASKED.sentence); expect($('.waka-line-ask')!.textContent).toBe(ASKED.next);
   });
 });

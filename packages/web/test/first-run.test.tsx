@@ -43,7 +43,7 @@ beforeEach(() => {
 });
 afterEach(() => { act(() => root.unmount()); host.remove(); vi.restoreAllMocks(); });
 
-it.each(["ko-KR", "en-US"] as const)("shows, before any press, two examples whose shared words are lit, then what joins them: %s", async (locale) => {
+it.each(["ko-KR", "en-US"] as const)("shows, before any press, two examples, then what joins them: %s", async (locale) => {
   const catalogue = (locale === "ko-KR" ? ko : en) as Record<string, string>;
   await act(async () => root.render(<OnboardingIntro locale={locale} onDone={() => undefined} welcome={{ onLocale: () => undefined, onSignIn: () => undefined }} />));
   const shown = host.querySelector(".onb-shown")!;
@@ -52,8 +52,8 @@ it.each(["ko-KR", "en-US"] as const)("shows, before any press, two examples whos
   /* said to be an example, and read as one */
   expect(shown.querySelector("ul")!.getAttribute("aria-labelledby")).toBe(shown.querySelector("p")!.id);
   expect(shown.querySelector("p")!.textContent).toBe(catalogue.onboardingShownOf);
-  expect([...shown.querySelectorAll("li:not([aria-hidden])")].map((one) => one.textContent)).toEqual([catalogue.onboardingShownFirst, catalogue.onboardingShownSecond].map((words) => words!.replace(/[[\]]/gu, "")));
-  expect([...shown.querySelectorAll("li mark.waka-lit")].map((lit) => lit.textContent), "a shared word is not lit in both").toEqual(Array(2).fill(locale === "ko-KR" ? "사람" : "talk to"));
+  expect([...shown.querySelectorAll("li:not([aria-hidden])")].map((one) => one.textContent)).toEqual([catalogue.onboardingShownFirst, catalogue.onboardingShownSecond]);
+  expect(shown.querySelector("mark"), "a word of theirs is lit").toBeNull();
   expect(shown.querySelector("button, a, input"), "an example can be pressed").toBeNull();
 });
 

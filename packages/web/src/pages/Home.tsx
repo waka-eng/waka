@@ -33,7 +33,6 @@ import { askBeyond } from '../lib/same-thought';
 import { useNetworkGone } from '../lib/use-network-gone';
 import type { GroundSaveCard } from '../components/GroundSaves';
 import { PublicWord } from '../components/PublicChoice';
-import { anyLit } from '../lib/lit-words';
 import { otherWords } from '../lib/other-words';
 import { fetchInspiration } from '../lib/api/inspirations';
 import { correctAsked, leftPrinciple, markAskedSaid, type ApiAsked } from '../lib/api/top-of-mind';
@@ -9530,14 +9529,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
     return { id: save.inspirationId, photoId: picture?.id ?? null,
       words: own || picture?.line || (picture ? '' : calledBy(save.attachments)), ...(own ? { theirs: true as const } : {}), ...(save.preview.trim() || picture ? {} : { kind: save.attachments[0]?.type }) };
   });
-  /* ON ITS PAGE EACH IS WHOLE, WITH THE SHARED WORDS LIT (founder, 2026-12-27).
-     The server's spans index the save's `preview`, so a save that carries any
-     is shown by its preview and the spans go with it. */
+  /* ON ITS PAGE EACH IS WHOLE (founder, 2026-12-27), never only what was quoted from it: a quote stops mid sentence. */
   const pageSaves = (saves: Entry['groundSaves']): GroundSaveCard[] => groundCards(saves).map((card, at) => {
-    const save = saves![at]!, lit = anyLit(save.preview, save.lit);
-    /* The lit spans index `preview`, so the address beside their words is only cut from its end. */
-    const bare = besideAddress(save.preview), whole = save.preview.startsWith(bare) ? bare : save.preview;
-    return { ...card, words: lit ? whole : card.photoId ? card.words : (save.quote || (save.preview.trim() && inspirationPreview(save.preview, save.attachments))).trim() || card.words, savedAt: save.savedAt, ...(lit ? { lit: save.lit } : {}) };
+    const save = saves![at]!, whole = save.preview.trim() ? inspirationPreview(besideAddress(save.preview), save.attachments).trim() : '';
+    return { ...card, words: whole || save.quote?.trim() || card.words, near: save.quote, savedAt: save.savedAt };
   });
   /* The held line may be older than what was last read: the chat on it is asked of the newest read. */
   const chatOnEntryNow = (entry: Entry) => chatOnSubject(storageScope?.profileId, entry.body, notes?.find(row => row.body === entry.body)?.chatId ?? entry.chatId);
@@ -9962,10 +9957,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
   };
   /** The old question, what they saved since, and what the one says of the other. */
   const monthsLine = (told: ApiAsked): LineContent => {
-    const at = told.save.words.indexOf(told.span), about = `asked:${told.id}`, chat = chatOnSubject(storageScope?.profileId, told.save.id);
+    const about = `asked:${told.id}`, chat = chatOnSubject(storageScope?.profileId, told.save.id);
     return { id: told.id, of: formatMessage(locale, 'worldAskedIn', { month: monthName(Date.parse(told.askedAt), locale) }), line: told.closer ?? told.sentence, old: told.closer ? told.sentence : undefined,
       asked: { when: formatMessage(locale, 'worldAskedThen', { month: monthName(Date.parse(told.askedAt), locale) }), question: told.question },
-      saves: [{ ...told.save, lit: at < 0 ? undefined : [{ start: at, end: at + told.span.length, text: told.span }] }],
+      saves: [{ ...told.save, near: told.span }],
       ask: offline || told.closer ? undefined : chat ? goOn(chat) : askUnder(told.sentence, told.next ? [told.next] : null, next => chatOn({ ask: told.sentence, turn: true, quote: told.save.words, inspirationId: told.save.id, say: next,
         selection: { locale, text: told.sentence, source: { kind: 'inspiration', id: told.save.id, asked: true } } })),
       share: offline ? undefined : sendHome, acts: offline || told.closer ? [] : [{ first: true, label: say('worldReadingNotQuite'), run: backHomeTo(() => { setCharSay('');
@@ -10008,7 +10003,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     if (!next) return page;
     return { ...page, beside: () => {
       const about: OpeningSelection = { locale, text: next.id === own.id ? own.words : next.save.words, source: { kind: 'inspiration', id: next.id, reaction: true } };
-      const beside: LineContent = { id: next.id, of: say('kindTwo'), line: next.why, saidOf: next.why, saves: [next.save, { ...own, lit: next.save.ownLit }],
+      const beside: LineContent = { id: next.id, of: say('kindTwo'), line: next.why, saidOf: next.why, saves: [next.save, own],
         ask: askUnder(next.why, next.asks, said => chatOn({ ask: next.why, turn: true, quote: about.text, inspirationId: next.id, asks: next.asks ?? undefined, say: said, selection: about }), about),
         ...(page.aside ? { aside: { label: page.aside.label, run: () => setThingShare({ kind: 'pair', saves: [own as CloseSave, next.save] }) } } : {}) };
       besideLines.current.set(next.id, { root, page: withBeside(beside, own, root, rest) });
@@ -10021,7 +10016,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     const id = visibleInspiration.id, own = visibleInspiration.own.trim(), words = keptLink.own ?? inspirationPreview(own, visibleInspiration.attachments),
       said = keptReaction;
     const about: OpeningSelection = { locale, text: own, source: { kind: 'inspiration', id, reaction: true } };
-    const mine: GroundSaveCard = { id, words, ...(own ? { theirs: true as const } : {}), photoId: keptImageId, lit: keptLink.save.ownLit, savedAt: new Date().toISOString() };
+    const mine: GroundSaveCard = { id, words, ...(own ? { theirs: true as const } : {}), photoId: keptImageId, savedAt: new Date().toISOString() };
     return withBeside({ id, of: say('kindTwo'), line: said, saves: inOrder([{ ...keptLink.save }, ...(words || keptImageId ? [mine] : [])]),
       saidOf: keptLink.why,
       ask: askUnder(said, keptAsks, next => chatOn({ ask: said, turn: true, quote: own, inspirationId: id, asks: keptAsks, say: next, selection: about }), about) }, mine);
@@ -10030,7 +10025,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     if (!pairGame?.picked) return null;
     const { own, pair, asks } = pairGame.pair;
     const about: OpeningSelection = { locale, text: own.words, source: { kind: 'inspiration', id: own.id, reaction: true } };
-    return withBeside({ id: own.id, of: say('kindPair'), line: pair.why, saves: inOrder([{ ...own, lit: pair.save.ownLit }, pair.save]), saidOf: pair.why,
+    return withBeside({ id: own.id, of: say('kindPair'), line: pair.why, saves: inOrder([own, pair.save]), saidOf: pair.why,
       ask: askUnder(pair.why, asks, next => chatOn({ ask: pair.why, turn: true, quote: own.words, inspirationId: own.id, asks: asks ?? undefined, say: next, selection: about }), about),
       aside: { label: say('pairAskFriend'), run: () => setThingShare({ kind: 'pair', saves: [own, pair.save] }) } }, own);
   };

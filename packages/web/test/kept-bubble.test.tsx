@@ -693,13 +693,10 @@ it('says what it is looking for while it goes through earlier saves, and ends in
 });
 
 /* TWO SAVES MEET (founder meeting, 2026-12-28: "저장하자마자 … 이거랑 이거랑
-   이런 연결점이 있어요"): both stand on the page the sentence opens, the words
-   the server says they share lit in each, and a span that is not there lights
-   nothing. */
-it('stands the new save with the earlier one on its page, the words they share lit in both, and opens either', async () => {
-  const word = (text: string, of: string) => ({ start: of.indexOf(text), end: of.indexOf(text) + text.length, text });
-  const own = 'Glued the chair by the quiet window.', shared = 'quiet';
-  const save = { ...EARLIER, words: 'A quiet lake.', lit: [word(shared, 'A quiet lake.'), { start: 0, end: 4, text: 'lake' }], ownLit: [word(shared, own)] };
+   이런 연결점이 있어요"): both stand on the page the sentence opens. */
+it('stands the new save with the earlier one on its page, and opens either', async () => {
+  const own = 'Glued the chair by the quiet window.';
+  const save = { ...EARLIER, words: 'A quiet lake.' };
   vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'ready', outcome: 'link_with_why', own: { words: own }, link: { save, why: REACTION }, ask: null });
   world = await mountWorld(FACTS, { routerTools: <Address /> }); await settle();
   await saveWords(own);
@@ -707,7 +704,6 @@ it('stands the new save with the earlier one on its page, the words they share l
   bare(); await openPage();
   const cards = [...page()!.querySelectorAll<HTMLButtonElement>('.waka-line-from')];
   expect(cards.map(one => one.dataset.groundSave)).toEqual(['kept', 'new-save']);
-  expect(cards.map(one => [...one.querySelectorAll('.waka-lit')].map(mark => mark.textContent))).toEqual([[shared], [shared]]);
   expect(page()!.querySelectorAll('.waka-line-from')).toHaveLength(2);
   expect(page()!.querySelector('.waka-line-said')?.textContent).toBe(REACTION);
   /* the moment passes on home while its page is being read; the page stays as it was opened */

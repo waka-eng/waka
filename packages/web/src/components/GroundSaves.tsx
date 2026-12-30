@@ -1,7 +1,6 @@
 import { SavedPhoto } from './SavedPhoto';
 import { formatMessage, t, type SupportedLocale } from '../lib/locales';
 import { dateWords } from '../lib/words';
-import type { LitSpan } from '../lib/lit-words';
 import { SaveWords } from './SaveWords';
 import { textLang } from '../lib/text-lang';
 
@@ -11,9 +10,8 @@ export interface GroundSaveCard {
   /** The save's own words (their quoted span, else its first line); empty for a picture with none. */
   words: string;
   photoId?: string | null;
-  /** The words this save shares with the one beside it, as spans of `words`
-      (`lib/lit-words.ts`). Lit only where they stand exactly. */
-  lit?: readonly LitSpan[];
+  /** The words of it a line came from: where there is no room for all of it, it begins there (`lib/starts-near.ts`). */
+  near?: string | null;
   /** `words` are the person's own, though it has a picture: both are shown. */
   theirs?: true;
   /** The same, as the server says it of a pair (`CloseSave`). */
