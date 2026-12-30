@@ -1525,6 +1525,7 @@
   "adminExtractUndoReplace": "바꾸기 되돌리기",
   "adminExtractReplacedHint": "이전 카드를 새 카드로 바꿨어요.",
   "adminExtractTooShort": "뽑을 내용이 너무 짧아요. 조금 더 길게 넣어 주세요.",
+  "adminExtractTiroTooShort": "이 녹음은 카드로 만들기엔 너무 짧아요.",
   "adminExtractTooLong": "글이 너무 길어요. 한 부분씩 붙여 넣어 주세요.",
   "adminExtractUnreadable": "이 파일은 읽지 못했어요. 텍스트, 마크다운, SRT, VTT 또는 Tiro JSON 파일을 올려 주세요.",
   "adminExtractNothingFound": "이 글에서 따로 뽑을 만한 카드가 보이지 않았어요.",

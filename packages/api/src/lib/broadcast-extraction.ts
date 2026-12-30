@@ -36,7 +36,7 @@ import { mostlyKorean } from './talk-passage.js';
 
 export type { BroadcastExtractionLanguage, BroadcastExtractionModelInput, BroadcastExtractionModelResult, ExtractionPassage };
 
-export const EXTRACT_MIN_CHARS = 200;
+export const EXTRACT_MIN_CHARS = 50;
 export const EXTRACT_MAX_CHARS = 120_000;
 export const EXTRACT_MAX_FILE_BYTES = 3 * 1024 * 1024;
 export const EXTRACT_MAX_BODY_BYTES = 5 * 1024 * 1024;

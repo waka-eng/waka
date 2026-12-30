@@ -120,14 +120,14 @@ export function TalkToCards({
     tiroAbortRef.current?.abort();
   }, []);
 
-  const mapError = (error: unknown): string => {
+  const mapError = (error: unknown, fromTiro = false): string => {
     if (error instanceof ApiError) {
       if (error.status === 403 || (error.status === 404 && !error.code?.startsWith("tiro_"))) {
         onAuthError?.(error.status);
       }
       switch (error.code) {
         case "source_too_short":
-          return say("adminExtractTooShort");
+          return fromTiro ? say("adminExtractTiroTooShort") : say("adminExtractTooShort");
         case "source_too_long":
           return say("adminExtractTooLong");
         case "source_unreadable":
@@ -283,7 +283,7 @@ export function TalkToCards({
       if (controller.signal.aborted || (error instanceof Error && error.name === "AbortError")) {
         return;
       }
-      setErrorText(mapError(error));
+      setErrorText(mapError(error, source.kind === "tiro"));
     } finally {
       if (abortRef.current === controller) {
         abortRef.current = null;

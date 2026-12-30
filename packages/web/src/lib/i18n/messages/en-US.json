@@ -1525,6 +1525,7 @@
   "adminExtractUndoReplace": "Undo replace",
   "adminExtractReplacedHint": "Replaced your previous cards.",
   "adminExtractTooShort": "Add a bit more text so WAKA has enough to work with.",
+  "adminExtractTiroTooShort": "This recording is too short to turn into cards.",
   "adminExtractTooLong": "This is too long. Paste one part at a time.",
   "adminExtractUnreadable": "Couldn't read this file. Try plain text, Markdown, SRT, VTT, or a Tiro JSON export.",
   "adminExtractNothingFound": "No standalone cards stood out in this text.",
