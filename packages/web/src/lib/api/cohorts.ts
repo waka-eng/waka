@@ -225,6 +225,8 @@ export interface ApiCohortRoster {
   people: Array<{ profileId: string; name: string; organizer: boolean; joinedAt: string | null;
     consent: { version: string; locale: string | null; acceptedAt: string | null } | null; podYes: boolean; inPod: boolean }>;
   counts: { students: number; consented: number; podYes: number; inPods: number; cohortSaves: number; studentsWhoPlaced: number };
+  /** How far the program is into what WAKA may do in a month. Left out by an older server. */
+  spent?: 'half' | 'most' | 'all' | null;
 }
 
 export function readCohortRoster(groupId: string, signal?: AbortSignal): Promise<ApiCohortRoster> {

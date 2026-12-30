@@ -5733,6 +5733,17 @@ words that were there already, with no model. The same for being hurt by somebod
 the row that one of not wanting to live shows. **Held by** `care-now.db`.
 **Look next** at a phone with no network, where nothing of ours is reached: the words would have to be on it.
 
+### Law 1, again: WAKA said it was reading, and it was not (2026-12-30)
+
+At a program's ceiling nothing new is written, and home went on saying "저장한 것끼리 이어 보고 있어요" for the rest of
+the month; a chat said that answers were backed up. **The class: a line for "in a moment" shown where
+nothing is under way.** The server now says yes or no, to that person alone and never why, and the page
+says that WAKA rests, that everything is there, and that a chat is answered when it wakes, which a test
+holds. Home does not ask for more either ("가져오면 오늘 바로 읽어 볼게요"). What is written stands and comes first; in the quiet days it says only "여기 있을게요.". The organizer
+sees half, most or all of the month, as words. **Held by** `resting.db`, `cohort-spend.db`,
+`line-reactions-home`, `conversation-panel`, `cohort-console`.
+**Look next** at a saved bubble at the ceiling: it says 저장했어요 and then nothing, which is true and bare.
+
 ### Law 2, for a hall that signs up at once: a full doorway is not a locked one (2026-12-30)
 
 150 students are to open one link in one hour. Of 40 who pressed in the same second, on a database 60 ms away, 5 got
