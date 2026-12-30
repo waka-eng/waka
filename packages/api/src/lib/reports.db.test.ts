@@ -69,6 +69,12 @@ it('says when it has been hard of late, and gives nothing of it', async () => {
   const eunsu = await person(); await eunsu.save('병원 복도 의자는 왜 다 초록색일까', { daysAgo: 9 }); await eunsu.save('할아버지 장례식 끝나고 먹은 국수', { daysAgo: 20 }); await eunsu.save('반죽은 재촉하면 티가 난다');
   expect(await eunsu.look()).toMatchObject({ quiet: true, lines: [{ words: '반죽은 재촉하면 티가 난다' }] });
 });
+it('gives nothing of one judged to be left alone, though no list knows it, and goes by the lists where nobody has judged', async () => {
+  const seoi = await person(), wake = await seoi.save('그 사람 신발이 아직 현관에 있다'); await seoi.save('눈이 많이 왔다'); await seoi.save('할아버지 장례식 끝나고 먹은 국수');
+  const judge = (tender: boolean | null) => t.sql`UPDATE inspirations SET tender=${tender} WHERE id=${wake}`;
+  for (const [tender, offered] of [[null, true], [false, true], [true, false]] as const) { await judge(tender); expect((await words(seoi)).sort(), String(tender)).toEqual([...(offered ? ['그 사람 신발이 아직 현관에 있다'] : []), '눈이 많이 왔다'].sort()); }
+  expect(JSON.stringify(await seoi.look())).not.toContain('tender');
+});
 it('an agent, a key and a guest get none', async () => {
   for (const who of [await person({ type: 'agent' }), await person({ session: { keyScoped: true } }), await person({ session: { guest: true } })]) expect((await who.ask()).status).toBe(403);
 });

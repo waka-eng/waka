@@ -75,7 +75,7 @@ export interface StandingOpening extends ServedOpening { subjectHash: string; li
 /** The stored questions whose saves are all still in memory. Reads only. */
 export async function readStandingOpenings(db: Reader, profileId: string, hashes?: readonly string[]): Promise<StandingOpening[]> {
   if (hashes && !hashes.length) return [];
-  const out = (id: typeof chatOpenings.inspirationId | typeof chatOpenings.otherInspirationId) => sql`NOT EXISTS(SELECT 1 FROM inspirations i WHERE i.profile_id=${chatOpenings.profileId} AND i.id=${id} AND i.memory_excluded_at IS NOT NULL)`;
+  const out = (id: typeof chatOpenings.inspirationId | typeof chatOpenings.otherInspirationId) => sql`NOT EXISTS(SELECT 1 FROM inspirations i WHERE i.profile_id=${chatOpenings.profileId} AND i.id=${id} AND (i.memory_excluded_at IS NOT NULL OR i.tender IS TRUE))`;
   /* Questions that sound like WAKA asking them are written again, not offered. */
   return (await db.select({ id: chatOpenings.id, asks: chatOpenings.asks, subjectHash: chatOpenings.subjectHash, line: chatOpenings.line, answers: chatOpenings.answers })
     .from(chatOpenings).where(and(eq(chatOpenings.profileId, profileId), hashes ? inArray(chatOpenings.subjectHash, [...hashes]) : undefined, out(chatOpenings.inspirationId), out(chatOpenings.otherInspirationId)))).filter(row => asksAreTheirs(row.asks));
