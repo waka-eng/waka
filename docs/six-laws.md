@@ -6121,8 +6121,10 @@ came from, and not from the thing.**
 - **Each is a filled card**, which is what something saved is everywhere else. This takes back "no boxes" (2026-12-28).
 - **What was read off a picture is not shown.** The picture is a small square beside its day.
 - **With room, the two stand side by side**, level.
+- **It is the same page from the week.** Opened outside home the bubble had no colours of its own, and was dark on the
+  dark; every test was green. Found by looking (2026-12-30).
 
-**Held by** `line-page`. **Look next** at Past thoughts, which still draws what moved a thought on the bare night.
+**Held by** `line-page`, `week-said`. **Look next** at Past thoughts, which still draws what moved a thought on the bare night.
 
 ### Law 5, again: a press on a dot gave a feeling, and a line stood over the way to settings (2026-12-30)
 

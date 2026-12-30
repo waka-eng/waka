@@ -182,6 +182,9 @@ describe('the thought, what it came from, then one question', () => {
   it('leaves the light, the line down and the day of a row to the pages that still draw them', () => {
     const css = source('styles/claims.css');
     expect(css).toMatch(/\n\.waka-line-light \{ flex: none;[^}]*radial-gradient/); expect(css).toMatch(/\n\.waka-line-stem \{ flex: none; width: 1px;/);
+    /* The week opens this page outside home, where the bubble had no colours of its own. */
+    expect(css, 'the bubble is dark on the dark').toMatch(/\n\.waka-line-page \{ --jar-live: var\(--moon-warm\); --jar-deep: var\(--moon-ground\); \}/);
+    expect(css, 'an empty row stands where a day would').toMatch(/\.waka-line-from:not\(:has\(> \.waka-line-day\)\) \.waka-line-words \{ grid-area: 1 \/ 2; \}/);
     expect(css, 'a card\'s own layout reached every row').not.toMatch(/\n\.waka-line-from > \.waka-line-day \{/);
   });
 
