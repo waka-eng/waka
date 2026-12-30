@@ -52,11 +52,13 @@ import { AnalyticsNavigation } from './components/AnalyticsNavigation';
 import { startAnalytics } from './lib/analytics';
 import { installPebbles } from './lib/pebble';
 import { applyDocumentLocale, readStoredLocale } from './lib/locales';
-import { letIn, pageIsHere, useWayThrough } from './lib/front-door';
+import { firstTheInvitation, letIn, pageIsHere, useWayThrough } from './lib/front-door';
 import { dressed } from './lib/dress';
 import { standUp } from './lib/stand-up';
 import { forgetLegacyHeldStores } from './lib/onboarding-answers';
 import { installShareWorker, SHARE_IN } from './lib/share-worker';
+/* An invitation where nobody is known stands in the rules cut for it; the whole sheet leaves once it can be pressed. */
+if (window.__wakaInvited) firstTheInvitation(import("./pages/JoinCohort"));
 // The one typeface, from the app's own origin, for the web and the phone
 // build alike. These hold only @font-face rules, so they may stand before the
 // layer order below. The files' own rules follow the page: without them the
@@ -125,7 +127,8 @@ const HomePage = lazy(openHome);
 const Days = lazy(() => import("./pages/Days").then(module => ({ default: module.Days })));
 const openOnboarding = () => import("./pages/Onboarding");
 const OnboardingPage = lazy(openOnboarding);
-const JoinCohort = lazy(() => import("./pages/JoinCohort"));
+/* Not `lazy`: its rules can come before the app's (`start.ts`). Where they do not, the whole sheet came first. */
+const JoinCohort = comesAlone(() => import("./pages/JoinCohort"));
 const PeopleLink = lazy(() => import("./pages/PeopleLink"));
 const openTogether = () => import("./pages/Together");
 const Together = lazy(openTogether);
