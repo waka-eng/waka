@@ -48,7 +48,8 @@ function anchored(input: SaveReactionInput, answer: Answer): SaveReactionResult 
   }
   return { ...answer, anchor: '' };
 }
-const provider = { reactToSave: async (input: SaveReactionInput) => anchored(input, await react(input)) };
+/* The one call also says that it is nothing to leave alone (`tender.ts`), as it does of every ordinary one. */
+const provider = { reactToSave: async (input: SaveReactionInput) => ({ tender: false, ...anchored(input, await react(input)) }) };
 
 beforeAll(async () => {
   t = await createTestDatabase();
@@ -101,6 +102,7 @@ async function person(locale: 'en-US' | 'ko-KR' = 'en-US') {
 }
 async function save(profileId: string, text: string, at: string) {
   const [row] = await t.sql`INSERT INTO inspirations(profile_id,text,created_at) VALUES (${profileId},${text},${at}::timestamptz) RETURNING id`;
+  await t.sql`UPDATE inspirations SET tender=false, tender_revision=(SELECT personal_revision FROM inspiration_revisions WHERE inspiration_id=${row.id}) WHERE id=${row.id}`;
   return row.id as string;
 }
 /** Run only the reaction jobs, as the worker would right after the save. */

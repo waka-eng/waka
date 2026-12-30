@@ -65,3 +65,7 @@ export async function resolveTargetProfile(
 
   return { ok: true, profileId: target.id };
 }
+
+/** The person at their own page: not a key, an agent, or somebody looking at another's. */
+export const onTheirOwn = (session: AuthenticatedSession, profileId: string): boolean =>
+  session.profile.type === "human" && !session.keyScoped && session.profile.id === profileId;

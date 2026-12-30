@@ -5565,6 +5565,16 @@ their own words said 직접 쓴 문장 and, right under it, 직접 쓴 문장은
 quotation mark that a narrow row cut off before it closed. **The class: a line written without the line beside it.**
 **Held by** `past-thoughts`. **Look next** at pictures: one page says 다운로드 and another 이미지 다운로드.
 
+### What WAKA leaves alone, again: the phone had its own idea of pain (2026-12-30)
+
+Found by walking one line of loss, in words no list knows, through a day with a reader that says yes. It was
+left alone everywhere the server decides; but home said it back ("잘 들었어요", their words lit), asked for
+screenshots, joined it to another when the reader was down, named it under 비슷한 메모, and opened the next morning
+on 어제 "…". **The class: a place that decides from its own words, or before anybody has judged.** Each asks the
+server now, and what is not judged is not said; only where it is their first few does "잘 들었어요" stand until the
+answer comes. Nothing says why. **Held by** `save-close.db`, `inspirations-pair.db`, `last-words-home`,
+`day-one-import`, `own-words`. **Look next** at anything new that quotes them from what the phone holds.
+
 ### Every press is answered, again: a word said after ten pictures (2026-12-30)
 
 January 10's walk: two of five said something to WAKA right after ten pictures, and were answered an hour later. The
@@ -5614,6 +5624,19 @@ small screens (2026-12-29). **Held by** `bubble-spec`, `line-reactions-home`, `h
 **Look next** at the kinds with a label and no faces yet: what WAKA says of one inspiration, two that connect, a
 question from months ago and a principle. The server cannot keep a feeling about those, and a face that keeps nothing
 is not offered.
+
+### Law 12, for the press: it is answered at once, and it always ends (2026-12-30)
+
+The hello could be pressed in three seconds, and then a dim button stood for five more. Where the
+line failed it stood for good, or the same hello came back with nothing said. **The class: a press
+that has only a dimmed button to show for it.** What it opens now comes before everything else
+(the account page before the app's whole sheet, one language, then home). WAKA hops as it is
+pressed, and the lights stand where the press was. It ends in the page, in one reload that brings
+the press along, or in a sentence and Try again. A blank page is the same class with no button at
+all: a language file that hangs is waited for eight seconds, then WAKA stands in the other one,
+and with neither there is one line in both and a press. **Held by** `first-hello`, `dress`,
+`one-language`, `words-hang`, `pages-ahead`. **Look next** at every other button that only dims
+while something is fetched.
 
 ## How to use this
 

@@ -85,6 +85,17 @@ it('says of one inspiration, when it is opened, whether it may be held up for ot
   expect(await fit('복도가 길다',undefined,'Words: none\nImage: A photograph of a hospital corridor.')).toBe(false);
 });
 
+it('may be said back to them only as it was judged: the words it has now, and no (`mayRecall`)',async()=>{
+  const f=await fixture();
+  const [row]=await t.sql`INSERT INTO inspirations(profile_id,text) VALUES (${f.profileId},'할머니 방 시계가 멈춰 있었다') RETURNING id`,id=row.id as string;
+  const may=async()=>(await (await f.app.request(`/api/inspirations/${id}`)).json() as {inspiration:{mayRecall?:boolean}}).inspiration.mayRecall;
+  const judged=(as:boolean)=>t.sql`UPDATE inspirations SET tender=${as},tender_revision=(SELECT personal_revision FROM inspiration_revisions WHERE inspiration_id=${id}) WHERE id=${id}`;
+  expect(await may(),'nobody has judged it').toBe(false);
+  await judged(false);expect(await may()).toBe(true);
+  await t.sql`UPDATE inspirations SET text='할머니 방 시계를 치웠다' WHERE id=${id}`;expect(await may(),'other words now').toBe(false);
+  await judged(true);expect(await may()).toBe(false);
+});
+
 const patchText=(app:Hono<AuthEnv>,id:string,text:string)=>app.request(`/api/inspirations/${id}`,{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify({text})});
 
 it('lets a save with an attachment have its words cleared, the create rule',async()=>{

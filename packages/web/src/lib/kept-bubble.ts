@@ -58,7 +58,7 @@ export function reactionLooks(media: boolean): number[] {
     account the line is written up to an hour on, and the lights went for a minute over
     something nobody was writing. "Saved" is what is true, and it stands alone. */
 export const lookedEnough = (answer: SaveReaction, waitedMs: number) =>
-  answer.phase === 'pending' && (answer.later === true || waitedMs >= KEPT_STAY_MS && Boolean(answer.candidates?.length));
+  answer.phase === 'pending' && (answer.later === true || waitedMs >= KEPT_STAY_MS && Boolean(answer.link));
 
 /** Milliseconds left for a whisper, from when it began. `looking`: "Saved" is
     waiting for its line. */
@@ -86,7 +86,8 @@ export function bubbleStayMs(input: { kept: boolean; looking: boolean; elapsedMs
  * words closes that. "Saved" stands. Read from one answer of the
  * server:
  *
- *   null      nothing yet, or nothing known: "Saved" stands alone, no lights
+ *   null      nothing yet, or nothing known: "Saved" stands alone, no lights. So too with
+ *             `saved`: no line came, and it waits only to hear whether to leave it alone
  *   looking   what it is doing, said, and the lights: `comparing` while it has
  *             earlier inspirations to look through, and on a person's second and
  *             third, which are looked at with the ones before (2026-12-29: "I'm
@@ -111,7 +112,8 @@ export function bubbleStayMs(input: { kept: boolean; looking: boolean; elapsedMs
  *   ask       no earlier save, and the one question
  *
  * `gaveUp`: the looking outlasted the bubble's patience. It still ends in
- * the first of the saves it was looking through; with none, "Saved" stands
+ * the first of the saves it was looking through, once the server sends one as the `link`
+ * (not before both are judged, 2026-12-30); with none, "Saved" stands
  * and the thought is said once the bubble is free (`fetchUnsaidReaction`),
  * so nothing is marked as said that was not.
  *
@@ -133,9 +135,11 @@ export function savedMoment(answer: SaveReaction | null, gaveUp = false, reading
   if (!answer) return null;
   const own = answer.own ? { own: answer.own.words } : {};
   if (answer.phase === 'pending') {
+    if (answer.saved) return null;
     const [nearest] = answer.candidates ?? [];
-    if (!nearest) return gaveUp || !reading && !answer.comparing && !answer.candidates && waitedMs < CHECK_MS ? null : { kind: 'looking', at: reading ? 'reading' : answer.comparing ? 'comparing' : 'thinking' };
-    return gaveUp ? { kind: 'link', save: nearest, ...own, why: null, kept: false } : { kind: 'looking', at: 'comparing' };
+    if (gaveUp) return answer.link ? { kind: 'link', save: answer.link.save, ...own, why: null, kept: false } : null;
+    if (!nearest) return !reading && !answer.comparing && !answer.candidates && waitedMs < CHECK_MS ? null : { kind: 'looking', at: reading ? 'reading' : answer.comparing ? 'comparing' : 'thinking' };
+    return { kind: 'looking', at: 'comparing' };
   }
   if (answer.phase === 'none' && answer.help) return { kind: 'help', now: answer.help === 'now' };
   const thought = answer.phase === 'ready' && !answer.link?.why && !answer.link?.keptPromise ? answer.thought : undefined;
