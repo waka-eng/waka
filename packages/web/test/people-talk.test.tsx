@@ -102,6 +102,13 @@ it("Escape goes one step up at a time, never out of the talk from inside its pag
   const up = async () => { await act(async () => page().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }))); await settle(); };
   await open(); await press("more"); await press("leave"); await up(); expect(q("[data-people-more]")!.dataset.peopleMore).toBe("who"); await up(); expect(q("[data-people-more]")).toBeNull(); expect(closed).not.toHaveBeenCalled(); await up(); expect(closed).toHaveBeenCalledOnce();
 });
+it("a \"<\" anybody can see leaves it: as it loads, in the talk, when it is over, and from its page back to the talk", async () => {
+  const back = () => { const all = [...page().querySelectorAll<HTMLButtonElement>("button")].filter((one) => one.matches(".waka-back") && !one.closest("[aria-hidden]")); expect(all).toHaveLength(1); return all[0]!; };
+  const leave = async (times: number) => { await act(async () => back().click()); await settle(); expect(closed).toHaveBeenCalledTimes(times); };
+  await open(); await leave(1); await press("more"); await leave(1); expect(q("[data-people-more]")).toBeNull(); await leave(2);
+  chat = talk({ over: true, messages: [], asks: [] }); await act(async () => root.unmount()); root = createRoot(host); await open(); await leave(3);
+  vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {}))); await act(async () => root.unmount()); root = createRoot(host); await open(); await leave(4);
+});
 it("a message taken back goes though it is older than what the server answers with", async () => {
   chat = talk({ asks: [], older: true, messages: [said("2", "li", "둘")] }); const all = chat; await open(); const before = [said("0", "me", "지울 말"), said("1", "li", "하나")];
   const real = globalThis.fetch; vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => (path.includes("before=") ? Response.json({ chat: { ...all, older: false, messages: before } }) : real(path, init)))); await press("older"); expect(page().textContent).toContain("지울 말");
