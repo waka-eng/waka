@@ -309,6 +309,10 @@ export default $config({
       // Another reading for someone who has read all of theirs and saved nothing (docs/generation.md,
       // "A new thought from old inspirations"). OFF until the founder turns it on: nobody's act pays for it.
       WAKA_NEW_FROM_OLD: process.env.WAKA_NEW_FROM_OLD === "1" ? "1" : "0",
+      // A program for the people who come together (docs/operations/the-week-runbook.md, "The one
+      // switch"). It shows people to each other, so it is the founder's: OFF unless set to "1", and
+      // off it names nobody. Shared, because the worker writes the evening line.
+      ...(process.env.WAKA_COHORTS === "1" ? { WAKA_COHORTS: "1", WAKA_COHORT_ORGANIZERS: process.env.WAKA_COHORT_ORGANIZERS || "" } : {}),
       WAKA_MODEL_CHAT: "deepseek/deepseek-v4.1-flash-1017",
       ...(isModelProfileStage ? modelProfile : {}),
       ...(openAiApiKey ? { OPENAI_API_KEY: openAiApiKey.value } : {}),

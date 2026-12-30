@@ -95,6 +95,25 @@ it('rejects invalid privacy/destination settings without manufacturing missing c
   expect(()=>validateStageOptions({WAKA_TRUSTED_PROXY_HOPS:''})).not.toThrow();
 });
 
+/* docs/operations/the-week-runbook.md: three settings and a deploy. No default anywhere is on. */
+it('a program is turned on by three settings of the stage, and half of them stops the deploy with what is missing',async()=>{
+  const development=parse(readFileSync(resolve(root,'.github/workflows/deploy-dev.yml'),'utf8'));
+  for(const [stage,env,steps] of [['PRODUCTION',production.jobs.deploy.env,production.jobs.deploy.steps],['DEVELOPMENT',development.env,Object.values(development.jobs as any).flatMap((job:any)=>job.steps??[])]] as any[]){
+    expect(env.WAKA_COHORTS,'no default: unset is off').toBe('${{ vars.WAKA_COHORTS_'+stage+' }}');
+    const needs=steps.filter((s:any)=>/^(?:pnpm sst deploy|node scripts\/preview-production\.mjs|node scripts\/validate-stage-options\.mjs)/.test(s.run??''));
+    expect(needs.length).toBe(stage==='PRODUCTION'?3:2);
+    for(const step of needs)for(const key of ['WAKA_ADMIN_EMAILS','WAKA_COHORT_ORGANIZERS'])expect(step.env[key],step.name).toBe('${{ secrets.'+key+'_'+stage+' }}');
+  }
+  const {validateStageOptions,STAGE_OPTION_KEYS,stageEnvAdditions}=await load('stage-env-policy.mjs');
+  expect(STAGE_OPTION_KEYS).toEqual(expect.arrayContaining(['WAKA_COHORTS','WAKA_COHORT_ORGANIZERS']));
+  for(const stage of ['production','development'])expect(stageEnvAdditions(stage,{}).WAKA_COHORTS).toBe('');
+  const on={WAKA_COHORTS:'1',WAKA_COHORT_ORGANIZERS:'Runner@example.test',WAKA_ADMIN_EMAILS:'founder@example.test; runner@example.test'};
+  for(const fine of [on,{WAKA_COHORTS:''},{WAKA_COHORTS:'0'},{WAKA_COHORT_ORGANIZERS:'runner@example.test'}])expect(()=>validateStageOptions(fine)).not.toThrow();
+  for(const wrong of [{WAKA_COHORTS:'true'},{...on,WAKA_COHORT_ORGANIZERS:''},{...on,WAKA_COHORT_ORGANIZERS:'runner'},{...on,WAKA_ADMIN_EMAILS:''},{...on,WAKA_ADMIN_EMAILS:'founder@example.test'}])expect(()=>validateStageOptions(wrong)).toThrow(/WAKA_COHORT/);
+  const said=spawnSync(process.execPath,[resolve(root,'scripts/validate-stage-options.mjs')],{encoding:'utf8',env:{PATH:process.env.PATH,...on,WAKA_ADMIN_EMAILS:'founder@example.test'}});
+  expect(said.status).toBe(1);expect(said.stderr).toContain('is not in WAKA_ADMIN_EMAILS');expect(said.stdout+said.stderr).not.toContain('@');
+});
+
 it('preview has no route into any production mutation and supplies only the missing proposed secret in memory',()=>{
  const preview=production.jobs.deploy.steps.find((s:any)=>s.run==='node scripts/preview-production.mjs');
  expect(production.jobs.deploy.env.WAKA_SIGNUP_ADMISSION).toBe("${{ vars.WAKA_SIGNUP_ADMISSION_PRODUCTION || 'closed' }}");
