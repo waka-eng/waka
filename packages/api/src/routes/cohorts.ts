@@ -72,6 +72,7 @@ import {
   readOwnPlacement, takeOutOfCohort,
 } from '../lib/cohorts.js';
 import { getDb } from '../lib/db.js';
+import { cohortNotice } from '../lib/cohort-notice.js';
 import { normalizeSupportedLocale } from '../lib/locales.js';
 import { humanSessionsOnly, onlyWhoPressed, requireAuth, type AuthEnv } from '../lib/middleware.js';
 
@@ -192,7 +193,10 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
 
   routes.get('/', async (c) => {
     if (!available()) return c.json(NOT_AVAILABLE, 404);
-    return c.json({ cohorts: await listCohortsFor(getDatabase(), me(c), c.req.query('code')) });
+    const code = c.req.query('code'), cohorts = await listCohortsFor(getDatabase(), me(c), code);
+    /* asked with a link, by somebody already in: the notice too, for one an admin
+       seated who has yet to read it, and whose link has since been closed */
+    return c.json(code !== undefined && cohorts.length ? { cohorts, notice: cohortNotice(normalizeSupportedLocale(c.req.query('locale'))) } : { cohorts });
   });
 
   routes.post('/', async (c) => {

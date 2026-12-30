@@ -1325,7 +1325,9 @@ export function AdminProgramPeople({
                       <span className="waka-adm-card-meta">{formatPeople(activeCohortMeta.people)}</span>
                     ) : null}
                   </div>
-                  {cohort?.joinCode ? (
+                  {cohort?.joinCode && cohort.joinOpen === false ? (
+                    <span className="waka-adm-card-meta" data-link-closed>{say("adminPeopleJoinLinkClosed")}</span>
+                  ) : cohort?.joinCode ? (
                     <button type="button" className="waka-adm-btn" onClick={() => void copyJoinLink()}>
                       {copiedLink ? say("adminPeopleJoinLinkCopied") : say("adminPeopleCopyJoinLink")}
                     </button>

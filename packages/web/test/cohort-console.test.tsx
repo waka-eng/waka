@@ -84,6 +84,7 @@ vi.mock('../src/lib/auth-context', () => ({
 vi.mock('../src/lib/api/lists', async (importOriginal) => ({
   ...await importOriginal<typeof import('../src/lib/api/lists')>(),
   fetchCohortLists: async () => [],
+  setAdminJoinLink: async (_id: string, open: boolean) => { await fails(net.saving); return open; },
   fetchAdminCohorts: async () => [{ id: 'c-1', name: 'SNUTI 2027', timezone: 'Asia/Seoul', joinCode: 'ABCD2345', people: 1, seated: true, runs: true, talks: [] }],
 }));
 
@@ -561,4 +562,18 @@ it('puts a pasted schedule on in one go, says what it could not read, and adds n
   await settle();
   expect($('[data-pasted-talk="there"]')).not.toBeNull();
   expect($<HTMLButtonElement>('[data-act="save-schedule"]')!.disabled).toBe(true);
+});
+
+it('closes the join link and opens it again, one press each, and says when it did not', async () => {
+  await open('/cohort-console/c/c-1');
+  net.saving = 503;
+  await press('[data-act="close-link"]');
+  expect($('[data-link="open"] [role="alert"]')).not.toBeNull();
+  net.saving = 0;
+  await press('[data-act="close-link"]');
+  expect($('[data-link="closed"]')).not.toBeNull();
+  expect($('[data-link-url]')).toBeNull();
+  expect($('[data-act="copy-link"]')).toBeNull();
+  await press('[data-act="open-link"]');
+  expect($('[data-link-url]')!.textContent).toContain('/join/ABCD2345');
 });
