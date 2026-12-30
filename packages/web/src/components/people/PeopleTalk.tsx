@@ -29,7 +29,7 @@ import { usePeopleTalk } from "../../lib/people-talk";
 import { wordFor } from "../../lib/people-refused";
 import { peopleSay, type PeopleWord } from "../../lib/people-words";
 import { textLang } from "../../lib/text-lang";
-import { dayWords } from "../../lib/words";
+import { dateWords, dayWords } from "../../lib/words";
 import { usePageFollowsKeyboard } from "../../lib/use-page-follows-keyboard";
 import { ChatBar } from "../ChatBar";
 import { DialogSurface } from "../DialogSurface";
@@ -182,7 +182,7 @@ export function PeopleTalk({ id, locale, onClose, onTalk }: { id: string; locale
       {chat.plan?.state === "set" ? <Plan plan={chat.plan} locale={locale} busy={talk.busy} onSay={(what) => void talk.act(() => sayOfPeoplePlan(id, chat.plan!.id, what)).then((done) => did(done))} /> : null}
       <div ref={scroller} className="waka-people-said" data-reading={reading || pick ? "" : undefined} role="log" aria-label={name} tabIndex={0} onScroll={scrolled}>
         {chat.older ? <button type="button" className="waka-people-row" data-people-act="older" onClick={() => { up.current = scroller.current?.scrollHeight ?? null; void talk.older().catch(() => { up.current = null; setSays(say("notReached")); }); }}>{say("older")}</button> : null}
-        {turns.map((turn, at) => <div key={turn.key} className="waka-people-turn-of" data-old={at < bright ? "" : undefined}>
+        {turns.map((turn, at) => <div key={turn.key} data-old={at < bright ? "" : undefined}>
           {days && (at === 0 || dayKey(Date.parse(turns[at - 1]!.at)) !== dayKey(Date.parse(turn.at))) ? <p className="waka-people-day">{dayWords(Date.parse(turn.at), locale)}</p> : null}
           {turn.ask ? <PeopleAnswers ask={turn.ask} titled={chat.topic === turn.ask.text} me={chat.me} people={chat.people} locale={locale} /> : <Said turn={turn} locale={locale} pick={mayPick} busy={talk.busy} onPick={(message) => void chosen(message)} />}
         </div>)}
@@ -229,7 +229,7 @@ function Said({ turn, locale, pick, busy, onPick }: { turn: Turn; locale: Suppor
 /** When on one line and where under it. A time they picked has its weekday in it already, so only the date goes before it. */
 function Plan({ plan, locale, busy, onSay }: { plan: NonNullable<ApiPeopleChat["plan"]>; locale: SupportedLocale; busy: boolean; onSay: (what: "met" | "cannot") => void }): JSX.Element {
   const say = peopleSay(locale), at = plan.day ? Date.parse(`${plan.day}T12:00:00`) : plan.at ? Date.parse(plan.at) : null, where = [plan.place.text === plan.slot?.text ? null : plan.place.text, plan.label].filter(Boolean).join(", ");
-  const day = at === null ? null : plan.slot ? new Intl.DateTimeFormat(locale, { month: "short", day: "numeric" }).format(at) : dayWords(at, locale);
+  const day = at === null ? null : plan.slot ? dateWords(at, Date.now(), locale) : dayWords(at, locale);
   return <div className="waka-people-plan" data-people-plan><p>{[day, plan.slot?.text].filter(Boolean).join(locale === "ko-KR" ? " " : ", ")}{where ? <small>{where}</small> : null}</p>
     <span><button type="button" className="waka-people-row" data-people-act="met" disabled={busy} onClick={() => onSay("met")}>{say("planMet")}</button><button type="button" className="waka-people-row" data-people-act="cannot" disabled={busy} onClick={() => onSay("cannot")}>{say("planCannot")}</button></span></div>;
 }
