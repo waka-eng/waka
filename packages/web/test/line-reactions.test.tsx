@@ -164,13 +164,27 @@ describe('what is pressed', () => {
     expect(host.textContent).toBe('설레나잖아해볼래글쎄아니야');
     five[2]!.click(); expect(onFeel).toHaveBeenCalledWith('try');
   });
-  it('the one that stands is pressed, takes itself back, and any other takes its place; offline none can be', async () => {
-    const onFeel = vi.fn(); await act(async () => root.render(<FeelFive felt="moved" locale="en-US" words onFeel={onFeel} />));
-    const [moved, me] = [...host.querySelectorAll('button')];
-    expect(moved!.getAttribute('aria-pressed')).toBe('true'); expect(me!.getAttribute('aria-pressed')).toBe('false'); expect(host.textContent, 'WAKA\'s line stands where the words were').toBe('');
-    moved!.click(); expect(onFeel).toHaveBeenLastCalledWith(null); me!.click(); expect(onFeel).toHaveBeenLastCalledWith('me');
-    await act(async () => root.render(<FeelFive felt="moved" locale="en-US" unheard onFeel={onFeel} />));
-    expect([...host.querySelectorAll('button')].every(node => node.disabled)).toBe(true);
+  it('one felt before today stands at the corner with no five; pressed there it is taken back; offline neither can be pressed', async () => {
+    const onFeel = vi.fn(); const draw = (felt: 'moved' | null, unheard = false) => act(async () => root.render(<><div><span className="jar-char-bubble-body">A.</span></div><div className="waka-under"><FeelFive of="A." felt={felt} locale="en-US" words unheard={unheard} onFeel={onFeel} /></div></>));
+    const buttons = () => [...host.querySelectorAll('button')];
+    await draw('moved');
+    expect(buttons().map(node => [node.className, node.closest('.jar-char-bubble-body') !== null, node.getAttribute('aria-label')])).toEqual([['waka-felt', true, expect.stringContaining('Love it')]]);
+    buttons()[0]!.click(); expect(onFeel).toHaveBeenLastCalledWith(null);
+    await draw('moved', true); expect(buttons().every(node => node.disabled)).toBe(true);
+    await draw(null); expect(buttons()).toHaveLength(5);
+    await draw(null, true); expect(buttons().every(node => node.disabled)).toBe(true);
+  });
+  /* "it feels so static and not feel like this reaction is tied to this specific … thought" (founder, 2026-12-30) */
+  it('the five go back in before the next thought’s come out, and go when nothing said can be felt', async () => {
+    vi.useFakeTimers();
+    try {
+      const draw = (of: string | null) => act(async () => root.render(<FeelFive of={of} locale="en-US" onFeel={() => undefined} />));
+      const five = () => [...host.querySelectorAll<HTMLButtonElement>('.waka-feel-one')], leaving = () => host.querySelector<HTMLElement>('.waka-feel')?.dataset.in !== undefined;
+      await draw('A.'); const first = five()[0]; expect(first).toBeDefined(); expect(leaving()).toBe(false);
+      await draw('B.'); expect(five()[0], 'swapped without going in').toBe(first); expect(leaving()).toBe(true); expect(first!.disabled, 'a press would be of the thought that left').toBe(true);
+      await act(async () => vi.advanceTimersByTime(300)); expect(five()).toHaveLength(5); expect(five()[0]).not.toBe(first); expect(leaving()).toBe(false);
+      await draw(null); expect(leaving()).toBe(true); await act(async () => vi.advanceTimersByTime(300)); expect(five()).toHaveLength(0);
+    } finally { vi.useRealTimers(); }
   });
   it('the body answers each at the press, as it answers the yes, the later or the no it equals', () => {
     const felt: string[] = [], away = onWakaFeels(feeling => felt.push(feeling));
@@ -178,6 +192,6 @@ describe('what is pressed', () => {
     expect(Object.fromEntries(LINE_REACTIONS.map((kind, at) => [kind, felt[at]]))).toEqual({ moved: 'yes', me: 'yes', try: 'yes', think: 'later', no: 'no' });
   });
   it('the plain picture of home holds none of them', () => {
-    expect(readFileSync(resolve(import.meta.dirname, '../src/styles/claims.css'), 'utf8')).toContain('.jar[data-picture] .waka-under { opacity: 0; visibility: hidden;');
+    expect(readFileSync(resolve(import.meta.dirname, '../src/styles/claims.css'), 'utf8')).toContain('.jar[data-picture] :is(.waka-under, .waka-felt) { opacity: 0; visibility: hidden;');
   });
 });
