@@ -401,3 +401,25 @@ it('Words on home opens the page they are brought in on', async () => {
   await act(async () => act_('Words')!.click()); await settle();
   expect(inSettings('textarea')).not.toBeNull();
 });
+
+/* REHEARSED AS JANUARY 10 (2026-12-30): ten pictures chosen while WAKA's line
+   about the first one stood. The three lights had no bubble to be in, so
+   nothing answered the press at all. */
+it('says over the bar that pictures are coming in, and that they are saved, where a line stands in the bubble', async () => {
+  let go!: () => void; const held = new Promise<void>(done => { go = done; });
+  vi.mocked(uploadToPresignedUrl).mockImplementation(async (url: string) => { if (!url.endsWith('first.png')) await held; });
+  world = await mountWorld(FACTS); await settle();
+  await pick('photos', [photo('first.png')]); await settle(400);
+  expect(bubble(), 'the first one was not answered').toContain('I’ll put it in here.');
+  await pick('photos', [photo('a.png'), photo('b.png'), photo('c.png')]);
+  await settle();
+  expect(bubble(), 'two places said it').not.toContain('Bringing them in');
+  expect(notice(), 'nothing said the pictures were on their way').toBe('Bringing them in…');
+  await act(async () => { go(); }); await settle(300);
+  expect(vi.mocked(createInspiration)).toHaveBeenCalledTimes(4);
+  expect(notice(), 'nothing said they are saved').toBe('Saved');
+  expect(notice(), 'a count reached the page').not.toMatch(/\d/);
+  expect(world.container.querySelector('.waka-home-bar-notice-close'), 'a passing word asks to be closed').toBeNull();
+  await settle(700);
+  expect(notice(), 'it stayed').toBe('');
+});

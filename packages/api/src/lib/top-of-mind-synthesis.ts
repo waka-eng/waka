@@ -79,7 +79,11 @@ import {
   type TopOfMindRecentFeedback,
 } from "./model-provider.js";
 import { acquireTopOfMindArtifactLock } from "./top-of-mind-family-lock.js";
-import { loadSaveMaterials, renderSaveMaterial, saveSourceTexts, type SaveMaterial } from './save-material.js';
+import { renderSaveMaterial, saveSourceTexts, type SaveMaterial } from './save-material.js';
+import { keepLeftAlone, numbered, shownInFull, unjudgedOf } from './tender-in-reading.js';
+import { TENDER_RULE } from './tender-words.js';
+import { groundNotTender, loadLiftable, notTender } from './tender.js';
+import { saysTender } from './tender-words.js';
 import { citeDistantGroups, DISTANT_GROUP_LIMIT, loadDistantPool, selectDistantGroups, type CitedDistantGroup } from './distant-pairs.js';
 import { boardDistinctness, countSittings, distinctReadingOrigins, readingFeedback, readingOccasions, readingQualityIssue, readingSourceFingerprint, reviewReadingEntries, type TopOfMindQualityContext } from './top-of-mind-quality.js';
 import { changeAngleRuns, ReadingCallBudget, readingLeadKey, writeReading, type WrittenReading } from './top-of-mind-harness.js';
@@ -482,7 +486,7 @@ async function selectSignals(
   readingBoundary:Date|undefined,
   refusedSignalIds: ReadonlySet<string> = new Set(),
 ): Promise<SelectionOutcome> {
-  const rows = await db
+  const readable = await db
     .select({
       id: signals.id,
       statement: signals.statement,
@@ -503,6 +507,8 @@ async function selectSignals(
     )
     .orderBy(desc(signals.confidence), desc(signals.lastEvidenceAt));
 
+  /* A pattern that says one of the things WAKA leaves alone is not read from. */
+  const rows = readable.filter(row => !saysTender(row.statement));
   if (rows.length === 0) return { signals: [], evidence: new Map(), provisional: false, contested:new Map(), vectors: { basis: 'raw', byId: new Map() }, redundant: 0 };
 
   const {witnesses:evidenceBySignal}=await loadSignalEvidence(db,profileId,rows.map(row=>row.id));
@@ -702,8 +708,10 @@ async function loadReadingQualityContext(db: WakaTx, profileId: string,
   const sourceTexts = new Map<string, string[]>();
   if (!ids.length) return { locale, signalOrigins, sourceTexts, materials: new Map() };
   // One read of the saves serves the writer, the judge and the reviewer:
-  // the same owned, memory-included rows the checks fingerprint.
-  const materials = await loadSaveMaterials(db, profileId, ids);
+  // the same owned, memory-included rows the checks fingerprint. One WAKA
+  // leaves alone (`tender.ts`) is not among them, nor is it an origin here.
+  const materials = await loadLiftable(db, profileId, ids);
+  for (const [id, origins] of signalOrigins) signalOrigins.set(id, origins.filter(origin => materials.has(origin)));
   for (const [id, material] of materials) sourceTexts.set(id, saveSourceTexts(material));
   return { locale, signalOrigins, sourceTexts, materials };
 }
@@ -1480,6 +1488,7 @@ async function loadRecentFeedback(
       and(eq(feedback.targetType, "top_of_mind_entry"), sql`EXISTS (SELECT 1 FROM top_of_mind_entries
         JOIN top_of_minds fm ON fm.id = top_of_mind_entries.top_of_mind_id
         WHERE top_of_mind_entries.id = ${feedback.targetId} AND fm.profile_id = ${profileId}::uuid
+          AND ${groundNotTender(profileId, sql`top_of_mind_entries.ground_save_ids`)}
           AND ${personalEntryReadable(profileId)})`),
     )))
     .orderBy(desc(feedback.createdAt))
@@ -1638,9 +1647,10 @@ export async function refreshTopOfMindForProfile(
     const leadBefore = (liveBefore?.entries ?? []).find(entry => entry.dismissedAt === null) ?? null;
     const leadGrounds = leadBefore?.groundSaveIds ?? [];
     const leadSavesStanding = new Set(leadGrounds.length ? (await tx.select({ id: inspirations.id }).from(inspirations)
-      .where(and(eq(inspirations.profileId, input.profileId), inArray(inspirations.id, leadGrounds), isNull(inspirations.memoryExcludedAt)))).map(row => row.id) : []);
+      .where(and(eq(inspirations.profileId, input.profileId), inArray(inspirations.id, leadGrounds), isNull(inspirations.memoryExcludedAt), notTender()))).map(row => row.id) : []);
     return { revision, preferredLocale, selection, liveBefore, quality, materialAsOf, liveVisible, maintain, oldRule, distant, collision, answers, leadSavesStanding,
       refusedAnywhere: await saidNo(tx, input.profileId),
+      unjudged: await unjudgedOf(tx, input.profileId, quality.materials?.values() ?? []),
       leadHidden: leadBefore !== null && !isHumanTouched(leadBefore) && hiddenBefore.has(leadBefore.body),
       // When the standing reading was last written or rewritten (never a no-change pass).
       readingSince: boundary?.createdAt ?? null };
@@ -1650,7 +1660,7 @@ export async function refreshTopOfMindForProfile(
   if (snapshot === 'kept') return kept();
   if (!snapshot) return { status: 'nothing_to_synthesize', topOfMindId: null, version: 0,
     reason: null, entryCount: 0, droppedCitations: 0, lockViolations: 0 };
-  const { revision, preferredLocale, selection, liveBefore, quality, materialAsOf, liveVisible, maintain, oldRule, distant, collision, answers, leadSavesStanding, leadHidden, readingSince, refusedAnywhere } = snapshot;
+  const { revision, preferredLocale, selection, liveBefore, quality, materialAsOf, liveVisible, maintain, oldRule, distant, collision, answers, leadSavesStanding, leadHidden, readingSince, refusedAnywhere, unjudged } = snapshot;
   const lockedBefore = (liveBefore?.entries ?? []).filter(
     (entry) => (entry.lockedAt !== null || entry.pinnedAt !== null) && entry.dismissedAt === null,
   );
@@ -1805,6 +1815,9 @@ export async function refreshTopOfMindForProfile(
   const reading = planReaderSaves(selected, quality, distant.groups, spansRun);
   const readerSaves = reading.saves;
   const readerSaveIds = new Set(readerSaves.map(save => save.id));
+  /* What nobody has judged yet, and is shown here in full: the first draft says which to leave alone. */
+  const toJudge = readerSaves.filter(save => unjudged.has(save.id) && quality.materials?.has(save.id) && shownInFull(quality.materials.get(save.id)!, save.material)).map(save => save.id);
+  let leftAlone: ReadonlySet<string> | null = null, judgeAsked = toJudge.length === 0;
   const offeredGroups = reading.groups;
   const spansShown = reading.spans;
   /* The leads written from the chosen pair, by their words: what the code
@@ -1830,6 +1843,10 @@ export async function refreshTopOfMindForProfile(
       (entryIndex, reason) => { note(reason); report?.('checks', reason, { entryIndex }); });
     const kept = validated.entries.filter((entry, entryIndex) => {
       if (keptWording(entry)) return true;
+      if (leftAlone?.size && savesFor(entry).some(id => leftAlone!.has(id))) {
+        if (!reasons.includes(TENDER_RULE)) reasons.push(TENDER_RULE);
+        report?.('checks', 'left_alone', { entryIndex }); return false;
+      }
       if (rejectedLeadKeys.size && rejectedLeadKeys.has(readingLeadKey(entry, savesFor))) {
         note('grounding');
         report?.('checks', 'candidate_invented_facts', { entryIndex });
@@ -1927,7 +1944,13 @@ export async function refreshTopOfMindForProfile(
     collisionLeads.add(result.entries[at]!.body);
     return { ...result, entries: result.entries.map((entry, index) => index === at ? { ...entry, citedSignalIds: [...chosenPair.signalIds] } : entry) };
   };
-  const write = async (request: TopOfMindSynthesisInput) => pinLead(await provider.synthesizeTopOfMind(request));
+  const write = async (request: TopOfMindSynthesisInput) => {
+    if (judgeAsked) return pinLead(await provider.synthesizeTopOfMind(request));
+    judgeAsked = true;
+    const result = await provider.synthesizeTopOfMind({ ...request, toJudge });
+    leftAlone = numbered(toJudge, result.leaveAlone);
+    return pinLead(result);
+  };
 
   let feedbackReasons: string[] = [];
   let lastDraft: TopOfMindSynthesisEntry[] = [];
@@ -2281,6 +2304,16 @@ export async function refreshTopOfMindForProfile(
 
     return { created, reason, entryCount: entries.length };
   });
+
+  /* Kept now that what was written is in: see `tender-in-reading.ts`. Lost, the next reading asks again. */
+  const named = [...(leftAlone as ReadonlySet<string> | null ?? [])];
+  if (named.length) {
+    try {
+      await keepLeftAlone(db, input.profileId, named.map(id => ({ save: quality.materials!.get(id)!, revision: unjudged.get(id)! })), async tx => deps.beforeCommit?.(tx));
+    } catch (error) {
+      console.warn('[top-of-mind] what to leave alone was not kept', JSON.stringify({ error: error instanceof Error ? error.name : 'unknown' }));
+    }
+  }
 
   if (generationFailure !== null) throw generationFailure;
   if (!written) throw new Error('Top of mind publication did not complete');

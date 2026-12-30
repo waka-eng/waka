@@ -5197,6 +5197,18 @@ words, so a pain said in others gets through, and so does a photo whose words ha
 rows are pressed by them, and the line stands whole and large before Send, for that reason. WAKA comes up in a corner of the foot where the
 middle is plainly busier, as with a face low in the photo.
 
+**A wake is not a card (the same day).** Found by a review that ran 184 invented lines through what is live,
+not said by the founder. *Law 12's other side: a thought to argue with is WAKA at its best, and over somebody's
+death it is WAKA at its worst.* **The class: a list of words stood where understanding was needed.** The calls
+that already read an inspiration now say whether it speaks of a death, an illness, harm, or a wound still open;
+yes, and WAKA is quiet and never brings it up. A game lays its own cards and takes only what was judged clear; a picture's line and a film's are pressed by them, and only a yes is left out. A reply does not bring one into a talk of something else. Two inspirations that
+share only a person are no pair. Home is not quieter for anything else. Held by `tender.db`,
+`tender-everywhere.db`, `tender-in-reading.db` and `tender-words`. **Look next** at what no reading ever picks:
+saved before this and never read again, it stays not judged. A second review found the other half: a yes that
+deleted what they had typed and pressed, and a check of the evidence that put it back under a pattern. **A
+judgement of WAKA's is never a reason to lose their words, and a thing let go is let go by every writer, not by
+the one that was looked at** (`tender-yes-and-no.db`).
+
 ### Law 12, again: what stands for them is picked by them (2026-12-29)
 
 The founder: "자랑 가능이 젤 중요한듯". The film of their season first chose its lines by rule,
@@ -5348,6 +5360,16 @@ round Chat opened on WAKA and an empty field, as if they had never spoken.
 they were here. Held by `talk-goes-on`, `conversations-last.db`, `only-an-answer`. **Look next** at a message
 further back than the last: it can no longer be saved from the chat.
 
+### Law 1, before asking for something: give something first (2026-12-30)
+
+Home's first sentence asked a newcomer for one of theirs before WAKA had shown anything of its own.
+So once, before a first save, it offers a secret and then does one of six things with its whole
+body, held until it is told to come back, because a phone is turned to a friend after the thing has
+happened. **A promise is said only where it is true:** "이건 진짜로 혼자만 봐요" is not said to
+somebody in a program, where a save can be shown. It costs nobody a press: the bar writes over it.
+**Held by** `secret-home`, `shapes`, `secret-absent`. **Look next** at any line that says who can
+see something and was written before programs were.
+
 ### What they post is read by somebody else, small and in silence (2026-12-29)
 
 Found by putting the film's last picture in a story, at the size a friend holds it: the line it was all for
@@ -5426,6 +5448,19 @@ bar **while the paper is empty**, last of the tools, and goes with the first let
 looks at the clipboard only when it is pressed. **The mark is a sheet coming off a board**, as phones draw it: the
 board with two lines read as a page once it stood without its word. More keeps 붙여 넣기 too, where the mark has its
 word. **Look next** at an iPhone, which shows its own 붙여넣기 over it once before it gives the copy.
+
+### Every press is answered, again: ten pictures, and not a word (2026-12-30)
+
+January 10 walked line by line by five made-up people. "오늘 찍은 것 열 개를 한 번에 넣어 보세요": the three
+lights for pictures coming in had one place, the bubble, and only when nothing else stood in it. By the
+second save WAKA's own thought always does, so ten pictures were answered by nothing, for over a minute on a
+slow phone. **The class: a state with one place to be said, and that place taken.** The line stays, and the
+bar says "가져오는 중이에요…", then "저장했어요". Held by `day-one-import`. The same walk found the bubble of a
+week being written drawn as a foot with no sentence over it: the lights are what is said there, in a bubble
+their own size.
+
+Found and left to the founder: since 2026-12-29 nothing in WAKA leads to a program's page, where last night's
+line, the week, taking a 공개 line back and leaving all are. **Look next** at anything else said only in the bubble.
 
 ## How to use this
 
