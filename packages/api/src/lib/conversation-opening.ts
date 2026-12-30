@@ -192,7 +192,8 @@ export async function wearyBehind(db:Reader,profileId:string,from:{opening:unkno
     ()=>held.length?db.select({text:principles.statement}).from(principles).where(and(eq(principles.profileId,profileId),inArray(principles.id,held))):[],
     ()=>lines.length?db.select({id:topOfMindEntrySignals.signalId}).from(topOfMindEntrySignals).innerJoin(topOfMindEntries,eq(topOfMindEntries.id,topOfMindEntrySignals.entryId)).innerJoin(topOfMinds,and(eq(topOfMinds.id,topOfMindEntries.topOfMindId),eq(topOfMinds.profileId,profileId))).where(inArray(topOfMindEntrySignals.entryId,lines)):[],
     ()=>held.length?db.select({id:principleSignals.signalId}).from(principleSignals).innerJoin(principles,and(eq(principles.id,principleSignals.principleId),eq(principles.profileId,profileId))).where(inArray(principleSignals.principleId,held)):[]);
-  const seenIn=await under([...cited,...rested].flatMap(row=>row.id??[]));
+  /* A pattern is opened as a guess is, on the saves shown under it: the others it was seen in are behind it too. */
+  const seenIn=await under([...cited,...rested,...(binding?.hunch?[binding.hunch]:[])].flatMap(row=>row.id??[]));
   const own=pressed?await wornAmong(db,profileId,[pressed]):null;
   if(own)return own;
   const behind=[...new Set([...saves,...entries.flatMap(row=>Array.isArray(row.grounds)?row.grounds.filter(id=>typeof id==='string'):[]),...seenIn.map(row=>row.id)])];

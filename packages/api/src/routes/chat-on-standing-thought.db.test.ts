@@ -9,6 +9,7 @@ import { Hono } from 'hono';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
 import type { AuthEnv } from '../lib/middleware.js';
+import { wearyBehind } from '../lib/conversation-opening.js';
 import { createConversationRoutes } from './conversations.js';
 import { createFeedbackForProfile } from './feedback.js';
 import { getLiveTopOfMind } from './top-of-mind.js';
@@ -28,9 +29,9 @@ async function person(statement: string) {
   app.route('/conversations', createConversationRoutes({ getDatabase: () => t.db as never, authMiddleware: async (c, next) => {
     c.set('session', { sessionId: randomUUID(), account: { id: account.id, email: 'fixture@example.test' }, profile: { id: profile.id, accountId: account.id, type: 'human', name: 'Fixture', preferredLocale: 'ko-KR' } }); await next();
   } }));
-  const saves: string[] = [], put = async (signalId: string, text: string) => {
-    const [save] = await t.sql`INSERT INTO inspirations(profile_id,text,created_at) VALUES(${profile.id},${text},now()-interval '9 days') RETURNING id`;
-    await t.sql`UPDATE inspiration_revisions SET updated_at=now()-interval '9 days' WHERE inspiration_id=${save.id}`;
+  const saves: string[] = [], put = async (signalId: string, text: string, days = 9) => {
+    const [save] = await t.sql`INSERT INTO inspirations(profile_id,text,created_at) VALUES(${profile.id},${text},now()-${days + ' days'}::interval) RETURNING id`;
+    await t.sql`UPDATE inspiration_revisions SET updated_at=now()-${days + ' days'}::interval WHERE inspiration_id=${save.id}`;
     await t.sql`INSERT INTO signal_evidence(profile_id,owner_profile_id,signal_id,inspiration_id) VALUES(${profile.id},${profile.id},${signalId},${save.id})`;
     saves.push(save.id); return save.id as string;
   };
@@ -77,4 +78,13 @@ it('opens none on a pattern they said no to, on other words, or on somebody else
   expect((await other.opens(source, ALOUD)).opening?.available ?? false).toBe(false);
   expect(await createFeedbackForProfile(t.db as never, { profileId: me.profileId, targetType: 'signal', targetId: me.signalId, value: 'not_true' })).not.toBeNull();
   expect((await me.opens(source, ALOUD)).opening?.available ?? false).toBe(false);
+});
+
+it('a pattern’s chat hears what it was seen in and home does not show', async () => {
+  const me = await person(ALOUD), under = (await me.states())!.groundSaves.map(save => save.inspirationId);
+  const { opening } = await me.opens({ kind: 'inspiration', id: under[0], hunch: me.signalId }, ALOUD);
+  const heard = () => wearyBehind(t.db as never, me.profileId, { opening: opening!.binding });
+  expect(await heard()).toBeNull();
+  await me.put(me.signalId, '요즘 그냥 죽고 싶어', 0);
+  expect(await heard()).not.toBeNull();
 });
