@@ -95,6 +95,8 @@ it('🔥: the row is one small thing to do, and only a press of it begins a chat
   STATE.second = TODO; world = await mountWorld(FACTS); await settle(); await press(all('.jar-char-line-go')[1]!); await settle(4);
   await feel('try');
   expect(rowSays()).toBe('Pick one thing for today'); expect(STATE.opener, 'a chat began at the face').toBeNull();
+  /* read, it is marked apart from one that leaves with its thought: over a button it stays (`under-waka.css`), or there is a hole */
+  await settle(24); expect(all('.waka-feel-says')[0]!.dataset.gone).toBe('read');
   await press(row()); await settle(2);
   expect(STATE.opener).toMatchObject({ say: 'Help me pick one small thing I can do today with this thought.', selection: { source: { kind: 'top_of_mind_entry', id: 'second' } } });
 });
