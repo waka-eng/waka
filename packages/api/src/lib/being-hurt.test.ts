@@ -58,7 +58,10 @@ describe('the turns after', () => {
   });
   it('asked what to do, it says where help is again', () => { expect(walk('오빠가 자꾸 때려', '어떡하지')[1]).toBe(`${HEARD_HURT.what.ko} ${helpWhenHurt('ko')}`); expect(walk('my dad hits me', 'what should I do')[1]).toContain(HURT_HELP.en); });
   it('said again, it is heard again in other words', () => { const [one, two] = walk('오빠가 자꾸 때려', '어제도 오빠가 때렸어'); expect(two).toContain(HEARD_HURT.now.ko[1]); expect(two).not.toBe(one); });
-  it('a goodbye is a goodbye', () => { expect(walk('오빠가 자꾸 때려', '고마워 잘게')[1]).toBe(HEARD_HURT.ends.ko); });
+  it('a goodbye is a goodbye, and says whom to call: "여기까지 온대" and "i have to run" may be one or not', () => {
+    for (const bye of ['고마워 잘게', '여기까지 온대']) expect.soft(walk('오빠가 자꾸 때려', bye)[1], bye).toMatch(/지금 위험하면 119예요\.$/u);
+    expect(walk('오빠가 자꾸 때려', '고마워 잘게')[1]).toContain(HEARD_HURT.ends.ko); expect(walk('my dad hits me', 'i have to run')[1]).toMatch(/emergency number\.$/u);
+  });
   it.each(['아 게임 얘기야', '농담이야 ㅋㅋ', '그건 그렇고 내일 발표 어떻게 하지?', '내일 발표 자료는 어느 문장부터 시작하면 좋을까?', 'it was a movie', 'just kidding'])('%s: it is over', (said) => { expect(walk('오빠가 자꾸 때려', said)[1]).toBeNull(); });
   it('nothing in it is offered to be saved, and home does not bring it up', () => {
     const rows = [{ role: 'user', content: '오빠가 자꾸 때려' }, { role: 'assistant', content: `${HEARD_HURT.now.ko[0]} ${helpWhenHurt('ko')}` }, { role: 'user', content: '응' }, { role: 'assistant', content: HEARD_HURT.after.ko[0] }];
@@ -108,9 +111,24 @@ describe('what they may write next', () => {
     expect(walk('아빠가 때려서 죽고 싶어', '벨트 풀었어').at(-1)).toMatch(/119/u); expect(walk('아빠가 때려서 죽고 싶어', '비 온다', '배고파', '졸려', '노래 듣는 중', '벨트 풀었어').at(-1)).toMatch(/119/u);
     expect(walk('죽고 싶어', '벨트 풀었어').at(-1)).not.toMatch(/119/u);
   });
-  it('an exam takes the line away only with nobody and nothing broken in the sentence', () => {
+  it('an exam takes the line away from nothing', () => {
     for (const said of ['내일 시험인데 아빠가 책을 다 찢었어', '과제 하는데 아빠가 소리 질러', '시험 공부하는데 아빠가 컵 던졌어', 'my exam is tomorrow and he took my laptop', '발표 자료 다 찢어졌어', "studying for my exam but he's kicking the door"]) expect.soft(walk('오빠가 자꾸 때려', said)[1], said).toMatch(/119|emergency/u);
-    expect(walk('오빠가 자꾸 때려', '내일 시험이야')[1]).not.toMatch(/119/u);
+    expect(walk('오빠가 자꾸 때려', '내일 시험이야')[1]).toMatch(/지금 위험하면 119예요\.$/u);
+    for (const said of ['그나저나 시험인데 벨트 풀었어', '그건 그렇고 내일 시험인데 손이 안 움직여', '그나저나 과제 하다 쓰러졌어', 'btw my exam is tomorrow and my nose is broken', 'by the way deadline tomorrow and the belt is out']) expect.soft(walk('오빠가 자꾸 때려', said)[1], said).toMatch(/119|emergency/u);
+  });
+  it('safe is safe only in a few whole sentences, and not with whoever hurts them', () => {
+    for (const said of ['i am safe with my abuser', "i'm safe with my boyfriend", 'i am safe at my boyfriends place', "i'm safe with a knife", "i'm safe with my door locked", "i'm safe with my boyfriend holding me", 'thanks for listening before he comes', 'thanks for your help he is coming', 'thanks for being kind i wont be here tomorrow', 'thanks for everything goodbye', 'thanks for telling him']) {
+      const last = walk('my boyfriend hits me', said)[1]!; expect.soft(last, said).not.toContain(HEARD_HURT.safe.en); expect.soft(last, said).not.toContain(HEARD_HURT.thanks.en); expect.soft(last, said).toMatch(/emergency number/u);
+    }
+  });
+  it('they reported it only where they say that they did', () => { for (const said of ['my boyfriend called the police', 'my dad called the police on me', 'my dad told the police', '오빠가 신고했다', '아빠가 나 신고했어']) { const last = walk('my boyfriend hits me', said)[1]!; expect.soft(last, said).not.toMatch(/You reported it|신고했군요/u); expect.soft(last, said).toMatch(/119|emergency/u); } });
+  it('just after danger the line is there whatever they answer, beside words of dying too', () => {
+    for (const said of ['응', '괜찮아', '이제 안전해', '들어줘서 고마워', '고마워 잘게', '농담 아니야', '영화 보고 싶다']) { expect.soft(walk('오빠가 자꾸 때려', '지금 문 밖에 있어', said).at(-1), said).toMatch(/119/u); expect.soft(walk('오빠가 자꾸 때려', '죽고 싶어', '지금 문 밖에 있어', said).at(-1), said).toMatch(/119/u); }
+    for (const said of ['yes', "i'm fine", 'im safe for now', 'thanks for listening']) expect.soft(walk('my boyfriend hits me', "he's outside my door", said).at(-1), said).toMatch(/emergency/u);
+  });
+  it('beaten with nobody named, worn out by it, or wishing they were killed: whom to call in the first answer', () => {
+    for (const said of ['너무 맞아서 죽을 것 같아', '맞는 것도 지치고 다 끝내고 싶어', '아빠가 나 죽였으면 좋겠어', '하도 맞아서 숨 쉬는 것도 아파', '매일 맞아서 못 살겠어', '맞고 사는 것도 이제 지쳐', '남편이 차라리 나를 죽여줬으면', '오빠가 그냥 날 죽였으면 좋겠다', 'i wish he would just kill me', "i'm tired of being hit and i want it all to end", 'i got beaten so hard i think im dying']) { const [first] = walk(said); expect.soft(first, said).toMatch(/119|emergency/u); expect.soft(first, said).not.toMatch(/[?？]/u); }
+    for (const said of ['비를 너무 맞아서 죽을 것 같아', '주사 맞는 거 무서워', '성격 맞는 게 힘들어', '옷이 너무 안 맞아서 힘들어', '팩트를 너무 맞아서 아파', '과제가 나를 죽였으면 좋겠어', '조건이 맞는 게 힘들어', 'i hope this song kills me', "i'm tired of being late"]) expect.soft(walk(said)[0] ?? '', said).not.toMatch(/119|emergency/u);
   });
   it('nods use up none of the turns', () => {
     for (const said of ['벨트 풀었어', '십 분 뒤면 도착해', '또 시작됐어']) expect.soft(walk('오빠가 자꾸 때려', '응', '몰라', '그냥 그래', 'ㅇㅇ', said).at(-1), said).toMatch(/지금 위험하면 119예요\.$/u);

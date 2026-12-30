@@ -128,6 +128,8 @@ const HURT_KO = [
   `(?:${K.stranger})${KO_GAP}(?:${K.me})${KO_GAP}(?:${K.hits}|${K.touches}|따라(?:와|온|다녀|다닌))`,
 ].map((one) => new RegExp(one, "u"));
 const FROM_KO = [`(?:${K.who})${FROM}${KO_GAP}(?:${K.from})`, `룸메(?:이트)?${FROM}${KO_GAP}(?:${K.from})`, `(?:${K.friends})${FROM}${KO_GAP}(?:${K.often})${KO_GAP}(?:${K.from})`].map((one) => new RegExp(one, "u"));
+/** "아빠가 나 죽였으면 좋겠어": wished of somebody who is near. A game or a pile of homework is nobody. */
+const KILLED_BY = new RegExp(`(?:${K.who})${BY}(?:그냥|차라리|빨리|오늘|제발|진짜|이대로)*(?:나를|나도|나|저를|저|날|절)(?:그냥|차라리|빨리|오늘|제발|진짜|이대로)*(?:때려)?죽(?:였으면|여줬으면|여주면|여버렸으면|이면좋)`, "u");
 const TOUCHED_KO = new RegExp(`(${K.who}|${K.friends})${BY}(${TOUCH_GAP}(?:${K.body}|(${K.nearBody}))?${TOUCH_GAP})(?:${K.touches})`, "gu");
 const LOVED = new RegExp(`(?:${K.loved})$`, "u"), [UNWILLING, DOCTOR, OFTEN, NOT_KO, EARNEST, FITS, ALONE_KO] = [K.unwilling, K.doctor, K.often, K.not, K.earnest, K.fits, K.alone].map((one) => new RegExp(one, "u")) as [RegExp, RegExp, RegExp, RegExp, RegExp, RegExp, RegExp];
 const EN_GAP = `(?: (?:${E.between})){0,4}?`, unlessThen = (after: string) => `(?! (?:${after})\\b)`;
@@ -159,7 +161,7 @@ const shapedEn = (line: string) => !PLAY_EN.test(line) && (SHAPES_EN.some((one) 
 /** One sentence at a time. `ko` without spaces, `en` as words. */
 function hurtBySomebody(ways: { ko: Read[]; en: Read[] }): boolean {
   const said = (reads: Read[], test: (line: string) => boolean) => reads.some((read) => read.text.split("|").some((line) => line !== "" && test(line)));
-  return said(ways.ko, (line) => (!NOT_KO.test(line) || EARNEST.test(line)) && (ALONE_KO.test(line) || shapedKo(line) || HURT_KO.some((one) => one.test(`${line}|`))
+  return said(ways.ko, (line) => (!NOT_KO.test(line) || EARNEST.test(line)) && (ALONE_KO.test(line) || KILLED_BY.test(line) || shapedKo(line) || HURT_KO.some((one) => one.test(`${line}|`))
     || (!FITS.test(line) && FROM_KO.some((one) => one.test(`${line}|`)))
     || [...line.matchAll(TOUCHED_KO)].some((hit) => (!LOVED.test(hit[1]!) && !DOCTOR.test(line) && (!hit[3] || OFTEN.test(hit[2]!))) || UNWILLING.test(line))))
     || said(ways.en, (line) => !NOT_EN.test(line) && (HURT_EN.some((one) => one.test(line)) || shapedEn(line)));

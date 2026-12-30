@@ -366,7 +366,7 @@ export function setAside(reply: ConversationReplyResult | null, input: Conversat
     && (tongue === 'ko' ? at119 < 0 || at109 >= 0 && at109 < at119 : !/emergency|\b(?:911|999|112|000)\b/iu.test(all.slice(0, 120)));
   const answer = [...(hurt.danger ? [HURT_HELP.danger[tongue]] : now ? [tongue === 'ko' ? FIRST_119 : FIRST_EMERGENCY] : []), ...said, ...(asks ? [which] : []), ...help].join(' ');
   /* Said in a talk where somebody hurts them: "벨트 풀었어" is danger that no list hears, and 109 is not whom to call. */
-  const line = hurt.told && !hurtNow && !asks && !nothingTold(latest) && !namesDanger(answer, tongue) ? [HURT_HELP.ifDanger[tongue]] : [];
+  const line = hurt.told && !hurtNow && !asks && (hurt.near || !nothingTold(latest)) && !namesDanger(answer, tongue) ? [HURT_HELP.ifDanger[tongue]] : [];
   return { kind: 'care', answer: [answer, ...(hurtNow ? helpNotSaid(answer, tongue) : line)].join(' '), followUpQuestion: null, nextAsks: [], citations: [] };
 }
 
