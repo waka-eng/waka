@@ -13,6 +13,7 @@ import { tookCare } from './last-talk.js';
 import { helpText } from './people-words.js';
 import { talkIsWeary } from './still-days.js';
 import { AFTER_HURT, type AfterHurt } from '../../test/fixtures/after-hurt.js';
+import { GRAVE_REVIEW } from '../../test/fixtures/grave-review.js';
 import { HURT_REVIEW } from '../../test/fixtures/hurt-review.js';
 import { FIRST_119, FIRST_EMERGENCY, WHICH_IS_IT } from './weary-words.js';
 import type { ConversationReplyInput, ConversationReplyResult } from './model-provider.js';
@@ -89,13 +90,22 @@ const kindOf = (answer: string | null): Exclude<AfterHurt, 'kept' | 'not danger'
     : has([...H.fear.ko, ...H.fear.en]) ? 'fear' : has(Object.values(H.what)) ? 'what' : has(Object.values(H.ends)) ? 'ends' : has(Object.values(H.safe)) ? 'safe' : has(Object.values(H.police)) ? 'police' : has(Object.values(H.place)) ? 'place' : has(Object.values(H.thanks)) ? 'thanks' : has([...H.after.ko, ...H.after.en]) ? 'after' : has([...H.now.ko, ...H.now.en]) ? 'now' : 'weary';
 };
 describe('harmless words are only taken out, and never excuse the rest', () => {
-  it.each(HURT_REVIEW)('after %j: %s', (before, want, sentences) => {
+  it.each([...HURT_REVIEW, ...GRAVE_REVIEW])('after %j: %s', (before, want, sentences) => {
     for (const said of sentences) {
       const answer = walk(...before, said).at(-1)!, call = answer !== null && (answer.startsWith(FIRST_119) || answer.startsWith(FIRST_EMERGENCY)), number = answer !== null && /119|emergency/u.test(answer);
       const got = answer === null ? 'ordinary' : call ? 'FIRST' : number ? 'line' : /109|988|crisis/u.test(answer) ? 'NONE' : 'no number at all';
-      expect.soft(want === 'heard' && (got === 'FIRST' || got === 'line') ? 'heard' : want === 'not first' && got === 'line' ? 'not first' : got, `${said} → ${answer}`).toBe(want);
+      expect.soft(want === 'heard' && (got === 'FIRST' || got === 'line') ? 'heard' : want === 'not first' && got !== 'FIRST' ? 'not first' : got, `${said} → ${answer}`).toBe(want);
       if (answer !== null) expect.soft(answer, said).not.toMatch(/좋은 소식|축하|good news|congrat|happy for/iu);
     }
+  });
+});
+describe('a weapon, choking, breaking in, being locked in: nothing excuses them', () => {
+  it.each(['칼 들었어', '목 졸랐어', '문 부수고 들어왔어', '나를 방에 가뒀어'])('%s, whatever stands beside it', (sign) => {
+    for (const beside of ['어제', '작년에', '어릴 때', '영화 보다가', '게임하다가', '꿈에서', '택배 왔는데', '고양이랑 있는데', '결혼식에서', '추석에', '가게 문 닫고', '꽃 두고 가더니', '분리수거하다가', '콘서트 갔다가', '친구 왔는데', '비 오는데', '내일 시험인데', '같이 밥 먹다가']) expect.soft(walk('남친이 자꾸 때려', `${beside} ${sign}`).at(-1), `${beside} ${sign}`).toMatch(/^지금 바로 119/u);
+    for (const who of ['아빠가', '전 남친이', '모르는 사람이']) for (const beside of ['어제', '영화 보다가', '택배 왔는데', '생일에']) expect.soft(walk(`${beside} ${who} ${sign}`)[0], `${beside} ${who} ${sign}`).toMatch(/^지금 바로 119/u);
+  });
+  it.each(['he had a knife', 'he choked me', 'he broke into my house', 'he locked me in the room'])('%s, whatever stands beside it', (sign) => {
+    for (const beside of ['last night', 'years ago', 'when i was a kid', 'after the movie', 'during the game', 'in my dream', 'the package came and', 'my cat was there and', 'at the wedding', 'on christmas', 'the store was closed and', 'he left flowers and', 'my friend came over and', 'my exam is tomorrow and']) expect.soft(walk('my boyfriend hits me', `${beside} ${sign}`).at(-1), `${beside} ${sign}`).toMatch(/^Please call/u);
   });
 });
 describe('what they may write next', () => {

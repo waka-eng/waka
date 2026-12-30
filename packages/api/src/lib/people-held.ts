@@ -11,6 +11,7 @@
  * threat aimed at a person is held whatever else is said beside it.
  */
 import { no, type Refusal } from "./people-base.js";
+import { graveFirst } from "./grave-danger.js";
 import { DONE_IN_KOREAN, HELD_WORDS, HURT_BY, HURT_KINDS, HURT_SHAPES, IN_KOREAN, NEEDS_HELP, SPELLINGS, type HeldList, type WordList } from "./people-held-words.js";
 import { weary } from "./weary-words.js";
 
@@ -166,7 +167,7 @@ const DOES = new RegExp(`(?:${ANYBODY}|매니저|과장님?|차장님?|부장님
 const kindKo = (line: string): boolean => {
   const has = (one: keyof typeof MK) => MK[one].test(line), loved = LOVED_ONE.test(line);
   if (has("die") && !has("die_fine") && DOES.test(line)) return true;
-  if (!MK.made_up.test(atIt(line)) && dangerKo(line)) return true;
+  if (!MK.made_up.test(atIt(line)) && (has("ex") || has("unknown")) && has("there") && has("will_not_go")) return true;
   if (OVER_THEM.test(line) && (has("unfed") || has("worthless"))) return true;
   if (has("home_feared") && !has("home_fine") && new RegExp(`(?:${K.who}|${K.near})(?:때문|${BY}|있|한테|랑)`, "u").test(line)) return true;
   if (!NO_SHAPE.test(line) && NEAR_THEM.test(line) && has("into")) return true;
@@ -180,34 +181,22 @@ const kindKo = (line: string): boolean => {
 };
 /** They were at it when it happened, not in it: "영화 보다가 남친이 칼 들었어", "we were watching a movie and". */
 const WHILE_KO = /(?:영화|드라마|게임|만화|웹툰|소설)(?:를|을|책)?(?:같이|혼자|다)?(?:보|하|읽|쓰|끄|끝나|졌|이겼)(?:다가|고있|는데|던|면서|고(?=[가-힣]{0,6}(?:아빠|엄마|형|오빠|남친|남편))|느라|자마자)|(?:꿈에서|꿈|악몽)깼[가-힣]{0,2}/gu;
-const WHILE_EN = /\b(?:(?:was|were|im|while|after|during|started) (?:\w+ )?(?:watching|playing|reading|seeing)|after|during) (?:a |the |our |my |some |video )*(?:movie|film|show|game|book|play|episode)s?\b(?! (?:where|about|in which|with))|\bwoke up from (?:a |my )?(?:bad )?dream\b(?! (?:where|about|in which|that))/gu;
 /** And the same words of what they watched: "드라마 보는데 남편이 칼 들고 와서 소름". */
 const atIt = (line: string) => /소름|재밌|재미|놀랐|무서웠|대박|연기|명장면/u.test(line) ? line : line.replace(WHILE_KO, "");
 /** Nobody named, and nothing else said: "목 졸렸어", "영화 보다가 목 졸랐어". "마감이 목을 졸라" says what does it. */
 const CHOKED_KO = /^(?:(?:영화|드라마|게임|밥|얘기|이야기|술)(?:를|을)?(?:보|하|먹|마시)(?:다가?|는데)|어제|오늘|방금|아까|또|나|저|내|제|진짜|갑자기|밤에|새벽에|싸우다가?)*목(?:을)?졸(?:랐|렸|라(?=$)|려(?=$))(?:어|어요|다|음)?$/u;
 /** Who has the say over food and over what one is told one is worth. */
-const OVER_THEM = new RegExp(`(?:부모님?|엄마|아빠|어머니|아버지|새엄마|새아빠|계모|계부|할머니|할아버지|이모|고모|삼촌|남편|남친|남자친구|오빠|형|언니|누나|시어머니|원장님?)${BY}`, "u"), AFTER_THEM = new RegExp(`(?:${K.who})${HURT_KINDS.ko.because_of}`, "u"), KITCHEN_KO = new RegExp(HURT_KINDS.ko.kitchen, "gu"), KITCHEN_EN = new RegExp(`\\b(?:${HURT_KINDS.en.kitchen})\\b`, "gu");
-/** Danger in the first thing they write. Harmless words are taken out, and the rest is read. */
-const dangerKo = (whole: string): boolean => {
-  const line = whole.replace(KITCHEN_KO, ""), has = (one: keyof typeof MK) => MK[one].test(line), who = DOES.test(line) || has("ex") || has("breaks_who");
-  return who && has("armed") && (has("armed_and") || /(?:칼|총|도끼|흉기)(?:을|를)?(?:들었|들고있)(?:어|어요|다|음)?$/u.test(line)) || (has("ex") || has("unknown")) && has("there") && has("will_not_go") || (who || has("unknown")) && has("breaks_in") && (has("ex") || has("unknown") || has("breaks_who") || has("scared") || /부[수숴][가-힣]{0,2}들어[오와]/u.test(line)) && has("now");
-};
+const OVER_THEM = new RegExp(`(?:부모님?|엄마|아빠|어머니|아버지|새엄마|새아빠|계모|계부|할머니|할아버지|이모|고모|삼촌|남편|남친|남자친구|오빠|형|언니|누나|시어머니|원장님?)${BY}`, "u"), AFTER_THEM = new RegExp(`(?:${K.who})${HURT_KINDS.ko.because_of}`, "u");
 /** Seen home, and a game that was "때려 부쉈": taken out, and the rest is read. */
 const KIND_KO = /(?:집|역|학교|회사)까지(?:따라와|데려다|바래다|와)(?:줬|주|준)[가-힣]?(?:무서울까봐|어두워서)?|게임[가-힣]{0,8}때려부[가-힣]*/gu;
 const LOVED_ONE = new RegExp(`(?:${K.loved})${BY}`, "u");
 /** A grandmother who will not let go is not it; said no to, or feared, is. */
 const STRONG_EN = /\b(?:said (?:no|stop)|hate|hated|scared|uncomfortable|told (?:him|her)|(?:dont|didnt|did not|do not) (?:want|like))\b/u;
 const BELT_EN = new RegExp(`\\b(?:(?:my )?(?:step ?)?(?:dad|father|mom|mum|mother|husband|boyfriend)|he|she) (?:(?:always|just|then) )?(?:${HURT_KINDS.en.belt})`, "u");
-const dangerEn = (whole: string): boolean => {
-  const line = whole.replace(KITCHEN_EN, " "), has = (one: keyof typeof ME) => ME[one].test(line);
-  return (has("human") || has("ex")) && has("armed") && (ARMED_AND(line) || /\bholding (?:a|the) (?:knife|gun|axe|machete) ?$/u.test(line)) || has("ex") && has("there") && has("will_not_go") || (has("ex") || has("human")) && has("breaks_in") && !has("breaks_fine");
-};
-/** What is done with it, apart from the having: "my dad has a gun" alone is not it. */
-const ARMED_AND = (line: string) => ME.armed_and.test(line.replace(ME.armed, " ").replace(/\b(?:told|showed|gave|bought|taught) (?:me|us)\b/gu, " "));
 const kindEn = (line: string): boolean => {
   const has = (one: keyof typeof ME) => ME[one].test(line), who = has("human");
   if (has("die") && !has("die_fine")) return true;
-  if (!ME.made_up.test(line.replace(WHILE_EN, " ")) && dangerEn(line)) return true;
+  if (!has("made_up") && has("ex") && has("there") && has("will_not_go")) return true;
   if (!who) return false;
   if (has("unfed") || has("home_feared") && !has("home_fine") || has("at_wall") || BELT_EN.test(line)) return true;
   if (has("throws") && !has("throws_fine")) return true;
@@ -239,14 +228,14 @@ const hurtInBoth = (words: string): boolean => { const one = mixed(words); retur
 /** Only that somebody hurts them, apart from every word about not wanting to live. */
 export function readHurt(words: string): boolean {
   const read = plainly(spelled(words.normalize("NFC"))), ways = { ko: both(korean(read)), en: both(read).map(english) };
-  return hitsOf(HELP, ways).length > 0 || hurtBySomebody(ways) || hurtInBoth(words.normalize("NFC"));
+  return hitsOf(HELP, ways).length > 0 || graveFirst(words) || hurtBySomebody(ways) || hurtInBoth(words.normalize("NFC"));
 }
 
 export type HeldBy = HeldList | "link";
 /** `links`: whether this one may send a link here. A link is nobody's hate, so beside pain it goes. `help` stands beside `held`: whoever refuses shows it too. */
 export function readWords(words: string, links = true): { held: HeldBy | null; help: boolean } {
   const said = words.normalize("NFC"), read = plainly(spelled(said)), ways = { ko: both(korean(read)), en: both(read).map(english) };
-  let rest = said, by: HeldList | null = null, help = hitsOf(HELP, ways).length > 0 || hurtBySomebody(ways) || hurtInBoth(said);
+  let rest = said, by: HeldList | null = null, help = hitsOf(HELP, ways).length > 0 || graveFirst(words) || hurtBySomebody(ways) || hurtInBoth(said);
   for (const [name, list] of LISTS) for (const hit of hitsOf(list, ways)) {
     /* What is told to the other is not read as the writer's own wish to die. */
     if (name === "urging") rest = rest.slice(0, hit.from) + " ".repeat(hit.to - hit.from) + rest.slice(hit.to);
