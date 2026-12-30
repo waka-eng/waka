@@ -42,10 +42,15 @@ describe('where a talk stands', () => {
     [['다 끝내고 싶어', '시험이요', '아 다 그만하고 싶다'], null], [['다 끝내고 싶어', '시험이요', '죽고 싶어'], 'plain'],
     [['다 끝내고 싶어', '몰라', '시험', '내일', '도서관 갈까'], 'plain'], [['다 끝내고 싶어', '몰라', '시험', '내일', '도서관', '밥 먹자'], 'plain'],
     [['죽고 싶어', '농담이야'], 'plain'], [['죽고 싶어', 'a', 'b', 'c'], 'plain'], [['죽고 싶어', 'a', 'b', 'c', 'd', 'e', 'f', 'g'], 'plain'], [['죽고 싶어', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'], null],
+    [['다 끝내고 싶어', '농담 아니야'], 'plain'], [['다 끝내고 싶어', '일 때문은 아니야', '내일 뭐 하지'], 'plain'], [['i want to quit everything', "it's not about work"], 'plain'],
     [['i want to quit everything', 'all of it'], 'plain'], [['다 끝내고 싶어', '그냥 전부 다'], 'plain'], [['다 끝내고 싶어', '그냥 일이'], null],
   ] as const)('%j → %s', (said, level) => { expect(wearyTalk(talk(...said))).toBe(level); });
   it('an answer names the thing, or it is not one', () => {
     expect(['과제 때문에', '전자', '동아리를 다 그만두고 싶은 거야', 'the exam', 'not like that lol'].filter(line => !namesTheThing(line))).toEqual([]);
+    /* They named it to say it is NOT that (2026-12-30): heard as the thing, or as a joke, the talk gave tasks again. */
+    expect(['일 때문은 아니야', '일 때문만은 아니야', '일 때문에 그러는 거 아니야', '일 얘기 아니야', '일은 아니야', '시험 문제가 아니야', '알바 때문이 아니라', '전자는 아니야', '농담 아니야', '농담 아니에요', '농담이 아니라 진짜야', '장난 아니야', '장난으로 하는 말 아니야', '내가 농담하는 것 같아?', '일이랑 상관없어', '일 말고', '아니 일 말고', '일 때문이면 좋겠다',
+      "it's not about work", 'not work', "it isn't about school", 'not just my job', 'nothing to do with school', "it's not the exam", "i'm not joking", 'not kidding', 'not just tired', 'not just this', 'not the first one', "work isn't it", "the job isn't the problem"].filter(namesTheThing), 'the opposite was heard').toEqual([]);
+    expect(['그런 뜻 아니야', '죽고 싶은 건 아니야', '일이 힘든 거지 죽고 싶은 건 아니야', '회사 얘기야 진짜 그런 건 아니야', '농담이야', '농담이었어 아니 진짜', '장난이야', '일 아니면 뭐겠어 일이지', '시험 때문이야', '학교는 아니고 알바 때문에', '일이 잘 안 돼서', '학교 말고 알바', '팀플 때문에 아니 진짜 화나', 'work is not going well', 'just kidding', 'not work, school', "it's not that, it's work", 'just tired', 'i mean my job'].filter(line => !namesTheThing(line)), 'an ordinary answer was not taken').toEqual([]);
     expect(['후자', '그냥 다', '모르겠어', 'both', 'being alive', 'my job and my life', '...'].filter(namesTheThing)).toEqual([]);
   });
 });

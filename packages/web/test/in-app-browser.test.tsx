@@ -161,7 +161,7 @@ it('a password that is wrong points at Google only where Google is', async () =>
   for (const agent of [KAKAO, `${IPHONE} Version/18.5 Mobile/15E148 Safari/604.1`]) {
     say('userAgent', agent);
     await open('/login');
-    if (!host.querySelector('.onb-unfold:not([hidden]) input')) await act(async () => [...host.querySelectorAll('button')].find(one => one.textContent === '다른 방법')!.click());
+    if (!host.querySelector('.onb-unfold:not([hidden]) input')) await act(async () => [...host.querySelectorAll('button')].find(one => one.textContent === '이메일로 계속하기')!.click());
     await typed('email', 'someone@example.test'); await typed('password', 'forgotten1');
     await act(async () => { host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
     await act(async () => { await new Promise(done => setTimeout(done, 20)); });
