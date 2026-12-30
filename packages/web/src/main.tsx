@@ -199,7 +199,7 @@ function OnboardingRoute() {
      three questions' page and home were asked for only once the server had said
      yes, and on a hall's line home alone was three seconds more. */
   const newcomer = !isLoading && !isAuthenticated && !unanswered;
-  useEffect(() => { if (newcomer) void openWelcome().then(dressed).then(openOnboarding).then(openHome).catch(() => undefined); }, [newcomer]);
+  useEffect(() => { if (newcomer) void openWelcome().then(() => Promise.all([dressed(), openOnboarding()])).then(openHome).catch(() => undefined); }, [newcomer]);
   if (isLoading) return <LoadingHome />;
   if (!isAuthenticated && unanswered) return <NotReached askAgain={askAgain} />;
   if (!isAuthenticated) return <Suspense fallback={<LoadingHome />}><WelcomePage /></Suspense>;

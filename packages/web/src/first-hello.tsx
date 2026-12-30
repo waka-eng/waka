@@ -64,7 +64,7 @@ const bringApp = () => (app ??= Promise.all([import("./main"), import("./compone
    browser's own error page, and never in the same hello with nothing said. */
 
 /** Nothing at all has landed for this long: what is asked for hangs. A slow line lands something. */
-export const STILL_MS = 15_000;
+const STILL_MS = 15_000;
 /** Whether WAKA can be had again is known within this. */
 const ASK_MS = 8_000;
 const CARRIED = "waka.hello.pressed", CARRIED_FOR_MS = 60_000;
@@ -96,7 +96,7 @@ let hangs = false;
 let again = false;
 
 /** False when what the press opens cannot be had. */
-export async function pressedThrough(way: Way, reload = () => window.location.reload()): Promise<boolean> {
+async function pressedThrough(way: Way): Promise<boolean> {
   /* WAKA hops to say it heard (`OnboardingIntro`), and lands before the page changes. */
   const landed = opensNow() ? undefined : later(HOP_MS, undefined);
   if (here || !hangs) {
@@ -111,7 +111,7 @@ export async function pressedThrough(way: Way, reload = () => window.location.re
   /* With a line and still no app, these are an older release's files. */
   if (again || !await canBeHad()) { again = false; return false; }
   try { sessionStorage.setItem(CARRIED, `${way}|${Date.now()}`); } catch { /* then it is pressed once more */ }
-  reload();
+  window.location.reload();
   return new Promise(() => undefined);
 }
 
