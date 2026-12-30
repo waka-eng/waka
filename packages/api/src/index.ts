@@ -42,6 +42,7 @@ import { recordOperationalFault } from './lib/operational-fault.js';
 import { adminBackgroundJobsRoutes } from "./routes/admin-background-jobs.js";
 import { createAdminAnalyticsRoutes } from "./routes/admin-analytics.js";
 import { createAdminCohortRoutes } from "./routes/admin-cohorts.js";
+import { createAdminUsersRoutes } from "./routes/admin-users.js";
 import { createListRoutes } from "./routes/lists.js";
 import { attachmentsRoutes } from "./routes/attachments.js";
 import { authRoutes } from "./routes/auth.js";
@@ -167,6 +168,7 @@ app.route("/api/public/profiles", publicProfileRoutes);
 app.route("/api/admin/background-jobs", adminBackgroundJobsRoutes);
 app.route("/api/admin/analytics", createAdminAnalyticsRoutes());
 app.route("/api/admin/cohorts", createAdminCohortRoutes());
+app.route("/api/admin/users", createAdminUsersRoutes());
 // What was reported between people, for the two who read it. Nobody else finds an address here.
 app.route("/api/admin/people-reports", createPeopleReportRoutes());
 app.route("/api/lists", createListRoutes());

@@ -335,6 +335,7 @@ const REGISTER: Record<string, string> = {
   createAdminCohortList: "archiveAdminCohortList",
   broadcastToAdminCohorts: "archiveAdminCohortList",
   addAdminCohortMembers: "removeAdminCohortMember",
+  addAdminCohortMembersByProfileIds: "removeAdminCohortMember",
   removeAdminCohortMember: "addAdminCohortMembers",
   updateAdminCohortList: "RULED: an edit is its own inverse",
   publishAdminCohortList: "archiveAdminCohortList",
