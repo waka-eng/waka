@@ -71,6 +71,7 @@
  *   chrome    chrome.css:2 (260), chat.css:1 (65), claims.css:26 (318),
  *             home.css:4584 (22), onboarding.css:13 (about 100 — the
  *             onboarding screens, loaded with that page), legal.css (13),
+ *             people.css (finding people, loaded with its own pages),
  *             material.css (the one material every surface wears, imported
  *             after all but onboarding.css, so at equal weight it wins on
  *             surfaces), under-waka.css (after it: what stands under WAKA,
