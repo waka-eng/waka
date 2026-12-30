@@ -213,6 +213,7 @@ come at once than the host runs for us, it turns the way back from Google or
 Apple away itself. The person sees a short line in English on a white page,
 nothing of WAKA. Our code did not run and what Google or Apple sent back is
 not used up: **reloading that page within ten minutes finishes the sign-in.**
+With Apple the browser may first ask whether to send the form again: yes.
 After ten minutes, open WAKA and press the button again. Nothing of theirs is
 lost. No alert says it happened.
 
