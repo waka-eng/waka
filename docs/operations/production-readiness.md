@@ -151,6 +151,27 @@ with use of inspirations, readings, searches, attachments and recordings.
   all unreserved. A per-function AWS reservation needs 100 units left
   unreserved. Keep AWS reservations unchanged until capacity permits and
   review worker claim and retry behavior under saturation. [AWS concurrency limits](https://docs.aws.amazon.com/lambda/latest/dg/configuration-concurrency.html)
+- **How many are needed (measured 2026-12-30): 50 for five people, 1000 for
+  150.** One request is one place, the background worker takes its places from
+  the same number, and home has six or seven requests open at once.
+
+  | People opening home in the same moment | On 10 | Nobody sees an error from | Safe |
+  | --- | --- | --- | --- |
+  | 5 | nearly all see one (one in thirty since 2026-12-30) | 20, or 35 with an invitation and a new account | **50** |
+  | 150 | nearly all | about 700 (about 400 since 2026-12-30) | **1000** |
+  | 150, over ten seconds | most | about 300 (about 100 since 2026-12-30) | **1000** |
+
+  *Since 2026-12-30* means with a read turned away asked once more, one or two
+  seconds later. Below the safe number parts of home still come late or are left
+  out for that visit. A save is never lost at any number: one turned away says it
+  waits and goes by itself. *How:* the real app and the real worker on one machine behind a door
+  that lets N in and answers the rest as the host does, opened in 1 to 20 real
+  browsers; the 150 are a model in made-up time, checked against those.
+  *Assumed, not seen on the live site:* a function takes about 1.5 seconds to
+  start (2 for the worker), the database answers in 3 ms, a line takes 6 seconds
+  to write, the host's own 429 reaches the browser unchanged, and nothing else
+  uses the account. Read the number in force at Service Quotas, Lambda,
+  "Concurrent executions", in Oregon.
 - A launch pilot checks real sign-in, save, processing completion, a useful
   reading, and attachment handling. Check elapsed time and a normal empty
   reading. Treat a stuck job, authorization failure, or missing output as
