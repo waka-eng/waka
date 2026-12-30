@@ -2314,7 +2314,7 @@ places and 4 to 6 with eight.
   tries, or was left by a worker that died: a save's reading, a review answer's, and a save's or a
   pattern's place in the index. Newest first, up to 30 days back, on three days for what is new and
   once for what was over a week old. **One reading each a day**, at most ten things of one person, and
-  it stops for the day at half a dollar, counted at the most each can cost (a cent for a reading). An
+  it stops for the day at half a dollar, each counted high (a cent for a reading, three times the estimate). An
   outage's refusals (429, 5xx) are given up with the uncertain requests, or they would fill the limit
   of three and the reading would be paid for and lost. Any other refusal stays.
 - The same sweep writes out recordings that met a voice model that was gone (`transcription_http_404`,

@@ -13,9 +13,9 @@ const TRIES = 3, DAYS_BACK = 30, A_PERSON_A_DAY = 10, DAY = 86_400_000, TEN_MINU
 /** A recording can be sixty days back: the voice model was gone from December 1. Five of one
  * person's a day at most: half of the hour of sound they have a day (`transcription-allowance.ts`). */
 const RECORDINGS_BACK = 60, RECORDINGS_A_DAY = 5;
-/** The day ends for the sweep at half a dollar, counted at the most each can
- * cost: a long save read once with all its questions, one vector, and the
- * longest recording (US$0.36 an hour) with the reading that follows it. */
+/** The day ends for the sweep at half a dollar, each counted high and not
+ * measured: a reading at three times the estimate for an ordinary one, a
+ * vector, and the longest recording (US$0.36 an hour) with its reading. */
 const DAY_MICROS = 500_000, READING_MICROS = 10_000, PLACE_MICROS = 2_000, RECORDING_MICROS = 40_000;
 /** Past every step of `LOCK_DEFERRAL_DELAYS_MS`: a held row ends this try, and the next is tomorrow's. */
 const NO_MORE_WAITS = 99;
