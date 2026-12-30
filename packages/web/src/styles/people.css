@@ -134,8 +134,8 @@ button.waka-people-word { min-height: var(--sp-44); padding: var(--sp-8) var(--s
 .waka-people-here { display: flex; align-items: center; gap: var(--sp-8); min-height: var(--sp-56); color: var(--ink); font-size: var(--t-page-body); overflow-wrap: anywhere; }
 .waka-people-here small { display: block; color: var(--ink-label); font-size: var(--t-meta); }
 .waka-people-ways { display: flex; flex-direction: column; border-top: 1px solid var(--line); }
-.waka-people-over .waka-people-way { min-height: 52px; margin: 0; padding: var(--sp-10) 0; border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--ink); font-family: inherit; font-size: var(--t-page-body); line-height: 1.5; text-align: start; cursor: pointer; }
-.waka-people-over .waka-people-way:disabled { opacity: 0.45; }
+:is(.waka-people-over, .waka-people-page) .waka-people-way { min-height: 52px; margin: 0; padding: var(--sp-10) 0; border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--ink); font-family: inherit; font-size: var(--t-page-body); line-height: 1.5; text-align: start; cursor: pointer; }
+:is(.waka-people-over, .waka-people-page) .waka-people-way:disabled { opacity: 0.45; }
 .waka-people-over button.waka-people-go { display: grid; place-items: center; min-height: var(--sp-56); margin: 0; padding: var(--ask-pad); border: 0; border-radius: var(--save-card-r); background: none; box-shadow: var(--ask-ring); color: var(--ink); font-family: inherit; font-size: var(--t-page-body); cursor: pointer; }
 .waka-people-over :is(button, a):focus-visible { outline: 2px solid var(--ink) !important; outline-offset: -2px; }
 /* THE TALKS, over the chats with WAKA alone. One with something new is lit. */

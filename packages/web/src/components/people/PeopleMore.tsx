@@ -16,8 +16,8 @@ import { peopleSay } from "../../lib/people-words";
 import { SurfaceHeader } from "../SurfaceHeader";
 import { nameOf } from "./PeopleAsk";
 import { PeopleMark } from "./PeopleMark";
+import { PeopleReasons } from "./PeopleReasons";
 
-const REASONS: readonly ApiPeopleReason[] = ["unkind", "pushing", "minor", "scam", "other"];
 type Step = { at: "who" } | { at: "leave" } | { at: "away" } | { at: "choose"; person: string } | { at: "why"; person: string };
 
 export function PeopleMore({ chat, locale, busy, nameAsked, onBack, stepUp, onName, onMute, onTakeBack, onLeave, onBlock, onReport }: {
@@ -65,6 +65,6 @@ export function PeopleMore({ chat, locale, busy, nameAsked, onBack, stepUp, onNa
       <p className="waka-people-rule">{say("awayFine")}</p>
       <p className="waka-people-rule">{say("reportFine")}</p>
       <div className="waka-people-ways">{row("report", say("report"), () => setStep({ at: "why", person: step.person }))}{row("block", say("block"), () => onBlock(step.person))}</div>
-    </> : <div className="waka-people-ways">{REASONS.map((reason) => <button key={reason} type="button" className="waka-people-way" data-people-reason={reason} disabled={busy} onClick={() => onReport(step.person, reason)}>{say(reason)}</button>)}</div>}
+    </> : <PeopleReasons locale={locale} busy={busy} onPick={(reason) => onReport(step.person, reason)} />}
   </div>;
 }

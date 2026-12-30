@@ -31,6 +31,8 @@ export const setFinding = (change: { on: boolean; line?: string; from?: string |
   putJson(apiPath("/people/finding"), { ...change, night: nightHere() }, "That was not changed");
 export const answerFound = (id: string, answer: "yes" | "no"): Promise<{ found: ApiPeopleFound | null; chat: { id: string } | null }> =>
   postJson(apiPath(`/people/found/${encodeURIComponent(id)}/answer`), { answer }, "That was not answered");
+/** Their line should not be there. The server takes the line itself; it is also a no. */
+export const reportFound = (id: string, reason: ApiPeopleReason) => postJson<{ ok: true }>(apiPath(`/people/found/${encodeURIComponent(id)}/report`), { reason, words: null }, "That was not sent");
 
 /* ── a talk ── */
 export interface ApiPeoplePerson { id: string; me: boolean; colour: ApiPeopleColour; name: string | null; here: boolean }

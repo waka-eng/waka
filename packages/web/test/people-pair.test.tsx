@@ -53,6 +53,11 @@ it("a yes is answered once, then nothing waits and nothing is said again", async
 it("a no is answered with nothing at all", async () => {
   await open(); await press("who"); await press("no"); expect(sent[0]![1]).toEqual({ answer: "no" }); expect(q("[data-quiet]")).toBeTruthy(); expect(q("[data-people-pair]")).toBeNull();
 });
+it("their line can be reported from here: one reason, and home says it once", async () => {
+  await open(); await press("who"); await press("report"); expect(q("[data-people-report]")!.textContent).toContain(ko.reportLineFine); expect(sent).toEqual([]);
+  await act(async () => q<HTMLButtonElement>("[data-people-reason=unkind]")!.click()); await act(async () => {}); await act(async () => {});
+  expect(sent).toEqual([["POST /people/found/f1/report", { reason: "unkind", words: null }]]); expect(q("[data-people-pair]")).toBeNull(); expect(q("[data-people-door]")!.textContent).toContain(ko.reported);
+});
 it("both said yes: they come in, and WAKA says it reads along", async () => {
   server.opens = true; await open(); await press("who"); await press("yes");
   expect(q("[data-people-door]")!.textContent).toContain("라일락빛도 이야기하고 싶대요."); expect(q("[data-people-door]")!.textContent).toContain(ko.openedFine); expect(q(".waka-people-guest")!.hasAttribute("data-inside")).toBe(true);

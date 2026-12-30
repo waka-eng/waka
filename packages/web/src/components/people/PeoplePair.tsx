@@ -10,6 +10,9 @@
  * With no line of mine there is nothing for them to say yes to, so it is asked
  * for first.
  *
+ * A LINE THAT SHOULD NOT BE THERE is reported from here, and that is a no as well: the two
+ * are apart from then on. Only the reason is asked, and the line goes with it by itself.
+ *
  * A NO LEAVES NO TRACE they could read. What is promised is only what is true: the
  * answer is shown to nobody. A talk that never opens can still be guessed at.
  */
@@ -19,7 +22,7 @@ import { createPortal } from "react-dom";
 import { CREATURE_MARK } from "../../character/sizes";
 import { useAgainByItself } from "../../lib/again-by-itself";
 import { ApiError } from "../../lib/api/http";
-import { answerFound, fetchPeople, setFinding, type ApiPeople, type ApiPeopleColour, type ApiPeopleFound } from "../../lib/api/people";
+import { answerFound, fetchPeople, reportFound, setFinding, type ApiPeople, type ApiPeopleColour, type ApiPeopleFound, type ApiPeopleReason } from "../../lib/api/people";
 import type { SupportedLocale } from "../../lib/locales";
 import { colourLight } from "../../lib/people-colour";
 import { peopleSay, type PeopleWord } from "../../lib/people-words";
@@ -29,8 +32,9 @@ import { DialogSurface } from "../DialogSurface";
 import { SettingsWait } from "../SettingsFrame";
 import { SurfaceHeader } from "../SurfaceHeader";
 import { LineEdit, type LineDraft } from "./LineEdit";
+import { PeopleReasons } from "./PeopleReasons";
 
-export type PairAnswer = { kind: "no" | "passed" } | { kind: "waiting" | "open"; name: string; colour: ApiPeopleColour; chat?: string };
+export type PairAnswer = { kind: "no" | "passed" | "reported" } | { kind: "waiting" | "open"; name: string; colour: ApiPeopleColour; chat?: string };
 
 export function PeoplePair({ id, locale, onClose, onAnswered }: { id: string; locale: SupportedLocale; onClose: () => void; onAnswered: (what: PairAnswer) => void }): JSX.Element {
   const say = peopleSay(locale);
@@ -38,6 +42,7 @@ export function PeoplePair({ id, locale, onClose, onAnswered }: { id: string; lo
   const [unread, setUnread] = useState(false);
   const [draft, setDraft] = useState<LineDraft | null>(null);
   const [busy, setBusy] = useState(false);
+  const [reporting, setReporting] = useState(false);
   const [trouble, setTrouble] = useState<PeopleWord | null>(null);
   const alive = useRef(true), told = useRef(onAnswered);
   told.current = onAnswered;
@@ -79,12 +84,29 @@ export function PeoplePair({ id, locale, onClose, onAnswered }: { id: string; lo
     }
   };
 
+  const report = async (reason: ApiPeopleReason) => {
+    if (busy) return;
+    setBusy(true); setTrouble(null);
+    try { await reportFound(id, reason); told.current({ kind: "reported" }); }
+    catch (error) {
+      if (!alive.current) return;
+      setBusy(false);
+      if (error instanceof ApiError && [403, 404, 410].includes(error.status)) told.current({ kind: "passed" }); else setTrouble("failed");
+    }
+  };
+  const up = reporting ? () => { setReporting(false); setTrouble(null); } : onClose;
+
   const them = state?.found.person, line = state?.me.finding.line ?? null;
   /* Out of home's own layers: its bar and its corner stand above everything drawn among them. */
   return createPortal(
-    <DialogSurface className="waka-people-page" focusFirst={false} escapeLeavesAsModal={false} aria-label={say("pairTitle")} onClose={onClose} data-jar-chrome="1" data-jar-interactive="1" data-people-pair>
-      <SurfaceHeader locale={locale} back={{ kind: "close", onBack: onClose }} srTitle={say("pairTitle")} />
-      {!state || !them ? unread
+    <DialogSurface className="waka-people-page" focusFirst={false} escapeLeavesAsModal={false} aria-label={say("pairTitle")} onClose={up} data-jar-chrome="1" data-jar-interactive="1" data-people-pair>
+      <SurfaceHeader locale={locale} back={{ kind: reporting ? "back" : "close", onBack: up }} {...(reporting ? { title: say("reportWhy") } : { srTitle: say("pairTitle") })} />
+      {reporting && them ? <div className="waka-people waka-people-pair" data-people-report>
+        <Side colour={them.colour} name={them.name ?? them.colour.name} side="theirs">{them.line ? <p className="waka-people-lit" lang={textLang(them.line)}>{them.line}</p> : null}</Side>
+        <p className="waka-people-rule">{say("reportLineFine")}</p>
+        {trouble ? <p className="waka-account-failed" role="alert">{say(trouble)}</p> : null}
+        <PeopleReasons locale={locale} busy={busy} onPick={(reason) => void report(reason)} />
+      </div> : !state || !them ? unread
         ? <p className="waka-account-failed" role="alert">{say("notReached")}{" "}<button type="button" className="waka-over-clear" onClick={() => void load()}>{say("again")}</button></p>
         : <SettingsWait words={say("pairTitle")} />
       : <div className="waka-people waka-people-pair">
@@ -104,7 +126,7 @@ export function PeoplePair({ id, locale, onClose, onAnswered }: { id: string; lo
         {draft ? null : <div className="waka-people-answer">
           <p className="waka-people-fine">{say("pairRule")}</p>
           <button type="button" className="waka-people-go" data-people-act="yes" disabled={busy} onClick={() => void answer(true)}>{say("pairYes")}</button>
-          <span className="waka-people-acts"><button type="button" data-people-act="no" disabled={busy} onClick={() => void answer(false)}>{say("pairNo")}</button></span>
+          <span className="waka-people-acts"><button type="button" data-people-act="no" disabled={busy} onClick={() => void answer(false)}>{say("pairNo")}</button><button type="button" data-people-act="report" disabled={busy} onClick={() => { setTrouble(null); setReporting(true); }}>{say("report")}</button></span>
         </div>}
       </div>}
     </DialogSurface>, document.body);
