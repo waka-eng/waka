@@ -31,10 +31,11 @@ vi.mock("../src/lib/data", async (importOriginal) => {
   const rows = [
     { id: "words", preview: "A chair left by the window", capturedMs: at, category: null, attachments: [] },
     { id: "link", preview: "How a small shop lasts", capturedMs: at, category: null, attachments: [{ id: "l1", type: "link", url: "https://example.com/shop", label: "How a small shop lasts" }] },
+    { id: "seen", preview: "A blue gate", capturedMs: at, category: null, attachments: [{ id: "p1", type: "image", url: "https://example.com/gate.jpg", label: "gate" }] },
   ];
   return {
     ...await importOriginal<typeof import("../src/lib/data")>(),
-    loadInspirations: async () => ({ inspirations: rows, total: 2, short: false }),
+    loadInspirations: async () => ({ inspirations: rows, total: rows.length, short: false }),
     loadInspiration: async (id: string) => { const row = rows.find(one => one.id === id)!; return { ...row, text: id === "link" ? "" : row.preview, reflections: [] }; },
   };
 });
@@ -51,7 +52,7 @@ const turns = async (n = 14) => { for (let i = 0; i < n; i += 1) await act(async
 async function open(id: string, more: Partial<Parameters<typeof Archive>[0]> = {}): Promise<void> {
   await act(async () => root.render(<Archive locale="en-US" title="Saved" onBack={vi.fn()} {...more} />));
   await turns();
-  const row = [...host.querySelectorAll<HTMLButtonElement>(".waka-list-row")].find(item => item.textContent?.includes(id === "link" ? "small shop" : "A chair"));
+  const row = [...host.querySelectorAll<HTMLButtonElement>(".waka-list-row")].find(item => item.textContent?.includes(({ link: "small shop", seen: "blue gate" } as Record<string, string>)[id] ?? "A chair"));
   if (row) { await act(async () => row.click()); await turns(); }
 }
 const foot = () => [...host.querySelectorAll<HTMLButtonElement>(".waka-note-row button")].map(button => button.getAttribute("aria-label") ?? button.textContent);
@@ -107,6 +108,25 @@ it("has the answer to a sentence that asks in sight, as home has it", async () =
   expect(host.querySelector(".waka-became-says button.jar-char-bubble-door"), "a label that opens nothing").toBeNull();
   await act(async () => host.querySelector<HTMLButtonElement>(".waka-became-says .jar-char-bubble-act")!.click());
   expect(talk).toHaveBeenCalledWith(expect.objectContaining({ sentence: said }));
+});
+
+/* jsdom has no layout, so what a browser does is played: with the list out while it is measured, a page that
+   short is pulled to its top. */
+it("keeps the place on the page while the picture's height is measured", async () => {
+  const measured = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    if (this.closest("[data-measuring]")) this.closest(".waka-over--note")!.scrollTop = 0;
+    return new DOMRect(0, 0, 200, 300);
+  });
+  await open("seen");
+  const page = host.querySelector<HTMLElement>(".waka-over--note")!;
+  page.scrollTop = 335; measured.mockClear();
+  const wide = window.innerWidth;
+  await act(async () => { window.innerWidth = wide + 100; window.dispatchEvent(new Event("resize")); });
+  window.innerWidth = wide;
+  expect(page.querySelector<HTMLElement>("[data-note]")!.style.getPropertyValue("--held"), "nothing was measured").toBe("300px");
+  expect(measured).toHaveBeenCalled();
+  expect(page.scrollTop, "the page went to its top").toBe(335);
+  measured.mockRestore();
 });
 
 /* One inspiration read 18 September in a list and 17 September opened: a made-up fixture, held here all the same. */
