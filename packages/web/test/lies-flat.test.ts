@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 /**
  * WHAT THIS MOCKS, AND WHY (gate G6): `DeviceOrientationEvent`, which this browser does not
- * have: once as Android gives it, and once as an iPhone does, with a question in front.
+ * have: once with no question, once with one in front (an iPhone, and newer browsers on
+ * Android, which tell without it), and once not at all.
  */
 import { afterEach, expect, it, vi } from "vitest";
 import { liesNow, tiltOf, watchFlat } from "../src/lib/lies-flat";
@@ -20,10 +21,17 @@ it("says it when it changes and not for each shake, and stops", () => {
   expect(says.mock.calls.flat()).toEqual([false, true, false]);
   end(); holds(0, 0); expect(says).toHaveBeenCalledTimes(3);
 });
-it("never asks: where the phone would put a question first, and where there is no sensor, it does not know", () => {
+it("listens where the browser has a question too, and never asks it: newer ones on Android have it and tell anyway", () => {
   const ask = vi.fn();
   vi.stubGlobal("DeviceOrientationEvent", class { static requestPermission = ask; });
-  expect(watchFlat(() => undefined)).toBeNull(); expect(ask).not.toHaveBeenCalled();
-  vi.stubGlobal("DeviceOrientationEvent", undefined);
-  expect(watchFlat(() => undefined)).toBeNull();
+  const says = vi.fn(), end = watchFlat(says);
+  for (const beta of [70, 5]) holds(beta, 0);
+  expect(says.mock.calls.flat()).toEqual([false, true]); expect(ask).not.toHaveBeenCalled(); end();
+});
+it("says nothing where the phone tells nothing: an iPhone nobody asked, and a computer", () => {
+  const ask = vi.fn(), says = vi.fn();
+  vi.stubGlobal("DeviceOrientationEvent", class { static requestPermission = ask; });
+  const end = watchFlat(says); holds(null, null); end();
+  vi.stubGlobal("DeviceOrientationEvent", undefined); watchFlat(says)();
+  expect([says.mock.calls.length, ask.mock.calls.length]).toEqual([0, 0]);
 });
