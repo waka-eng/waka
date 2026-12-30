@@ -231,7 +231,9 @@ export async function writeHunchForProfile(db: Db, provider: Pick<ModelProvider,
 
 export type HunchView = { id: string; body: string; inspirationIds: string[]; status: 'pending' | 'affirmed' | 'declined';
   /** The person's next questions, written ahead with it; and the chat that already stands on it. */
-  asks: string[]; chatId: string | null; reaction?: LineReaction };
+  asks: string[]; chatId: string | null; reaction?: LineReaction;
+  /** When these very words were said of one of its saves, right after it was made: the next day they are no news. */
+  said?: string };
 /** The guess to say, and what home needs to choose for itself: which days a guess stood only their device knows. */
 export type HunchTurns = HunchView & { /** The newest one written and not answered, whether or not it is the one said. */ newest: string | null; /** The other guesses that still hold, the newest first. */ others: HunchView[] };
 
@@ -271,8 +273,10 @@ export async function readCurrentHunch(db: Pick<Db, 'select' | 'execute'>, profi
   const hashes = new Map(offered.map(one => [one.id, openingSubjectHash('hunch', '', one.body)]));
   const openings = await readStandingOpenings(db, profileId, [...hashes.values()]);
   const chats = await standingChatFor(db, profileId, offered.map(one => ({ kind: 'hunch' as const, id: one.id, text: one.body })));
-  const view = (one: (typeof offered)[number]): HunchView => { const reaction = felt.get(one.body);
-    return { id: one.id, body: one.body, inspirationIds: one.inspirationIds, status: 'pending', asks: openings.find(opening => opening.subjectHash === hashes.get(one.id))?.asks ?? [], chatId: chats.get(one.id) ?? null, ...(reaction ? { reaction: asFelt(reaction) } : {}) }; };
+  const replies = await db.select({ id: saveReactions.inspirationId, line: saveReactions.line, at: saveReactions.createdAt }).from(saveReactions)
+    .where(and(eq(saveReactions.profileId, profileId), inArray(saveReactions.inspirationId, [...new Set(offered.flatMap(one => one.inspirationIds))])));
+  const view = (one: (typeof offered)[number]): HunchView => { const reaction = felt.get(one.body), reply = replies.find(row => one.inspirationIds.includes(row.id) && isTheSameSentence(one.body, [row.line]));
+    return { id: one.id, body: one.body, inspirationIds: one.inspirationIds, status: 'pending', asks: openings.find(opening => opening.subjectHash === hashes.get(one.id))?.asks ?? [], chatId: chats.get(one.id) ?? null, ...(reply ? { said: reply.at.toISOString() } : {}), ...(reaction ? { reaction: asFelt(reaction) } : {}) }; };
   return { ...view(row), newest: newest?.id ?? null, others: offered.slice(1).map(view) };
 }
 

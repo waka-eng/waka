@@ -281,6 +281,7 @@ describe('home has said all its guesses', () => {
     const heard = (await readCurrentHunch(p.db, p.profileId))!;
     expect(heard.body, 'the guess across them is not the newest any more').toContain('whoever is there');
     expect(heard.others.map(row => [row.body, row.inspirationIds]).sort()).toEqual([[LINES.driver, [p.driver]], [LINES.slot, [p.slot]]].sort());
+    expect(heard.others.every(row => row.said !== undefined) && heard.said === undefined, 'which of them was a reply is not told').toBe(true);
     expect(await offerWhatWasSaid(p.db, p.profileId), 'the same two again').toBe('none');
   });
   it('offers nothing they refused, nothing while a save is new, and nothing over a reading', async () => {

@@ -56,13 +56,16 @@ const between = (from: string, to: string) => Math.round((Date.parse(to) - Date.
 export const hadItsDays = ({ days, today }: Stood): boolean => !today && days.length >= STANDS_DAYS;
 /** Or three of the calendar, which end it once there is another. */
 const isOld = (stood: Stood, day: string) => hadItsDays(stood) || !stood.today && stood.days.length > 0 && between(stood.days[0]!, day) >= STANDS_DAYS;
+/** The very words WAKA answered yesterday's save with. */
+export const saidYesterday = (row: ApiHunch, day: string): boolean => row.said !== undefined && between(openingDay(Date.parse(row.said)), day) === 1;
 const shares = (a: ApiHunch, b: ApiHunch) => a.inspirationIds.some(id => b.inspirationIds.includes(id));
 
 /**
  * The guess to say first on `day`, or none. In this order: what a reaction keeps; the
  * newest one written, which has not been first yet; the one that stands, for its days; one
- * not said yet, of other saves than the last where there is one; one that comes back. One
- * that has had its days is never said again. Their own words over one stand while the page does.
+ * not said yet, of other saves than the last where there is one; one that comes back. The
+ * reply to yesterday's save goes behind all of those, and one that has had its days is
+ * never said again. Their own words over one stand while the page does.
  * `short`: there is nothing after it, or it is time for something else already.
  */
 export function guessTurn(heard: ApiHunch | null, day: string, refused: readonly string[] = [], stood: (body: string) => Stood = () => NEVER): { first: ApiHunch | null; short: boolean } {
@@ -77,11 +80,11 @@ export function guessTurn(heard: ApiHunch | null, day: string, refused: readonly
   const free = can.filter(row => !place.get(row) && row.reaction?.kind !== 'think' && !hadItsDays(was.get(row)!)), young = free.filter(row => !isOld(was.get(row)!, day));
   const last = [...can].filter(row => was.get(row)!.days.length).sort((a, b) => was.get(b)!.days.at(-1)! < was.get(a)!.days.at(-1)! ? -1 : 1)[0];
   const fresh = young.filter(row => !was.get(row)!.days.length || was.get(row)!.today);
-  const rank = (row: ApiHunch) => was.get(row)!.today ? 0 : row.id === heard.newest && fresh.includes(row) ? 1 : row === last ? 2 : (fresh.includes(row) ? 3 : 5) + (last && shares(row, last) ? 1 : 0);
+  const rank = (row: ApiHunch) => saidYesterday(row, day) ? 9 : was.get(row)!.today ? 0 : row.id === heard.newest && fresh.includes(row) ? 1 : row === last ? 2 : (fresh.includes(row) ? 3 : 5) + (last && shares(row, last) ? 1 : 0);
   const turns = [...young].sort((a, b) => rank(a) - rank(b)), next = turns[0];
-  const first = next ?? back ?? free[0] ?? null;
-  const ends = first === null || isOld(was.get(first)!, day) || was.get(first)!.days.length >= STANDS_DAYS - 1;
-  return { first, short: ends && !turns.some(row => row !== first) };
+  const first = next && !(back && saidYesterday(next, day)) ? next : back ?? free[0] ?? null;
+  const ends = first === null || saidYesterday(first, day) || isOld(was.get(first)!, day) || was.get(first)!.days.length >= STANDS_DAYS - 1;
+  return { first, short: ends && !turns.some(row => row !== first && !saidYesterday(row, day)) };
 }
 export const guessFirst = (...asked: Parameters<typeof guessTurn>): ApiHunch | null => guessTurn(...asked).first;
 

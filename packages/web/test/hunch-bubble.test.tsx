@@ -37,7 +37,8 @@ vi.mock('../src/lib/api', async (original) => ({ ...await original<typeof import
   fetchInspirationSaveRequest: vi.fn(async () => { const { ApiError: E } = await import('../src/lib/api/http'); throw new E({ status: 404, code: 'save_not_found', message: 'Not saved yet' }); }),
   createInspiration: vi.fn(async (input: { text: string }) => ({ id: 'new-save', profileId: 'profile-viewer', text: input.text, kind: 'note', source: 'app',
     visibility: 'private', attachments: [], reflections: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() })),
-  createFeedback: vi.fn(async () => ({})), answerHunch: vi.fn(async () => undefined), fetchAnotherHunch: vi.fn(async () => HUNCH.now) }));
+  createFeedback: vi.fn(async () => ({})), answerHunch: vi.fn(async () => undefined), fetchAnotherHunch: vi.fn(async () => HUNCH.now),
+  fetchInspiration: vi.fn(async (id: string) => ({ id, text: FACTS.inspirations.find(row => row.id === id)?.text ?? '' })) }));
 vi.mock('../src/lib/auth-context', async (original) => {
   const session = { status: 'authenticated', account: { id: 'account-1', email: 'you@example.test' },
     profile: { id: VIEWER_ID, name: 'You', type: 'human' }, profiles: [], refresh: async () => undefined, signOut: async () => undefined };
@@ -320,10 +321,18 @@ it('a guess that has had its days is not said again: home asks once for another,
 });
 it('with nothing left it says so lightly, with one easy thing to do, and never the old sentence', async () => {
   HUNCH.now = { ...HUNCH.now, newest: 'h1', others: [] } as never; hadItsDays(HUNCH.now.body);
+  localStorage.setItem(`waka.profile:account-1:${VIEWER_ID}:line:said`, '1');
   world = await mountWorld(FACTS); await settle();
   expect(bubble()).not.toContain('about leaving somewhere'); expect(bubble()).not.toContain('looking at how these connect');
   expect(world.container.querySelectorAll('.jar-char-bubble-act').length).toBeGreaterThan(0);
   if (act_('Not now')) { await act(async () => act_('Not now')!.click()); await settle(); }
   expect(bubble()).toContain('Nothing to say today'); expect([...world.container.querySelectorAll('.jar-char-bubble .jar-char-bubble-act')].map(row => row.textContent)).toEqual(['Pick my last screenshot']);
 });
-
+it('on the next day their own line goes before the reply WAKA gave it, and a press goes on to the reply', async () => {
+  const mine = 'Walked home the long way to hear the river.', reply = 'A river is better company than a bus.';
+  HUNCH.now = { id: 'h1', body: reply, inspirationIds: ['river'], status: 'pending', said: new Date(Date.now() - 86_400_000).toISOString(), newest: 'h1', others: [] } as never;
+  world = await mountWorld(FACTS); await settle();
+  expect(bubble()).toContain(mine); expect(bubble()).not.toContain(reply);
+  await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-press')!.click()); await settle(500);
+  expect(bubble()).toContain(reply);
+});

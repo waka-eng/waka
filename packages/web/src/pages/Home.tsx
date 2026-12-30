@@ -166,7 +166,7 @@ import { IntroductionBubble, IntroductionChat, IntroductionPreview, Introduction
 import { HOME_FIRST_PAGE } from '../lib/home-ahead';
 import { useIntroductions } from '../lib/introductions';
 import { answerHunch, fetchAnotherHunch, fetchHunch, type ApiHunch } from '../lib/api';
-import { asksForAnother, hadItsDays, newestGuess, putRight, stoodHere, useGuess, useStood } from '../lib/guess-turns';
+import { asksForAnother, hadItsDays, newestGuess, putRight, saidYesterday, stoodHere, useGuess, useStood } from '../lib/guess-turns';
 import { feel } from '../lib/haptics';
 import { createInspiration, declineHarvest, keepHarvest, listClaims, listHarvest, updateInspiration, type ApiClaim, type ApiHarvestCandidate, type HarvestReason } from '../lib/api';
 import { wordsCanStand } from '../lib/note-words';
@@ -2577,6 +2577,8 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const [overnight, setOvernight] = useState<{ of: string; id: string | null } | null>(null);
   const nightOf = `${storageScope?.accountId}:${storageScope?.profileId}:${homeDay}`, thisNight = overnight?.of === nightOf ? overnight : null;
   const before = useLineFromBefore({ thought: !thisNight ? 'asked' : thisNight.id ? 'landed' : 'none', scope: storageScope, rows: inspirations, today: homeDay, ask: hunchProfile !== null && atWall.kind === 'self' && phase === 'ready' && !lead });
+  /* The reply to yesterday's save is no news today: their own line of that day goes before it, where there is one. */
+  const repliedYesterday = hunch !== null && !hunch.old && !hunchStep && saidYesterday(hunch, openingDay()), linesFirst = repliedYesterday && before.line !== null;
   const hunchHeld = hunchProfile !== null && atWall.kind === 'self' && !lead && !hunch && !hunchAsked && savedCount !== null && savedCount > 0;
   const opensOnThought = before.first && thisNight?.id && !lead && !hunch ? thisNight.id : null;
   const thoughtOpened = useRef('');
@@ -2589,7 +2591,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     const id = window.setTimeout(() => setClaimsHeard(true), FIRST_LINE_WAIT_MS);
     return () => window.clearTimeout(id);
   }, [claimsHeld, queueLoaded]);
-  const firstLineHeld = hunchHeld || claimsHeld || before.held && !hunch || opensOnThought !== null && thoughtOpened.current !== nightOf;
+  const firstLineHeld = hunchHeld || claimsHeld || before.held && (!hunch || repliedYesterday) || opensOnThought !== null && thoughtOpened.current !== nightOf;
   useEffect(() => {
     if (!hunchHeld) return undefined;
     const id = window.setTimeout(() => setHunchAsked(true), FIRST_LINE_WAIT_MS);
@@ -5681,7 +5683,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const readingPlaceFree = readingPlaceOpen && !principleAsks;
   /* EVERY THOUGHT HOME SHOWS CAN BE FELT, BY THE SAME PRESS (2026-12-30): the first line, one behind
      it, the early guess. Not their own words over one, nor a principle, which they have answered. */
-  const guessSaid = hunch && !hunch.old && !hunchStep ? hunch : null;
+  const guessSaid = hunch && !hunch.old && !hunchStep && !linesFirst ? hunch : null;
   const canFeel = (row: Entry | null) => row && !row.old && row.from !== 'principle' ? row : null;
   const feelable: { id: string; body: string; reaction?: LineReaction | null } | null = standingAsAgent || notQuite !== null ? null
     : readingPlaceFree ? lead ? canFeel(leadSaid) : guessSaid : bubbleFree ? canFeel(lineBehind) : null;
@@ -6240,7 +6242,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const saveUnderway = outbox.waiting || importLights.length > 0;
   /* THEIR LINE OF THE DAY BEFORE, with nothing better written (`line-from-before`).
      A press of WAKA goes on to what home asks. */
-  const lineBack = before.line && !hunch && !saveUnderway && !importRun && hunchAsked && !claimQueue.some(claim => claim.status === 'emerging') ? before.line : null;
+  const lineBack = before.line && (!hunch || linesFirst) && !saveUnderway && !importRun && hunchAsked && !claimQueue.some(claim => claim.status === 'emerging') ? before.line : null;
   passLineRef.current = lineBack ? before.pass : null;
   const lineBackShown = lineBack && readingPlaceFree && atNowView ? lineBack.id : null;
   const wasSaid = useRef(before.wasSaid); wasSaid.current = before.wasSaid;
@@ -12028,7 +12030,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                           <span className="jar-char-bubble-reading jar-char-bubble-thinking">
                             <span className="chat-thinking-dots" aria-hidden="true"><i/><i/><i/></span>
                             <span className="sr-only">{say(importRun === 'bringing' ? 'worldImportBringing' : 'worldImportReading')}</span></span>
-                        ) : hunch && !standingAsAgent ? (
+                        ) : hunch && !lineBack && !standingAsAgent ? (
                           /* ═══ A HUNCH (insight goal, phase 3) ═══ See
                              `pollHunch`: asked, then answered in place. */
                           hunchStep?.phase === 'asking'

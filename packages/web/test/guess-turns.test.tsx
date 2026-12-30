@@ -70,4 +70,13 @@ it('asks for something else only when nothing comes after it, and once a day', a
   expect(asksForAnother(ME, alone), 'tomorrow would be empty').toBe(true); expect(asksForAnother(ME, alone)).toBe(false);
   at(4); expect(asksForAnother(ME, { ...alone, others: undefined }), 'a server from before').toBe(false);
 });
-
+/* 도윤's second day opened on the very words WAKA had answered the first save with. */
+it('the reply to yesterday\'s save is not the first thing said today, if anything else is true', async () => {
+  const reply = { said: new Date(2026, 5, 1, 20).toISOString() };
+  const both = heard(guess('g2', VOICE, ['a'], reply), guess('g1', CALL, ['b'])), alone = heard(guess('g2', VOICE, ['a'], reply));
+  at(1, 20); expect(await draw({ row: both }), 'on the day it was said').toBe(VOICE);
+  expect(await open(2, both)).toBe(CALL);
+  localStorage.clear(); at(1, 20); await draw({ row: alone });
+  at(2); expect(asksForAnother(ME, alone), 'nothing else was looked for').toBe(true);
+  expect(await open(2, alone), 'with nothing else it still stands').toBe(VOICE);
+});
