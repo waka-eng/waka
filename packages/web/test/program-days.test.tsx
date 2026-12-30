@@ -192,3 +192,13 @@ it('comes back from a talk to the place and the sessions left open, though their
   await press('[data-session="m1"] [data-act="open-talk"]');
   expect(view.keep, 'where it stood was not written down before leaving').toHaveBeenCalled();
 });
+
+it('a reload of a list\'s page keeps their own place once they chose it', async () => {
+  const view = { query: '', category: null, scrollTop: 0, keep: vi.fn() };
+  await show('list-m1', { viewState: view });
+  expect(host.querySelector('[data-shelf="g1"]')?.getAttribute('aria-selected')).toBe('true');
+  await press('[data-shelf="own"]');
+  await act(async () => root.unmount()); root = createRoot(host);
+  await show('list-m1', { viewState: view, returned: true });
+  expect(host.querySelector('[data-shelf="own"]')?.getAttribute('aria-selected')).toBe('true');
+});

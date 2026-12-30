@@ -61,6 +61,8 @@ const NO_OTHER_PERSON = [
   'PUT /:groupId/principles/:principleId', 'DELETE /:groupId/principles/:principleId',
   /* cohort shared-list authoring: counts-only (heldBack floor) or writes, never any person's id or words (goal broadcast-lists, phase 2) */
   'GET /:groupId/lists', 'POST /:groupId/lists', 'PUT /:groupId/lists/:listId', 'POST /:groupId/lists/:listId/publish', 'POST /:groupId/lists/:listId/archive',
+  /* what a speaker said on stage, for choosing lines from: the speaker is no member, and no member's words are in it */
+  'GET /:groupId/moments/:momentId/recording/lines',
 ];
 
 /** Every admin-cohort route whose answer holds counts or writes only, never another person's id or name. */

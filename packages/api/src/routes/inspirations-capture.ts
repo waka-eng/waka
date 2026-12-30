@@ -211,7 +211,7 @@ export function registerCaptureRoutes(
           reflections: reflectionInputs.map((reflection) => ({ question: reflection.question, answer: reflection.answer ?? null, skipped: reflection.skipped ?? false })) },
       }, async (tx) => {
       await mayEnter?.(tx);
-      /* They hold it already: another phone added it before the organizer changed a word, so this one asks under a new key. It is that save, and no second. */
+      /* They hold it already: another phone added it before a word of the line was changed, so this one asks under a new key. It is that save, and no second. */
       const standing = parsed.data.fromList && cohortsAvailable() ? await standingListSave(tx, target.profileId, parsed.data.fromList.itemId) : null;
       if (standing) return { ...standing, response: await readSavedInspiration(tx, target.profileId, standing) };
       /* A FIRST VISIT SAVES A FEW THINGS, and hears back about fewer

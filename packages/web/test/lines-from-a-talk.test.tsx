@@ -21,7 +21,7 @@ import type { ApiAuthoredBroadcastList, BroadcastAuthorApi } from "../src/lib/ap
 import en from "../src/lib/i18n/messages/en-US.json";
 import ko from "../src/lib/i18n/messages/ko-KR.json";
 import { SPEAKER_YES_VERSION, speakerSentence } from "../src/lib/speaker-yes";
-import { piecesOf, quotesFrom } from "../src/lib/talk-words";
+import { phrasesAfter, phrasesOf, piecesOf, quotesFrom } from "../src/lib/talk-words";
 
 const SAID = ["작은 배로 시작했어요. 물이 새는 줄도 몰랐어요.", "그래도 노를 저었어요."];
 let host: HTMLDivElement, root: Root, stored: ApiAuthoredBroadcastList[];
@@ -132,4 +132,47 @@ it("while the sentence is open, lines are chosen and saved, and there is nothing
   expect($<HTMLButtonElement>('[data-act="confirm-publish"]').disabled).toBe(true);
   await press('[data-act="cancel-confirm-publish"]'); await press('[data-act="save-draft"]');
   expect(calls.create).toHaveBeenCalledTimes(1); expect(calls.publish).not.toHaveBeenCalled();
+});
+
+it("breaks a line where a clause ends, never leaves a word out, and leaves a short one whole", () => {
+  expect(phrasesOf("물이 새는 배는 노를 더 세게 저어도 빨라지지 않아요")).toEqual(["물이 새는 배는 노를 더 세게 저어도 빨라지지 않아요"]);
+  expect(phrasesOf("무서우면 작게 시작하고, 작은 배를 끝까지 저어 보세요.")).toEqual(["무서우면 작게 시작하고,", "작은 배를 끝까지 저어 보세요."]);
+  expect(phrasesOf("Start with a small boat, and row it all the way across before you build a bigger one.")).toEqual(["Start with a small boat,", "and row it all the way across before you build a bigger one."]);
+  expect(phrasesOf("해 보세요.")).toEqual(["해 보세요."]);
+  for (const text of ["가고 보고 듣고 쓰고 그리고 나서 다시 가면 조금 달라요", SAID.join(" "), "a, b, c, d, e, f, g, h, i, j, k"]) {
+    expect(phrasesOf(text).join(" ")).toBe(text); expect(phrasesOf(text).length).toBeLessThanOrEqual(3);
+  }
+  /* a word put right keeps the breaks; a rewritten line is broken anew */
+  expect(phrasesAfter(["작은 배로", "시작했어요"], "작은 배로 시작했어요.")).toEqual(["작은 배로", "시작했어요."]);
+  expect(phrasesAfter(["작은 배로", "시작했어요"], "노를 저었어요")).toEqual(["노를 저었어요"]);
+});
+
+const phrases = () => [...host.querySelectorAll(".waka-said-phrase")].map((one) => [...one.children].map((word) => word.textContent).join(" "));
+it("shows where a line breaks before anybody sees it, and moves a break by one press on a word", async () => {
+  await show(); await press(piece(0)); await press(piece(1)); await press('[data-act="add-words"]');
+  expect(phrases()).toEqual(["작은 배로 시작했어요.", "물이 새는 줄도 몰랐어요."]);
+  await press(".waka-said-phrase:nth-child(2) .waka-said-word:nth-child(3)");
+  expect(phrases()).toEqual(["작은 배로 시작했어요.", "물이 새는", "줄도 몰랐어요."]);
+  await press(".waka-said-phrase:nth-child(2) .waka-said-word:first-child");
+  expect(phrases()).toEqual(["작은 배로 시작했어요. 물이 새는", "줄도 몰랐어요."]);
+  await type(title, "배 이야기"); await press('[data-act="save-draft"]');
+  expect(calls.create.mock.calls[0]![0].items[0].phrases).toEqual(["작은 배로 시작했어요. 물이 새는", "줄도 몰랐어요."]);
+  /* as it was left, when the list is opened again; a line left whole stays whole */
+  stored = [listOf({ items: made([{ kind: "text", body: "무서우면 작게 시작하고, 끝까지 저어 보세요.", fromTalk: true, phrases: null }]), speakerYes: false })];
+  await act(async () => root.unmount()); root = createRoot(host);
+  await show(null); await press('[data-act="edit-list"]');
+  expect(phrases()).toEqual(["무서우면 작게 시작하고, 끝까지 저어 보세요."]);
+});
+
+it("puts Korean first and the words as they were said beside it", async () => {
+  SAID.push("Start with a small boat.");
+  try {
+    await show(); await press(piece(3)); await press('[data-act="add-words"]'); await press('[data-act="in-korean"]');
+    const korean = $<HTMLTextAreaElement>('[data-draft-item="0"] textarea');
+    expect([korean.value, korean.placeholder]).toEqual(["", ko.saidKoreanLine]); expect(host.querySelector(".waka-said-breaks")).toBeNull();
+    await press('[data-act="as-said"]'); expect(korean.value).toBe("Start with a small boat."); await press('[data-act="in-korean"]');
+    await type('[data-draft-item="0"] textarea', "작은 배로 시작하세요.");
+    await type(title, "배 이야기"); await press('[data-act="save-draft"]');
+    expect(calls.create.mock.calls[0]![0].items).toMatchObject([{ body: "작은 배로 시작하세요.", secondaryText: "Start with a small boat.", fromTalk: true }]);
+  } finally { SAID.pop(); }
 });

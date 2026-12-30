@@ -1047,7 +1047,8 @@ the saves are the material:
   in at most `TOP_OF_MIND_SAVE_CHARS` (400) characters: its date and kind, the
   onboarding question it answered, the person's words, their reflections, an
   image's "Words:" line and what it shows, a link's title and page excerpt,
-  the start of a recording. The person's words are spent first. The same
+  the start of a recording. Of a line taken from a talk, the words in it they
+  pressed stand first of all. The person's words are spent first. The same
   renderer serves the candidate judge, the publication reviewer (at
   `REVIEW_SOURCE_CHARS`, 1,600) and the hunch, so every model that reads a
   save reads it the same way. All of it is fenced as data.

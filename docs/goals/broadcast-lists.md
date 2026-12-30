@@ -24,6 +24,36 @@ One PR targeting `dev`. Admins publish lists of quotes and links to everyone; co
   every standing line under its day and its session (`GET /api/lists/lines`, `ProgramDays.tsx`).
 - `/lists/:id` leads there, at that session. `/lists/waiting` is as it was.
 
+### Lines from a talk (2026-12-30, `claude/from-the-program-c`)
+
+An organizer opens a session's transcript inside the list they are writing, presses what is worth sharing, trims it,
+sees it as students will and publishes it under that session (`TalkWords.tsx`). No model is asked. The words are as they
+were said, or as the organizer trimmed them; a name is on one only if it was typed. What is published outlives the
+transcript's seven days.
+
+- **There are two ways out of a talk, and they do different work.** This one is the program's organizer's, from WAKA's own
+  recording of the session, word for word. "From a talk" in `/admin/send` (`broadcast-extraction.ts`) is a site admin's,
+  from any text or a Tiro recording: a model writes cards from it. The second is the drafted choice this goal once
+  planned as its own later step; none is to be built here.
+- **The speaker's yes** (`lib/speaker-yes.ts`). A yes to being recorded is not one to being quoted, so publishing a picked
+  line asks again, each time, and stores the version of the sentence that was agreed to. Without it the server does not
+  publish. **While `speakerSentence.settled` is false it publishes no picked line at all**, and its organizer alone sees it.
+  The founder settles the sentence; then both files (`packages/api` and `packages/web`, `src/lib/speaker-yes.ts`) turn
+  in one commit.
+- **A card made from a talk in the studio can be published without a speaker's yes today.** Whether it should ask is the
+  founder's to decide. Such a card is rewritten, so it is never brought as what was said in the evening.
+- **English talks.** The organizer writes the Korean line, and what was said stands beside it (`secondary_text`).
+- **Phrases.** Code breaks a picked line in two or three where a clause ends (`lib/talk-words.ts`); the organizer moves a
+  break by pressing a word. One phrase is the whole line. Moving one is no new revision: a save of the line stays the one save.
+- **The evening** (`lib/program-evening.ts`, `GET /api/lists/evening`). After a student's last session of the day, two or
+  three picked lines from their own sessions, once. It takes the place of the one-at-a-time line for everything picked
+  from a talk. Its screen is not built: the drawing waits for the founder to try it.
+- **The phrase they pressed** (`lib/pressed-phrase.ts`, `PUT /api/lists/items/:id/pressed`) is kept with the save, is read
+  first when a thought is made of it, is in their export, and goes with the save. It is told to nobody:
+  `routes/pressed-phrase.test.ts` names every file that may touch it.
+- **Not covered.** A speaker's words pasted by hand as ordinary text pass without the yes; the server cannot tell. A
+  student may later share their own saved copy with somebody outside the program, as with any save.
+
 ## Phases and gates
 
 - **Phase 0: Goal doc & glossary** — Create `docs/goals/broadcast-lists.md`, add row in `docs/goals/README.md`, add vocabulary rows in `GLOSSARY.md`.
