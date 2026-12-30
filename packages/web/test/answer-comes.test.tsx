@@ -23,6 +23,7 @@ vi.mock('../src/lib/api/conversations', async original => ({ ...await original<t
 
 const ME = '99999999-9999-4999-8999-999999999999', CHAT = '11111111-1111-4111-8111-111111111111', MINE = '22222222-2222-4222-8222-222222222222', ASK = '44444444-4444-4444-8444-444444444444';
 const ANSWER = '저장한 것들을 보면 책보다 아침이 더 자주 나와요. 창문 열고 커피 내리는 것, 하루에 한 줄만 쓰는 것까지요.\n\n- 책은 스무 권만\n- 창문은 동쪽으로';
+const SHORT = '책보다 아침이 더 자주 나와요. 창문을 열고 커피를 내리는 얘기가 여러 번 있었어요.';
 const NEXT = ['그럼 책방 말고 뭐가 될 수 있을까?'];
 type Said = { content: string; nextAsks?: string[] };
 const talk = (asked: string, answer?: Said): ApiConversation => ({ id: CHAT, profileId: ME, revision: answer ? 2 : 1, createdAt: '2026-12-30T00:00:00Z', updatedAt: '2026-12-30T00:00:00Z', generationEnabled: true, messages: [
@@ -72,7 +73,7 @@ describe('the words of an answer', () => {
     expect(comesFor(normal)).toBeGreaterThanOrEqual(1500); expect(comesFor(normal)).toBeLessThanOrEqual(2500);
     expect(comesFor(ANSWER.repeat(40))).toBeLessThanOrEqual(3600);
   });
-  it('are never held back when they are help, when it was hard to say, or when there are few', () => {
+  it('are never held back when they are help, when it was hard to say, or when it is one phrase', () => {
     const long = { content: ANSWER, nextAsks: NEXT };
     expect(standsAtOnce(long, '책방 얘기', false)).toBe(false);
     expect(standsAtOnce(long, '책방 얘기', true)).toBe(true);
@@ -80,6 +81,13 @@ describe('the words of an answer', () => {
     for (const number of ['109', '119', '988', '1577-0199', 'an emergency line']) expect(standsAtOnce({ ...long, content: `${ANSWER} 지금 ${number}` }, '책방 얘기', false), number).toBe(true);
     expect(standsAtOnce({ ...long, content: `${ANSWER} 1090원` }, '책방 얘기', false)).toBe(false);
     expect(standsAtOnce({ content: '저장했어요.' }, '책방 얘기', false)).toBe(true);
+  });
+  /* REPLACES "nor when there are few" (2026-12-30): two sentences were still nothing, and then all of them. */
+  it('of a short answer come a phrase at a time too, only sooner', () => {
+    for (const short of [SHORT, '그 얘기는 여기서 못 해요. 책방 얘기는 할 수 있어요.', 'Mornings, mostly. The books came later.']) {
+      expect(standsAtOnce({ content: short }, '책방 얘기', false), short).toBe(false);
+      expect(sayer(short).say(short).length).toBeGreaterThan(1); expect(comesFor(short)).toBeLessThan(1_300);
+    }
   });
 });
 
@@ -97,6 +105,11 @@ describe('an answer that was waited for', () => {
     await wait(6000);
     expect(comes()).toBe(false); expect(answered()).toBe(node); expect([...node.querySelectorAll('.chat-piece')]).toEqual(words);
     expect(node.querySelector('.chat-writing-gone')).toBeNull(); expect(host.querySelector('.chat-asks')!.hasAttribute('data-comes')).toBe(false);
+  });
+  it('comes in though it is short, and is soon all there', async () => {
+    const come = await waiting(); await come({ content: SHORT });
+    expect(comes(), 'it stood whole in one frame').toBe(true); expect(answered()!.querySelectorAll('.chat-piece').length).toBeGreaterThan(2);
+    await wait(2_500); expect(comes()).toBe(false);
   });
   it('is one WAKA, the same one, from the wait to the end of the answer', async () => {
     const come = await waiting(), body = host.querySelector('.chat-page .waka-companion'); expect(body).not.toBeNull();

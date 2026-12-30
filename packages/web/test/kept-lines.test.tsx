@@ -20,9 +20,11 @@ const thinks = (thought: string): SaveReaction => ({ phase: 'ready', outcome: nu
 const save = (id: string, owner = 'me') => ({ owner, id, text: id, own: id, attachments: [] });
 let root: Root, kept: ReturnType<typeof useKeptLines>;
 function List({ owner = 'me' }: { owner?: string }) { kept = useKeptLines({ owner, profileId: 'p', online: true, saying: () => true }); return null; }
-const wait = () => act(async () => { await new Promise(done => setTimeout(done, 20)); });
+/** Long enough for what stood to have been read (`readFor`). */
+const wait = () => act(async () => { await vi.advanceTimersByTimeAsync(1_300); });
 const said = () => kept.standing.map(row => momentSays(row.moment!));
 beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   vi.mocked(fetchSaveReaction).mockReset().mockImplementation(async id => thinks(`Of ${id}.`));
   root = createRoot(document.createElement('div'));
@@ -30,7 +32,7 @@ beforeEach(async () => {
   await act(async () => kept.put(save('a'))); await wait();
   expect(said()).toEqual(['Of a.']);
 });
-afterEach(async () => { await act(async () => root.unmount()); });
+afterEach(async () => { await act(async () => root.unmount()); vi.useRealTimers(); });
 
 it.each<[string, () => void, string[]]>([
   ['says the same', () => {}, ['Of a.']],
@@ -66,7 +68,9 @@ it('one the server says is for later ends the wait at once, at "Saved" and nothi
   vi.mocked(fetchSaveReaction).mockClear().mockResolvedValue({ phase: 'pending', later: true });
   await act(async () => kept.put(save('e'))); await wait();
   expect(kept.looking, 'the lights went on over something nobody is writing').toBeNull();
-  expect(kept.newest).toMatchObject({ id: 'e', done: true, moment: null }); expect(said()).toEqual([]);
+  expect(kept.newest).toMatchObject({ id: 'e', done: true, moment: null });
+  /* REPLACES "and nothing else" (2026-12-30): what stood when they saved is behind it, a press away. */
+  expect(said()).toEqual(['Of a.']); expect(kept.standing[0]).toMatchObject({ after: true });
   expect(vi.mocked(fetchSaveReaction)).toHaveBeenCalledTimes(1);
 });
 
@@ -74,5 +78,5 @@ it('one the server says is for later ends the wait at once, at "Saved" and nothi
 it('has no line for a save nothing is like, and stops looking', async () => {
   vi.mocked(fetchSaveReaction).mockResolvedValue({ phase: 'none', outcome: 'first_of_kind', link: null });
   await act(async () => kept.put(save('c'))); await wait();
-  expect(said()).toEqual([]); expect(kept.newest).toMatchObject({ id: 'c', done: true, moment: null });
+  expect(said()).toEqual(['Of a.']); expect(kept.newest).toMatchObject({ id: 'c', done: true, moment: null });
 });

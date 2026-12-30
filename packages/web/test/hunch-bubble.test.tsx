@@ -183,6 +183,8 @@ it('shows the hunch that lands a few seconds after a save', async () => {
   await settle(3000); // the job writes while "Saved" stands (its 20 seconds)
   expect(vi.mocked(fetchHunch).mock.calls.length, 'nothing asked again after the save').toBeGreaterThan(2);
   await settle(3000);
+  /* REPLACES "once Saved has passed" (2026-12-30): "Saved" stands until they press, and the guess is what a press goes to. */
+  await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-press')!.click()); await settle();
   expect(bubble(), 'the hunch written after the save never showed').toContain('You keep fixing things by hand. Am I close?');
 });
 
@@ -195,8 +197,9 @@ it('does not swap a guess being read for a newer one', async () => {
   await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, 'The river again.'); field.dispatchEvent(new Event('input', { bubbles: true })); });
   await settle();
   await act(async () => world!.container.querySelector<HTMLButtonElement>('.waka-dock-save')!.click());
-  /* "Saved" passes, and the guess is being read again while home is still asking */
-  for (let turn = 0; turn < 28 && !bubble().includes('Two of your saves'); turn += 1) await settle(125);
+  /* past "Saved", the guess is being read again while home is still asking */
+  await settle(300); /* "Saved" stands until they press (2026-12-30) */
+  await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-press')!.click()); await settle();
   expect(bubble()).toContain('Two of your saves');
   const asked = vi.mocked(fetchHunch).mock.calls.length;
   HUNCH.now = { id: 'h4', body: 'You keep going back to the water. Am I close?', inspirationIds: ['river'], status: 'pending' };
@@ -219,7 +222,8 @@ it('keeps a guess while its page is open and while it is being corrected, and do
   await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, 'The river again.'); field.dispatchEvent(new Event('input', { bubbles: true })); });
   await settle();
   await act(async () => world!.container.querySelector<HTMLButtonElement>('.waka-dock-save')!.click());
-  for (let turn = 0; turn < 28 && !bubble().includes('Two of your saves'); turn += 1) await settle(125);
+  await settle(300); /* "Saved" stands until they press (2026-12-30) */
+  await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-press')!.click()); await settle();
   HUNCH.now = { id: 'h4', body: 'You keep going back to the water. Am I close?', inspirationIds: ['river'], status: 'pending' };
   await settle(1000); await settle(1000);
   await act(async () => wayOn(world!.container)!.click()); await settle();
@@ -239,7 +243,8 @@ it('a newer guess that lands while they say what is closer does not take the que
   await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(words, 'The river again.'); words.dispatchEvent(new Event('input', { bubbles: true })); });
   await settle();
   await act(async () => world!.container.querySelector<HTMLButtonElement>('.waka-dock-save')!.click());
-  for (let turn = 0; turn < 28 && !bubble().includes('Two of your saves'); turn += 1) await settle(125);
+  await settle(300); /* "Saved" stands until they press (2026-12-30) */
+  await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-press')!.click()); await settle();
   await more(); await act(async () => row_('Not quite')!.click()); await settle();
   const asked = vi.mocked(fetchHunch).mock.calls.length;
   HUNCH.now = { id: 'h4', body: 'You keep going back to the water. Am I close?', inspirationIds: ['river'], status: 'pending' };
