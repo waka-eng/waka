@@ -406,7 +406,7 @@ export async function deriveSignalsForInspiration(
     const kept = await keepTender(tx, { profileId: inspiration.profileId, inspirationId: inspiration.id, read: extraction.tender ?? null,
       listed: Boolean(own && listsSayTender(own)), revision: material.identity.revision,
       whole: material.attachmentRows.every((row) => row.status === "ready" || row.status === "unavailable") });
-    if (kept.turned) await withdrawFromSignals(tx, inspiration.profileId, inspiration.id, 'if_it_stood');
+    if (kept.yes) await withdrawFromSignals(tx, inspiration.profileId, inspiration.id, 'if_it_stood');
     return kept.yes;
   });
 

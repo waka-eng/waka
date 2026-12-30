@@ -6,6 +6,10 @@
  * reconciled, and the reading is asked for again. The words stored as finished
  * lines go by trigger on the same row (migrations 0096 to 0157).
  *
+ * Called for every yes and not only one that turned, so evidence that came back
+ * by any road goes again. A judgement is not their act: a principle they answered
+ * is kept for it (`keepAnswered`).
+ *
  * The caller holds the profile's derivation lock and this save's row.
  */
 import { and, eq, inArray, sql } from 'drizzle-orm';
@@ -29,7 +33,7 @@ export async function withdrawFromSignals(tx: Tx, profileId: string, inspiration
   const ids = [...new Set([...direct, ...reviewed].map(row => row.id))];
   if (ids.length) await tx.select({ id: signals.id }).from(signals).where(and(eq(signals.profileId, profileId), inArray(signals.id, ids))).orderBy(signals.id).for('no key update');
   await reconcileSignalsAfterEvidenceLoss(tx, { profileId, signalIds: ids });
-  await reconcilePrinciplesAfterSignalLoss(tx, { profileId, signalIds: ids });
+  await reconcilePrinciplesAfterSignalLoss(tx, { profileId, signalIds: ids, keepAnswered: asks === 'if_it_stood' });
   /* A save the line on the home screen was written from: that line is
      rewritten now, not at the day's refresh (live-lead.ts). */
   const leads = await liveLeadStandsOn(tx, profileId, inspirationId);

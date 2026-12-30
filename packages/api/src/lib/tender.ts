@@ -9,9 +9,11 @@
  * EITHER SAYS YES, IT IS YES, and so does the list (`saysTender`).
  *
  * KEPT WITH THE SAVE, three columns: the answer (null: not judged), which
- * state of its material was read, and which words. An edit is judged again: a
- * "no" stops counting at once (`clearOfTender`), a "yes" stands until the new
- * words are read, and among the same words a yes is never taken back.
+ * state of its material was read, and which words. A "NO" BELONGS TO THE WORDS IT
+ * WAS GIVEN FOR: when they change (its text, an answer, a recording's words, what
+ * was read off a picture or a page) it is not judged again, in the same write
+ * (migration 0157), and the lists speak until it is read. A "yes" stands until
+ * the new words are read, and among the same words is never taken back.
  * Never shown to anybody, the person included: no serializer names it.
  *
  * WHAT IT DECIDES. A save judged yes is never brought up by WAKA of its own
@@ -20,13 +22,19 @@
  * a picture goes by the lists until it is judged. Where the person goes by
  * choice, nothing changes.
  *
+ * A YES DELETES NOTHING THEY TYPED OR PRESSED (2026-12-29). What WAKA wrote from
+ * it and nobody answered goes; a guess they answered, what they said is closer, a
+ * verdict stay, keep every refusal working (`said-no.ts`), and are brought up by no
+ * reader (`noneTender`, `groundNotTender`) until the judgement is no again. No
+ * pattern rests on it meanwhile, whoever writes (`leave_tender_out_of_evidence`).
+ *
  * WHAT WAS SAVED BEFORE is judged by the reading, which reads it anyway: its
  * first draft also says which of the ones nobody has judged are to be left
  * alone (`keepTenderOf`). No call is made for it.
  */
-import { and, eq, inArray, sql, type SQL } from 'drizzle-orm';
+import { and, eq, inArray, sql, type AnyColumn, type SQL } from 'drizzle-orm';
 
-import { inspirations } from '../db/index.js';
+import { inspirations, saveReactions } from '../db/index.js';
 import { answeringText } from './asked-before-gates.js';
 import type { getDb } from './db.js';
 import { loadSaveMaterials, type SaveMaterial } from './save-material.js';
@@ -44,6 +52,14 @@ export const clearOfTender = (as = 'inspirations'): SQL<boolean> => sql<boolean>
 /** No save of these ids (a uuid array, or anything `= ANY` takes) is judged yes. */
 export const noneTender = (profileId: string, ids: SQL): SQL<boolean> => sql<boolean>`NOT EXISTS (SELECT 1 FROM inspirations AS left_alone
   WHERE left_alone.profile_id = ${profileId}::uuid AND left_alone.tender IS TRUE AND left_alone.id = ANY(${ids}))`;
+/** A line after a save they answered is kept when it, or one it joins, is judged so, and not said. For a read of `save_reactions`. */
+export const reactionSayable = (profileId: string): SQL<boolean> => noneTender(profileId, sql`array_append(${saveReactions.connectsTo}, ${saveReactions.inspirationId})`);
+/** The same of saves that may be several people's. */
+export const noneTenderOfAnyone = (ids: SQL): SQL<boolean> => sql<boolean>`NOT EXISTS (SELECT 1 FROM inspirations AS left_alone
+  WHERE left_alone.tender IS TRUE AND left_alone.id = ANY(${ids}))`;
+/** No save a line of a reading was written from (a jsonb list of ids) is judged yes: what every reader of a stored line asks, this reading's and an earlier one's. */
+export const groundNotTender = (profileId: string, ids: SQL | AnyColumn): SQL<boolean> => sql<boolean>`NOT EXISTS (SELECT 1 FROM inspirations AS left_alone
+  WHERE left_alone.profile_id = ${profileId}::uuid AND left_alone.tender IS TRUE AND jsonb_typeof(${ids}) = 'array' AND ${ids} ? left_alone.id::text)`;
 
 /** What the lists read: only what a person sees of it, never a page's body or a machine's description of a picture. */
 export const listsSayTender = (save: Pick<SaveMaterial, 'text' | 'reflections' | 'attachments'>): boolean => saysTender(answeringText(save));

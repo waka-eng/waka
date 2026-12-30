@@ -59,7 +59,7 @@ export async function keepLeftAlone(db: Db, profileId: string, named: ReadonlyAr
     await acquireSignalDerivationLock(tx, profileId);
     for (const { save, revision } of [...named].sort((a, b) => a.save.id.localeCompare(b.save.id))) {
       const kept = await keepTender(tx, { profileId, inspirationId: save.id, read: true, listed: false, revision, whole: true });
-      if (kept.turned) await withdrawFromSignals(tx, profileId, save.id, 'if_it_stood');
+      if (kept.yes) await withdrawFromSignals(tx, profileId, save.id, 'if_it_stood');
     }
   });
 }
