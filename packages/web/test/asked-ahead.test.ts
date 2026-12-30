@@ -9,14 +9,14 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FIRST_READS } from '../pages-ahead';
 import { fetchCurrentViewer } from '../src/lib/api/auth';
-import { listMyCohorts } from '../src/lib/api/cohorts';
+import { getCohortJoinPreview, listMyCohorts } from '../src/lib/api/cohorts';
 import { apiPath, postJson } from '../src/lib/api/http';
 import { ASKED_FRESH_MS } from '../src/lib/api/asked-ahead';
 import { fetchTopOfMind } from '../src/lib/api/top-of-mind';
 import { readHomeAhead } from '../src/lib/home-ahead';
 
 const OWN = 'p-1/é'; // characters the address must carry encoded
-const ALL = ['/auth/me', ...[...FIRST_READS.home, ...FIRST_READS.week].map((path) => path.replace('{profile}', encodeURIComponent(OWN)))];
+const ALL = ['/auth/me', ...[...FIRST_READS.home, ...FIRST_READS.week, ...FIRST_READS.join].map((path) => path.replace('{profile}', encodeURIComponent(OWN)).replace('{code}', 'AB12').replace('{locale}', 'ko-KR'))];
 const answer = () => new Response(JSON.stringify({ topOfMind: { id: 'ahead' }, inspirations: [], total: 0, signals: [], groups: [], account: { id: 'a' }, profile: { id: OWN } }), { status: 200 });
 const sent = vi.fn(async (_url: string) => answer());
 let now = 0;
@@ -29,7 +29,7 @@ afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 it('every address the document asks is one its page asks, word for word, and none is asked twice', async () => {
   leave();
-  await fetchCurrentViewer(); readHomeAhead(OWN); await listMyCohorts(); await vi.waitFor(() => expect(Object.keys(window.__wakaAsked!.sent)).toEqual([]));
+  await fetchCurrentViewer(); readHomeAhead(OWN); await listMyCohorts(); await getCohortJoinPreview('AB12', 'ko-KR'); await vi.waitFor(() => expect(Object.keys(window.__wakaAsked!.sent)).toEqual([]));
   expect(sent).not.toHaveBeenCalled();
   await fetchTopOfMind({ profile: OWN }); // the next look is its own
   expect(sent).toHaveBeenCalledTimes(1);

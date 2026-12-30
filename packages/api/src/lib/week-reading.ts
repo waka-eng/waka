@@ -145,6 +145,23 @@ export async function writeWeekReading(db: Db, provider: Pick<ModelProvider, 'wr
   });
 }
 
+/** The one job that writes it: asking again while one waits joins it. */
+export const weekReadingJobKey = (profileId: string, groupId: string) => `write_week_reading:${profileId}:${groupId}`;
+
+/**
+ * Whether the reading they asked for is still being written (January 10 walked,
+ * 2026-12-30). A writer that finds nothing to say leaves no reading, so the page
+ * could not tell it from one still at work: it watched for a minute, and then said
+ * "cannot" of both. Work whose worker died is not going on.
+ */
+export async function weekReadingGoesOn(db: Pick<Db, 'execute'>, profileId: string, groupId: string): Promise<boolean> {
+  const rows = await db.execute(sql`SELECT 1 FROM background_jobs
+    WHERE idempotency_key = ${weekReadingJobKey(profileId, groupId)} AND profile_id = ${profileId}::uuid
+      AND (status = 'pending'::background_job_status
+        OR (status = 'running'::background_job_status AND locked_at > now() - interval '15 minutes'))`);
+  return (rows as unknown as unknown[]).length > 0;
+}
+
 /** After the first, a reading is offered again only once this much is new… */
 const WEEK_OFFER_NEW_SAVES = 3;
 /** …and this long after the last: about once a day, never save after save. */

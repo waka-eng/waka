@@ -2671,9 +2671,25 @@ REPLACES: the thread put at its end whenever it grew.
 **Held by** `answer-comes.test.tsx`. **Where else to look:** any list held by its end
 (`scrollTop = scrollHeight`), any second body of WAKA shown as the first is hidden, any
 `calc` that sets room under `* { transition-duration: 1ms }` and reads it back in the
-same frame. Home's thought, the one after a save and last night's already come a phrase
-at a time with WAKA still (`BreathWords`). **Still to do:** on an opened inspiration
-WAKA and what it says come together, whole, when the read is slow.
+same frame.
+
+#### And everywhere else WAKA says something by itself (2026-12-30)
+
+Filmed, not read: last night's line, which they press for, came a phrase at a time.
+Home's first thought and the one after a save did not; they stood whole. They come as
+the chat's words do now (`ComesIn`), once; heard before, painful, or with less motion
+asked for, whole. On an opened inspiration with a slow read: the page, then WAKA, its
+bubble, its words, the talk under it, each in the place it keeps (`SaveBecame`).
+**Five things moved, or went, that no code said would:** beside a picture their words
+went up 200px when WAKA came (the column stood at its middle); under one, 190px as the
+picture was shown; WAKA itself was gone for most of a second as home came in, and its
+thought stood over nobody (`UntilDrawn`); a photo in a chat had no height until it had
+loaded, and then pushed the answer down 170px (a width in `%` inside a box as wide as
+what is in it); and the answer to something said on their other device put the thread at
+its end again, 432px.
+**Held by** `memo-comes-in.test.tsx`, `answer-comes.test.tsx`. **Where else to look:**
+anything centred in its column that something can still be added to; a `%` or `min(100%, …)`
+width inside `fit-content`; the frame between a waiting screen and the canvas it waits for.
 
 *"text size maybe too big...?"*, the same page: 17px is a phone's reading size. On a
 laptop a chat (theirs, WAKA's, the field) is 15px. Home's bubble, an opened inspiration
@@ -6133,6 +6149,17 @@ a phone only the first line had the corners kept for it; a long one behind it co
 near, in every window. A claim that ends in a check ("Am I close?", "맞나요?") is a claim in both languages: the faces
 answer it. **Held by** `bubble-holds-its-words` (nine windows, by rule) and `line-asks`.
 
+### Law 1, again: a wait that says nothing, or says the wrong thing (2026-12-30)
+
+Three places on one walk. A week with no sentence in it was read as "still writing", then as "cannot". A photo taken
+from a talk's page went home and the page never had it. On 400 kbit/s the invitation was a black page for ten seconds.
+
+- **A thing that ended says how it ended.** Nothing to say is its own answer, said once and kindly.
+- **What was pressed on a page stands on that page**, whatever it was made of, and only for the one who pressed.
+- **A page on its way shows the app's three lights**, from the document itself, before any of the app is here.
+
+**Held by** `week-said`, `cohort-place`, `pages-ahead`. **Look next** at any wait that is told apart only by a clock.
+
 ### Law 2, again: the way to somebody was there once (2026-12-30)
 
 "사람이 받는 전화 보기" stood under "저장했어요", and an hour later home said "여기 있을게요." with no way to go. **The class: help
@@ -6141,6 +6168,16 @@ and on the page of the last one that says so. The reader may answer no: WAKA's o
 thought is made or said. They are a small net: of thirty new lines about not wanting to live they heard four, and
 widening them set off ordinary lines. **Held by** `line-reactions-home`, `opened-again`, `talk-goes-on`, `still-days.db`,
 `weary-lines-later.json` (`missed`). **Look next** at what a reader that misses one still shows.
+
+### Law 2, again: a button half behind the foot (2026-12-30)
+
+On a small phone, a picture and three lines of an older one left "더 들어보기" half gone behind the foot. **The class: a
+thing to press that the window cuts.** Tried at 390x664, 320x568 and 1000x575: a smaller picture (too small to see, and
+still cut at 320), an older one of one line (their words cut, and still faded), the button beside WAKA (still cut at 320).
+**The rule: what is pressed is whole or it is not there.** The foot of a page that is read is empty between its two
+round buttons, so the button waits there and goes to its own place under WAKA as the page goes down. Nothing of theirs
+moves. A picture with no room at all was also drawn as large as with nothing under it; it is as small as it goes.
+**Held by** `opened-again`. **Look next** at a page whose foot is a full bar, where there is no empty place.
 
 ## How to use this
 

@@ -120,6 +120,8 @@ export interface CreateInspirationRequest {
   fromConversation?:{conversationId:string;messageId:string;selectedText:string;adopted:boolean};
   /** Shared list item origin (goal `broadcast-lists`): saves privately with deterministic idempotency key. */
   fromList?: { itemId: string; revision: number; times: number };
+  /** The talk whose page a photo or a voice note was taken from: it stands there afterwards, for them alone. */
+  fromMoment?: string;
   /** The question this save answers, when WAKA asked one (onboarding). */
   prompt?: string;
   /* `{ type: 'file' }` (2026-10-15, `FILE_ATTACHMENT_CONTENT_TYPES` in

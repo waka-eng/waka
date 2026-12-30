@@ -147,6 +147,18 @@ it("shows a picture whose words could not be read, with nothing written under it
   expect(words(), "a word nobody wrote").toBeNull();
 });
 
+it("makes a picture as small as it goes when there is no room left for it", async () => {
+  /* jsdom lays nothing out: every height is 0, which is a phone with no room. */
+  await open("seen");
+  expect(page()?.style.getPropertyValue("--held"), "as large as with nothing under it").toBe("0px");
+});
+
+/* Seen in a browser at 390x664, 320x568, 844x390 and 1000x575; held here by the rule that did it. */
+it("never shows half of what is pressed under WAKA: it waits, whole, in the foot, and only while the page is read", () => {
+  const sheet = readFileSync("src/styles/opened.css", "utf8");
+  expect(sheet).toMatch(/:has\(> \.waka-note-row > \.waka-note-bar--looking\) \.waka-became-says:not\(\.waka-became-helps\) > \.jar-char-bubble-acts \{ position: sticky; z-index: 4;/);
+});
+
 it("shows a picture a moment after the press, however slow its words are, and never takes it away again", async () => {
   let arrive!: () => void;
   reads.whole.mockReturnValue(new Promise<void>(resolve => { arrive = resolve; }));
@@ -154,7 +166,7 @@ it("shows a picture a moment after the press, however slow its words are, and ne
   vi.useFakeTimers();
   try {
     await act(async () => [...host.querySelectorAll<HTMLButtonElement>(".waka-list-row")].find(row => row.textContent?.includes("blue gate"))!.click());
-    await act(async () => { vi.advanceTimersByTime(1100); });
+    await act(async () => { vi.advanceTimersByTime(600); });
     expect(page()?.hasAttribute("data-has"), "shown before its room was known").toBe(false);
     await act(async () => { vi.advanceTimersByTime(200); });
     expect(page()?.getAttribute("data-has"), "it waits for the words").toBe("late");

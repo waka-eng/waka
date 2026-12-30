@@ -25,6 +25,7 @@ import { and, asc, eq, gt, inArray, isNotNull, isNull, lt, lte, sql } from 'driz
 
 import { groupMembers, groupMoments, inspirationNoteOrigins, notes, talkPassages, talkRecordings, talkTranscriptLines } from '../db/index.js';
 import type { getDb } from './db.js';
+import { NO_LINE } from './moment-notes.js';
 import { mostlyKorean, type SayInKorean } from './talk-passage.js';
 import { passageFor, takeDownTalkRecording, TALK_KEPT_MS, TALK_MAX_SECONDS } from './talk-recordings.js';
 
@@ -99,7 +100,8 @@ export async function takeInTalkTranscript(db: Db, input: { groupId: string; mom
   return true;
 }
 
-const ofMoment = (momentId: string, profileId?: string) => and(eq(notes.groupMomentId, momentId), ...(profileId ? [eq(inspirationNoteOrigins.profileId, profileId)] : []));
+/** Its lines. A photo or a voice note taken from its page was not written as somebody spoke, and may arrive much later. */
+const ofMoment = (momentId: string, profileId?: string) => and(eq(notes.groupMomentId, momentId), gt(inspirationNoteOrigins.lineStart, NO_LINE), ...(profileId ? [eq(inspirationNoteOrigins.profileId, profileId)] : []));
 
 /**
  * The words for every mark under a talk that has none yet, or for one
