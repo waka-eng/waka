@@ -57,6 +57,8 @@
 /* MEASURED at 320x568 and 375x600: WAKA's middle is 160px from the bar, and the smile with its line needs 174. What
    stands under the smile begins where a face's press area ends and ends where the bar begins; the dots stand closer to WAKA by the same. */
 @media (max-height: 610px) and (max-width: 599px) { .jar-char-lines { translate: 0 calc(-1 * var(--sp-8)); } .waka-under-acts > .jar-char-bubble-acts { top: 88px; } }
+/* MEASURED at 1000x575: a wide window as low as that has the faces as near, and two of them lay on the dots. */
+@media (min-height: 501px) and (max-height: 610px) and (min-width: 600px) { .jar-char-lines { translate: 0 calc(-1 * var(--sp-8)); } }
 @media (max-height: 610px) { .waka-under { --lift: 34px; } .waka-under:has(> .waka-feel:not([data-felt])) > .waka-under-acts > .jar-char-bubble-acts { top: 116px; } }
 /* MEASURED (2026-12-30) at 390x664 and 1728x993, while the faces have their words: the middle word ends 164 under
    WAKA's middle and the way on began at 148, over it (founder: "also overlapping buttons"). It stands under the words.

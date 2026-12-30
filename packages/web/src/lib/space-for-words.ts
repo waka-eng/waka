@@ -25,6 +25,8 @@ export function underWaka(within: ParentNode): number {
 }
 /** A bubble's foot stands over WAKA's middle by half of it and 12px, and 8px of night over the bar. */
 const FOOT = 12, OVER_BAR = 8, REST_MS = 900;
+/** A name and two lines with the bubble's own edge, in sizes of its text. */
+const LEAST_LINES = 6;
 /** The lowest a bubble's foot may stand, so that what is under WAKA is clear of the bar. */
 const lowest = (within: HTMLElement, end: number) => {
   const bar = end ? document.querySelector('.waka-home-bar')?.getBoundingClientRect() : null;
@@ -33,11 +35,15 @@ const lowest = (within: HTMLElement, end: number) => {
 };
 
 /** Whether the way on has room under the faces while they have their words, over the bar as it is drawn. Where it has
-    not it keeps its place unseen, so that this can be asked again. */
+    not it keeps its place unseen, so that this can be asked again. With larger text WAKA makes way for it, so what is
+    asked is whether the bubble over it then still has its name and two lines, wherever WAKA stands now. */
 const wayFits = (within: HTMLElement) => {
   const way = within.querySelector<HTMLElement>('.waka-under:has(> .waka-feel:not([data-felt]) small) > .waka-under-acts > .jar-char-bubble-acts');
   const bar = way && document.querySelector('.waka-home-bar')?.getBoundingClientRect(), under = way?.closest('.waka-under')?.getBoundingClientRect();
-  if (way && bar && under) within.toggleAttribute('data-way-waits', under.top + way.offsetTop + way.offsetHeight > bar.top);
+  if (!way || !bar || !under) return;
+  const end = way.offsetTop + way.offsetHeight, slot = [...within.querySelectorAll<HTMLElement>('.jar-char-bubble')].at(-1), words = slot?.querySelector('.jar-char-bubble-reading');
+  const least = slot && words ? (parseFloat(getComputedStyle(slot).paddingTop) || 0) + LEAST_LINES * (parseFloat(getComputedStyle(words).fontSize) || 0) : 0;
+  within.toggleAttribute('data-way-waits', within.hasAttribute('data-larger') && least ? !(lowest(within, end) >= least && lowest(within, end) < Infinity) : under.top + end > bar.top);
 };
 
 /** What a bubble holds back says so: its foot fades until it has been read to the end. A line of `ReadingBubbleText`
