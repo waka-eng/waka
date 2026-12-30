@@ -86,7 +86,7 @@ async function open(selection:OpeningSelection|undefined,extra:{ask?:string;quot
     opener={selection?{selection,turn:true,...extra}:undefined}/>));
   await tick(0);await tick(0);await tick(0);
 }
-const asked=()=>[...host.querySelectorAll('.chat-composer .chat-asks .chat-ask')].map(row=>row.textContent);
+const asked=()=>[...host.querySelectorAll('.chat-asks .chat-ask')].map(row=>row.textContent);
 const type=async(words:string)=>act(async()=>{const area=host.querySelector('textarea')!;Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value')!.set!.call(area,words);area.dispatchEvent(new Event('input',{bubbles:true}));});
 const rule=(selector:string)=>{const at=css.indexOf(selector+' {');expect(at,`no rule for ${selector}`).toBeGreaterThan(-1);return css.slice(at,css.indexOf('}',at));};
 
@@ -295,7 +295,7 @@ describe('the chat a line opens',()=>{
   it('is one column with the bar: the thread’s measure is the bar’s width, and the subject reads at reading size in full ink',()=>{
     expect(css).toMatch(/\.waka-over--talk\s*\{[^}]*--chat-measure:\s*var\(--bar-width\)/);
     const line=rule('.chat-page[data-paper] .chat-lead-line');
-    expect(line).toContain('font-size: var(--t-read)');expect(line).toMatch(/color: var\(--ink\)/);
+    /* 2026-12-30: at the size of the chat it is in, which on a laptop is a step smaller. */expect(line).toContain('font-size: var(--t-chat)');expect(line).toMatch(/color: var\(--ink\)/);
     expect(css,'the subject’s own card style is back').not.toContain('.chat-subject-saves');
   });
   it('has one placeholder for the one bar, in every state',()=>{
@@ -353,6 +353,8 @@ describe('the way on under a reply',()=>{
   const show=async(over?:object)=>{stored=reply(over);await act(async()=>root.render(<ConversationPanel scope={scope} id="c-next" locale="en-US" initialConversation={stored} onChoose={choose} onOpenSave={openSave}/>));await tick(0);await tick(0);};
   it('stands the reply’s own next questions over the bar, and they leave once the person writes',async()=>{
     await show();expect(asked()).toEqual(NEXT);
+    /* 2026-12-30: they end the thread, so they never lie over the answer they follow. */
+    expect(host.querySelector('.chat-scroll > .chat-asks:last-child')).not.toBeNull();
     await type('my own words');expect(asked()).toEqual([]);
   });
   it('says a pressed one as the person’s next message, once',async()=>{

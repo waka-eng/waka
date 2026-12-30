@@ -141,6 +141,9 @@ export interface ApiAuthoredBroadcastList {
   items: ApiAuthoredBroadcastItem[];
 }
 
+/** How far WAKA is into what it may do for a program this month. */
+export type ApiProgramSpent = "half" | "most" | "all";
+
 export interface ApiAdminCohort {
   id: string;
   name: string;
@@ -149,6 +152,8 @@ export interface ApiAdminCohort {
   people: number;
   seated: boolean;
   runs: boolean;
+  /** Only for one they run. */
+  spent?: ApiProgramSpent | null;
   talks: Array<{ id: string; title: string; speaker: string | null; startsAt: string; endsAt: string }>;
 }
 

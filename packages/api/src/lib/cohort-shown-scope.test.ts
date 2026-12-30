@@ -42,6 +42,8 @@ const WHOLE_MATERIAL: Record<string, string> = {
   'lib/cited-saves.ts': 'the saves under a line, shown to their owner',
   'lib/conversation-context.ts': 'which of their own saves a chat may be offered',
   'lib/conversation-replies.ts': 'the same, for what opens a chat of theirs',
+  'lib/earlier-statement.ts': 'an earlier line of theirs, said to them on their own home',
+  'lib/felt-near.ts': 'the lines they gave a face to, on their own home',
   'lib/hunches.ts': 'a thought said to them',
   'lib/model-provider.ts': 'a type',
   'lib/principle-generation.ts': 'their own principles',
