@@ -144,6 +144,55 @@ is read. Android's channel is `people`, which the manifest names as the default.
 `@capacitor/share` 8.0.4 (MIT, 41 kB) opens the phone's own sheet for a picture
 of home, a drawn card and the export. A web view has no download.
 
+## WAKA in the phone's own share menu
+
+Words, a link and pictures from any app. The phone's half only puts them down in
+the app's own folder; `packages/web/src/lib/shared-in.ts` carries them to `/share`,
+the page the website's share menu uses, so there is one set of rules: private,
+offered on home, nothing sent before Save, a chat with somebody else's words
+refused, a picture kept for nobody.
+
+- **Android** (`SharedInPlugin.java`): pressing WAKA opens it, and home asks.
+  Another app may send anything, so only pictures are copied, six at most, 25 MB
+  each, never from a file address or WAKA's own provider. What came while nobody is
+  known, or during the first questions, waits an hour at most.
+- **iPhone** (`ios/App/ShareToWaka`, with `SharedStore.swift` in both targets): an
+  extension may not open its app. It says that nothing is saved yet and that home
+  will ask, and home does when WAKA is next opened with nothing in front of it. It
+  keeps nothing unless somebody is signed in, and signing out empties it. A chat
+  with somebody else's words lies in that folder until WAKA is opened, and is then
+  refused and removed: the reader that knows a chat is in the page, not here.
+
+Xcode's own setting names given on the command line reach every target. Use
+`WAKA_APP_ID`, `WAKA_APP_NAME`, `WAKA_APP_INFOPLIST`, `WAKA_APP_ENTITLEMENTS` and
+`WAKA_SHARE_ENTITLEMENTS`, as `scripts/native-build.mjs` does.
+
+### Before an iPhone build is signed
+
+At developer.apple.com/account, Identifiers: an App Group `group.im.waka.app`; an
+App ID `im.waka.app.share`; App Groups turned on for both `im.waka.app` and
+`im.waka.app.share`, each with that group chosen. For the dev app the same with
+`im.waka.app.dev`.
+
+To build an iPhone app without the extension, take two lines out of the App target
+in `project.pbxproj`: `Embed Foundation Extensions` in its `buildPhases`, and
+`PBXTargetDependency` in its `dependencies`; and take the application-groups key out
+of `App.entitlements`. Everything else goes on as it was.
+
+### What has not been seen
+
+The Java was compiled against Android 15's classes and run with a stand-in for the
+phone's file provider. The Swift has never been compiled: only its grammar and the
+project file's references were checked. No share has been made on a phone.
+
+Only a Mac can show: that the extension and the app compile and are signed with one
+group; that the archive is accepted. Only an iPhone: that WAKA is in the sheet for
+Safari, Photos, Notes and a chat app; the extension's look, its languages, large
+text and VoiceOver; HEIC and a 25 MB picture within an extension's memory; that home
+asks after WAKA is opened, both already running and not. Only an Android phone: the
+same apps with WAKA open, closed and removed from the recent apps; pictures from a
+cloud album; that reopening from the recent apps does not ask twice; Samsung's menu.
+
 ## Public link associations
 
 Native configurations declare stage-specific consumer HTTPS paths; API/OAuth

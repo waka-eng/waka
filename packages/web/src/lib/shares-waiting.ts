@@ -19,7 +19,7 @@
 import { aiChatText } from './ai-chat-share';
 import { readBrought } from './many-notes';
 import { readProfileText, writeProfileText, type ProfileStorageScope } from './profile-storage';
-import { keepOnlySharedPictures, letSharedPicturesGo, SHARED_MAX_AGE_MS } from './shared-pictures';
+import { holdSharedPictures, keepOnlySharedPictures, letSharedPicturesGo, SHARED_MAX_AGE_MS } from './shared-pictures';
 
 /** Where a share waits at the door, for the home to pick it up. */
 export const SHARED_KEY = 'waka:shared';
@@ -64,6 +64,34 @@ function setTheDoor(shares: SharedPayload[]): void {
   try { if (shares.length) sessionStorage.setItem(SHARED_KEY, JSON.stringify(shares)); else sessionStorage.removeItem(SHARED_KEY); } catch { /* it simply was not carried */ }
 }
 export function leaveAtTheDoor(share: SharedPayload): void { setTheDoor([...sharesAtTheDoor(), share].slice(-SHARES_MOST)); }
+
+/**
+ * WHAT `/share` IS TOLD, PUT DOWN AT THE DOOR for the home to pick up: from the
+ * address, or from the app's own folder when several came. A picture is never put
+ * down for nobody: signed out it goes, the words stay, and `true` says to ask for
+ * it once more after signing in.
+ */
+export function bringToTheDoor(params: URLSearchParams, account: string | null): boolean {
+  const pictures = params.get('in'), left = params.get('left'), missed = params.get('missed');
+  const needsOwner = Boolean(pictures || left || missed);
+  const payload: SharedPayload = {
+    title: (params.get('title') ?? '').slice(0, 2000),
+    text: (params.get('text') ?? '').slice(0, 20000),
+    url: (params.get('url') ?? '').slice(0, 4000),
+    via: params.get('via') === 'bookmarklet' ? 'bookmarklet' : 'share',
+    at: Date.now(),
+    ...(needsOwner && account ? {
+      account,
+      ...(pictures ? { pictures } : {}),
+      ...(left === 'large' || left === 'many' ? { left } : {}),
+      ...(missed ? { missed: missed === 'full' ? 'full' as const : 'unknown' as const } : {}),
+    } : {}),
+  };
+  if (sharedText(payload).text || payload.account) leaveAtTheDoor(payload);
+  if (!needsOwner || account) return false;
+  if (pictures) void letSharedPicturesGo(pictures);
+  return true;
+}
 
 /**
  * A SHARE STILL WAITING WHILE ONBOARDING RUNS. Onboarding can outlast the
@@ -118,6 +146,8 @@ export function takeSharesIn(scope: ProfileStorageScope, mine = false): WaitingS
     if (again) { if (mine) came.push(again); continue; }
     if (waiting.length + came.length >= SHARES_MOST) { said.push({ ...here, title: '', text: '', url: '', pictures: undefined, missed: 'unknown', account: scope.accountId }); continue; }
     came.push(here);
+    /* theirs from here on: behind another share it can wait past the ten minutes that are nobody's */
+    if (here.pictures) void holdSharedPictures(here.pictures, scope.profileId);
   }
   const all = [...waiting, ...came.filter((one) => !waiting.includes(one))];
   if (came.length) write(scope, all);

@@ -31,7 +31,26 @@ export interface PhoneNotices {
   /** What a pressed notice carried; the one that opened the app comes too. */
   onPress(listener: (data: unknown) => void): Promise<() => void>;
 }
+/** One thing another app shared to WAKA, waiting in the app's own folder. */
+export interface SharedShare {
+  id: string; title: string; text: string; url?: string; left?: string; missed?: string;
+  pictures: Array<{ path: string; name: string; type: string }>;
+}
+/** WAKA in the phone's share menu (`android/…/SharedInPlugin.java`, `ios/App/ShareToWaka`). */
+export interface SharedInbox {
+  /** The first first. Each stays until `done`. */
+  take(): Promise<SharedShare[]>;
+  read(picture: SharedShare['pictures'][number]): Promise<File>;
+  done(id: string): Promise<void>;
+  /** Signed out: nothing waits here for anybody. */
+  forget(): Promise<void>;
+  /** An iPhone keeps a share only under somebody, since WAKA is not opened by it. */
+  belongTo?(account: string): Promise<void>;
+  /** Android opens WAKA with it, already open or not. */
+  onCame(listener: () => void): Promise<() => void>;
+}
 export interface PlatformServices {
+  shared: SharedInbox;
   /** Absent in a build that nobody can tell anything (`VITE_PUSH_PLATFORMS`). */
   notices?: PhoneNotices;
   identity(): Promise<AppIdentity>;
