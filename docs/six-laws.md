@@ -5596,6 +5596,12 @@ The picture of home said 다운로드 and 이미지 복사 at a desk and only �
 이미지 저장 now, on every device; where nothing can be sent, 공유 copies it. **Held by** `picture-of-home`,
 `principle-share`, `share-sheet`.
 
+### Law 4, again: a page loaded again is the page that was there (2026-12-30)
+
+A new chat, reloaded or closed by the phone and opened again, was WAKA alone with no words and nothing to press. **The
+class: a page whose address says less than it shows.** What it opened on is kept in the tab for an hour, never what they
+had pressed to say (`lib/chat-opener.ts`). **Held by** `chat-back-to-past-chats`.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

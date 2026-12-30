@@ -2,6 +2,7 @@ import { BubbleActs, UnderWaka } from "../components/UnderWaka";
 import {openingJournalNow,type OpeningSelection} from '../lib/conversation-opening';
 import { mayGoYet, useAgainByItself, usePressesGo } from "../lib/again-by-itself";
 import {askAhead} from '../lib/opening-ahead';
+import {keepOpener,keptOpener} from '../lib/chat-opener';
 import { sameWords } from '../lib/same-words';
 import {chatOnSubject,triedOn} from '../lib/chat-subjects';
 import { startJourney } from '../lib/journey-performance';
@@ -7345,6 +7346,14 @@ const RETRY_READ_LIMIT_MS = 20_000;
      the chat afresh, or the page keeps the empty chat's state and asks for
      the opening a second time (measured 2026-12-27). */
   const [openerTurn, setOpenerTurn] = useState(0);
+  /* A reload gives a new chat its opening back (`lib/chat-opener.ts`). Asked once, when who they are is known. */
+  const openerAsked = useRef(false), onNewChat = viewNavigation.view?.conversationId === 'new';
+  if (!openerAsked.current && storageScope) {
+    openerAsked.current = true;
+    if (onNewChat && !chatOpener.current && !stillDays) chatOpener.current = keptOpener<NonNullable<typeof chatOpener.current>>(storageScope, viewNavigation.href);
+  }
+  useEffect(() => { if (storageScope) keepOpener(storageScope, viewNavigation.href, onNewChat && chatOpener.current?.id === null ? chatOpener.current : null); },
+    [storageScope?.accountId, storageScope?.profileId, viewNavigation.href, onNewChat, openerTurn]);
   /** The lines a new chat was asked to pass over, this visit (`openNewChat`). */
   const passedOver = useRef(new Set<string>());
   const chatOn = useCallback((opener: { selection?:OpeningSelection;ask?: string; quote?: string; turn?: boolean; inspirationId?: string; sources?: ReadonlyArray<{ id: string; preview: string; photoId?: string | null; wordless?: boolean }>; whyOf?: Entry; asks?: readonly string[]; say?: string | null; another?: boolean; empty?: boolean; greets?: { line: MessageKey; talk?: string } }, principleId?: string) => {
