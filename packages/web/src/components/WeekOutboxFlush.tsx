@@ -32,7 +32,7 @@ import { flushNoteEdits, noteEditsWaiting, watchEdits } from "../lib/note-edit-d
 import { createInspiration } from "../lib/api";
 import { forgetOldOwed, keepOwed, onTalkOwed, payTalksOwed, talksOwed } from "../lib/talk-owed";
 import { flushTalkNotes, talkNotesWaiting, watchTalkNotes } from "../lib/talk-notes";
-import { flushWeekOutbox, outboxOwners, watchOutbox } from "../lib/week-outbox";
+import { flushWeekOutbox, outboxBeginsAnew, outboxOwners, watchOutbox } from "../lib/week-outbox";
 import { anotherAccountHere } from "../lib/whose-session";
 
 const PAUSES_MS = [4_000, 10_000, 30_000, 60_000, 120_000, 300_000];
@@ -79,10 +79,13 @@ export function WeekOutboxFlush() {
     const talks = watchTalkNotes((news) => { if (news.kind === "rests" && talkNotesWaiting(scope)) soon(); });
     const presses = watchPresses((news) => { if (news.now === "kept") { pause = 0; soon(); } });
     const owing = onTalkOwed((whose, one) => { if (whose === profileId) { keepOwed(scope, one); soon(); } });
+    const anew = () => outboxBeginsAnew(scope);
+    window.addEventListener("online", anew); window.addEventListener("offline", anew);
     window.addEventListener("online", now);
     document.addEventListener("visibilitychange", now);
     return () => {
       leaving.abort(new Error("Outbox owner changed")); stop(); left(); edited(); presses(); talks(); owing(); window.clearTimeout(timer);
+      window.removeEventListener("online", anew); window.removeEventListener("offline", anew);
       window.removeEventListener("online", now); document.removeEventListener("visibilitychange", now);
     };
   }, [accountId, profileId]);

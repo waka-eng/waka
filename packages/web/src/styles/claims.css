@@ -5070,6 +5070,7 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
    size of its words (2026-12-30): at the answer's full measure it was mostly
    empty round "Saved". */
 .waka-kept-doing { white-space: pre-line; }
+.waka-kept-doing > .chat-thinking-dots { justify-content: center; margin-top: var(--sp-8); opacity: 0.55; }
 /* It looked, and nothing came: "Saved" alone, and the room closes once and slowly. */
 .waka-kept-over { animation: waka-room-closes 1.2s var(--ease-settle) backwards; }
 @keyframes waka-room-closes { from { padding-block: calc(var(--bubble-text) * var(--bubble-lh) / 2); } }

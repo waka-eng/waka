@@ -23,6 +23,7 @@ import type { ProfileStorageScope } from "../lib/profile-storage";
 import { saveListItem } from "../lib/save-list-item";
 import { textLang } from "../lib/text-lang";
 import { useNetworkGone } from "../lib/use-network-gone";
+import { useSaveOutbox } from "../lib/use-save-outbox";
 import { notifyBroadcastFeedChanged } from "../lib/use-together-door";
 import { listItemsWaiting, watchOutbox } from "../lib/week-outbox";
 
@@ -129,7 +130,7 @@ export function ListReader({
   onDone?: () => void;
 }): JSX.Element {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
-  const networkGone = useNetworkGone();
+  const networkGone = useNetworkGone(), outbox = useSaveOutbox(scope);
 
   const [queue, dispatch] = useReducer(queueReducer, { cards: initialCards, initialItemId }, initQueue);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -436,7 +437,7 @@ export function ListReader({
 
       {waitingCount > 0 ? (
         <p className="waka-bl-waiting" data-waiting="1" role="status">
-          {say(networkGone ? "worldSaveWaits" : "worldSendsItself")}
+          {say(networkGone ? "worldSaveWaits" : outbox.failed ? "worldSendsItself" : "worldChatSending")}
         </p>
       ) : null}
 
