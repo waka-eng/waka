@@ -125,7 +125,9 @@ describe("i18n catalog", () => {
        of them together, wherever it stands as a name. Nowhere else. */
     const FOUNDER_SAID: Record<string, string> = {
       ...Object.fromEntries(["worldKeepPlaceholderMine", "worldKeepPlaceholderTouch", "worldComposeBodyPlaceholder", "worldBarThoughtPrompt", "worldBarKeepThought"].map((key) => [key, "영감 저장"])),
-      ...Object.fromEntries(["worldFromYourSaves", "worldMenuField", "worldBarSaves"].map((key) => [key, "내 영감"])),
+      ...Object.fromEntries(["worldMenuField", "worldBarSaves"].map((key) => [key, "내 영감"])),
+      /* "Maybe it's like something that can better indicate like from these inspirations" (founder, 2026-12-30) */
+      lineCameFrom: "이런 영감에서 나왔어요",
     };
     const offenders: string[] = [];
     for (const locale of supportedLocaleValues) {

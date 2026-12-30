@@ -70,20 +70,20 @@ afterEach(() => { world?.unmount(); world = undefined; vi.useRealTimers(); });
 async function settle(turns = 10) { for (let turn = 0; turn < turns; turn += 1) { await world!.step(100); await act(async () => { await vi.advanceTimersByTimeAsync(200); }); } }
 
 const all = (selector: string) => [...world!.container.querySelectorAll<HTMLElement>(selector)];
-const five = () => all('.waka-feel-one'), mark = () => all('.waka-feel-one[aria-pressed="true"]')[0], says = () => all('.waka-feel-says')[0]?.textContent, row = () => all('.waka-under .jar-char-bubble-act')[0] ?? all('.waka-hand')[0]!,
-  rowSays = () => row().matches('.waka-hand') ? row().getAttribute('aria-label') : row().textContent;
+const five = () => all('.waka-feel-one'), mark = () => all('.jar-char-bubble-body > .waka-felt')[0], says = () => all('.waka-feel-says')[0]?.textContent, faded = () => all('.waka-feel-says')[0]?.dataset.gone !== undefined,
+  row = () => all('.waka-under .jar-char-bubble-act')[0]!, rowSays = () => row()?.textContent, door = () => all('.jar-char-bubble-door')[0]?.title;
 const LINE = 'You ask for evenings nobody can touch.', line = () => all('.jar-char-bubble .jar-char-bubble-reading')[0]?.textContent;
-const press = async (node: HTMLElement) => { await act(async () => node.click()); await settle(1); };
+const press = async (node: HTMLElement) => { await act(async () => node.click()); await settle(2); };
 const feel = (kind: string) => press(five().find(node => node.dataset.feel === kind)!);
 
-it('one press: it is lit where it stood, WAKA says what it will do, and nothing moved; pressed again, it is gone', async () => {
+it('one press: its face stands at the bubble’s corner, the five are gone and WAKA says what it will do, for a while; pressed there, the five are back', async () => {
   world = await mountWorld(FACTS); await settle();
   expect(five()).toHaveLength(5); expect(five()[0]!.textContent, 'not named the first time').toContain('Love it');
   await feel('moved');
   expect(API.react).toHaveBeenLastCalledWith('entry', LINE, 'moved', expect.anything());
-  expect(five().map(node => node.dataset.feel), 'the five changed places').toEqual(['moved', 'me', 'try', 'think', 'no']); expect(mark()!.dataset.feel).toBe('moved');
-  expect(all('.jar-char-bubble button, .jar-char-bubble .waka-face'), 'something to press in the bubble').toHaveLength(0);
-  expect(says()).toBe('I’ll keep this one around longer.'); expect(line()).toBe(LINE); expect(rowSays()).toBe('See where this came from');
+  expect(five(), 'the faces stayed after the press').toHaveLength(0); expect(mark()!.dataset.felt).toBe('moved'); expect(document.activeElement, 'the keyboard lost its place').toBe(mark());
+  expect(says()).toBe('I’ll keep this one around longer.'); expect(line()).toBe(LINE); expect(door()).toBe('See where this came from'); expect(faded()).toBe(false);
+  await settle(24); expect(faded(), 'it stayed to be read twice').toBe(true); expect(mark(), 'the face went with it').toBeDefined();
   await press(mark()!);
   expect(API.react).toHaveBeenLastCalledWith('entry', LINE, null, []);
   expect(mark()).toBeUndefined(); expect(five()).toHaveLength(5); expect(says()).toBe('');
@@ -126,7 +126,7 @@ it('🔥 of another phone is the same row; the next day the row is gone and the 
   expect(rowSays()).toBe('Today: Phone off at nine');
   world.unmount(); STATE.reaction = { ...STATE.reaction, at: new Date(now - DAY).toISOString() };
   world = await mountWorld(FACTS); await settle();
-  expect(rowSays()).toBe('See where this came from'); expect(mark()!.dataset.feel).toBe('try');
+  expect(rowSays(), 'yesterday’s').toBeUndefined(); expect(mark()!.dataset.felt).toBe('try');
   await press(mark()!); await feel('try');
   expect(rowSays(), 'pressed anew').toBe('Pick one thing for today');
 });
@@ -138,9 +138,9 @@ it('the one behind the first is felt by the same five, and what was pressed stay
   expect(line()).toBe(STATE.second); expect(mark(), 'the first one’s').toBeUndefined(); expect(five()).toHaveLength(5); expect(says()).toBe('');
   await feel('try');
   expect(API.react).toHaveBeenLastCalledWith('second', STATE.second, 'try', []);
-  expect(mark()!.dataset.feel).toBe('try'); expect(rowSays()).toBe('Pick one thing for today');
+  expect(mark()!.dataset.felt).toBe('try'); expect(rowSays()).toBe('Pick one thing for today');
   await press(all('.jar-char-line-go')[0]!); await settle(4);
-  expect(line()).toBe(LINE); expect(mark()!.dataset.feel).toBe('moved'); expect(rowSays()).toBe('See where this came from');
+  expect(line()).toBe(LINE); expect(mark()!.dataset.felt).toBe('moved'); expect(rowSays()).toBeUndefined(); expect(five()).toHaveLength(0);
 });
 it('the early guess is felt by the same five, and one they said no to is not said again', async () => {
   STATE.reading = false; STATE.hunch = { id: 'guess-1', body: 'You trust whoever gives up an evening.', inspirationIds: ['six', 'founders'], status: 'pending' };
@@ -154,7 +154,7 @@ it('the early guess is felt by the same five, and one they said no to is not sai
   world.unmount(); STATE.opener = null;
   world = await mountWorld(FACTS); await settle();
   await feel('no'); expect(line()).toBe(STATE.hunch.body);
-  await press(row()); await settle(2); await act(async () => { document.querySelector('.waka-over--line')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); }); await settle(3);
+  await press(all('.jar-char-bubble-door')[0]!); await settle(2); await act(async () => { document.querySelector('.waka-over--line')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); }); await settle(3);
   expect(line()).not.toBe(STATE.hunch.body);
 });
 /* A PROGRAM'S MONTH IS USED UP (2026-12-30, `lib/resting`): home said that it was still reading. */
@@ -230,9 +230,9 @@ describe('that day and the next', () => {
 });
 it('🙅: the line stays under their eyes until they leave, and is not said when they come back; taken back first, it is', async () => {
   world = await mountWorld(FACTS); await settle();
-  const leave = async () => { await press(row()); await settle(2); await act(async () => { document.querySelector('.waka-over--line')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); }); await settle(3); };
+  const leave = async () => { await press(all('.jar-char-bubble-door')[0]!); await settle(2); await act(async () => { document.querySelector('.waka-over--line')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); }); await settle(3); };
   await feel('no'); await settle(5);
-  expect(line()).toBe(LINE); expect(says()).toBe('Got it. I won’t say this again.');
+  expect(line()).toBe(LINE); expect(says()).toBe('I won’t say this again.');
   await press(mark()!); await leave();
   expect(line()).toBe(LINE);
   await feel('no'); await leave();
@@ -247,7 +247,7 @@ it('one that did not arrive is taken off, and said, and can be pressed again', a
 it('offline there is nothing to press, and before there is a thought there is nothing to feel at', async () => {
   world = await mountWorld(FACTS); await settle();
   const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
-  await act(async () => { window.dispatchEvent(new Event('offline')); }); await settle(1);
+  await act(async () => { window.dispatchEvent(new Event('offline')); }); await settle(2);
   expect(all('.waka-feel-one')).toHaveLength(0);
   online.mockRestore(); await act(async () => { window.dispatchEvent(new Event('online')); });
   world.unmount(); STATE.reading = false;
