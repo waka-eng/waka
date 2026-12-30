@@ -13,7 +13,7 @@
  * English on purpose (metadata, like a signal's time line); the person's own
  * words are passed through as they wrote them.
  */
-import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNull, or } from 'drizzle-orm';
 import { attachments, inspirations, reflections, type AttachmentType, type InspirationKind } from '../db/index.js';
 import type { getDb } from './db.js';
 import { wearyAmong, type Weary } from './weary-words.js';
@@ -43,10 +43,12 @@ export interface SaveMaterial {
   }>;
 }
 
+const theirWords = (save: Pick<SaveMaterial, 'text' | 'reflections' | 'attachments'>): string[] =>
+  [save.text, ...save.reflections.map(row => row.answer), ...save.attachments.map(row => row.type === 'audio' ? row.text : null)].flatMap(text => text ?? []);
 /** Their own words in it say they may not want to live, or are worn out by everything: what they typed,
     answered or said aloud. A picture's words and a page's are somebody else's. */
 const wornLevel = (save: Pick<SaveMaterial, 'text' | 'reflections' | 'attachments'>): Weary | null =>
-  wearyAmong([save.text, ...save.reflections.map(row => row.answer), ...save.attachments.map(row => row.type === 'audio' ? row.text : null)]);
+  wearyAmong(theirWords(save));
 export const wornSave = (save: Pick<SaveMaterial, 'text' | 'reflections' | 'attachments'>): boolean => wornLevel(save) !== null;
 
 /** Owned, memory-included saves with their reflections and ready attachment readings. One that says such a
@@ -62,6 +64,24 @@ export async function loadSaveMaterials(db: Db, profileId: string, ids: readonly
 export async function wornAmong(db: Db, profileId: string, ids: readonly string[]): Promise<Weary | null> {
   const levels = [...(await readMaterials(db, profileId, ids)).values()].map(wornLevel);
   return levels.includes('plain') ? 'plain' : levels.includes('unsure') ? 'unsure' : null;
+}
+/** Their own words in this one save, as they stand: typed, answered or said aloud. */
+export async function ownWordsIn(db: Db, profileId: string, id: string): Promise<string[]> {
+  const save = (await readMaterials(db, profileId, [id])).get(id);
+  return save ? theirWords(save) : [];
+}
+/** What they wrote or said in WAKA itself since then: never what was brought in or shared in from
+    elsewhere, what an agent saved, or what a picture or a link says. All of it, however much came after. */
+export async function ownWordsSince(db: Db, profileId: string, since: Date): Promise<string[]> {
+  const inWaka = and(eq(inspirations.profileId, profileId), eq(inspirations.source, 'app'), isNull(inspirations.memoryExcludedAt)), typed = or(isNull(inspirations.arrivedVia), eq(inspirations.arrivedVia, 'chat'));
+  const [saves, answers, spoken] = await Promise.all([
+    db.select({ text: inspirations.text }).from(inspirations).where(and(inWaka, typed, gt(inspirations.createdAt, since))),
+    db.select({ text: reflections.answer }).from(reflections).innerJoin(inspirations, eq(inspirations.id, reflections.inspirationId))
+      .where(and(inWaka, eq(reflections.profileId, profileId), eq(reflections.skipped, false), gt(reflections.createdAt, since))),
+    db.select({ text: effectiveAttachmentText, status: effectiveAttachmentStatus }).from(attachments).innerJoin(inspirations, eq(inspirations.id, attachments.inspirationId))
+      .where(and(inWaka, typed, eq(attachments.profileId, profileId), eq(attachments.type, 'audio'), gt(attachments.createdAt, since))),
+  ]);
+  return [...saves, ...answers, ...spoken.filter(row => row.status === 'ready')].flatMap(row => row.text ?? []);
 }
 async function readMaterials(db: Db, profileId: string, ids: readonly string[]): Promise<Map<string, SaveMaterial>> {
   const unique = [...new Set(ids)];

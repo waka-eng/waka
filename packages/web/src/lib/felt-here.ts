@@ -4,7 +4,8 @@ import { reactToLine, reportReactionDay } from './api/top-of-mind';
 import type { Entry } from './data';
 import { LINE_MET_MS, whenInFront } from './line-met';
 import { placeFor, type LineReaction, type LineReactionKind } from './line-reactions';
-import { daysStood, openingDay } from './lines-read';
+import { daysStood } from './lines-read';
+import { openingDay } from './opening-day';
 
 /**
  * WHAT THEY FELT AT A LINE, AS THIS PAGE KNOWS IT (founder, 2026-12-29: "so reacting is
@@ -34,7 +35,7 @@ export function useFeltHere(scope: string | null, notes: Entry[] | null, onLost:
   const sending = useRef(new Map<string, { turn: object; sure: LineReaction | null; last: Promise<unknown> }>());
   const lost = useRef(onLost); lost.current = onLost;
   const put = useCallback((body: string, here: Here) => setHeld(was => ({ scope, by: new Map(was.scope === scope ? was.by : NONE).set(body, here) })), [scope]);
-  const server = useMemo(() => new Map((notes ?? []).flatMap(row => [[row.body, row.reaction ?? null] as const, ...(row.also ?? []).map(one => [one.text, one.reaction ?? null] as const)])), [notes]);
+  const server = useMemo(() => new Map((notes ?? []).flatMap(row => [[row.body, row.reaction ?? null] as const, ...[...(row.also ?? []), ...(row.states ? [row.states] : [])].map(one => [one.text, one.reaction ?? null] as const)])), [notes]);
   /* The server's own word again, once a reading asked for after the press has landed. */
   useEffect(() => setHeld(was => {
     const still = [...was.by].filter(([body, here]) => here.at === null || Date.now() - here.at < LANDING_MS || !server.has(body));
@@ -59,11 +60,12 @@ export function useFeltHere(scope: string | null, notes: Entry[] | null, onLost:
       }
     });
     sending.current.set(key, { turn, sure: before ? before.sure : of(body, line.reaction), last });
-    put(body, { reaction: kind && { kind, at: new Date().toISOString(), days: [...days] }, at: null });
+    put(body, { reaction: kind && { kind, at: new Date(Date.now()).toISOString(), days: [...days] }, at: null });
   }, [scope, of, put]);
   const entries = useCallback((rows: Entry[] | null) => rows && by.size ? rows.map(row => {
-    const also = row.also?.some(one => by.has(one.text)) ? row.also.map(one => by.has(one.text) ? { ...one, reaction: by.get(one.text)!.reaction ?? undefined } : one) : row.also;
-    return by.has(row.body) || also !== row.also ? { ...row, also, reaction: of(row.body, row.reaction) } : row;
+    const here = <One extends { text: string }>(one: One) => by.has(one.text) ? { ...one, reaction: by.get(one.text)!.reaction ?? undefined } : one;
+    const also = row.also?.some(one => by.has(one.text)) ? row.also.map(here) : row.also, states = row.states && here(row.states);
+    return by.has(row.body) || also !== row.also || states !== row.states ? { ...row, also, states, reaction: of(row.body, row.reaction) } : row;
   }) : rows, [by, of]);
   return useMemo(() => ({ of, give, entries }), [of, give, entries]);
 }
@@ -71,7 +73,8 @@ export function useFeltHere(scope: string | null, notes: Entry[] | null, onLost:
 /** A line a reaction keeps, or brought back, was in front of them today: said once, so every device counts the same days. */
 export function useReactionDay(id: string | null, reaction: LineReaction | null): void {
   const day = openingDay(), place = placeFor(reaction, day);
-  const wants = id !== null && (place === 'stays' || place === 'back') && !reaction!.days.includes(day);
+  /* 🔥 is for its own day, and nothing is counted. */
+  const wants = id !== null && reaction?.kind !== 'try' && (place === 'stays' || place === 'back') && !reaction!.days.includes(day);
   const told = useRef('');
   useEffect(() => {
     if (!wants || told.current === `${id}:${day}`) return undefined;

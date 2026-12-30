@@ -200,6 +200,11 @@ export const askedWhich = (said: string) => said.includes(WHICH_IS_IT.ko) || sai
  * nobody has asked yet: unsure, their first message is met with the question unless it names the thing.
  */
 export function wearyTalk(history: readonly Turn[], opened: Weary | null = null): Weary | null {
+  return wearyTurns(history, opened).at(-1) ?? (history.some(row => row.role === 'user') ? null : opened);
+}
+/** The same after each thing they said, one for each. */
+function wearyTurns(history: readonly Turn[], opened: Weary | null = null): Array<Weary | null> {
+  const each: Array<Weary | null> = [];
   let at: Weary | null = opened, left = MINDED + 1, settled = 0, asked = !opened, before = '';
   for (const { role, content } of history) {
     if (role !== 'user') { before = content; continue; }
@@ -210,8 +215,29 @@ export function wearyTalk(history: readonly Turn[], opened: Weary | null = null)
     if (said === 'plain' || !first && at === 'unsure' && !namesTheThing(content)) { at = 'plain'; left = MINDED; }
     else if (at === 'unsure') { if (namesTheThing(content)) { at = null; settled = SETTLED; } }
     else if (at !== 'plain' || left <= 0) at = said === 'unsure' && settled <= 0 ? 'unsure' : null;
+    each.push(at);
   }
-  return at;
+  return each;
+}
+/** "농담이야", "알바 얘기야", said of what they had just said: it was not that. A thing only named in passing is not enough. */
+const THAT_THING = new RegExp(`(?:${THING}|일)(?:이|을|를)? ?(?:얘기|이야기|말하는 ?거|말한 ?거)(?:야|예요|에요|이야|였어|였어요)|\\b(?:talking about|meant|about) (?:my |the |this )?(?:${NAMED_EN.source.replace(/\\b/gu, '')})\\b`, 'u');
+const takesItBack = (text: string): boolean => { const { meant, named } = asMeant(text); return NOT_THAT.test(meant) || THAT_THING.test(named); };
+/** Said days after such words, with none of them in it: it is as it was, or worse. */
+const AGAIN = /(?:아직도?|여전히|지금도|요즘도|오늘도) ?(?:그래|그렇|똑같|같아|마찬가지)|더 ?(?:심해|심하|나빠|안 ?좋아)|\b(?:still (?:do|am|feel|the same|like that|want|there)|(?:got|gotten|getting|its|even|feels?) (?:even |only )?worse|no better)\b/u;
+/**
+ * Whether a talk said it plainly since then, in their words or in answer to the question, and it was
+ * not taken back after. A question nobody has answered yet says nothing of it.
+ */
+export function saidPlainly(rows: ReadonlyArray<Turn & { at: Date }>, since: Date): boolean {
+  /** A plain word stands in this talk, however long ago. */
+  let once = false;
+  const theirs = rows.filter(row => row.role === 'user'), states = wearyTurns(rows);
+  let stands = false;
+  theirs.forEach((row, n) => {
+    if (weary(row.content) === 'plain' || states[n] === 'plain' && states[n - 1] !== 'plain' || once && states[n - 1] === 'plain' && AGAIN.test(read(row.content))) { once = true; stands = row.at > since; }
+    else if (once && takesItBack(row.content)) once = stands = false;
+  });
+  return stands;
 }
 
 /* ═══ WHAT CODE SAYS, WHERE NOBODY ELSE DID ════════════════════════════════
