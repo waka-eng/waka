@@ -482,6 +482,11 @@ async function enqueueKeyedJob(input: {
 }, transaction?: Pick<ReturnType<typeof getDb>, "execute">): Promise<EnqueueResult> {
   const rerunAt = input.rerunAfterMs === undefined ? null
     : sql`now() + (${input.pullEarlier ? 0 : input.rerunAfterMs} || ' milliseconds')::interval`;
+  /* A guess from what was read before (`enqueueAnotherHunch`) is one no longer once something new is asked: what waits
+     or runs again for that ask reads the new save as any guess does. */
+  const payload = input.type === 'generate_hunch'
+    ? sql`CASE WHEN jsonb_typeof(background_jobs.payload) = 'object' AND EXCLUDED.payload->'another' IS NULL THEN background_jobs.payload - 'another' ELSE background_jobs.payload END`
+    : sql`background_jobs.payload`;
   const rows = await (transaction ?? getDb()).execute(sql<{ id: string }>`
     INSERT INTO background_jobs (profile_id, type, payload, max_attempts, idempotency_key, run_after)
     VALUES (
@@ -502,9 +507,9 @@ async function enqueueKeyedJob(input: {
       END,
       payload = CASE
         WHEN ${TERMINAL_JOB_STATUS} THEN EXCLUDED.payload
-        ${rerunAt ? sql`WHEN ${RUNNING_JOB_STATUS} AND jsonb_typeof(background_jobs.payload) = 'object' THEN jsonb_set(background_jobs.payload, '{rerunAfter}',
+        ${rerunAt ? sql`WHEN ${RUNNING_JOB_STATUS} AND jsonb_typeof(background_jobs.payload) = 'object' THEN jsonb_set(${payload}, '{rerunAfter}',
           to_jsonb(LEAST(coalesce((background_jobs.payload->>'rerunAfter')::timestamptz, ${rerunAt}), ${rerunAt})::text))` : sql``}
-        ELSE background_jobs.payload
+        ELSE ${payload}
       END,
       attempts = CASE WHEN ${TERMINAL_JOB_STATUS} THEN 0 ELSE background_jobs.attempts END,
       run_after = CASE
