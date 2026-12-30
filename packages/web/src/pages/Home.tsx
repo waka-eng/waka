@@ -1848,13 +1848,21 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
       return no ? { profileId, words: [...others, words] } : others.length === was.words.length ? was : { profileId, words: others }; }); }, []);
   const [reviewLoadFailed,setReviewLoadFailed]=useState(false);
   const [claimsWaiting, setClaimQueue] = useState<ApiClaim[]>([]);
+  const [heardHunch, setHunch] = useState<ApiHunch | null>(null);
+  /* Which of the guesses that still hold is said (`guess-turns`). One they said no to is not said again, and the next one takes its place. */
+  const hunch = useGuess(heardHunch, { scope: storageScope?.profileId ?? null, away: leadAway, busy: hunchStep !== null, refused: refusedWords, feltAt: row => feltHere.of(row.body, row.reaction) });
+  /** The first ask for a hunch has answered (or failed): until then the day
+      one ask does not stand in a place a hunch may be about to take. */
+  const [hunchAsked, setHunchAsked] = useState(false);
   /* What home says as their top of mind is not also asked about behind it: the same sentence twice, one of them
      doubted. Any of its lines, and by its words: a line can say a pattern without being it. Nor what stood first
      earlier today, when an answer of theirs brought a new line in its place. */
-  const claimQueue = useMemo(() => { if (atWall.kind !== 'self' || !lead) return claimsWaiting;
+  const claimQueue = useMemo(() => { if (atWall.kind !== 'self') return claimsWaiting;
+    /* Nor, before there is one, what the guess says, or what they have just said no to there (2026-12-30). */
+    if (!lead) return claimsWaiting.filter(claim => !isTheSameSentence(claim.statement, hunch ? [hunch.body, ...refusedWords] : refusedWords));
     const said = [...[lead, ...linesBehind].flatMap(row => row.old ? [row.body, row.old] : [row.body]), ...(topOfMind?.asked ? [topOfMind.asked.closer ?? topOfMind.asked.sentence] : [])];
     const stood = stoodToday(storageScope?.profileId ?? '');
-    return claimsWaiting.filter(claim => claim.id !== lead.id && !stood(claim.statement) && !isTheSameSentence(claim.statement, said)); }, [claimsWaiting, lead, linesBehind, atWall.kind, storageScope?.profileId, topOfMind?.asked]);
+    return claimsWaiting.filter(claim => claim.id !== lead.id && !stood(claim.statement) && !isTheSameSentence(claim.statement, said)); }, [claimsWaiting, lead, linesBehind, atWall.kind, storageScope?.profileId, topOfMind?.asked, hunch, refusedWords]);
   const claimQueueRef = useRef(claimQueue); claimQueueRef.current = claimQueue;
   /**
    * WHAT A COLLECTOR PICKED FROM YOUR DAY, WAITING TO BE KEPT OR LET GO.
@@ -1924,9 +1932,6 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   /* NO LINE ASKS ABOUT PRINCIPLES THAT DO NOT EXIST (journeys audit, item
      9): "Which principles are guiding you lately?" with none held was a
      question the person could only answer by feeling behind. */
-  const [heardHunch, setHunch] = useState<ApiHunch | null>(null);
-  /* Which of the guesses that still hold is said (`guess-turns`). One they said no to is not said again, and the next one takes its place. */
-  const hunch = useGuess(heardHunch, { scope: storageScope?.profileId ?? null, away: leadAway, busy: hunchStep !== null, refused: refusedWords, feltAt: row => feltHere.of(row.body, row.reaction) });
   const holdsPrinciples = principles.length > 0;
   const holdsPrinciplesRef = useRef(holdsPrinciples); holdsPrinciplesRef.current = holdsPrinciples;
   /* ONE OF THEIRS, NOT A QUESTION ABOUT THEM (founder, 2026-12-28, "사용자에게
@@ -2042,6 +2047,9 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     const everything = () => loadInspirations(undefined, { scope: storageScope });
     void forgetGoneFilmPicks(storageScope, everything); void forgetGoneCardLines(storageScope, everything);
   }, [ownFieldThere, storageScope]);
+  /* WITH NO GUESS TO SAY, WHAT IS ASKED COMES FIRST, UNDER ITS OWN NAME (2026-12-30). The same
+     pattern stood on both dots: first bare, with Yes and No, then as "Is this you?". */
+  const asksFirst = !hasLead && !hunch && canOfferReview && hunchAsked && !askedPrinciple && !intro.stage && claimQueue.some(claim => claim.status === 'emerging');
   const promptLines = useMemo<CompanionPrompt[]>(() => {
     if (correcting) return ['reading'];
     /* What the first line says already is not said again behind it. An early guess
@@ -2049,11 +2057,11 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     const says = keptStands.filter(row => !hasLead || !firstSaid || !sameWords(momentSays(row.moment!), firstSaid));
     const next = says.filter(row => !row.after).map(keptKey);
     if (refused) return ['refused', ...next];
-    return [...(leadSharedItem ? ['broadcast' as const] : []), ...(keptIsFirstLine && !hasLead ? [] : ['reading' as const]), ...next, ...(offersFilm ? ['film' as const] : []), ...(offersHomeScreen && next.length ? ['home-screen' as const] : []), ...(asksOfMonths ? ['months' as const] : []),
+    return [...(leadSharedItem ? ['broadcast' as const] : []), ...(asksFirst ? ['review' as const] : keptIsFirstLine && !hasLead ? [] : ['reading' as const]), ...next, ...(offersFilm ? ['film' as const] : []), ...(offersHomeScreen && next.length ? ['home-screen' as const] : []), ...(asksOfMonths ? ['months' as const] : []),
       ...(atWall.kind === 'self' ? linesBehind.filter(row => !keptWordsSaid.some(said => sameWords(row.body, said))).map(row => `line:${row.id}` as const) : []),
       ...says.filter(row => row.after).map(keptKey), ...(visits ? ['visit' as const] : []), ...(asksPrinciple ? ['asked' as const] : []),
-      ...(canOfferReview ? ['review' as const] : []), ...(ownPrinciple ? ['principles' as const] : []), ...(pairAsks ? ['pair' as const] : []), ...(offersHomeScreen && !next.length ? ['home-screen' as const] : []), ...(offersNotices ? ['notices' as const] : [])];
-  }, [correcting, refused, leadSharedItem, canOfferReview, ownPrinciple, pairAsks, linesBehind, atWall.kind, keptStands, keptIsFirstLine, keptWordsSaid, hasLead, firstSaid, visits, asksPrinciple, asksOfMonths, offersHomeScreen, offersNotices, offersFilm]);
+      ...(canOfferReview && !asksFirst ? ['review' as const] : []), ...(ownPrinciple ? ['principles' as const] : []), ...(pairAsks ? ['pair' as const] : []), ...(offersHomeScreen && !next.length ? ['home-screen' as const] : []), ...(offersNotices ? ['notices' as const] : [])];
+  }, [correcting, refused, leadSharedItem, canOfferReview, ownPrinciple, pairAsks, linesBehind, atWall.kind, keptStands, keptIsFirstLine, keptWordsSaid, hasLead, firstSaid, visits, asksPrinciple, asksOfMonths, asksFirst, offersHomeScreen, offersNotices, offersFilm]);
   const defaultPrompt =
     promptLines[0] === 'broadcast' && leadSharedItem && isBroadcastSetAside(promptScope, leadSharedItem.id)
       ? (promptLines.find((kind) => kind !== 'broadcast') ?? promptLines[0]!)
@@ -2498,9 +2506,6 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      place. Written by the server after a save, so home asks again for a
      little while after each save and each answer. */
   const hunchPolls = useRef(0);
-  /** The first ask for a hunch has answered (or failed): until then the day
-      one ask does not stand in a place a hunch may be about to take. */
-  const [hunchAsked, setHunchAsked] = useState(false);
   /** Asks for the hunch now and every 2.5s until one other than `notId` is there (or a reading is). */
   /* A GUESS BEING READ IS NOT SWAPPED FOR A NEWER ONE (2026-12-28), as a
      reading is not (`useHeldReading`): it waits until they look away. The page
@@ -2570,7 +2575,16 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const hunchHeld = hunchProfile !== null && atWall.kind === 'self' && !lead && !hunch && !hunchAsked && savedCount !== null && savedCount > 0;
   const opensOnThought = before.first && thisNight?.id && !lead && !hunch ? thisNight.id : null;
   const thoughtOpened = useRef('');
-  const firstLineHeld = hunchHeld || before.held && !hunch || opensOnThought !== null && thoughtOpened.current !== nightOf;
+  /* With no guess, what waits to be asked is said first (`asksFirst`), so the first line waits once for that too. */
+  const [claimsHeard, setClaimsHeard] = useState(false);
+  const claimsHeld = hunchProfile !== null && atWall.kind === 'self' && phase === 'ready' && !lead && !hunch && hunchAsked && !claimsHeard && !queueLoaded && savedCount !== null && savedCount > 0;
+  useEffect(() => {
+    if (queueLoaded) { setClaimsHeard(true); return undefined; }
+    if (!claimsHeld) return undefined;
+    const id = window.setTimeout(() => setClaimsHeard(true), FIRST_LINE_WAIT_MS);
+    return () => window.clearTimeout(id);
+  }, [claimsHeld, queueLoaded]);
+  const firstLineHeld = hunchHeld || claimsHeld || before.held && !hunch || opensOnThought !== null && thoughtOpened.current !== nightOf;
   useEffect(() => {
     if (!hunchHeld) return undefined;
     const id = window.setTimeout(() => setHunchAsked(true), FIRST_LINE_WAIT_MS);

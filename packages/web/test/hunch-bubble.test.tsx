@@ -286,3 +286,22 @@ it('never holds the first line for good: a read that does not answer gives the l
   await settle(500);
   expect(world.container.querySelector('.jar-char-bubble .jar-char-bubble-reading')?.textContent?.trim(), 'home stayed silent').toBeTruthy();
 });
+
+/* Found by walking twelve quiet days (2026-12-30): after 🙅 the same sentence stood on both dots, first bare
+   with Yes and No, then under "Is this you?". */
+const claim = (statement: string) => ({ claims: [{ id: 'c1', statement, statementRevision: '1', status: 'emerging', confidence: 24, evidenceCount: 1, locked: false, unsupported: false, sharedGroupIds: [],
+  lastEvidenceAt: '2026-10-01T00:00:00.000Z', createdAt: '2026-10-01T00:00:00.000Z', from: [] }], more: false }) as unknown as Awaited<ReturnType<typeof listClaims>>;
+const everyDot = async () => { const said = [bubble()];
+  for (let turn = 1; turn < world!.container.querySelectorAll('.jar-char-line-go').length; turn += 1) { await act(async () => world!.container.querySelectorAll<HTMLButtonElement>('.jar-char-line-go')[turn]!.click()); await settle(); said.push(bubble()); }
+  return said; };
+it('with no guess left, the pattern is asked once, under its own name, and stands on no other dot', async () => {
+  HUNCH.now = null as never; vi.mocked(listClaims).mockResolvedValue(claim('You keep what is about to go quiet.'));
+  world = await mountWorld(FACTS); await settle();
+  expect(bubble()).toContain('Is this you?');
+  expect((await everyDot()).filter(said => said.includes('You keep what is about to go quiet.'))).toHaveLength(1);
+});
+it('what the guess says is not also asked about behind it', async () => {
+  vi.mocked(listClaims).mockResolvedValue(claim('Two of your saves are about leaving somewhere. Am I close?'));
+  world = await mountWorld(FACTS); await settle();
+  expect((await everyDot()).filter(said => said.includes('about leaving somewhere'))).toHaveLength(1);
+});
