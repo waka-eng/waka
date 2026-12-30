@@ -118,6 +118,13 @@ describe('the opening question gate',()=>{
   it('passes one open question that carries a detail from each save',()=>{
     expect(ask('You saved “Ship before it feels ready” and a week polishing one page: which one is this month?')).toEqual({question:'You saved “Ship before it feels ready” and a week polishing one page: which one is this month?',saveNumbers:[1,2]});
   });
+  it('refuses one that gives a save a feeling only the other shows, and says why; one that leaves it where it is said is asked',()=>{
+    const two:ConversationOpenerInput={preferredLocale:'ko-KR',subject:{kind:'inspiration',text:'세탁소 사장님은 셔츠 단추를 하나씩 다 확인한다.'},saves:[{text:'세탁소 사장님은 셔츠 단추를 하나씩 다 확인한다.'},{text:'시험 볼 때 실수할까 봐 두렵다'}]};
+    const of=(question:string)=>gateConversationOpener({question,details:[{saveNumber:1,detail:'셔츠 단추'}]},two);
+    expect(of('셔츠 단추와 시험에 담긴 같은 두려움은 어디서 왔어요?')).toEqual({problems:['borrowed_feeling']});
+    expect(of('실수할까 두려운 시험에서 셔츠 단추처럼 하나씩 확인할 건 뭐예요?')).toMatchObject({saveNumbers:[1]});
+    expect(openerRepairLines(['borrowed_feeling'])).toEqual([expect.stringContaining('nothing in that save shows')]);
+  });
   it('refuses a question with no detail that is really in a save',()=>{
     expect(why('Which matters more to you right now, speed or care?',[{saveNumber:1,detail:'speed'}])).toContain('no_detail');
     expect(why('Which matters more, done is better or care?',[{saveNumber:1,detail:'done is better'}])).toContain('no_detail');

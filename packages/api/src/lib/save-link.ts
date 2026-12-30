@@ -39,7 +39,7 @@
  *
  * Pure: whatever a provider returned in, the link or null out.
  */
-import { borrowsFeeling } from './borrowed-feeling.js';
+import { borrowsFeeling, lendsFeeling } from './borrowed-feeling.js';
 import { ASK } from './save-ask-budget.js';
 import { ECHO_MIN_AGE_DAYS } from './save-echoes.js';
 import { AGO, hangulShare, letters, lineIsKorean, plainEnough, saysWord, shortWordsFrom, wordsFrom } from './save-reaction-gates.js';
@@ -95,6 +95,8 @@ export interface SaveLinkContext {
   amongFirst?: boolean;
   /** The new save was brought in too. */
   broughtIn?: boolean;
+  /** A line already said, read again: taken back for less than a new one is refused for (`lendsFeeling`). */
+  stored?: boolean;
   /** Every earlier save offered to the model. */
   candidates: readonly SaveLinkCandidate[];
 }
@@ -154,7 +156,7 @@ export function judgeSaveLink(offered: { to: string; line: string }, context: Sa
   const fromEarlier = [...concrete(wordsFrom(line, candidate.ground)), ...shortWordsFrom(line, candidate.ground, context.ground)];
   const cited = candidate.near ? fromEarlier : fromEarlier.filter(word => !fromNew.includes(word));
   if (!cited.length) return no('ungrounded_earlier');
-  if (borrowsFeeling(line, [context.ground, candidate.ground])) return no('borrowed_feeling');
+  if ((context.stored ? lendsFeeling : borrowsFeeling)(line, [context.ground, candidate.ground])) return no('borrowed_feeling');
   return { to: candidate.id, line, tier, near: candidate.near };
 }
 
