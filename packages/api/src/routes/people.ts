@@ -9,14 +9,16 @@
  *   POST   /chats                    { topic, as, night? }         a group, and its link once
  *   GET    /chats/:id?before=        one talk, a page of its words
  *   POST   /chats/:id/messages       { id, body }
+ *   POST   /chats/:id/messages/back { message }                 mine, off both pages
  *   POST   /chats/:id/read           { upTo? }
  *   POST   /chats/:id/muted          { muted }
  *   POST   /chats/:id/name           { shown }                     a group: my own name
  *   POST   /chats/:id/answers        { ask, value }
+ *   POST   /chats/:id/answers/back  { ask }                     mine, while nobody has met it
  *   POST   /chats/:id/plan           { plan, did: "met" | "cannot" }
  *   POST   /chats/:id/leave
  *   POST   /chats/:id/block          { person }                    also a week after it ended
- *   POST   /chats/:id/report         { person, reason, words? }    blocks at once; the same week
+ *   POST   /chats/:id/report         { person, reason, words?, message? } blocks at once; the same week
  *   DELETE /lines/:id                 a line of mine that a meeting left
  *   POST   /chats/:id/link           a new link; the one before stops
  *   DELETE /chats/:id/link
@@ -51,9 +53,9 @@ import { peopleReportReasons } from "../db/index.js";
 import { getDb } from "../lib/db.js";
 import { cookieSession, requestSource } from "../lib/first-visit.js";
 import { humanSessionsOnly, requireAuth, type AuthEnv } from "../lib/middleware.js";
-import { answerValueSchema, dropOwnLine, giveAnswer, ownLines, sayOfPlan, type ChanceFor } from "../lib/people-answers.js";
+import { answerValueSchema, dropOwnLine, giveAnswer, ownLines, sayOfPlan, takeAnswerBack, type ChanceFor } from "../lib/people-answers.js";
 import { peopleAvailable, type Refusal } from "../lib/people-base.js";
-import { beginGroup, changeLink, changeMine, countTry, joinByLink, leaveChat, LINK_TRIES_PER_HOUR, listChats, localeOf, markRead, openLink, readChat, sendMessage, turnAway } from "../lib/people-chats.js";
+import { beginGroup, changeLink, changeMine, countTry, joinByLink, leaveChat, LINK_TRIES_PER_HOUR, listChats, localeOf, markRead, openLink, readChat, sendMessage, takeBack, turnAway } from "../lib/people-chats.js";
 import { answerFound, readFinding, readFound, reportFound, setFinding } from "../lib/people-found.js";
 import { readWords } from "../lib/people-held.js";
 import { readStopped, refusedAsStopped } from "../lib/people-reports.js";
@@ -75,9 +77,11 @@ const BODIES = {
   muted: z.object({ muted: z.boolean() }).strict(),
   name: z.object({ shown: z.boolean() }).strict(),
   answer: z.object({ ask: z.string().uuid(), value: answerValueSchema }).strict(),
+  back: z.object({ message: z.string().uuid() }).strict(),
+  answerBack: z.object({ ask: z.string().uuid() }).strict(),
   plan: z.object({ plan: z.string().uuid(), did: z.enum(["met", "cannot"]) }).strict(),
   block: z.object({ person: z.string().uuid() }).strict(),
-  report: z.object({ person: z.string().uuid(), ...report }).strict(),
+  report: z.object({ person: z.string().uuid(), message: z.string().uuid().nullish().transform((value) => value ?? null), ...report }).strict(),
   open: z.object({ token: z.string().max(200) }).strict(),
   join: z.object({ token: z.string().max(200), as, night }).strict(),
   device: z.object({ installation: z.string().uuid(), platform: z.enum(["ios", "android"]), token: z.string().min(8).max(4096), night }).strict(),
@@ -160,7 +164,7 @@ export function createPeopleRoutes(deps: PeopleRouteDependencies = {}): Hono<Aut
 
   routes.get("/", async (c) => {
     const locale = await localeOf(db(), me(c));
-    return c.json({ ...await readFinding(db(), me(c)), found: await readFound(db(), me(c), locale), chats: await listChats(db(), me(c), locale, now()), lines: await ownLines(db(), me(c)) });
+    return c.json({ ...await readFinding(db(), me(c), locale), found: await readFound(db(), me(c), locale), chats: await listChats(db(), me(c), locale, now()), lines: await ownLines(db(), me(c)) });
   });
   routes.put("/finding", async (c) => {
     const input = await body(c, BODIES.finding);
@@ -169,7 +173,7 @@ export function createPeopleRoutes(deps: PeopleRouteDependencies = {}): Hono<Aut
     if (!done.ok) return refuse(c, done, input.line);
     /* Looking never fails the person's own press. */
     if (done.look) await requestLook(me(c)).catch(() => null);
-    return c.json({ ...await readFinding(db(), me(c)), ...await helpFor(c, done, input.line) });
+    return c.json({ ...await readFinding(db(), me(c), await localeOf(db(), me(c))), ...await helpFor(c, done, input.line) });
   });
   routes.post("/found/:id/answer", async (c) => {
     const handle = id(c), input = await body(c, BODIES.answerFound);
@@ -218,7 +222,9 @@ export function createPeopleRoutes(deps: PeopleRouteDependencies = {}): Hono<Aut
   act("plan", BODIES.plan, (chatId, input, c) => sayOfPlan(db(), me(c), chatId, input.plan, input.did, turn()));
   act("leave", null, (chatId, _none, c) => leaveChat(db(), me(c), chatId), "ok");
   act("block", BODIES.block, (chatId, input, c) => turnAway(db(), me(c), chatId, input.person, null), "ok");
-  act("report", BODIES.report, (chatId, input, c) => turnAway(db(), me(c), chatId, input.person, { reason: input.reason, words: input.words }), "ok");
+  act("report", BODIES.report, (chatId, input, c) => turnAway(db(), me(c), chatId, input.person, { reason: input.reason, words: input.words, message: input.message }), "ok");
+  act("messages/back", BODIES.back, (chatId, input, c) => takeBack(db(), me(c), chatId, input.message));
+  act("answers/back", BODIES.answerBack, (chatId, input, c) => takeAnswerBack(db(), me(c), chatId, input.ask));
   routes.post("/chats/:id/messages", async (c) => {
     const chatId = id(c), input = await body(c, BODIES.message);
     if (!input) return invalid(c);

@@ -330,6 +330,11 @@ const DECLARES_A_PAGE = /modal=\{false\}/;
 const SURFACE_LEFT_BY_DOCK = /data-way-out="([a-z]+)"/;
 
 const NO_VISIBLE_WAY_OUT: Record<string, string> = {
+  /* Its "<" is drawn in every state, but this gate reads only what stands between the surface's
+     own tags, and a talk's body is chosen above them. In a talk it is the "<" beside the field
+     (`ChatBar`'s, where a chat's own is); while it loads, when it is over and on its "…" page it is
+     `SurfaceHeader`'s. `people-talk.test.tsx` presses each one. */
+  "components/people/PeopleTalk.tsx": "its \"<\" stands in the body the talk is given, beside the field or in SurfaceHeader",
   /* EMPTY, AND IT EMPTIED ITSELF. Both entries named corner MENUS — lists
      whose every row leaves them, so the only control they could add is the
      "Close menu" row the founder cut as useless. Neither is a menu now: the

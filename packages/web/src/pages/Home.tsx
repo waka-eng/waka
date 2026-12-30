@@ -145,7 +145,7 @@ import { DraftProblem, draftProblem, forkDraftAndClear } from '../lib/draft-prob
 import { supportedRecordingType, useAudioRecording } from '../lib/use-audio-recording';
 import { ArchiveRecorderFallback, useArchiveClips } from '../lib/archive-recorder';
 import type { ReadWords } from '../components/InspirationComposer';
-import { ConversationPanel, ConversationsOverlay, HomePicture, InspirationAttachments, InspirationComposer, LinePage, PairShare, PastThoughts, PrincipleShare, PrinciplesOverlay, SavesOverlay, ShareSheet, SomebodyThere, fetchLatePieces, fetchLatePiecesWhenQuiet, bringHands, wakaHands } from '../components/home-pieces';
+import { useVisits, PeopleList, PeopleTalk, ConversationPanel, ConversationsOverlay, HomePicture, InspirationAttachments, InspirationComposer, LinePage, PairShare, PastThoughts, PrincipleShare, PrinciplesOverlay, SavesOverlay, ShareSheet, SomebodyThere, fetchLatePieces, fetchLatePiecesWhenQuiet, bringHands, wakaHands } from '../components/home-pieces';
 import { SecretAsk } from '../components/SecretAsk';
 import { SECRET_ON, useSecret } from '../lib/waka-secret';
 import { attachmentLabel } from '../lib/attachment-label';
@@ -172,7 +172,6 @@ import { ReviewEvidence } from '../components/ReviewEvidence';
 import type { ApiSignalReviewEvidence } from '../lib/api/signals';
 import { loadInspirationDraft, settleInspirationMediaDraft, type InspirationDraftMedia } from '../lib/inspiration-draft-store';
 import { answerSaveReaction, correctSaveReaction, fetchUnsaidReaction, markLinkOpened, markReactionSaid, type CloseSave } from '../lib/api';
-import { IntroductionBubble, IntroductionChat, IntroductionPreview, IntroductionScene, introOnHome } from '../components/IntroductionVisit';
 import { HOME_FIRST_PAGE } from '../lib/home-ahead';
 import { useIntroductions } from '../lib/introductions';
 import { answerHunch, fetchHunch, type ApiHunch } from '../lib/api';
@@ -2027,12 +2026,13 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const introSession = useOptionalAuth()?.profile;
   const intro = useIntroductions(atWall.kind === 'self' && hunchProfile && introSession?.type === 'human'
     && introSession.id === hunchProfile ? hunchProfile : null);
+  const { visit, people } = useVisits(intro.stage ? intro.stage === 'people' ? 'people' : 'visit' : null), atDoor = !stillDays && Boolean(intro.stage === 'people' ? people : intro.stage && visit);
   /* THE FIRST DOT IS THEIR TOP OF MIND, WITH NO EXCEPTION ONCE THERE IS ONE (founder,
      2026-12-29: "the first one should always say top of mind and then show the top
      of mind"). A sentence to answer and somebody at the door took its place as home
      opened; each has a dot behind it now. Before there is a reading they stand in
      its place, as before: there is nothing for them to displace. */
-  const hasLead = Boolean(lead), asksPrinciple = hasLead && askedPrinciple !== null, visits = hasLead && Boolean(intro.stage) && !stillDays;
+  const hasLead = Boolean(lead), asksPrinciple = hasLead && askedPrinciple !== null, visits = hasLead && atDoor;
   /* ═══ A QUESTION OF MONTHS AGO, ANSWERED SINCE WITHOUT THEIR MEANING TO
      (2026-12-29) ═══ On a dot behind the first and never on it, for the day it
      is first said; then never again (`api/lib/asked-before.ts`). Their own home
@@ -2866,8 +2866,12 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     const node = veilElement();
     return whenVeiled(node, () => { const page = node?.isConnected ? node : veilElement(); if (page) page.dataset.veiled = '1'; setVeiled(true); });
   }, [canvasCovered, veilPage, viewNavigation.view?.open, viewNavigation.view?.conversationId]);
+  /** The talk with people that is open (`people/PeopleTalk`). */
+  const [talkOpen, setTalkOpen] = useState<string | null>(null);
+  /** WAKA is out looking for somebody, and draws itself (`people/PeopleOut`). */
+  const [creatureOut, setCreatureOut] = useState(false);
   const bodyCovered = canvasCovered && !pageLeaving && (veiled || !veilPage);
-  asideRef.current = bodyCovered || walkingHome;
+  asideRef.current = bodyCovered || walkingHome || creatureOut;
   /* The walk in takes the body this frame; the world lets its glow go down
      the settle curve rather than switching it off (`SimApi.settleOut`).
      Before paint, so no frame shows the creature with no light at all. */
@@ -5739,7 +5743,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
      in the card. */
   const sittingAsks = asking && !(asksHere && offeredShare) && !mouthOpen && !harvestWhy && !turning;
   const sittingCard = sittingAsks && Boolean(harvestQueue[0] || claimQueue[0]);
-  const introSays = Boolean(intro.stage) && !stillDays && (hasLead ? bubbleFree && companionPrompt === 'visit' : readingPlaceFree);
+  const introSays = atDoor && (hasLead ? bubbleFree && companionPrompt === 'visit' : readingPlaceFree);
   /* ═══ IT STAYS UNTIL IT IS SAVED OR PUT AWAY (2026-12-29) ═══ It was taken
      out of storage as it was drawn: a reload or a second share before a press,
      and it was gone. What waits is on the device, under this person
@@ -6457,7 +6461,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
      rest, so Settings, or the note, is left as it goes. */
   const [toBring, setToBring] = useState<(NotesToBring & { note?: { id: string; revision: number; text: string }; share?: WaitingShare }) | null>(null);
   /* Settings opened on its bring page, or put away: the menu is begun again. */
-  const [menuRound, setMenuRound] = useState<{ n: number; startsAt?: 'bring' }>({ n: 0 });
+  const [menuRound, setMenuRound] = useState<{ n: number; startsAt?: 'bring' | 'people' }>({ n: 0 });
   const myName = auth?.profile?.name;
   const bringNotes = async (texts: string[]) => {
     if (!storageScope || !toBring) return;
@@ -11549,10 +11553,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
               empty room is the one thing on an empty home that leads nowhere.
               The star, the drag right and the → key all wait for
               `holdsPrinciples`. */}
-          {introSays && homeChromeShown && atNowView && !backgroundHidden ? (
-            <IntroductionScene intro={intro} locale={locale} size={simApiRef.current?.creatureAt()?.size ?? 110} />
+          {introSays && visit && homeChromeShown && atNowView && !backgroundHidden ? (
+            <visit.IntroductionScene intro={intro} locale={locale} size={simApiRef.current?.creatureAt()?.size ?? 110} />
           ) : null}
-          {homeChromeShown && atWall.kind === 'self' && !offline && holdsPrinciples && !(introSays && introOnHome(intro.stage) && intro.stage !== 'ended') ? (
+          {homeChromeShown && atWall.kind === 'self' && !offline && holdsPrinciples && !(introSays && visit?.introOnHome(intro.stage) && intro.stage !== 'ended') ? (
             <button type="button" className="waka-principles-spark" aria-label={say('worldPrinciplesShortcut')} title={say('worldPrinciplesShortcut')}
               data-jar-chrome="1" data-jar-interactive="1" onClick={toPrinciples}>
               {/* A line about principles makes the asterisk flare. */}
@@ -11640,11 +11644,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
             );
           })() : null}
           <UnderWaka value={underWaka}>
-          {introSays ? <IntroductionBubble intro={intro} locale={locale} /> : null}
+          {introSays && visit ? <visit.IntroductionBubble intro={intro} locale={locale} /> : null}
+          {people && intro.stage === 'people' ? <people.PeopleDoor intro={intro} locale={locale} size={introSays && homeChromeShown && atNowView && !backgroundHidden ? simApiRef.current?.creatureAt()?.size ?? 110 : null}
+            onLook={() => setMenuRound(was => ({ n: was.n + 1, startsAt: 'people' }))} onTalk={setTalkOpen} home={simApiRef} onAway={setCreatureOut} /> : null}
           {/* The preview rises on Say hello; the chat opens on Start a chat.
               Each is the person's own press answered, over the visit. */}
-          <IntroductionPreview intro={intro} locale={locale} />
-          <IntroductionChat intro={intro} locale={locale} />
+          {visit ? <><visit.IntroductionPreview intro={intro} locale={locale} /><visit.IntroductionChat intro={intro} locale={locale} /></> : null}
           {principleAsks && askedPrinciple ? (
             /* "IS THIS YOU?", in the reading's place (see `principleAsks`). */
             <div className="jar-char-bubble" data-jar-chrome="1" data-jar-interactive="1">
@@ -14135,7 +14140,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
         onBack={backPage} gesture={viewNavigation.href}
         still={chatSwap.current}
         onGone={id => dropConversationDrafts(conversationScope, id)}
-        onOpen={id=>{ chatSwap.current = true; chatOpener.current = null; openTalk(id); }}/>:null}
+        onOpen={id=>{ chatSwap.current = true; chatOpener.current = null; openTalk(id); }}
+        above={intro.people ? <PeopleList locale={locale} open={talkOpen} onTalk={setTalkOpen} /> : undefined}/>:null}
+      {/* Closed, it is where they came from: home, or the chats. */}
+      {talkOpen ? <PeopleTalk key={talkOpen} id={talkOpen} locale={locale} onClose={() => setTalkOpen(null)} /> : null}
 
       {/* THE CONVERSATION ITSELF, ALSO OVER THE WORLD.
           Founder: "also dont move talk to waka in a new page. find better

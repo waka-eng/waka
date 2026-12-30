@@ -44,6 +44,8 @@ export const dropOwnLine = async (db: Db, profileId: string, id: string): Promis
 
 /** An ask nobody else met goes after this long. */
 export const ASK_OPEN_DAYS = 7;
+/** The opening question steps aside after a day nobody else met it: then there is a talk and nothing in the middle of it, and nothing says whose answer never came. Met, it stands. */
+export const FIRST_OPEN_DAYS = 1;
 const DAY = 86_400_000;
 const later = (now: Date, days: number) => new Date(now.getTime() + days * DAY);
 
@@ -199,6 +201,17 @@ export async function giveAnswer(db: Db, profileId: string, chatId: string, askI
   });
 }
 
+/** My answer back, while nobody has met it. After that it is the talk's, as anything both have read. */
+export async function takeAnswerBack(db: Db, profileId: string, chatId: string, askId: string): Promise<{ ok: true } | Refusal> {
+  return inOne(db, async (tx): Promise<{ ok: true } | Refusal> => {
+    const chat = await holdChat(tx, chatId), me = chat && !chat.endedAt ? (await membersHere(tx, chatId)).find((member) => member.profileId === profileId) : undefined;
+    const [ask] = me ? await tx.select().from(peopleAsks).where(and(eq(peopleAsks.id, askId), eq(peopleAsks.chatId, chatId), isNull(peopleAsks.metAt))) : [];
+    if (!ask || !me) return GONE;
+    await tx.delete(peopleAnswers).where(and(eq(peopleAnswers.askId, ask.id), eq(peopleAnswers.memberId, me.id)));
+    return { ok: true };
+  });
+}
+
 async function meet(tx: Tx, chat: Chat, ask: Ask, values: readonly PeopleAnswerValue[], members: readonly Member[], now: Date): Promise<void> {
   let outcome: PeopleAskOutcome | null = null;
   const night = members.map((member) => member.nightFrom).find((from) => from !== null) ?? 13 * 60;
@@ -273,7 +286,7 @@ const MEET_EVERY_DAYS = 14;
 /** The opening question. It is there when the door opens, whatever the hour: two people just pressed yes. */
 export async function openWithQuestion(tx: Tx, chatId: string, kind: "two" | "group", namesKnown: boolean, now: Date): Promise<void> {
   const keys = Object.keys(PEOPLE_QUESTIONS), at = parseInt(chatId.slice(0, 8), 16) % keys.length;
-  await tx.insert(peopleAsks).values({ chatId, kind: "first", about: { question: keys[at]! }, byWaka: true, closesAt: later(now, ASK_OPEN_DAYS) });
+  await tx.insert(peopleAsks).values({ chatId, kind: "first", about: { question: keys[at]! }, byWaka: true, closesAt: later(now, FIRST_OPEN_DAYS) });
   if (kind === "two" && !namesKnown) await tx.insert(peopleAsks).values({ chatId, kind: "names" });
 }
 

@@ -224,7 +224,7 @@ const SECTIONS = {
   peopleChats: quiet(some(t.peopleChatMembers, { fields: { chatId: t.peopleChatMembers.chatId, colour: t.peopleChatMembers.colour, showsName: t.peopleChatMembers.showsName, muted: t.peopleChatMembers.muted, joinedAt: t.peopleChatMembers.joinedAt, readAt: t.peopleChatMembers.readAt, leftAt: t.peopleChatMembers.leftAt,
     topicIWrote: sql<string | null>`(SELECT c.topic FROM people_chats c WHERE c.id = ${t.peopleChatMembers.chatId} AND c.maker_id = ${t.peopleChatMembers.profileId})` },
     where: mine(t.peopleChatMembers.profileId), by: [t.peopleChatMembers.joinedAt, t.peopleChatMembers.id] })),
-  peopleMessages: quiet(some(t.peopleMessages, { fields: { chatId: t.peopleMessages.chatId, body: t.peopleMessages.body, createdAt: t.peopleMessages.createdAt },
+  peopleMessages: quiet(some(t.peopleMessages, { fields: { chatId: t.peopleMessages.chatId, body: t.peopleMessages.body, takenBackAt: t.peopleMessages.takenBackAt, createdAt: t.peopleMessages.createdAt },
     where: (id) => sql`EXISTS (SELECT 1 FROM people_chat_members m WHERE m.id = ${t.peopleMessages.memberId} AND m.profile_id = ${id})`, by: [t.peopleMessages.createdAt, t.peopleMessages.id] })),
   peopleAnswers: quiet(some(t.peopleAnswers, { fields: { chatId: t.peopleAnswers.chatId, value: t.peopleAnswers.value, answeredAt: t.peopleAnswers.answeredAt,
     asked: sql<string>`(SELECT a.kind FROM people_asks a WHERE a.id = ${t.peopleAnswers.askId})` },

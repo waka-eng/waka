@@ -1,5 +1,5 @@
 {
-  "id": "813c3dda-d819-4d07-8cf2-1544c1d599d4",
+  "id": "3a6fdec0-9200-46de-b279-5c9fb135cb93",
   "prevId": "f42595fa-4f06-4a3e-91f5-bd98da58d871",
   "version": "7",
   "dialect": "postgresql",
@@ -13014,6 +13014,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "taken_back_at": {
+          "name": "taken_back_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -18210,236 +18216,6 @@
           "value": "(\"broadcast_lists\".\"status\" = 'draft' AND \"broadcast_lists\".\"published_at\" IS NULL AND \"broadcast_lists\".\"archived_at\" IS NULL) OR (\"broadcast_lists\".\"status\" = 'published' AND \"broadcast_lists\".\"published_at\" IS NOT NULL AND \"broadcast_lists\".\"archived_at\" IS NULL) OR (\"broadcast_lists\".\"status\" = 'archived' AND \"broadcast_lists\".\"archived_at\" IS NOT NULL)"
         }
       },
-      "isRLSEnabled": false
-    },
-    "public.brought_back": {
-      "name": "brought_back",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "profile_id": {
-          "name": "profile_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "group_id": {
-          "name": "group_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "inspiration_id": {
-          "name": "inspiration_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "shown_at": {
-          "name": "shown_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "answer": {
-          "name": "answer",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "answered_at": {
-          "name": "answered_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "brought_back_program_once_idx": {
-          "name": "brought_back_program_once_idx",
-          "columns": [
-            {
-              "expression": "group_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "profile_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "kind",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"brought_back\".\"inspiration_id\" IS NULL",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "brought_back_group_idx": {
-          "name": "brought_back_group_idx",
-          "columns": [
-            {
-              "expression": "group_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "kind",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "brought_back_profile_id_profiles_id_fk": {
-          "name": "brought_back_profile_id_profiles_id_fk",
-          "tableFrom": "brought_back",
-          "tableTo": "profiles",
-          "columnsFrom": [
-            "profile_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "brought_back_inspiration_fk": {
-          "name": "brought_back_inspiration_fk",
-          "tableFrom": "brought_back",
-          "tableTo": "inspirations",
-          "columnsFrom": [
-            "profile_id",
-            "inspiration_id"
-          ],
-          "columnsTo": [
-            "profile_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "brought_back_member_fk": {
-          "name": "brought_back_member_fk",
-          "tableFrom": "brought_back",
-          "tableTo": "group_members",
-          "columnsFrom": [
-            "group_id",
-            "profile_id"
-          ],
-          "columnsTo": [
-            "group_id",
-            "profile_id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "brought_back_once": {
-          "name": "brought_back_once",
-          "nullsNotDistinct": false,
-          "columns": [
-            "profile_id",
-            "kind",
-            "inspiration_id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "brought_back_kind_check": {
-          "name": "brought_back_kind_check",
-          "value": "\"brought_back\".\"kind\" IN ('evening', 'week', 'quiet', 'stayed', 'alone', 'here')"
-        },
-        "brought_back_answer_check": {
-          "name": "brought_back_answer_check",
-          "value": "\"brought_back\".\"answer\" IS NULL OR (\"brought_back\".\"kind\" = 'evening' AND \"brought_back\".\"answer\" IN ('picked', 'passed'))\n    OR (\"brought_back\".\"kind\" = 'quiet' AND \"brought_back\".\"answer\" IN ('sent', 'passed')) OR (\"brought_back\".\"kind\" IN ('stayed', 'alone') AND \"brought_back\".\"answer\" IN ('did', 'still', 'gone_quiet'))"
-        },
-        "brought_back_answered_check": {
-          "name": "brought_back_answered_check",
-          "value": "(\"brought_back\".\"answer\" IS NULL) = (\"brought_back\".\"answered_at\" IS NULL)"
-        },
-        "brought_back_about_check": {
-          "name": "brought_back_about_check",
-          "value": "(\"brought_back\".\"inspiration_id\" IS NULL) = (\"brought_back\".\"kind\" IN ('week', 'here')) AND (\"brought_back\".\"group_id\" IS NULL) = (\"brought_back\".\"kind\" = 'alone')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.program_month_on": {
-      "name": "program_month_on",
-      "schema": "",
-      "columns": {
-        "group_id": {
-          "name": "group_id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "counts": {
-          "name": "counts",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "published_at": {
-          "name": "published_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "program_month_on_group_id_groups_id_fk": {
-          "name": "program_month_on_group_id_groups_id_fk",
-          "tableFrom": "program_month_on",
-          "tableTo": "groups",
-          "columnsFrom": [
-            "group_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
       "isRLSEnabled": false
     }
   },
