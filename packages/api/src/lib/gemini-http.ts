@@ -1,3 +1,4 @@
+import { modelIsGone, noteModelGone } from './model-gone.js';
 import {recordModelUsage} from './model-usage.js';
 import {refuseAtModelCeiling} from './model-spend-meter.js';
 const DEFAULT_MODEL_REQUEST_TIMEOUT_MS = 25_000;
@@ -162,6 +163,7 @@ export async function fetchModelWithTimeout(
       exchangeDeadline,
       ...abortRaces,
     ]);
+    if (!response.ok && modelIsGone(response.status, new TextDecoder().decode(body))) noteModelGone(input instanceof Request ? input.url : String(input), init.body);
     if(google){let usage:unknown=null;try{usage=JSON.parse(new TextDecoder().decode(body));}catch{/* Unpriced remains explicit. */}
       recordModelUsage('gemini',operation,usage,performance.now()-started,response.ok?'received':'http_error');usageRecorded=true;}
     return new Response(NULL_BODY_STATUSES.has(response.status) ? null : body, {

@@ -37,7 +37,7 @@ import {peopleSettingsProblem} from './lib/people-base.js';
 import {sql} from 'drizzle-orm';
 import {reconcileLegacyDerivationFailures} from './lib/job-failure-recovery.js';
 import {bringBackUnread} from './lib/unread-sweep.js';
-import {deliverTerminalJobNotices} from './lib/job-failure-notices.js';
+import {deliverModelGoneNotice,deliverTerminalJobNotices} from './lib/job-failure-notices.js';
 import {recordOperationalFault,recordDailySweep} from './lib/operational-fault.js';
 
 const DEFAULT_CRON_LIMIT = 5;
@@ -89,6 +89,8 @@ async function runScheduledSweeps(now=new Date()){
   try{const settled=await settleAbandonedExhaustedLeases(getDb(),now);if(settled)console.info('[abandoned-lease-sweep]',JSON.stringify({settled}));}
   catch(error){recordOperationalFault('maintenance');console.warn('[abandoned-lease-sweep] failed',safeErrorDiagnostic(error));}
   await reconcileJobFailures(now);
+  try{await deliverModelGoneNotice(getDb(),now);}
+  catch(error){recordOperationalFault('maintenance');console.warn('[model-gone] notice deferred',safeErrorDiagnostic(error));}
   /* A save whose reading ended without anybody knowing how is read again. */
   try{const back=await bringBackUnread(getDb(),now);if(back)console.info('[unread-sweep]',JSON.stringify({back}));}
   catch(error){recordOperationalFault('maintenance');console.warn('[unread-sweep] failed',safeErrorDiagnostic(error));}

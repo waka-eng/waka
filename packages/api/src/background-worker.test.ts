@@ -25,7 +25,7 @@ import { runBackgroundJobWorker,readBackgroundJobRecoveryState,settleAbandonedEx
 const IDLE_PASS = { claimed: 0, held: 0, succeeded: 0, retried: 0, failed: 0, deferred: 0 };
 vi.mock('./lib/job-failure-recovery.js', () => ({ reconcileLegacyDerivationFailures: vi.fn() }));
 vi.mock('./lib/unread-sweep.js', () => ({ bringBackUnread: vi.fn(async () => 0) }));
-vi.mock('./lib/job-failure-notices.js', () => ({ deliverTerminalJobNotices: vi.fn() }));
+vi.mock('./lib/job-failure-notices.js', () => ({ deliverTerminalJobNotices: vi.fn(), deliverModelGoneNotice: vi.fn() }));
 
 vi.mock('./lib/background-job-wake.js', async original => ({
   ...await original<typeof import('./lib/background-job-wake.js')>(),
