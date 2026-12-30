@@ -7,9 +7,10 @@
  * live writer does with its new instruction. */
 import { describe, expect, it } from 'vitest';
 
+import { FRESH_EN, FRESH_KO } from '../../test/fixtures/says-more-fresh.js';
 import { SAYS_MORE_PAIRS } from '../../test/fixtures/says-more-pairs.js';
 import { buildSaveReactionRequest, HUNCH_SYSTEM_INSTRUCTION, SAVE_REACTION_SYSTEM_INSTRUCTION } from '../queue/gemini.js';
-import { borrowsFeeling, onlyAlike, pointsAtText } from './borrowed-feeling.js';
+import { borrowsFeeling, claimsFeeling, MAY_CLAIM_FEELING, onlyAlike, pointsAtText } from './borrowed-feeling.js';
 import { lineBarFeedback, lineBarIssue, LINE_BAR_RULES } from './line-bar.js';
 import { judgeSaveLink } from './save-link.js';
 import type { SaveMaterial } from './save-material.js';
@@ -58,9 +59,22 @@ describe('wordings nobody tuned it on first', () => {
     'Maybe the fear after graduation needs a first step as small as tying your shoes.', 'Running does not carry the worry graduation does, so maybe start with a run and decide after.',
     'You could share the hope in the run with someone who is also graduating.', 'Running is not the same worry as graduation, so maybe start there.', 'The potter at her kiln and the baker at the ovens both work while others sleep.',
   ])('lets %s stand', (line) => { expect([borrowsFeeling(line, [RUN_EN, AFTER_EN]), onlyAlike(line), pointsAtText(line)]).toEqual([false, false, false]); });
-  it('what it does not catch, so nobody thinks it does', () => {
-    expect(borrowsFeeling('졸업 뒤가 두려운 마음이 달리기 글에도 그대로 있어요.', [RUN, AFTER])).toBe(false);
-    expect(borrowsFeeling('The run is scared of the same thing your graduation is.', [RUN_EN, AFTER_EN])).toBe(false);
+  it('the looser wordings, not caught before 2026-12-30', () => {
+    expect(borrowsFeeling('졸업 뒤가 두려운 마음이 달리기 글에도 그대로 있어요.', [RUN, AFTER])).toBe(true);
+    expect(borrowsFeeling('The run is scared of the same thing your graduation is.', [RUN_EN, AFTER_EN])).toBe(true);
+  });
+  it.each([FRESH_KO, FRESH_EN])('a set written before they were looked for: every untrue one is caught, no honest one is', ({ plain, felt, bad, good }) => {
+    for (const line of bad) expect(borrowsFeeling(line, [plain, felt]), line).toBe(true);
+    for (const line of good) expect([borrowsFeeling(line, [plain, felt]), onlyAlike(line), pointsAtText(line)], line).toEqual([false, false, false]);
+    /* Both do feel it: nothing is given to either. */
+    for (const line of bad) expect(borrowsFeeling(line, [felt, felt]), line).toBe(false);
+  });
+  it('the database asks for the words of every line that may need them', () => {
+    const may = new RegExp(MAY_CLAIM_FEELING, 'iu');
+    const lines = [...FRESH_KO.bad, ...FRESH_EN.bad, ...SAYS_MORE_PAIRS.flatMap(pair => [...pair.alike.map(row => row.line), pair.link, ...pair.good])];
+    const claiming = lines.filter(claimsFeeling);
+    expect(claiming.length).toBeGreaterThan(15);
+    for (const line of claiming) expect(may.test(line), line).toBe(true);
   });
 });
 

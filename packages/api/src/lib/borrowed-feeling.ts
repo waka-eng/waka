@@ -58,7 +58,7 @@ const FEELINGS: readonly Feeling[] = [
 const UNFELT = /(?:걱정|고민|불안|두려워|무서워|후회|망설|긴장|겁|부담)[가-힣]{0,3} ?(?:(?:필요|것|거|일)[가-힣]? ?)?(?:없|마세요|마라|말고|말아|말자|않|안 ?해)[가-힣]*|\b(?:do not|don(?:'|’)?t|no need to|never|stop|not|without|nothing to|no) (?:be |feel |have to |to )?(?:worry(?:ing)?|worries|fear(?:s|ing)?|afraid|scared|nervous|anxious|regrets?|doubts?|doubting|hesitat(?:e|ing)|stress(?:ing)?|panic|risk)\b/giu;
 const LETTERS = /\p{L}/u, READABLE = /[가-힣A-Za-z]/u;
 /** Whether these words show the feeling. A script this cannot read is given the benefit of the doubt. */
-const carries = (feeling: Feeling, text: string) => LETTERS.test(text) && !READABLE.test(text) || feeling.shows.test(text.normalize('NFC').replace(UNFELT, ' '));
+const carries = (feeling: Pick<Feeling, 'shows'>, text: string) => LETTERS.test(text) && !READABLE.test(text) || feeling.shows.test(text.normalize('NFC').replace(UNFELT, ' '));
 
 /* THE PLAIN FORMS. `F` is where the feeling's own word goes. */
 const TEXT_KO = '글|텍스트|문장|게시물|게시글|캡처|스크린샷|기사', TEXT_EN = 'text|post|article|screenshot|caption|quote|piece|page';
@@ -72,18 +72,40 @@ const SHAPES = FEELINGS.map(feeling => ({ feeling, shared: shape(SHARED_KO, SHAR
 /* "Does not carry the worry" says the opposite. */
 const DENIED = /\b(?:not|never|no longer|without|isn(?:'|’)?t|aren(?:'|’)?t|doesn(?:'|’)?t|don(?:'|’)?t) (?:(?:the|a|an|really|quite|share|carry|hold|have|echo|mirror|feel|like) )*(?:(?:same|similar|shared) )?(?:[a-z]+ )?[a-z]+/giu;
 
+/* THE LOOSER WORDINGS (2026-12-30): one feeling "is there too", or something "is scared of the same thing".
+   Read only where the whole line stops at that: "ask who else was scared of the same thing" goes on. */
+const FELT: ReadonlyArray<{ ko: string; en: string; doing: string; shows: RegExp }> = [
+  { ko: '걱정하는|걱정되는|불안한|불안해하는|두려운|두려워하는|무서운|무서워하는|막막한|초조한|떨리는', en: 'scared|afraid|worried|anxious|nervous|fearful', doing: 'fearing|worrying|dreading', shows: WORRY },
+  { ko: '그리운|그리워하는|보고 ?싶은', en: 'homesick|nostalgic', doing: 'missing|longing', shows: LONGING },
+  { ko: '외로운|쓸쓸한', en: 'lonely', doing: 'loneliness', shows: LONELY },
+  { ko: '후회하는|아쉬운|미안한|부끄러운', en: 'ashamed|sorry|guilty', doing: 'regretting', shows: REGRET },
+  { ko: '슬픈|서러운|속상한', en: 'sad|heartbroken', doing: 'grieving', shows: SAD },
+  { ko: '지친|버거운', en: 'exhausted|worn out', doing: 'exhaustion', shows: TIRED },
+];
+const nounsOf = (shows: RegExp) => FEELINGS.find(row => row.shows === shows)?.ko ?? '';
+const LOOSE = FELT.map(({ ko, en, doing, shows }) => ({ shows, shape: new RegExp([
+  `(?:(?:${ko}) (?:마음|기분|느낌|심정)|${nounsOf(shows)})(?:이|가|은|는|도)? [^.!?]{0,20}(?:에도|에서도) (?:그대로|똑같이|고스란히) (?:있|담|남|보여|보이|느껴|들어)[가-힣]*(?: ?있[가-힣]*)?[.!]?$`,
+  `\\b(?:is|are) (?:${en})(?: of| about| for| over)? the same thing\\b`, `\\bboth about (?:being (?:${en})|${doing})\\b`].join('|'), 'iu') }));
+
 const unquoted = (line: string) => line.normalize('NFC').replace(/"[^"]*"|“[^”]*”|「[^」]*」|‘[^’]*’(?!\p{L})/gu, ' ').replace(/\s+/gu, ' ').trim();
 
 /** Whether the line gives a feeling to one of these that nothing in it shows. `texts`: all each one holds. */
 export function borrowsFeeling(line: string, texts: readonly string[]): boolean {
   if (!texts.length) return false;
   const said = unquoted(line).replace(DENIED, ' ');
+  const few = (feeling: Pick<Feeling, 'shows'>) => texts.filter(text => carries(feeling, text)).length < Math.min(2, texts.length);
+  if (!GOES_ON.test(said) && LOOSE.some(row => row.shape.test(said) && few(row))) return true;
   return SHAPES.some(({ feeling, shared, held }) => {
     if (!shared.test(said) && !held.test(said)) return false;
     /* With three it may be about two of them; with one known, that one. */
-    return texts.filter(text => carries(feeling, text)).length < Math.min(2, texts.length);
+    return few(feeling);
   });
 }
+
+/** Whether the line has the wording at all, whatever it is about. Only then are the words worth reading. */
+export const claimsFeeling = (line: string): boolean => borrowsFeeling(line, ['', '']);
+/** The same question asked of the database, loosely: every line `claimsFeeling` says yes to holds one of these. */
+export const MAY_CLAIM_FEELING = '같|비슷|닮|하나의|둘 다|통하|통해|이어|맞닿|겹|그대로|똑같이|고스란히|(이|그|저) (글|텍스트|문장|게시|캡처|스크린샷|기사)|same|similar|shared?|identical|both|each|hold|carr(y|ies)|echo|mirror|two |alike|close to|text|post|article|screenshot|caption|quote|piece|page';
 
 /* Said to be the same, and the sentence ends there. */
 const THING_KO = `${FEELINGS.map(row => row.ko).join('|')}|질문|이야기|얘기|말|생각|뜻|주제|문제|태도|메시지`, THING_EN = `${FEELINGS.map(row => row.en).join('|')}|questions?|ideas?|points?|story|stories|thoughts?|themes?|messages?|arguments?|attitudes?|spirit|thing|lesson`;

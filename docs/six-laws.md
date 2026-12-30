@@ -5631,8 +5631,7 @@ words were in the two and none asked whether the claim was. The short line of a 
 hold in common". **The rule:** a feeling is given to an inspiration only if its own words show it, a line over two
 leaves something neither holds, and WAKA names what a thing is about, never "this post". **Held by** `borrowed-feeling`
 (what it cannot catch is written in its test). A line already stored is hidden when it is untrue, not when it is only
-thin. **Look next** at the line of an evening, still told to say what two share, and at chat, whose replies are not
-held by this check.
+thin. **Look next** at chat, whose replies are not held by this check.
 
 ### Law 12, for the press: it is answered at once, and it always ends (2026-12-30)
 
@@ -5659,6 +5658,16 @@ A recording keeps its row, because nobody can read a recording. Somebody who can
 **Held by** `pictures-as-saves`, `inspiration-composer`, `image-words-ui`.
 **Look next** at the rest of that page, which is being drawn again (`claude/opened-again`): too many kinds of things
 in one column, and no telling who is speaking.
+
+### Law 12, once more: a line kept from before is held to it too (2026-12-30)
+
+New lines could no longer give an inspiration a feeling it does not show; the ones already stored went on doing it, on
+home, under 그동안 든 생각 and at the head of a talk. **The class: a rule that begins with the next line written, over a page
+made of old ones.** They are judged as they are read, on a question the page asks anyway (`lib/untrue-lines.ts`), so no page
+waits longer. Nothing is deleted, and a line they said yes to or felt something at is theirs. The evening's writer is held
+to the links' rule, WAKA's first question in a talk to the untrue one, and "그대로 있어요" and "scared of the same thing" are
+caught where the line stops there. **Held by** `untrue-lines`, `borrowed-feeling`, `pages-sooner`, `tonight-line`,
+`conversation-reply-gates`. **Look next** at WAKA's replies in a talk and at an evening's line already stored.
 
 ## How to use this
 

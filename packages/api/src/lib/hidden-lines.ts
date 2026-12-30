@@ -10,6 +10,8 @@
  * when nobody has touched it and either
  *   it left another language's word in its sentence (`leavesForeignWord`), or
  *   it points at a thing it never named (`pointsAtNothing`), or
+ *   it gives an inspiration a feeling nothing in it shows (`untrue-lines.ts`, 2026-12-30), unless they said yes to it
+ *   or felt anything at it but "no", or
  *   it is a sentence they said no to or put right, of any kind (`said-no.ts`;
  *   2026-12-29), until a yes to it. A line of the reading they put right
  *   still stands: home crosses it out over their words. Or
@@ -23,15 +25,17 @@
  * NOTHING IS DELETED. The row stays, and a line the person kept, pinned,
  * rewrote or dismissed is theirs and is never judged here.
  */
-import { and, eq, inArray, isNull, lt, not } from 'drizzle-orm';
+import { and, eq, inArray, isNull, lt, not, or, sql } from 'drizzle-orm';
 
 import { topOfMindEntries, topOfMinds } from '../db/index.js';
+import { claimsFeeling } from './borrowed-feeling.js';
 import type { getDb } from './db.js';
 import { LINE_BAR_SINCE, leavesForeignWord, pointsAtNothing } from './line-bar.js';
 import { answerLineKey, loadPersonAnswers } from './person-answers.js';
 import { isRefused, saidNo } from './said-no.js';
 import { groundNotTender } from './tender.js';
 import { together } from './together.js';
+import { isUntrue, lineIsTheirs, lineRestsOn, wordsOf } from './untrue-lines.js';
 
 type Db = Pick<ReturnType<typeof getDb>, 'select' | 'execute'>;
 
@@ -44,6 +48,10 @@ const EVER = new Date(0);
 export async function hiddenLineIds(db: Db, profileId: string, rows: readonly LineForHiding[], now = new Date()): Promise<ReadonlySet<string>> {
   const open = rows.filter(row => row.lockedAt === null && row.pinnedAt === null && row.dismissedAt === null);
   const hidden = new Set(open.filter(row => leavesForeignWord(row.body) || pointsAtNothing(row.body)).map(row => row.id));
+  /* One that says two share a feeling is held to the words of both, on the question asked of every line anyway
+     (`untrue-lines.ts`). Nearly always there is none, and then nothing more is read. */
+  const claims = open.filter(row => !hidden.has(row.id) && claimsFeeling(row.body));
+  const tenderGround = sql<boolean>`${not(groundNotTender(profileId, topOfMindEntries.groundSaveIds))}`, claimed = inArray(sql.raw('"top_of_mind_entries"."id"'), claims.map(row => row.id));
   /* Neither needs the other, so they are asked for together (`together.ts`). */
   const judged = now.getTime() >= LINE_BAR_SINCE.getTime() ? open.filter(row => !hidden.has(row.id)) : [];
   const [refused, before, left] = await together(() => open.length ? saidNo(db, profileId) : [],
@@ -51,9 +59,10 @@ export async function hiddenLineIds(db: Db, profileId: string, rows: readonly Li
       .innerJoin(topOfMinds, eq(topOfMinds.id, topOfMindEntries.topOfMindId))
       .where(and(eq(topOfMinds.profileId, profileId), lt(topOfMinds.createdAt, LINE_BAR_SINCE),
         inArray(topOfMindEntries.body, judged.map(row => row.body)))) : [],
-    () => open.length ? db.select({ id: topOfMindEntries.id }).from(topOfMindEntries).where(and(inArray(topOfMindEntries.id, open.map(row => row.id)),
-      not(groundNotTender(profileId, topOfMindEntries.groundSaveIds)))) : []);
-  for (const row of left) hidden.add(row.id);
+    () => open.length ? db.select({ id: topOfMindEntries.id, tender: tenderGround, words: claims.length ? sql<string[] | null>`CASE WHEN ${claimed} AND NOT ${lineIsTheirs(profileId)} THEN ${wordsOf(profileId, lineRestsOn(profileId))} END` : sql<null>`NULL` })
+      .from(topOfMindEntries).where(and(inArray(topOfMindEntries.id, open.map(row => row.id)), or(tenderGround, claims.length ? claimed : undefined))) : []);
+  const bodies = new Map(claims.map(row => [row.id, row.body]));
+  for (const row of left) if (row.tender || isUntrue(bodies.get(row.id) ?? '', row.words)) hidden.add(row.id);
   const crossed = new Set(refused.filter(row => row.crossedOut).map(row => row.words));
   if (refused.length) for (const row of open) if (!crossed.has(row.body) && isRefused(row.body, refused)) hidden.add(row.id);
   const unjudged = judged.filter(row => !hidden.has(row.id)), old = new Set(before.map(row => row.body));

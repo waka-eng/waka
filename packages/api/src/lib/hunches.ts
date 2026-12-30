@@ -18,6 +18,8 @@ import { signalRefused } from './signal-refusal.js';
 import { hunches, inspirations, lineReactions, profiles, saveReactions, signalEvidence, signals, topOfMindEntries, topOfMinds } from '../db/index.js';
 import type { getDb } from './db.js';
 import { hasSaveMaterial, renderSaveMaterial } from './save-material.js';
+import { MAY_CLAIM_FEELING } from './borrowed-feeling.js';
+import { isUntrue, wordsOf } from './untrue-lines.js';
 import { loadLiftable, noneTender, notTender, reactionSayable } from './tender.js';
 import { isSupportedLocale } from './locales.js';
 import { draftHunchOpening, openingSubjectHash, readStandingOpenings, standingChatFor, writeHunchOpening, type OpenerWork } from './chat-openings.js';
@@ -224,6 +226,8 @@ export type HunchView = { id: string; body: string; inspirationIds: string[]; st
   /** The person's next questions, written ahead with it; and the chat that already stands on it. */
   asks: string[]; chatId: string | null; reaction?: LineReaction };
 
+/** The words under a guess, only when its wording may give one a feeling (`untrue-lines.ts`). */
+const guessWords = (profileId: string) => sql<string[] | null>`CASE WHEN "hunches"."body" ~* ${MAY_CLAIM_FEELING} THEN ${wordsOf(profileId, sql.raw('"hunches"."inspiration_ids"'))} END`;
 const guessRow = { id: hunches.id, body: hunches.body, inspirationIds: hunches.inspirationIds };
 /** Every inspiration a guess rests on is still in memory, and none is one WAKA leaves alone (`tender.ts`); one deleted or edited took the guess with it. */
 const guessGrounds = sql`NOT EXISTS (SELECT 1 FROM unnest("hunches"."inspiration_ids") AS ground(id) WHERE NOT EXISTS (SELECT 1 FROM inspirations own WHERE own.id = ground.id AND own.profile_id = "hunches"."profile_id" AND own.memory_excluded_at IS NULL AND ${notTender('own')}))`;
@@ -240,13 +244,13 @@ export async function feltGuesses(db: Pick<Db, 'select'>, profileId: string, fel
     trying today; else the newest pending one. One they are thinking over comes back once the newest is a day old: by then it was read. */
 export async function readCurrentHunch(db: Pick<Db, 'select' | 'execute'>, profileId: string): Promise<HunchView | null> {
   if (await hasLiveReading(db, profileId)) return null;
-  const [[newest], no, felt] = await together(() => db.select({ ...guessRow, createdAt: hunches.createdAt })
+  const [[newest], no, felt] = await together(() => db.select({ ...guessRow, createdAt: hunches.createdAt, words: guessWords(profileId) })
     .from(hunches).where(and(eq(hunches.profileId, profileId), eq(hunches.status, 'pending'), noneTender(profileId, sql`${hunches.inspirationIds}`)))
     .orderBy(desc(hunches.createdAt)).limit(1), () => saidNo(db, profileId), () => readLineReactions(db, profileId));
   const kept = await feltGuesses(db, profileId, felt, no), read = !newest || Date.now() - newest.createdAt.getTime() > 86_400_000;
   /* Whose today it is only their phone knows; a day from the press is never less than theirs. */
   const stays = (one: { body: string }) => { const given = felt.get(one.body); return given?.kind === 'moved' || given?.kind === 'try' && Date.now() - Date.parse(given.at) < 86_400_000; };
-  const row = kept.find(stays) ?? (read ? kept.find(one => felt.get(one.body)?.kind === 'think') : undefined) ?? newest;
+  const row = kept.find(stays) ?? (read ? kept.find(one => felt.get(one.body)?.kind === 'think') : undefined) ?? (newest && !felt.has(newest.body) && isUntrue(newest.body, newest.words) ? undefined : newest);
   if (!row || isRefused(row.body, no)) return null;
   const [opening] = await readStandingOpenings(db, profileId, [openingSubjectHash('hunch', '', row.body)]);
   const chats = await standingChatFor(db, profileId, [{ kind: 'hunch', id: row.id, text: row.body }]), reaction = felt.get(row.body);

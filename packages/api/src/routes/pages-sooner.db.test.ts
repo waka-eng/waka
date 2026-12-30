@@ -81,6 +81,26 @@ it('every page asks together what does not depend on the answer before',async()=
   for(const [name,limit] of Object.entries(most))expect(found[name],`${name}, in ${JSON.stringify(found)}`).toBeLessThanOrEqual(limit);
 });
 
+/* A line that may say something untrue of an inspiration is held to its words when it is read (`untrue-lines.ts`),
+   on a question asked anyway. Both of these do show the fear, so the line stands and every read behind it is made. */
+it('home and the earlier thoughts cost the same with a line that has to be checked',async()=>{
+  const p=await person(),of=`profile=${p.profileId}`,ids:string[]=[];
+  for(const text of ['Afraid the soup will not sell.','Scared to launch with one feature.']){const {body}=await p.send('/inspirations','POST',{kind:'note',text});ids.push(body.inspiration.id);}
+  const PLAIN='One soup sold out by noon, so one feature may be enough.',CLAIMS='The soup and the launch carry the same fear.',seen:Record<string,number[]>={};
+  for(const [n,body] of [PLAIN,'One soup leaves people wanting more.','Ask the first ten what they would miss.',CLAIMS].entries()){
+    await t.sql`UPDATE top_of_minds SET status='superseded' WHERE profile_id=${p.profileId}`;
+    const [version]=await t.sql`INSERT INTO top_of_minds(profile_id,version,status,reason,created_at) VALUES(${p.profileId},${n+50},'live','no_change',now()+${`${n} minutes`}::interval) RETURNING id`;
+    const [entry]=await t.sql`INSERT INTO top_of_mind_entries(top_of_mind_id,type,body,ground_save_ids) VALUES(${version.id},'pattern',${body},${JSON.stringify(ids)}::text::jsonb) RETURNING id`;
+    for(const id of ids){const [signal]=await t.sql`INSERT INTO signals(profile_id,statement) VALUES(${p.profileId},${'Attention '+randomUUID()}) RETURNING id`;
+      await t.sql`INSERT INTO signal_evidence(profile_id,owner_profile_id,signal_id,inspiration_id,statement_revision,material_revision) SELECT ${p.profileId},${p.profileId},${signal.id},${id},1,personal_revision FROM inspiration_revisions WHERE inspiration_id=${id}`;
+      await t.sql`INSERT INTO top_of_mind_entry_signals(entry_id,signal_id,statement_revision,entry_body_revision) VALUES(${entry.id},${signal.id},1,1)`;}
+    if(n>1)seen[body]=[await cost(0,()=>p.send('/top-of-mind?'+of)),await cost(0,()=>p.send('/top-of-mind/past?'+of))];
+  }
+  const [plain,claims]=Object.values(seen);for(const [at,trips] of claims!.entries())expect(trips,JSON.stringify(seen)).toBeLessThanOrEqual(plain![at]!);
+  expect(JSON.stringify((await p.send('/top-of-mind?'+of)).body.topOfMind)).toContain(CLAIMS);
+  expect(JSON.stringify((await p.send('/top-of-mind/past?'+of)).body)).toContain(CLAIMS);
+});
+
 it('the queue takes its lock before it chooses a job, and what WAKA says of a save is written behind the locks it always was',async()=>{
   const p=await person(),counts:number[]=[];
   await t.sql`UPDATE background_jobs SET status='succeeded'`;
