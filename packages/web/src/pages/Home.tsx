@@ -12205,7 +12205,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                               a question is never first (`home-lines`). What it was
                               written from, the next question, Not quite, Edit and
                               Share are its page's (`entryLine`). */}
-                          <ReadingBubbleText of={say('worldTopOfMind')} heading key={atWall.kind === 'agent' ? atWall.id : 'human'} text={lead.body} comes={!lead.old} old={lead.old} locale={locale}
+                          <ReadingBubbleText of={say('worldTopOfMind')} heading key={atWall.kind === 'agent' ? atWall.id : 'human'} text={lead.body} comes={!lead.old && !saysHere} old={lead.old} locale={locale}
                             row={stillDays ? undefined : lead.from === 'principle' ? tryHere() ?? (leadPage ? pageRow(leadPage) : undefined) : entryRow(lead)} page={leadPage && !stillDays ? pageRow(leadPage) : undefined} still={stillDays} onWhole={leadPage ? () => openLine(leadPage) : undefined} />
                         </>
                       ) : agentSays ? (
@@ -12554,7 +12554,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                      prompt the user to chat more about it, not save it, end."
                      So a save with words is answered with a question, and
                      the act under it is the chat about it. */
-                  savedUp && keptReaction ? <span key={keptReaction} className="jar-char-bubble-reaction" lang={textLang(keptReaction)}><ComesIn text={keptReaction} theirs={visibleInspiration?.own} /></span> : savedUp ? savedWord : companionLine}</span></>}
+                  savedUp && keptReaction ? <span key={keptReaction} className="jar-char-bubble-reaction" lang={textLang(keptReaction)}><ComesIn text={keptReaction} theirs={visibleInspiration?.own} whole={saysHere} /></span> : savedUp ? savedWord : companionLine}</span></>}
                 {savedUp && keptAsk ? <span className="jar-char-bubble-ask" lang={textLang(keptAsk.question)}>{keptAsk.question}</span> : null}
                 {/* ═══ CHAT WHEN THERE IS SOMETHING, SAVE WHEN THERE IS NOT ══
                     Founder, of "Quiet lately — Let's talk about it":

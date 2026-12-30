@@ -8,7 +8,7 @@
  * WHAT THIS MOCKS, AND WHY (gate G6). `lib/api`: only the two reads an opened memo makes, so an
  * answer comes when a test says so. `lib/cohort-membership`: nobody here is in a cohort. `matchMedia`
  * says whether less motion is asked for. `helpers/canvas-stub` draws WAKA on a canvas that is not
- * there. Timers are faked so a slow read is slow without waiting. Every line is invented.
+ * there, and `helpers/whole-words` holds both languages. Timers are faked so a slow read is slow without waiting. Every line is invented.
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';

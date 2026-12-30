@@ -77,9 +77,10 @@ export function BreathWords({ text, comes = false }: { text: string; comes?: boo
   })}</span>;
 }
 
-/** A line that came by itself: a phrase at a time the first time, whole ever after (`comesIn`). `theirs`: the words of theirs it answers. */
-export function ComesIn({ text, theirs = "" }: { text: string; theirs?: string }) {
-  const [comes] = useState(() => comesIn(text, theirs, prefersStillness()));
+/** A line that came by itself: a phrase at a time the first time, whole ever after (`comesIn`). `theirs`: the words of theirs it answers.
+    `whole`: the way to somebody stands under it, and nothing over that is held back. */
+export function ComesIn({ text, theirs = "", whole = false }: { text: string; theirs?: string; whole?: boolean }) {
+  const [comes] = useState(() => !whole && comesIn(text, theirs, prefersStillness()));
   useEffect(() => { wasHeard(text); }, [text]);
   return <BreathWords text={text} comes={comes} />;
 }
