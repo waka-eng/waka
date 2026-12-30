@@ -71,6 +71,8 @@
 /* A page that is not home keeps the same place in its own flow, after WAKA. */
 .waka-under-flow { position: relative; z-index: 1; display: grid; justify-items: center; pointer-events: none; }
 .waka-under-flow:empty { display: none; }
+/* On the card WAKA stands lower and has no light under it to clear. */
+.waka-card .waka-under-flow { margin-top: var(--sp-16); }
 .waka-under-flow > .waka-hand { position: static; width: auto; padding-inline: var(--sp-12); }
 
 /* MEASURED at 1000 with a mouse: 32px at 1.12 stays inside its 52. */
@@ -97,7 +99,4 @@
 @keyframes wf-leap { 18% { transform: scale(1.12, 0.84); } 48% { transform: translateY(-4px) scale(0.92, 1.14); } 78% { transform: scale(1.05, 0.95); } }
 @keyframes wf-sway { 35% { transform: rotate(-9deg); } 75% { transform: rotate(6deg); } }
 @keyframes wf-aside { 35%, 60% { transform: translate(2.5px, -1.5px); } }
-@keyframes wf-shake { 20% { transform: rotate(-13deg); } 45% { transform: rotate(11deg); } 70% { transform: rotate(-6deg); }
-/* On the card WAKA stands lower and has no light under it to clear. */
-.waka-card .waka-under-flow { margin-top: var(--sp-16); }
-}
+@keyframes wf-shake { 20% { transform: rotate(-13deg); } 45% { transform: rotate(11deg); } 70% { transform: rotate(-6deg); } }
