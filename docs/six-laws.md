@@ -6344,6 +6344,16 @@ long as it is said, and then back (`lib/gives-place`); a sentence with an act of
 words, so it stands clear and hides nothing. With larger text on a short window the sentence lay on the dots, and nobody
 could turn the thought. **Held by** `gives-place`. **Look next** at anything new said over the bar on a page that is not home.
 
+### Law 2, again: a thought that came too late to be heard (2026-12-31)
+
+Nobody has complained; it was found by counting. When 150 save in the same minute the last thought is written after four, and
+home stopped looking after one: three in four had theirs the next time they came. **The class: work finished for somebody who
+is still here, and not told.** Home looks a few more times inside five minutes, each person at their own uneven moment, and
+once when they come back to the page, since a phone in a pocket stops its clock. What comes is one more dot. "Saved" stays
+where it is, and an earlier save being read is not swapped for it until they press on. No looking on a quiet home, for five
+minutes after something hard, past the hour's work, or once all has its answer. **Held by** `slow-looks` and `kept-bubble`.
+**Look next** at what else is written while they wait and only told at the next opening: an early guess, a week's sentence.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

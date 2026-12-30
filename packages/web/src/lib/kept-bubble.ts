@@ -42,7 +42,8 @@ const REACTION_POLL_MS = 400;
 const REACTION_FAST_MS = 3_000;
 /* AND FOR AS LONG AS THE SERVER SAYS IT IS BEING WRITTEN (2026-12-28): at
    twenty seconds it gave up on lines that were seconds away. A minute is the
-   most it waits; one later still is said the next time they are home. */
+   most it waits, with its lights and its word; one later still comes as a dot behind
+   (`lib/slow-looks`), or the next time they are home. */
 export const REACTION_WAIT_MS = 60_000;
 
 /** The pauses between looks for a save's reaction, in order. */

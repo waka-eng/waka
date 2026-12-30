@@ -418,7 +418,8 @@ it('says it is thinking while a thought is still being written, for a minute at 
   expect(world.container.querySelector('.waka-kept-doing')).toBeNull();
   const looked = vi.mocked(fetchSaveReaction).mock.calls.length; expect(looked).toBeLessThanOrEqual(33);
   await settle(500, 50);
-  expect(vi.mocked(fetchSaveReaction).mock.calls.length).toBe(looked);
+  /* REPLACES "not once more" (2026-12-31): a few slow looks go on, with no word and no light (`slow-looks.test.tsx`). */
+  expect(vi.mocked(fetchSaveReaction).mock.calls.length).toBeLessThanOrEqual(looked + 1); expect(world.container.querySelector('.waka-kept-doing')).toBeNull();
   /* REPLACES "and then goes" (2026-12-30): it stands until they press. */
   expect(bubble()).toBe('Saved');
 });
@@ -885,6 +886,32 @@ it('offers a line that landed after the bubble gave up, later in the same visit,
   expect(bubble(), 'it took the place of what was being read').toBe(before);
   await act(async () => dots()[1]!.click()); await settle();
   expect(bubble()).toBe(REACTION);
+});
+
+/* A HALL SAVES AT ONCE AND THE LAST THOUGHT IS WRITTEN AFTER FOUR MINUTES (2026-12-31, `lib/slow-looks`). */
+it('a thought written after the first minute is one more dot behind "Saved", which does not move, and is counted as said only when read', async () => {
+  vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'pending', candidates: [] });
+  world = await mountWorld(FACTS); await settle(); const before = bubble();
+  await saveWords('Glued the chair myself.'); await settle(500, 130);
+  expect(bubble()).toBe('Saved'); const stood = world.container.querySelector('.jar-char-bubble')!.textContent, under = acts();
+  vi.mocked(fetchSaveReaction).mockResolvedValue({ phase: 'ready', outcome: null, link: null, thought: 'A thought that took its time.', ask: null });
+  await settle(500, 40);
+  expect(world.container.querySelector('.jar-char-bubble')!.textContent, 'it moved under them').toBe(stood); expect(acts()).toEqual(under);
+  expect(vi.mocked(markReactionSaid), 'counted as said before it was read').not.toHaveBeenCalled();
+  await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-press')!.click()); await settle(100, 10);
+  expect(bubble()).toBe(before); expect(dots().map(one => one.getAttribute('aria-current'))).toEqual(['true', null]);
+  await act(async () => dots()[1]!.click()); await settle();
+  expect(bubble()).toBe('A thought that took its time.'); expect(vi.mocked(markReactionSaid)).toHaveBeenCalledTimes(1);
+});
+it('and nothing over what they read, when they pressed on from "Saved" and wait at home', async () => {
+  vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'pending', candidates: [] });
+  world = await mountWorld(FACTS); await settle(); const before = bubble();
+  await saveWords('Glued the chair myself.'); await settle(500, 130);
+  await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-press')!.click()); await settle(100, 10);
+  expect(bubble()).toBe(before); expect(dots()).toHaveLength(0);
+  vi.mocked(fetchSaveReaction).mockResolvedValue({ phase: 'ready', outcome: null, link: null, thought: 'A thought that took its time.', ask: null });
+  await settle(500, 40);
+  expect(bubble(), 'it was said over what they read').toBe(before); expect(dots().map(one => one.getAttribute('aria-current'))).toEqual(['true', null]);
 });
 
 /* REPLACES "says nothing until it knows whether a line landed" (2026-12-29): what lands takes no place, so home
