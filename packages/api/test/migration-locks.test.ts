@@ -8,7 +8,10 @@
  *
  * So each file that touches a table it did not make names that table in a block that waits
  * a moment and lets everything go when it cannot have it all; and its limit is SET
- * LOCAL, which ends with the transaction and never before. Read from the files themselves:
+ * LOCAL, which ends with the transaction and never before. And it is sent in one go: every
+ * breakpoint is one more trip to the database while home waits for the tables.
+ * NOT SEEN HERE: a file that may run in one transaction with earlier ones needs its tables in
+ * the FIRST one's list too, or it waits while holding theirs. Read from the files themselves:
  * that the block works was rehearsed on a real database with saves under way.
  */
 import { readdirSync, readFileSync } from 'node:fs';
@@ -34,6 +37,7 @@ export function locksMissing(text: string): string[] {
   if (/\bSET\s+lock_timeout/i.test(now)) wrong.push('SET without LOCAL');
   if (/LOCK TABLE/i.test(now.replace(/DO \$\$[\s\S]*?EXCEPTION WHEN lock_not_available[\s\S]*?\$\$/gi, ''))) wrong.push('LOCK TABLE that keeps what it has while it waits');
   if (asked.length && !/\bSET LOCAL lock_timeout/i.test(now.slice(0, now.search(/LOCK TABLE/i)))) wrong.push('no limit before the locks');
+  if (asked.length && text.includes('statement-breakpoint')) wrong.push('a trip for each statement while the locks are held');
   return wrong;
 }
 
@@ -42,8 +46,9 @@ describe('a migration takes its locks together', () => {
   it.each(files)('%s', name => { expect(locksMissing(readFileSync(resolve(folder, name), 'utf8'))).toEqual([]); });
   it('is seen when it does not', () => {
     expect(locksMissing(`SET lock_timeout = '5s';--> statement-breakpoint\nCREATE INDEX "turn_idx" ON "background_jobs" USING btree ("type");--> statement-breakpoint\nRESET lock_timeout;`)).toHaveLength(3);
+    expect(locksMissing(readFileSync(resolve(folder, files[0]!), 'utf8').replace('CREATE INDEX', '--> statement-breakpoint\nCREATE INDEX'))).toEqual(['a trip for each statement while the locks are held']);
     expect(locksMissing('CREATE TABLE "a" ("id" uuid);--> statement-breakpoint\nALTER TABLE "a" ADD CONSTRAINT "fk" FOREIGN KEY ("id") REFERENCES "public"."profiles"("id");')).toEqual(['profiles is touched and not asked for']);
     expect(locksMissing('CREATE TABLE "a" ("id" uuid);')).toEqual([]);
-    expect(locksMissing(`SET LOCAL lock_timeout = '5s';--> statement-breakpoint\nLOCK TABLE profiles IN SHARE ROW EXCLUSIVE MODE;`)).toEqual(['LOCK TABLE that keeps what it has while it waits']);
+    expect(locksMissing(`SET LOCAL lock_timeout = '5s';--> statement-breakpoint\nLOCK TABLE profiles IN SHARE ROW EXCLUSIVE MODE;`)).toEqual(['LOCK TABLE that keeps what it has while it waits', 'a trip for each statement while the locks are held']);
   });
 });
