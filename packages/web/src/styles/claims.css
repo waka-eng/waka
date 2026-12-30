@@ -8206,6 +8206,8 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   border: 0; border-radius: 50%; background: none; color: var(--jar-live);
   cursor: pointer; pointer-events: auto;
 }
+/* Its word, the first times (`useFirstDays`), as the acts at WAKA's hands have theirs. */
+.waka-principles-spark > small { position: absolute; top: calc(100% - var(--sp-6)); left: 50%; transform: translateX(-50%); color: color-mix(in srgb, var(--ink) 66%, transparent); font-family: var(--waka-face); font-size: min(var(--t-ui), 15px); line-height: 1.25; white-space: nowrap; pointer-events: none; }
 /* Principles no longer wears the mark to walk home: it leaves by the one
    "<" on the bar line, as every page does (2026-12-26, `PrinciplesOverlay`).
    The star is home's alone, the door to Principles. */

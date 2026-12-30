@@ -5602,6 +5602,14 @@ A new chat, reloaded or closed by the phone and opened again, was WAKA alone wit
 class: a page whose address says less than it shows.** What it opened on is kept in the tab for an hour, never what they
 had pressed to say (`lib/chat-opener.ts`). **Held by** `chat-back-to-past-chats`.
 
+### Law 4, again: a word says what is there, or goes (2026-12-30)
+
+"문장 전체 보기" opened a sentence that was already whole; "아직 확인 중이에요" stood above the memos it was about; "다른
+말로 찾기" only put the cursor in the field above it; and the star beside WAKA had no word at all. **The class: words
+written for one state and shown in another.** The first says 열기, the second is said only with no memo to show, the
+third is gone, and the star is named until it has been pressed on two different days. **Held by** `line-page`,
+`saves-rows`, `home-navigation`. **Look next** where one label is chosen for several states.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

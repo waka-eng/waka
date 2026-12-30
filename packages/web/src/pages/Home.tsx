@@ -35,6 +35,7 @@ import { dayKey } from '../lib/archive-days';
 import { useAllRead } from '../lib/all-read';
 import { keepRead, stoodToday, useLineRead } from '../lib/lines-read';
 import { openingDay } from '../lib/opening-day';
+import { useFirstDays } from '../lib/first-days';
 import { usePastThoughts } from '../lib/past-thoughts';
 import { homePlace, stillUnheard, useStillDays } from '../lib/still-days';
 import { talkedWhen, useLastTalk } from '../lib/last-talk';
@@ -5698,9 +5699,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const unheard = useNetworkGone() || offline;
   const [underWaka, setUnderWaka] = useState<HTMLElement | null>(null);
   /** The five are named until they have pressed one on two different days. */
-  const [feltDays, setFeltDays] = useState<readonly string[]>([]);
-  const feltOnceKey = storageScope?.profileId ? `waka:felt-once:${storageScope.profileId}` : null;
-  useEffect(() => { if (feltOnceKey) try { setFeltDays((localStorage.getItem(feltOnceKey) ?? '').split(',').filter(Boolean)); } catch { /* they are named again */ } }, [feltOnceKey]);
+  const [feltDays, feltPressed] = useFirstDays('felt-once', storageScope?.profileId);
+  /* And so is the star (2026-12-30): a light beside WAKA with no word was found by nobody. */
+  const [starDays, starPressed] = useFirstDays('star-once', storageScope?.profileId);
   const feltKnown = new Set([...feltDays, ...[...(notes ?? []).flatMap(row => [row, ...(row.also ?? [])]), hunch].flatMap(row => row?.reaction ? [openingDay(Date.parse(row.reaction.at))] : [])]).size > 1;
   /* A no stands under their eyes until they leave, so it can be taken back; then it is not said again. */
   const feltNo = standingAsAgent ? '' : [leadSaid, ...linesBehind, hunch].flatMap(row => row && feltOf(row)?.kind === 'no' ? [row.body] : []).join('\u0000');
@@ -5712,7 +5713,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     feel('light');
     if (kind) {
       pressFlareRef.current?.(); bodyAnswers(kind);
-      const days = [...new Set([...feltDays, openingDay()])].slice(-2); setFeltDays(days); if (feltOnceKey) try { localStorage.setItem(feltOnceKey, days.join(',')); } catch { /* they are named again */ }
+      feltPressed();
     }
   };
   /* What a later day may open on is what was not read before it (`lines-read`). */
@@ -9442,7 +9443,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
         </div>
       ) : null}
       {pr.unsupported ? <p className="jar-values-sub">{say("worldPrincipleSupportChanged")}</p> : null}
-      {!pr.unsupported && pr.supportChanged ? <p className="jar-values-sub">{say("worldPrincipleSupportUnconfirmed")}</p> : null}
+      {/* Not over the memos themselves: it said that what it came from was still being looked at, above them. */}
+      {!pr.unsupported && pr.supportChanged && !principleSaves(pr, principleSaveCard).length ? <p className="jar-values-sub">{say("worldPrincipleSupportUnconfirmed")}</p> : null}
     </>
   );
   /* ═══ AN OPENED PRINCIPLE IS THE PAGE EVERY LINE OPENS (founder,
@@ -9532,7 +9534,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /** What a press on a line's row GIVES (founder, 2026-12-28: "저걸 왜 눌러야
       되는지 사실 감이 안 잡히거든"): never a sentence that could be another line. */
   const pageRow = (page: LineContent): BubbleRow | undefined => page.saves.length || page.ask || page.acts?.length
-    ? { at: page.saves.length ? 'from' : 'words', label: say(page.saves.length ? 'worldLineOpens' : page.ask ? 'worldLineMore' : 'worldLineWhole'), run: () => openLine(page) } : undefined;
+    ? { at: page.saves.length ? 'from' : 'words', label: say(page.saves.length ? 'worldLineOpens' : page.ask ? 'worldLineMore' : 'worldOpenRestored'), run: () => openLine(page) } : undefined;
   /** A pattern's own saves when the server did not send them: those already on this page. */
   const signalSaves = (id: string): GroundSaveCard[] => (signals?.find(row => row.id === id)?.inspirationIds ?? []).flatMap(save => {
     const row = inspirations?.find(item => item.id === save), picture = row && leadPicture(row.attachments);
@@ -11554,11 +11556,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
           ) : null}
           {homeChromeShown && atWall.kind === 'self' && !offline && holdsPrinciples && !(introSays && introOnHome(intro.stage) && intro.stage !== 'ended') ? (
             <button type="button" className="waka-principles-spark" aria-label={say('worldPrinciplesShortcut')} title={say('worldPrinciplesShortcut')}
-              data-jar-chrome="1" data-jar-interactive="1" onClick={toPrinciples}>
+              data-jar-chrome="1" data-jar-interactive="1" onClick={() => { starPressed(); toPrinciples(); }}>
               {/* A line about principles makes the asterisk flare. */}
               {beckonLit.to === 'star' && beckonLit.n && Date.now() - beckonLit.at < 1700
                 ? <span key={beckonLit.n} className="waka-principles-spark-beckon"><PrinciplesAsterisk /></span>
                 : <PrinciplesAsterisk />}
+              {starDays.length < 2 ? <small aria-hidden="true">{say('worldPrinciplesShortcut')}</small> : null}
             </button>
           ) : null}
           {/* ═══ WHAT WAS BROUGHT IN RISES INTO THE CREATURE (day one

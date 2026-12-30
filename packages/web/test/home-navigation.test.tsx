@@ -692,6 +692,19 @@ it('takes back a sentence they wrote only after it is asked in place, and Cancel
   expect(asks().map(button=>button.textContent)).toEqual(['Talk about this']);expect(statementSaid()).toBe('Leave room for thought.');
 });
 
+/* 2026-12-30: "What it came from isn't confirmed yet" stood above the inspirations it came from. */
+it('says that what a principle came from is not confirmed only when there is none of it to show',async()=>{
+  const row=(id:string,shown:boolean):ApiPrinciple=>({id,statement:`Principle ${id}.`,type:'maxim',state:'held',origin:'minted',rank:0,locked:false,heldSince:null,conflictsWithId:null,createdAt:'2026-10-03T12:00:00Z',supportChanged:true,
+    citedSignals:shown?[{id:`s-${id}`,statement:'x',examples:[{text:'What it rests on',createdAt:'2026-10-02T12:00:00Z',inspirationId:'save-a'}]}]:[]});
+  principleState.rows=[row('one',true),row('two',false)];
+  for(const [id,said] of [['one',false],['two',true]] as const){
+    world=await mountWorld(FACTS,{routerTools:<RouterTools/>});await settle();await navigate(`/principles/${id}`);
+    expect(principlePage()!.textContent!.includes('What it rests on')).toBe(!said);
+    expect(principlePage()!.textContent!.includes('isn’t confirmed yet'),id).toBe(said);
+    world.unmount();
+  }
+});
+
 /* IN CONFLICT, WITH WHICH (2026-12-29): it said that principles conflict and never with which one. */
 it('a principle in conflict names the other one, which opens on its own inspirations and comes back',async()=>{
   const row=(id:string,statement:string,rank:number,more:Partial<ApiPrinciple>={}):ApiPrinciple=>({id,statement,type:'maxim',state:'contested',origin:'minted',rank,locked:false,heldSince:null,conflictsWithId:null,createdAt:'2026-10-03T12:00:00Z',
@@ -1556,8 +1569,14 @@ it("shows a star at the creature's right on home that walks to Principles", asyn
   const spark = world.container.querySelector<HTMLButtonElement>('.waka-principles-spark');
   expect(spark, 'home has no spark toward Principles').not.toBeNull();
   expect(spark!.getAttribute('aria-label')).toBe('Principles');
+  /* Named the first times (2026-12-30), until it has been pressed on two different days. */
+  expect(spark!.querySelector('small')?.textContent).toBe('Principles');
   await act(async () => spark!.click()); await settle();
   expect(open(), 'the spark did not open Principles').toBe('principles');
+  const kept = Object.keys(localStorage).find(key => key.startsWith('waka:star-once:'))!;
+  expect(localStorage.getItem(kept)!.split(',')).toHaveLength(1);
+  localStorage.setItem(kept, `2026-01-01,${localStorage.getItem(kept)}`);
+  const other = world.container.querySelector('.waka-principles-spark small'); expect(other).toBeNull();
   expect(world.container.querySelector('.waka-principles-spark:not(.waka-principles-spark--home)'), 'the spark stayed off home').toBeNull();
 });
 

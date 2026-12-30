@@ -2063,7 +2063,6 @@ export function SavesOverlay({ cohort, broadcast, canReview, onRelevanceChanged,
                   {/* A search alone is cleared as a search, in plain words on the
                       sentence's line (audit, 2026-11-26: "Clear filters" with no
                       filters, as an outlined pill). */}
-                  <button type="button" onClick={() => { field.current?.focus(); field.current?.select(); }}>{say("worldInspirationsOtherWords")}</button>
                   {onNewSave && !(search.time && !search.time.beside) ? <button type="button" onClick={() => onNewSave(query)}>{say("worldCaptureInspiration")}</button> : null}
                 </p>
               ) : searching && query.trim() ? (
