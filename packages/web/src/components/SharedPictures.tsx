@@ -20,7 +20,7 @@ import type { SharedPayload } from '../lib/shares-waiting';
  */
 export async function readSharedOffer(payload: SharedPayload, text: string, profileId: string): Promise<{ pictures: InspirationDraftMedia[]; trouble: MessageKey | null }> {
   const files = payload.pictures ? await holdSharedPictures(payload.pictures, profileId) : [];
-  let trouble: MessageKey | null = payload.missed === 'full' ? 'worldShareNoSpace' : payload.missed || !files ? 'worldShareMissed'
+  let trouble: MessageKey | null = payload.missed === 'others' ? 'bringOthers' : payload.missed === 'nothing' ? 'bringNothing' : payload.missed === 'full' ? 'worldShareNoSpace' : payload.missed || !files ? 'worldShareMissed'
     : payload.left === 'large' ? 'worldPhotoTooLarge' : payload.left === 'many' ? 'worldComposerTooManyFiles' : null;
   const pictures: InspirationDraftMedia[] = [];
   for (const file of files ?? []) {

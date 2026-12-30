@@ -13,8 +13,9 @@ import { and, asc, desc, eq, gt, inArray } from "drizzle-orm";
 
 import { conversationMessages, inspirations } from "../db/index.js";
 import type { getDb } from "./db.js";
+import { tookCare } from "./last-talk.js";
 import { together } from "./together.js";
-import { setsAside, wearyAmong, wearyTalk } from "./weary-words.js";
+import { wearyAmong, wearyTalk } from "./weary-words.js";
 
 type Db = Pick<ReturnType<typeof getDb>, "select" | "selectDistinct">;
 type Row = { role: string; content: string };
@@ -22,7 +23,7 @@ const HOURS = 48, SAVES_READ = 40, TALKS_READ = 12, TURNS_READ = 200;
 
 /** Whether words like these stand in this talk now, by the list or by the writer's ear. */
 export const talkIsWeary = (rows: readonly Row[]): boolean =>
-  wearyTalk(rows) !== null || setsAside([...rows].reverse().find(row => row.role === "assistant")?.content ?? "");
+  wearyTalk(rows) !== null || tookCare([...rows].reverse().find(row => row.role === "assistant")?.content ?? "");
 /** Whether they stood in it at any turn, once it was not a thing they named. */
 const stoodPlain = (rows: readonly Row[]) => rows.some((row, at) => row.role === "user" && wearyTalk(rows.slice(0, at + 1)) === "plain");
 

@@ -1263,10 +1263,10 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
             {/* AND IN A CHAT THAT BEGAN EMPTY IT STAYS (2026-12-29): it stood in the middle and
                 was gone the moment something was sent, while a chat opened from home kept it. */}
             {!subjectText&&!hasOpeningQuote&&!opener?.ask&&!opener?.sources?.length&&(conversation?.messageWindowStart??1)===1&&(conversation?.messages.length||sending||saying)?
-              <span className="chat-lead-who" aria-hidden="true" data-gone-to={waitingVisible&&!reply.state?.held?'theirs':undefined}><Companion size={CREATURE_MARK} label="" pressable={false} look={sending||saying||awaitingReply?AT_THEIRS:null}/></span>:null}
+              <span className="chat-lead-who" aria-hidden="true" data-gone-to={waitingVisible&&!reply.state?.held?'theirs':undefined}><Companion size={CREATURE_MARK} label="" pressable={false} look={null}/></span>:null}
             {subjectText?<article className="chat-message chat-lead" data-role="assistant" data-provenance="application" data-run="fl" aria-label={say('worldConversationStartingFrom')}>
               <p className="chat-said">{say('worldConversationWaka')}</p>
-              <span className="chat-lead-who" aria-hidden="true" data-gone-to={waitingVisible&&!reply.state?.held?'theirs':undefined}><Companion size={CREATURE_MARK} label="" pressable={false} look={sending||saying||awaitingReply?AT_THEIRS:null}/></span>
+              <span className="chat-lead-who" aria-hidden="true" data-gone-to={waitingVisible&&!reply.state?.held?'theirs':undefined}><Companion size={CREATURE_MARK} label="" pressable={false} look={null}/></span>
               <div className="chat-bubble"><p className="chat-lead-line" lang={textLang(subjectText)}>{subjectText}</p></div>
               {(onAnother||onEmpty)&&unsaid&&!draft?.content.trim()&&!draft?.attachments?.length&&!uploads.length?<div className="chat-lead-ways">
                 {onAnother?<button type="button" className="chat-lead-another" onClick={onAnother}>{say('worldAnotherThought')}</button>:null}
@@ -1523,7 +1523,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
             Enter still sends; the send path, the chips and the retry are
             this panel's own, unchanged. On a phone the bar sits on the
             keyboard (the page follows the visual viewport, above). */}
-        {!canCompose||!dictation.active?null:<ListeningView creature={false} locale={locale} words={draft?.content??''}
+        {!canCompose||!dictation.active?null:<ListeningView locale={locale} words={draft?.content??''}
           onDone={()=>dictation.stop()} dictation={dictation}/>}
         {/* THE WAY OUT, IN THE MIDDLE OF THE BAR WHERE A HAND ALREADY IS: the
             same handler as Escape and the platform's back. The bar gives way

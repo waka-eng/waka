@@ -1,4 +1,5 @@
 /* The list shows the statements. A press opens one on its own page (`LinePage`), over this one. */
+import "../character/answers";
 import { useAgainByItself } from "../lib/again-by-itself";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
@@ -409,7 +410,7 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
                   <span className="jar-char-bubble-reading" role="status"><BreathWords text={say(agent ? "worldPrinciplesFirstAgent" : "worldPrinciplesFirst")} /></span>
                 </div>
               ) : null}
-              <span className="waka-ground-being" data-crossing-target={CREATURE_PRESENT} style={{ ["--being" as string]: `${CREATURE_PRESENT + 2}px` }}><Companion size={CREATURE_PRESENT} handle={creature} /></span>
+              <span className="waka-ground-being" data-crossing-target={CREATURE_PRESENT} style={{ ["--being" as string]: `${CREATURE_PRESENT + 2}px` }}><Companion size={CREATURE_PRESENT} handle={creature} feels /></span>
             </div>
             {rows.length > 0 ? <>
             <ul className="waka-held" aria-label={title}>

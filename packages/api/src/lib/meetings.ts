@@ -23,6 +23,7 @@
 import { and, eq, isNull, or, sql } from 'drizzle-orm';
 
 import { cohortGroupingMembers, cohortGroupings, cohortMeetingAnswers, cohortMeetings, groupMoments, groups, type MeetingAnswer } from '../db/index.js';
+import { apartAmong } from './people-apart.js';
 import { readCohortAffinity } from './cohort-affinity.js';
 import type { getDb } from './db.js';
 import { nearRound, strongestRound, type Chance, type ChanceKind, type Week } from './meeting-round.js';
@@ -67,7 +68,9 @@ export async function suggestMeetings(db: Db, groupId: string, now: Date = new D
     const before = await tx.select({ first: cohortMeetings.firstProfileId, second: cohortMeetings.secondProfileId })
       .from(cohortMeetings).where(eq(cohortMeetings.groupId, groupId));
     const affinity = await readCohortAffinity(tx, groupId, people);
-    const input = { people, between: affinity.between, before: before.map((row) => [row.first, row.second] as const), round: `${groupId}:${before.length}` };
+    /* Never two of whom one blocked the other, nor anybody beside somebody who was stopped. */
+    const apart = await apartAmong(tx, people);
+    const input = { people, between: (a: string, b: string) => (apart(a, b) ? 0 : affinity.between(a, b)), before: before.map((row) => [row.first, row.second] as const), round: `${groupId}:${before.length}` };
     const week = await readWeek(tx, groupId);
     const pairs: Array<{ first: string; second: string; chance?: Chance | null }> = week
       ? nearRound({ ...input, week, now, mutual: await readMutualPairs(tx, groupId) }) : strongestRound(input);
@@ -92,7 +95,7 @@ export interface MyMeeting {
   both: boolean;
 }
 
-/** My meetings, newest first: who, when, my own answer, and whether we both said keep talking. */
+/** My meetings, newest first: who, when, my own answer, and whether we both said keep talking. One with somebody who is apart from me now is not there any more. */
 export async function readMyMeetings(db: Db, groupId: string, profileId: string): Promise<MyMeeting[]> {
   const rows = await db.execute(sql`
     SELECT m.id, m.suggested_at, other.id AS other_id, other.name AS other_name,
@@ -101,6 +104,7 @@ export async function readMyMeetings(db: Db, groupId: string, profileId: string)
     FROM cohort_meetings m
     JOIN profiles other ON other.id = CASE WHEN m.first_profile_id = ${profileId} THEN m.second_profile_id ELSE m.first_profile_id END
     WHERE m.group_id = ${groupId} AND (m.first_profile_id = ${profileId} OR m.second_profile_id = ${profileId})
+      AND NOT people_apart(m.first_profile_id, m.second_profile_id)
     ORDER BY m.suggested_at DESC, m.id`) as unknown as Array<{ id: string; suggested_at: string | Date; other_id: string; other_name: string | null; mine: MeetingAnswer | null; both: boolean }>;
   return rows.map((row) => ({
     id: row.id,
@@ -167,7 +171,8 @@ export async function readMutualPairs(db: Db, groupId: string): Promise<Array<[s
   const rows = await db.execute(sql`
     SELECT m.first_profile_id, m.second_profile_id FROM cohort_meetings m
     WHERE m.group_id = ${groupId}
-      AND (SELECT count(*) FROM cohort_meeting_answers a WHERE a.meeting_id = m.id AND a.answer = 'keep_talking') = 2`) as unknown as Array<{ first_profile_id: string; second_profile_id: string }>;
+      AND (SELECT count(*) FROM cohort_meeting_answers a WHERE a.meeting_id = m.id AND a.answer = 'keep_talking') = 2
+      AND NOT people_apart(m.first_profile_id, m.second_profile_id)`) as unknown as Array<{ first_profile_id: string; second_profile_id: string }>;
   return rows.map((row) => [row.first_profile_id, row.second_profile_id]);
 }
 

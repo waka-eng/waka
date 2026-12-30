@@ -17,6 +17,7 @@
  * Past what may wait, a new one is said not to have come; none is pushed out.
  */
 import { aiChatText } from './ai-chat-share';
+import { readBrought } from './many-notes';
 import { readProfileText, writeProfileText, type ProfileStorageScope } from './profile-storage';
 import { keepOnlySharedPictures, letSharedPicturesGo, SHARED_MAX_AGE_MS } from './shared-pictures';
 
@@ -31,8 +32,9 @@ export interface SharedPayload {
   pictures?: string; account?: string;
   /** Some were not taken: over the size one may have, or more than one save holds. */
   left?: 'large' | 'many';
-  /** What was shared did not come: no worker, or no space on the device. */
-  missed?: 'full' | 'unknown';
+  /** What was shared did not come: no worker, or no space on the device; or it is
+      a chat with somebody else's words in it (`others`), or one with nothing said in it. */
+  missed?: 'full' | 'unknown' | 'others' | 'nothing';
 }
 export interface WaitingShare extends SharedPayload { id: string }
 
@@ -71,6 +73,17 @@ export function leaveAtTheDoor(share: SharedPayload): void { setTheDoor([...shar
  */
 export function renewShares(shares: SharedPayload[]): void { setTheDoor(shares.map((one) => ({ ...one, at: Date.now() }))); }
 
+/**
+ * A CHAT WITH SOMEBODY ELSE'S WORDS IS NOT TAKEN (2026-12-29). The import never
+ * took one; shared from another app, it was offered with "Just save it". It is
+ * read by the import's own reader and by no second rule, and nothing of it is
+ * written under anybody: only that it came is said, once.
+ */
+function notTheirs(share: SharedPayload): 'others' | 'nothing' | null {
+  const found = readBrought(share.text);
+  return found.kind === 'others' ? 'others' : found.kind === 'many' && found.chat && !found.notes.length ? 'nothing' : null;
+}
+
 /* ── under the person ────────────────────────────────────────────────── */
 
 export function sharesWaiting(scope: ProfileStorageScope): WaitingShare[] {
@@ -92,6 +105,12 @@ export function takeSharesIn(scope: ProfileStorageScope, mine = false): WaitingS
   for (const share of sharesAtTheDoor()) {
     /* what came with an owner is that account's alone */
     if (share.account && share.account !== scope.accountId) { if (share.pictures) void letSharedPicturesGo(share.pictures); continue; }
+    const refused = notTheirs(share);
+    if (refused) {
+      if (share.pictures) void letSharedPicturesGo(share.pictures);
+      said.push({ ...share, id: crypto.randomUUID(), title: '', text: '', url: '', pictures: undefined, left: undefined, missed: refused, account: scope.accountId });
+      continue;
+    }
     const { text } = sharedText(share), here = { ...share, id: crypto.randomUUID() };
     if (!text && !share.account) continue;
     if (!text && !share.pictures) { said.push(here); continue; }

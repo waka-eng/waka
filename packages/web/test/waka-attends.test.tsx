@@ -2,10 +2,9 @@
 /**
  * WAKA FACES WHAT IT IS ATTENDING TO, AND TURNS BACK TO YOU WHEN IT HAS
  * SOMETHING TO SAY (2026-12-29). Each look has one cause, and it is true:
- *   - what was just saved, while it travels to WAKA, and only once the server
- *     has it; "Saved" is said when it is there;
+ *   - what was just saved is caught (`lib/give-to-waka`), and only once the
+ *     server has it; "Saved" is said when it is there;
  *   - 내 영감, while the server says earlier ones are being gone through;
- *   - the star, when a yes to "Is this you?" was saved;
  *   - a picture held over home.
  * Otherwise it faces you.
  *
@@ -88,18 +87,19 @@ it('turns its head to a place and back to you, and is still again after', async 
   expect(towards(0, 0)).toEqual({ x: 0, y: 0 }); expect(towards(0, 9)).toEqual({ x: 0, y: 1 });
 });
 
-it('takes what was saved only once it is saved, looks at it on its way, then faces you and says so', async () => {
+it('takes what was saved only once it is saved, catches it, and then says so', async () => {
   world = await mountWorld(FACTS); await settle();
   let landed!: () => void; const real = vi.mocked(createInspiration).getMockImplementation()!;
   vi.mocked(createInspiration).mockImplementation(async input => { await new Promise<void>(done => { landed = done; }); return real(input); });
-  const told = looks(), said = vi.fn(), acknowledge = sim().acknowledge; sim().acknowledge = how => { said(how); acknowledge(how); };
+  const said = vi.fn(), acknowledge = sim().acknowledge, take = vi.spyOn(sim(), 'take'); sim().acknowledge = how => { said(how); acknowledge(how); };
   await save('The bus window and a finger'); await settle();
   expect(given(), 'it went to WAKA before anything was saved').toBeNull();
   await act(async () => landed()); await settle(10, 3);
   expect(given()?.textContent).toBe('The bus window and a finger'); expect(held()).toBe(true);
-  expect(told.at(-1), 'WAKA does not look at what it is given').not.toBeNull(); expect(said).not.toHaveBeenCalled();
-  await act(async () => { arrive(); }); await settle();
-  expect(given()).toBeNull(); expect(held()).toBe(false); expect(said.mock.calls, 'it hopped twice, or before it had it').toEqual([['kept']]); expect(told.at(-1)).toBeNull();
+  /* reaching up for it already (2026-12-30: it catches the thing, where the thing faded into it) */
+  expect(take).toHaveBeenCalledTimes(1); expect(said).not.toHaveBeenCalled();
+  await act(async () => { arrive(); }); await settle(100, 8);
+  expect(given()).toBeNull(); expect(held()).toBe(false); expect(said.mock.calls, 'said twice, or before it had it').toEqual([['kept']]);
 });
 
 it('looks to their inspirations while earlier ones are gone through, and at them when it has the answer', async () => {
@@ -115,16 +115,15 @@ it('looks to their inspirations while earlier ones are gone through, and at them
   expect(world.container.querySelector('.jar-char-bubble')?.textContent).toContain('Both slow work.'); expect(told.at(-1), 'it says it to the bar').toBeNull();
 });
 
-it.each(['yes', 'no'])('turns to the star a yes went to and is back within a second and a half; a no turns nothing (%s)', async answer => {
+it.each([['yes', 'yes'], ['no', 'no']] as const)('answers a %s to "Is this you?" with its body, once, at the press, and turns to nothing else', async (answer, feeling) => {
   const row = (id: string, asked: boolean) => ({ id, statement: `Sentence ${id}.`, statementRevision: '1', type: 'maxim', state: 'held', origin: 'minted', rank: 1, locked: false, heldSince: asked ? null : '2026-12-01T00:00:00Z',
     conflictsWithId: null, citedSignals: [], createdAt: '2026-12-26T00:00:00Z', ...(asked ? { proposed: true } : {}) }) as ApiPrinciple;
   server.rows = [row('held', false), row('a', true)];
   world = await mountWorld(FACTS); await settle();
-  const told = looks(), star = world.container.querySelector('.waka-principles-spark')!.getBoundingClientRect();
-  await act(async () => world!.container.querySelector<HTMLButtonElement>(`.jar-char-bubble [data-answer="${answer}"]`)!.click()); await settle(20, 3);
-  const there = { x: star.left + star.width / 2, y: star.top + star.height / 2 };
-  if (answer === 'yes') expect(told).toContainEqual(there); else expect(told.filter(Boolean)).toEqual([]);
-  await settle(100, 10); expect(told.at(-1) ?? null).toBeNull();
+  const told = looks(), feel = vi.spyOn(sim(), 'feel');
+  await act(async () => world!.container.querySelector<HTMLButtonElement>(`.jar-char-bubble [data-answer="${answer}"]`)!.click());
+  expect(feel.mock.calls.map(call => call[0])).toEqual([feeling]);
+  await settle(100, 10); expect(feel).toHaveBeenCalledTimes(1); expect(told.filter(Boolean)).toEqual([]);
 });
 
 it('follows a picture held over home, and lets go of it when it leaves', async () => {
