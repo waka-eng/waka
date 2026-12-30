@@ -119,3 +119,12 @@ it('what is counted before small numbers are held back is served by no route', (
   for (const name of readdirSync(DIR).filter((file) => /\.ts$/.test(file) && !/\.test\.ts$/.test(file)))
     expect(readFileSync(join(DIR, name), 'utf8'), name).not.toMatch(/\b(countMeetings|countWeekReadings)\b/);
 });
+
+/* Ids of who kept the same, for a whole program (`db/schema-cohorts.ts`). An organizer has no use of it that is
+   not about named students, so no door but a member's own question may come near it. */
+it('who kept the same is read by the one file that answers a member, and by no route', () => {
+  const src = join(DIR, '..'), naming = (readdirSync(src, { recursive: true }) as string[])
+    .filter((file) => file.endsWith('.ts') && !file.endsWith('.test.ts') && /groupAlike|group_alike/.test(readFileSync(join(src, file), 'utf8'))).sort();
+  /* the table itself, the export that says why it is left out, and the reader */
+  expect(naming).toEqual(['db/schema-cohorts.ts', 'lib/profile-export.ts', 'lib/who-else.ts']);
+});

@@ -20,14 +20,16 @@
  * that shape.
  */
 import { createHash } from 'node:crypto';
-import { sql } from 'drizzle-orm';
+import { sql, type SQL } from 'drizzle-orm';
 
 import { noAnswerUnder, placedReadings, placedWords, type PlacedReading } from './placed-words.js';
 
 import type { getDb } from './db.js';
 import { notTender } from './tender.js';
+import { together } from './together.js';
 
 type Db = ReturnType<typeof getDb>;
+type Reader = Pick<Db, 'execute'>;
 
 /** At most this many names come back. Eight was a roster, and in the pretend
     cohort three in four of them wanted something else; the first three are
@@ -103,94 +105,50 @@ export function meaningWeight(a: ReadonlySet<string>, b: ReadonlySet<string>): n
   return MEANING_WEIGHT + (a.size && b.size ? MEANING_ACROSS * Math.abs(hangulShare(a) - hangulShare(b)) : 0);
 }
 
-function cosine(a: number[], b: number[]): number {
-  if (a.length !== b.length || a.length === 0) return 0;
-  let dot = 0, na = 0, nb = 0;
-  for (let i = 0; i < a.length; i += 1) { dot += a[i]! * b[i]!; na += a[i]! * a[i]!; nb += b[i]! * b[i]!; }
-  return na && nb ? dot / Math.sqrt(na * nb) : 0;
+/** What `readFacts` brings of one save somebody put in the cohort. */
+interface Placed {
+  profile_id: string; inspiration_id: string; group_moment_id: string | null; created_at: string; left_alone: boolean;
+  text: string | null; arrived_via: string | null; links: string[] | null; readings: PlacedReading[] | null;
+  /** By the model that made each, and none for a save with an answer under it or past `MEANING_CANDIDATES`. */
+  vectors: Array<{ model: string; vector: number[] | null }> | null;
 }
 
-export async function readWhoElse(db: Db, input: { inspirationId: string; profileId: string }): Promise<WhoElsePerson[]> {
-  return (await readWhoElseEach(db, { inspirationIds: [input.inspirationId], profileId: input.profileId })).get(input.inspirationId) ?? [];
-}
+/** The dot product and the length are taken apart here, so a length is worked out once and not for every pair. */
+const dot = (a: readonly number[], b: readonly number[]): number => { let sum = 0; for (let i = 0; i < a.length; i += 1) sum += a[i]! * b[i]!; return sum; };
+interface Direction { vector: number[]; square: number }
+const direction = (vector: number[]): Direction => ({ vector, square: dot(vector, vector) });
+const cosine = (a: Direction, b: Direction): number =>
+  a.vector.length !== b.vector.length || !a.vector.length || !a.square || !b.square ? 0 : dot(a.vector, b.vector) / Math.sqrt(a.square * b.square);
 
 /**
- * The same, for several of the asker's saves at once: the cohort is read
- * ONCE, however many are asked about. A talk's page asks for up to forty,
- * and read one by one each of them read the whole cohort again (nine seconds
- * for 150 students, 2026-12-25). `groupId` keeps to one cohort.
+ * WHO KEPT THE SAME, FOR EVERYBODY AT ONCE. Given the placed saves of people none of whom is apart from the one asking,
+ * the ids to name under each of a person's own saves. The words are parsed, the cohort's common ground taken out and
+ * each person's centre found once, however many ask: that was the whole cost, and it was paid again for each of 150.
+ * Pure: `who-else-same.db.test.ts` holds it to what the reading for one person said before it.
  */
-export async function readWhoElseEach(db: Db, input: { inspirationIds: readonly string[]; profileId: string; groupId?: string }): Promise<Map<string, WhoElsePerson[]>> {
-  const said = new Map<string, WhoElsePerson[]>();
-  const asked = [...new Set(input.inspirationIds)];
-  if (!asked.length) return said;
-  /* The asker's own saves must be in a cohort; they are the anchor of both
-     statements. Another of the asker's own profiles is never named, nor a
-     nameless profile. */
-  const mine = sql`mine AS (
-      SELECT gi.group_id, gi.group_moment_id, gi.inspiration_id
-      FROM group_inspirations gi
-      JOIN groups g ON g.id = gi.group_id AND g.kind = 'cohort'
-      JOIN inspirations own ON own.id = gi.inspiration_id AND own.profile_id = gi.profile_id
-      WHERE ${notTender('own')} AND gi.inspiration_id IN (${sql.join(asked.map((id) => sql`${id}::uuid`), sql`, `)}) AND gi.profile_id = ${input.profileId}
-        ${input.groupId ? sql`AND gi.group_id = ${input.groupId}` : sql``}
-    ),
-    others AS (
-      SELECT gi.profile_id, gi.inspiration_id, gi.group_moment_id
-      FROM group_inspirations gi
-      JOIN profiles p ON p.id = gi.profile_id
-      JOIN inspirations kept ON kept.id = gi.inspiration_id AND kept.profile_id = gi.profile_id
-      WHERE ${notTender('kept')} AND gi.group_id IN (SELECT group_id FROM mine) AND gi.profile_id <> ${input.profileId}
-        AND p.account_id <> (SELECT account_id FROM profiles WHERE id = ${input.profileId})
-        AND coalesce(btrim(p.name), '') <> ''
-        AND NOT people_apart(p.id, ${input.profileId}::uuid)
-    )`;
-
-  /* 1. Every classmate's placements in this cohort, with their words and
-     links, and mine: to weigh what is rare. Words are read only through a
-     placement row (`group_inspirations`), so only what its owner put in the
-     cohort. What was read off a placed photo or voice note counts too
-     (`placed-words.ts`). They are compared here and never returned. */
-  const placed = await db.execute(sql`
-    WITH ${mine}
-    SELECT o.profile_id, p.name, o.inspiration_id, o.group_moment_id, i.text, i.arrived_via,
-      (SELECT array_agg(DISTINCT ${LINK('coalesce(a.final_url, a.url)')}) FROM attachments a
-        WHERE a.inspiration_id = o.inspiration_id AND a.profile_id = o.profile_id AND a.type = 'link') AS links,
-      ${placedReadings('o')} AS readings
-    FROM others o
-    JOIN inspirations i ON i.id = o.inspiration_id AND i.profile_id = o.profile_id
-    JOIN profiles p ON p.id = o.profile_id
-    UNION ALL
-    SELECT gi.profile_id, NULL, gi.inspiration_id, gi.group_moment_id, i.text, i.arrived_via,
-      (SELECT array_agg(DISTINCT ${LINK('coalesce(a.final_url, a.url)')}) FROM attachments a
-        WHERE a.inspiration_id = gi.inspiration_id AND a.profile_id = gi.profile_id AND a.type = 'link'),
-      ${placedReadings('gi')}
-    FROM group_inspirations gi
-    JOIN inspirations i ON i.id = gi.inspiration_id AND i.profile_id = gi.profile_id
-    WHERE gi.group_id IN (SELECT group_id FROM mine) AND gi.profile_id = ${input.profileId} AND ${notTender('i')}
-  `) as unknown as Array<{ profile_id: string; name: string | null; inspiration_id: string; group_moment_id: string | null; text: string | null; arrived_via: string | null; links: string[] | null; readings: PlacedReading[] | null }>;
-  const anchors = asked.flatMap((id) => placed.find((row) => row.profile_id === input.profileId && row.inspiration_id === id) ?? []);
-  if (!anchors.length) return said;
-
-  /* How many people hold each talk and each link, me included. */
+export function whoElseAmong(facts: readonly Placed[], models: ReadonlyMap<string, string>): (askerId: string, asked?: readonly string[]) => Map<string, string[]> {
+  const placed = facts.filter((row) => !row.left_alone);
   const people = new Set(placed.map((row) => row.profile_id));
+  /* How many people hold each talk, link and word. */
   const holders = new Map<string, Set<string>>();
   const hold = (key: string, who: string) => { const set = holders.get(key) ?? new Set<string>(); set.add(who); holders.set(key, set); };
-  for (const row of placed) {
-    if (row.group_moment_id) hold(`m:${row.group_moment_id}`, row.profile_id);
-    for (const link of row.links ?? []) if (link) hold(`l:${link}`, row.profile_id);
-  }
+  const words = new Map<Placed, Set<string>>();
+  const rowsOf = new Map<string, Placed[]>();
   const wordsOf = new Map<string, Set<string>>();
   /* Exclude pairs where both saves arrived via a shared list from person-to-person
      week affinity, so identical list wording never inflates matching. */
   const ownWordsOf = new Map<string, Set<string>>();
   const arrivalByInsp = new Map<string, string | null>();
   for (const row of placed) {
+    if (row.group_moment_id) hold(`m:${row.group_moment_id}`, row.profile_id);
+    for (const link of row.links ?? []) if (link) hold(`l:${link}`, row.profile_id);
     arrivalByInsp.set(row.inspiration_id, row.arrived_via);
-    const words = placedWords(row.text, row.readings);
+    const said = placedWords(row.text, row.readings);
+    words.set(row, said);
+    rowsOf.set(row.profile_id, [...rowsOf.get(row.profile_id) ?? [], row]);
     const theirs = wordsOf.get(row.profile_id) ?? new Set<string>();
     const own = ownWordsOf.get(row.profile_id) ?? new Set<string>();
-    for (const word of words) {
+    for (const word of said) {
       theirs.add(word);
       if (row.arrived_via !== 'list') own.add(word);
       hold(`w:${word}`, row.profile_id);
@@ -198,125 +156,295 @@ export async function readWhoElseEach(db: Db, input: { inspirationIds: readonly 
     wordsOf.set(row.profile_id, theirs);
     ownWordsOf.set(row.profile_id, own);
   }
-  const weight = (key: string) => rareWeight(holders.get(key)?.size ?? 0, people.size);
-  /* 2. Close in meaning, person to person: the centre of my saves in this
+  const weights = new Map<string, number>();
+  const weight = (key: string) => {
+    const known = weights.get(key);
+    if (known !== undefined) return known;
+    const found = rareWeight(holders.get(key)?.size ?? 0, people.size);
+    weights.set(key, found);
+    return found;
+  };
+
+  /* Close in meaning, person to person: the centre of my saves in this
      cohort against the centre of each classmate's, after the cohort's common
      ground is taken out. One save is too little to know a person by (audit
      2026-12-23: save to save matched at chance); a week of them is not. Only
      placed saves, the newest first, bounded. */
-  const far = await db.execute(sql`
-    WITH ${mine},
-    my_vector AS (
-      SELECT e.model
-      FROM group_inspirations gi JOIN inspiration_embeddings e ON e.inspiration_id = gi.inspiration_id AND e.profile_id = gi.profile_id AND e.input_scope = 'personal'
-      WHERE gi.group_id IN (SELECT group_id FROM mine) AND gi.profile_id = ${input.profileId}
-      ORDER BY e.updated_at DESC LIMIT 1
-    ),
-    candidates AS (
-      SELECT gi.profile_id, gi.inspiration_id FROM group_inspirations gi
-      JOIN inspirations i ON i.id = gi.inspiration_id AND i.profile_id = gi.profile_id
-      WHERE ${notTender('i')} AND gi.group_id IN (SELECT group_id FROM mine) AND EXISTS (SELECT 1 FROM my_vector)
-        AND (gi.profile_id = ${input.profileId} OR gi.profile_id IN (SELECT profile_id FROM others))
-      ORDER BY gi.created_at DESC LIMIT ${MEANING_CANDIDATES}
-    )
-    SELECT DISTINCT ON (c.inspiration_id) c.profile_id, c.inspiration_id, e.embedding AS vector
-    FROM candidates c
-    JOIN inspiration_embeddings e ON e.inspiration_id = c.inspiration_id AND e.profile_id = c.profile_id
-      AND e.input_scope = 'personal' AND e.model = (SELECT model FROM my_vector)
-    WHERE ${noAnswerUnder('c')}
-    ORDER BY c.inspiration_id, e.updated_at DESC
-  `) as unknown as Array<{ profile_id: string; inspiration_id: string; vector: number[] | null }>;
-  const meaning = new Map<string, number>();
-  const vectors = far.filter((row): row is { profile_id: string; inspiration_id: string; vector: number[] } => Array.isArray(row.vector) && row.vector.length > 0);
-  const width = vectors[0]?.vector.length ?? 0;
-  /** Each save's vector with the cohort's common ground taken out. */
-  const apart = new Map<string, { profileId: string; vector: number[] }>();
-  const hasOwnVector = new Set<string>();
-  if (width && vectors.some((row) => row.profile_id === input.profileId)) {
-    const mean = new Array<number>(width).fill(0);
+  const grounds = new Map<string, ReturnType<typeof ground>>();
+  function ground(model: string) {
+    const newest = [...placed].sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : a.inspiration_id < b.inspiration_id ? -1 : 1)).slice(0, MEANING_CANDIDATES);
+    const seen = new Set<string>(), vectors: Array<{ profileId: string; inspirationId: string; vector: number[] }> = [];
+    for (const row of newest) {
+      const vector = row.vectors?.find((one) => one.model === model)?.vector;
+      if (seen.has(row.inspiration_id) || !Array.isArray(vector) || !vector.length) continue;
+      seen.add(row.inspiration_id);
+      vectors.push({ profileId: row.profile_id, inspirationId: row.inspiration_id, vector });
+    }
+    vectors.sort((a, b) => (a.inspirationId < b.inspirationId ? -1 : 1));
+    const width = vectors[0]?.vector.length ?? 0, mean = new Array<number>(width).fill(0);
+    const centres = new Map<string, number[]>(), apart = new Map<string, Direction>(), of = new Map<string, Direction[]>(), hasOwnVector = new Set<string>();
     for (const row of vectors) for (let i = 0; i < width; i += 1) mean[i]! += (row.vector[i] ?? 0) / vectors.length;
-    const centres = new Map<string, number[]>();
     for (const row of vectors) {
-      if (arrivalByInsp.get(row.inspiration_id) !== 'list') hasOwnVector.add(row.profile_id);
-      const centre = centres.get(row.profile_id) ?? new Array<number>(width).fill(0);
+      if (arrivalByInsp.get(row.inspirationId) !== 'list') hasOwnVector.add(row.profileId);
+      const centre = centres.get(row.profileId) ?? new Array<number>(width).fill(0);
       for (let i = 0; i < width; i += 1) centre[i]! += (row.vector[i] ?? 0) - mean[i]!;
-      centres.set(row.profile_id, centre);
+      centres.set(row.profileId, centre);
+      /* Each save's vector with the cohort's common ground taken out. */
+      const own = direction(row.vector.map((value, i) => value - mean[i]!));
+      apart.set(row.inspirationId, own);
+      of.set(row.profileId, [...of.get(row.profileId) ?? [], own]);
     }
-    for (const row of vectors) apart.set(row.inspiration_id, { profileId: row.profile_id, vector: row.vector.map((value, i) => value - mean[i]!) });
-    const me = centres.get(input.profileId)!;
-    for (const [profileId, centre] of centres) {
-      if (profileId !== input.profileId && (hasOwnVector.has(input.profileId) || hasOwnVector.has(profileId))) {
-        meaning.set(profileId, Math.max(0, cosine(me, centre)));
-      }
-    }
+    return { apart, of, hasOwnVector, centres: new Map([...centres].map(([id, centre]) => [id, direction(centre)])) };
   }
 
-  /* Two questions. Did they keep something like THIS: a rare talk or link, a
-     rare word, or a save close in meaning. And who are they to me across the
-     week: the rare words all my cohort saves share with all theirs, and
-     closeness in meaning. Named are my closest few who kept this; the very
-     same rare link names someone even from outside them. */
-  const myWeek = wordsOf.get(input.profileId) ?? new Set<string>();
-  const myOwnWeek = ownWordsOf.get(input.profileId) ?? new Set<string>();
-  const others = new Map(placed.filter((row) => row.profile_id !== input.profileId).map((row) => [row.profile_id, row.name ?? '']));
-  /* My people this week: the classmates I share the most with, rare words
-     and meaning, across all my cohort saves. Under this save, those of them
-     who kept something like it. One save alone is too little to know a
-     person by: matched save to save, the pretend cohort named at chance. */
-  const week = new Map<string, number>();
-  for (const profileId of others.keys()) {
-    const theirs = wordsOf.get(profileId);
-    const theirOwn = ownWordsOf.get(profileId);
-    let score = meaningWeight(myWeek, theirs ?? new Set()) * (meaning.get(profileId) ?? 0);
-    if (theirs) {
-      for (const word of myWeek) {
-        if (theirs.has(word) && (myOwnWeek.has(word) || theirOwn?.has(word))) {
-          score += weight(`w:${word}`) ** 2;
-        }
-      }
-    }
-    week.set(profileId, score);
-  }
-  const circle = new Set([...week.entries()]
-    .sort((a, b) => b[1] - a[1] || pairDraw(input.profileId, a[0]) - pairDraw(input.profileId, b[0]))
-    .slice(0, WHO_ELSE_LIMIT).map(([profileId]) => profileId));
+  return (askerId, asked) => {
+    const said = new Map<string, string[]>();
+    const mine = rowsOf.get(askerId) ?? [];
+    const anchors = asked ? asked.flatMap((id) => mine.find((row) => row.inspiration_id === id) ?? []) : mine;
+    if (!anchors.length) return said;
+    const model = models.get(askerId);
+    if (model !== undefined && !grounds.has(model)) grounds.set(model, ground(model));
+    const near = model === undefined ? undefined : grounds.get(model);
+    const me = near?.centres.get(askerId);
 
-  for (const anchor of anchors) {
-    const myLinks = new Set((anchor.links ?? []).filter(Boolean));
-    const myWords = placedWords(anchor.text, anchor.readings);
-    /* The rarest talk or link of this save each of them kept too. */
-    const best = new Map<string, { score: number; link: number }>();
-    for (const row of placed) {
-      if (row.profile_id === input.profileId) continue;
-      const sameTalk = row.group_moment_id && row.group_moment_id === anchor.group_moment_id ? weight(`m:${row.group_moment_id}`) : 0;
-      const sameLink = Math.max(0, ...(row.links ?? []).filter((link) => link && myLinks.has(link)).map((link) => weight(`l:${link}`)));
-      const was = best.get(row.profile_id);
-      best.set(row.profile_id, { score: Math.max(sameTalk, sameLink, was?.score ?? 0), link: Math.max(sameLink, was?.link ?? 0) });
+    /* Two questions. Did they keep something like THIS: a rare talk or link, a
+       rare word, or a save close in meaning. And who are they to me across the
+       week: the rare words all my cohort saves share with all theirs, and
+       closeness in meaning. Named are my closest few who kept this; the very
+       same rare link names someone even from outside them.
+       My people this week: the classmates I share the most with, rare words
+       and meaning, across all my cohort saves. Under this save, those of them
+       who kept something like it. One save alone is too little to know a
+       person by: matched save to save, the pretend cohort named at chance. */
+    const myWeek = wordsOf.get(askerId)!, myOwnWeek = ownWordsOf.get(askerId)!;
+    const week = new Map<string, number>();
+    for (const id of people) {
+      if (id === askerId) continue;
+      const centre = me && (near!.hasOwnVector.has(askerId) || near!.hasOwnVector.has(id)) ? near!.centres.get(id) : undefined;
+      week.set(id, meaningWeight(myWeek, wordsOf.get(id)!) * (centre ? Math.max(0, cosine(me!, centre)) : 0));
     }
-    /* The nearest single save of theirs to this one, in meaning. */
-    const near = new Map<string, number>();
-    const here = apart.get(anchor.inspiration_id);
-    if (here) for (const there of apart.values()) {
-      if (circle.has(there.profileId)) near.set(there.profileId, Math.max(near.get(there.profileId) ?? 0, cosine(here.vector, there.vector)));
+    for (const word of myWeek) {
+      const worth = weight(`w:${word}`) ** 2, own = myOwnWeek.has(word);
+      if (worth) for (const id of holders.get(`w:${word}`)!) if (id !== askerId && (own || ownWordsOf.get(id)!.has(word))) week.set(id, week.get(id)! + worth);
     }
-    const ranked: Array<{ profileId: string; score: number }> = [];
-    for (const [profileId, row] of best) {
-      const sameRareLink = row.link >= WHO_ELSE_MIN_SCORE;
-      if (!circle.has(profileId) && !sameRareLink) continue;
-      /* "Also kept by" is a claim about THIS save, so something in it must be
-         theirs too. A week alike is who they are to me, not what they kept. */
-      let shared = 0;
-      const theirs = wordsOf.get(profileId);
-      if (theirs) for (const word of myWords) if (theirs.has(word)) shared += weight(`w:${word}`) ** 2;
-      if (row.score < WHO_ELSE_MIN_SCORE && shared < RARE_WORDS && (near.get(profileId) ?? 0) < SAVE_CLOSE) continue;
-      ranked.push({ profileId, score: (sameRareLink ? LINK_FIRST : 0) + (week.get(profileId) ?? 0) });
+    const draws = new Map<string, number>();
+    const draw = (id: string) => { const known = draws.get(id) ?? pairDraw(askerId, id); draws.set(id, known); return known; };
+    const circle = new Set([...week.entries()].sort((a, b) => b[1] - a[1] || draw(a[0]) - draw(b[0])).slice(0, WHO_ELSE_LIMIT).map(([id]) => id));
+
+    for (const anchor of anchors) {
+      const myWords = words.get(anchor)!, here = near?.apart.get(anchor.inspiration_id);
+      /* The rarest talk and the rarest link of this save each of them kept too. */
+      const sameLink = new Map<string, number>();
+      for (const link of new Set((anchor.links ?? []).filter(Boolean))) for (const id of holders.get(`l:${link}`)!) if (id !== askerId) sameLink.set(id, Math.max(sameLink.get(id) ?? 0, weight(`l:${link}`)));
+      const talk = anchor.group_moment_id ? `m:${anchor.group_moment_id}` : null;
+      const ranked: Array<{ id: string; score: number }> = [];
+      for (const id of new Set([...circle, ...sameLink.keys()])) {
+        const link = sameLink.get(id) ?? 0, sameRareLink = link >= WHO_ELSE_MIN_SCORE;
+        if (!circle.has(id) && !sameRareLink) continue;
+        const shares = Math.max(link, talk && holders.get(talk)!.has(id) ? weight(talk) : 0);
+        /* "Also kept by" is a claim about THIS save, so something in it must be
+           theirs too. A week alike is who they are to me, not what they kept. */
+        let rare = 0;
+        for (const word of myWords) if (holders.get(`w:${word}`)!.has(id)) rare += weight(`w:${word}`) ** 2;
+        /* The nearest single save of theirs to this one, in meaning. */
+        const close = () => here !== undefined && circle.has(id) && (near!.of.get(id) ?? []).some((there) => cosine(here, there) >= SAVE_CLOSE);
+        if (shares < WHO_ELSE_MIN_SCORE && rare < RARE_WORDS && !close()) continue;
+        ranked.push({ id, score: (sameRareLink ? LINK_FIRST : 0) + (week.get(id) ?? 0) });
+      }
+      /* The few with the most in common, ties by a draw fixed per pair. */
+      said.set(anchor.inspiration_id, ranked.sort((a, b) => b.score - a.score || draw(a.id) - draw(b.id)).slice(0, WHO_ELSE_LIMIT).map(({ id }) => id));
     }
-    /* The few with the most in common, ties by a draw fixed per pair; shown by name. */
-    said.set(anchor.inspiration_id, ranked
-      .sort((a, b) => b.score - a.score || pairDraw(input.profileId, a.profileId) - pairDraw(input.profileId, b.profileId))
-      .slice(0, WHO_ELSE_LIMIT)
-      .map(({ profileId }) => ({ profileId, name: others.get(profileId)!, hue: hueOf(profileId) }))
-      .sort((a, b) => a.name.localeCompare(b.name, 'ko')));
+    return said;
+  };
+}
+
+/**
+ * WHAT THE NAMES REST ON, all of it, so that a kept answer stands only while every part of it does (`alikeStands`).
+ * Raise it with any change to `whoElseAmong` or to what `placedWords` counts: what was kept under the old rule is
+ * then never used again.
+ */
+export const WHO_ELSE_RULE = 1;
+
+/** Which of the asker's saves are asked about: these ids, or a query for them. */
+type Asked = readonly string[] | SQL;
+const among = (asked: Asked): SQL => (Array.isArray(asked) ? sql.join(asked.map((id: string) => sql`${id}::uuid`), sql`, `) : asked as SQL);
+
+/**
+ * Who may be named to the asker, and the fingerprint of every save that is compared for them. One text for the check
+ * and for the working out, so the two cannot come to mean different things.
+ *
+ *   mine    the asker's own saves that are asked about, in a cohort: the anchor of everything here. A private save
+ *           has no row, so it asks nobody.
+ *   people  everybody with a seat in it. `outside`: never named to this asker nor weighed for them: another of their
+ *           own profiles, somebody nameless, and whoever is apart from them (`people_apart`).
+ *   facts   what was put in the cohort by everybody who is not outside, read only through its placement row. A save
+ *           judged tender is a row that says so and carries nothing.
+ */
+const compared = (input: { asked: Asked; profileId: string; groupId?: string }) => sql`mine AS (
+      SELECT gi.group_id, gi.inspiration_id
+      FROM group_inspirations gi
+      JOIN groups g ON g.id = gi.group_id AND g.kind = 'cohort'
+      JOIN inspirations own ON own.id = gi.inspiration_id AND own.profile_id = gi.profile_id
+      WHERE ${notTender('own')} AND gi.inspiration_id IN (${among(input.asked)}) AND gi.profile_id = ${input.profileId}
+        ${input.groupId ? sql`AND gi.group_id = ${input.groupId}` : sql``}
+    ),
+    people AS MATERIALIZED (
+      SELECT p.id AS profile_id, p.name, p.id <> ${input.profileId}::uuid AND (p.account_id = (SELECT me.account_id FROM profiles me WHERE me.id = ${input.profileId})
+        OR coalesce(btrim(p.name), '') = '' OR people_apart(p.id, ${input.profileId}::uuid)) AS outside
+      FROM profiles p WHERE p.id IN (SELECT gm.profile_id FROM group_members gm WHERE gm.group_id IN (SELECT group_id FROM mine))
+    ),
+    facts AS MATERIALIZED (
+      SELECT gi.group_id, gi.profile_id, gi.inspiration_id, gi.group_moment_id, gi.created_at, NOT ${notTender('i')} AS left_alone, i.tender_revision,
+        CASE WHEN ${notTender('i')} THEN i.text END AS text, i.arrived_via,
+        CASE WHEN ${notTender('i')} THEN (SELECT array_agg(DISTINCT ${LINK('coalesce(a.final_url, a.url)')}) FROM attachments a
+          WHERE a.inspiration_id = gi.inspiration_id AND a.profile_id = gi.profile_id AND a.type = 'link') END AS links,
+        CASE WHEN ${notTender('i')} THEN ${placedReadings('gi')} END AS readings,
+        ${noAnswerUnder('gi')} AS unanswered
+      FROM group_inspirations gi
+      JOIN inspirations i ON i.id = gi.inspiration_id AND i.profile_id = gi.profile_id
+      WHERE gi.group_id IN (SELECT group_id FROM mine) AND gi.profile_id IN (SELECT profile_id FROM people WHERE NOT outside)
+    ),
+    made AS MATERIALIZED (
+      SELECT md5(concat_ws('/', ${WHO_ELSE_RULE}::int,
+        (SELECT string_agg(g.id::text || g.kind || g.updated_at::text, '' ORDER BY g.id) FROM groups g WHERE g.id IN (SELECT group_id FROM mine)),
+        (SELECT string_agg(md5(f::text), '' ORDER BY f.group_id, f.inspiration_id) FROM facts f),
+        (SELECT md5(string_agg(e.inspiration_id::text || e.model || e.input_hash || e.updated_at::text, '' ORDER BY e.inspiration_id, e.model))
+          FROM group_inspirations gi JOIN inspiration_embeddings e ON e.inspiration_id = gi.inspiration_id AND e.profile_id = gi.profile_id AND e.input_scope = 'personal'
+          WHERE gi.group_id IN (SELECT group_id FROM mine) AND gi.profile_id IN (SELECT profile_id FROM people WHERE NOT outside)),
+        (SELECT md5(string_agg(gc.profile_id::text || gc.notice_version || coalesce(gc.withdrawn_at::text, ''), '' ORDER BY gc.profile_id, gc.accepted_at, gc.id))
+          FROM group_consents gc WHERE gc.group_id IN (SELECT group_id FROM mine) AND gc.profile_id IN (SELECT profile_id FROM people WHERE NOT outside)))) AS "from",
+        /* Everybody apart from nobody is answered from one row, and so is everybody apart from the same people. */
+        coalesce((SELECT md5(string_agg(profile_id::text, '' ORDER BY profile_id)) FROM people WHERE outside), '') AS without
+    )`;
+
+interface Standing { arrived: string; groups: string[]; without: string; made_from: string; kept_from: string | null; people: Said | null }
+type Said = Record<string, Array<{ profileId: string; name: string }>>;
+
+/**
+ * The names under a kept row, read through who they are NOW: somebody who has left, is apart from the asker, lost
+ * their name or has nothing in the cohort that may be spoken of is not among them, whatever the row says. So a row
+ * can only ever show fewer. `k` is the row; the asker's own saves are the ones asked about.
+ */
+const namesNow = (profileId: string): SQL => sql`(SELECT jsonb_object_agg(m.inspiration_id, (
+      SELECT coalesce(jsonb_agg(jsonb_build_object('profileId', p.profile_id, 'name', p.name)), '[]'::jsonb)
+      FROM jsonb_array_elements_text(k.said->'saves'->(m.inspiration_id::text)) named(at) JOIN people p ON p.profile_id = (k.said->'people'->>(named.at::int))::uuid
+      WHERE NOT p.outside AND p.profile_id <> ${profileId}::uuid AND EXISTS (SELECT 1 FROM group_inspirations gi JOIN inspirations i ON i.id = gi.inspiration_id AND i.profile_id = gi.profile_id
+          WHERE gi.group_id = k.group_id AND gi.profile_id = p.profile_id AND ${notTender('i')})))
+    FROM mine m WHERE k.said->'saves' ? (m.inspiration_id::text))`;
+
+async function alikeStands(db: Reader, input: { asked: Asked; profileId: string; groupId?: string }): Promise<Standing> {
+  const [row] = await db.execute(sql`WITH ${compared(input)}
+    SELECT statement_timestamp()::text AS arrived, ARRAY(SELECT DISTINCT group_id::text FROM mine) AS groups, made.without, made."from" AS made_from, k.made_from AS kept_from,
+      CASE WHEN k.made_from = made."from" THEN ${namesNow(input.profileId)} END AS people
+    FROM made LEFT JOIN group_alike k ON k.group_id IN (SELECT group_id FROM mine) AND k.without = made.without`) as unknown as Standing[];
+  return row!;
+}
+
+const shown = (said: Said): Map<string, WhoElsePerson[]> => new Map(Object.entries(said).map(([id, people]) => [id,
+  people.map(({ profileId, name }) => ({ profileId, name, hue: hueOf(profileId) })).sort((a, b) => a.name.localeCompare(b.name, 'ko') || (a.profileId < b.profileId ? -1 : 1))]));
+
+/** Everything compared, out of the database once: the one read that is large. */
+async function readFacts(db: Reader, input: { asked: Asked; profileId: string; groupId?: string }) {
+  const rows = await db.execute(sql`WITH ${compared(input)},
+    newest AS (SELECT f.group_id, f.inspiration_id FROM facts f WHERE NOT f.left_alone ORDER BY f.created_at DESC, f.inspiration_id LIMIT ${MEANING_CANDIDATES})
+    SELECT f.profile_id, f.inspiration_id, f.group_moment_id, f.created_at::text AS created_at, f.left_alone, f.text, f.arrived_via, f.links, f.readings,
+      CASE WHEN f.unanswered AND n.inspiration_id IS NOT NULL THEN (SELECT json_agg(json_build_object('model', e.model, 'vector', e.embedding)) FROM inspiration_embeddings e
+        WHERE e.inspiration_id = f.inspiration_id AND e.profile_id = f.profile_id AND e.input_scope = 'personal') END AS vectors,
+      (SELECT json_build_object('model', e.model, 'at', e.updated_at::text) FROM inspiration_embeddings e
+        WHERE e.inspiration_id = f.inspiration_id AND e.profile_id = f.profile_id AND e.input_scope = 'personal' ORDER BY e.updated_at DESC LIMIT 1) AS latest,
+      statement_timestamp()::text AS read_at, made."from" AS made_from, made.without
+    FROM facts f CROSS JOIN made LEFT JOIN newest n ON n.group_id = f.group_id AND n.inspiration_id = f.inspiration_id
+    ORDER BY f.created_at, f.inspiration_id, f.group_id`) as unknown as Array<Placed & { latest: { model: string; at: string } | null; read_at: string; made_from: string; without: string }>;
+  /* The model of each person's newest vector: theirs are compared with others of the same. */
+  const last = new Map<string, { model: string; at: string }>();
+  for (const { profile_id, latest } of rows) if (latest && !(last.get(profile_id) && last.get(profile_id)!.at >= latest.at)) last.set(profile_id, latest);
+  return { rows, models: new Map([...last].map(([id, { model }]) => [id, model])) };
+}
+
+/** The answer for one person, worked out for them alone and kept nowhere. */
+async function alone(db: Reader, input: { asked: readonly string[]; profileId: string; groupId?: string }): Promise<Map<string, WhoElsePerson[]>> {
+  const { rows, models } = await readFacts(db, input), said = whoElseAmong(rows, models)(input.profileId, input.asked);
+  const ids = [...new Set([...said.values()].flat())];
+  const names = ids.length ? await db.execute(sql`SELECT p.id, p.name FROM group_inspirations gi JOIN profiles p ON p.id = gi.profile_id WHERE gi.profile_id IN (${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)}) GROUP BY p.id, p.name`) as unknown as Array<{ id: string; name: string }> : [];
+  const nameOf = new Map(names.map((row) => [row.id, row.name]));
+  return shown(Object.fromEntries([...said].map(([id, people]) => [id, people.filter((one) => nameOf.has(one)).map((profileId) => ({ profileId, name: nameOf.get(profileId)! }))])));
+}
+
+const WAIT_MS = 10_000;
+const isBusy = (error: unknown) => { const at = error as { code?: string; cause?: { code?: string } }; return (at?.code ?? at?.cause?.code) === '55P03'; };
+
+/**
+ * ONE WORKS IT OUT FOR ALL OF THEM. After a talk a whole hall opens the same page at once. Whoever comes first and
+ * finds nothing that stands takes the lock, reads the cohort once and keeps the answer for everybody in it. The
+ * others wait for that together, not in a line (a shared lock lets all of them through at the same moment), and take
+ * it if it was read after they asked, or of the very same: it is then as new as their own reading would have been.
+ */
+async function workOut(db: Db, input: { asked: readonly string[]; profileId: string; groupId: string }, first: Standing): Promise<Map<string, WhoElsePerson[]>> {
+  const lock = sql`hashtextextended(${`waka.group-alike.v1:${input.groupId}:${first.without}`}, 0)`;
+  for (let turn = 0; turn < 3; turn += 1) {
+    const mine = await db.transaction(async (tx) => {
+      const [got] = await tx.execute(sql`SELECT pg_try_advisory_xact_lock(${lock}) AS got`) as unknown as Array<{ got: boolean }>;
+      if (!got!.got) return null;
+      /* Somebody may have finished between this person's look and this lock. */
+      const kept = await since(tx, input, first);
+      if (kept) return kept;
+      const { rows, models } = await readFacts(tx, input);
+      if (!rows.length) return new Map<string, WhoElsePerson[]>();
+      const says = whoElseAmong(rows, models), people = [...new Set(rows.map((row) => row.profile_id))], at = new Map(people.map((id, index) => [id, index]));
+      const saves = Object.fromEntries(people.flatMap((id) => [...says(id)].filter(([, named]) => named.length).map(([save, named]) => [save, named.map((one) => at.get(one)!)])));
+      const { read_at, made_from, without } = rows[0]!;
+      await tx.execute(sql`INSERT INTO group_alike (group_id, without, made_from, read_at, said)
+        SELECT g.id, ${without}, ${made_from}, ${read_at}::timestamptz, ${JSON.stringify({ people, saves })}::text::jsonb FROM groups g WHERE g.id = ${input.groupId}::uuid
+        ON CONFLICT (group_id, without) DO UPDATE SET made_from = excluded.made_from, read_at = excluded.read_at, said = excluded.said`);
+      return await since(tx, input, { ...first, without }) ?? new Map<string, WhoElsePerson[]>();
+    });
+    if (mine) return mine;
+    try {
+      await db.transaction((tx) => together(() => tx.execute(sql`SELECT set_config('lock_timeout', ${`${WAIT_MS}ms`}, true)`), () => tx.execute(sql`SELECT pg_advisory_xact_lock_shared(${lock})`)));
+    } catch (error) { if (!isBusy(error)) throw error; break; }
+    const kept = await since(db, input, first);
+    if (kept) return kept;
   }
-  return said;
+  return alone(db, input);
+}
+
+/** What was kept from a reading begun after this person asked, or of exactly what stood when they did. */
+async function since(db: Reader, input: { asked: readonly string[]; profileId: string; groupId: string }, first: Standing): Promise<Map<string, WhoElsePerson[]> | null> {
+  const [row] = await db.execute(sql`WITH ${compared(input)}
+    SELECT ${namesNow(input.profileId)} AS people FROM group_alike k WHERE k.group_id = ${input.groupId}::uuid AND k.without = ${first.without} AND (k.read_at >= ${first.arrived}::timestamptz OR k.made_from = ${first.made_from})`) as unknown as Array<{ people: Said | null }>;
+  return row ? shown(row.people ?? {}) : null;
+}
+
+/**
+ * Somebody leaves, or is erased: what was kept with their id in it goes too. It would not be used again without this
+ * (its fingerprint no longer stands); this is so that no id of theirs is left lying. Called LAST in the transaction
+ * that takes the seat: the row is one for the whole cohort, and whoever holds it then waits for nobody.
+ */
+export async function forgetAlike(tx: Reader, profileIds: readonly string[]): Promise<void> {
+  if (profileIds.length) await tx.execute(sql`DELETE FROM group_alike WHERE (group_id, without) IN (SELECT k.group_id, k.without FROM group_alike k
+    WHERE k.said->'people' ?| ARRAY[${sql.join(profileIds.map((id) => sql`${id}`), sql`, `)}]::text[] ORDER BY k.group_id, k.without FOR UPDATE)`);
+}
+
+export async function readWhoElse(db: Db, input: { inspirationId: string; profileId: string }): Promise<WhoElsePerson[]> {
+  return (await readWhoElseEach(db, { inspirationIds: [input.inspirationId], profileId: input.profileId })).get(input.inspirationId) ?? [];
+}
+
+/**
+ * The same, for several of the asker's saves at once. A save that names nobody, or asks nobody (private, judged
+ * tender, somebody else's), may be missing from the answer. `groupId` keeps to one cohort.
+ * `askWhoElse` is the look alone, for a page that asks it beside its other questions; `answerWhoElse` is what is
+ * said from it, and works it out first when nothing kept stands.
+ */
+export async function readWhoElseEach(db: Db, input: { inspirationIds: readonly string[]; profileId: string; groupId?: string }): Promise<Map<string, WhoElsePerson[]>> {
+  const asked = [...new Set(input.inspirationIds)];
+  if (!asked.length) return new Map();
+  return answerWhoElse(db, { ...input, inspirationIds: asked }, await alikeStands(db, { asked, profileId: input.profileId, groupId: input.groupId }));
+}
+export const askWhoElse = (db: Reader, input: { asked: SQL; profileId: string; groupId: string }): Promise<Standing> => alikeStands(db, input);
+export async function answerWhoElse(db: Db, input: { inspirationIds: readonly string[]; profileId: string; groupId?: string }, seen: Standing): Promise<Map<string, WhoElsePerson[]>> {
+  if (!seen.groups.length) return new Map();
+  if (seen.kept_from === seen.made_from) return shown(seen.people ?? {});
+  /* A save that stands in two cohorts is compared across both, and that is kept for nobody. */
+  const one = { asked: input.inspirationIds, profileId: input.profileId };
+  return seen.groups.length > 1 ? alone(db, one) : workOut(db, { ...one, groupId: seen.groups[0]! }, seen);
 }

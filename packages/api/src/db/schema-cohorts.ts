@@ -26,7 +26,7 @@
  *     (`(group_id, group_moment_id) → group_moments (group_id, id)`).
  */
 import { sql } from 'drizzle-orm';
-import { bigint, check, foreignKey, index, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { bigint, check, foreignKey, index, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
 import { groupMembers, groups } from './schema-groups';
 import { inspirations } from './schema-inspirations';
@@ -211,3 +211,27 @@ export const groupPrinciples = pgTable('group_principles', {
 }));
 
 export type GroupPrinciple = typeof groupPrinciples.$inferSelect;
+
+/**
+ * WHO KEPT THE SAME, WORKED OUT ONCE FOR A WHOLE COHORT (`lib/who-else.ts`), so
+ * that a hall opening one page together does not each read everybody's vectors.
+ * `said` holds ids and nothing else: the people, and under each placed save the
+ * few of them to name. No word, no vector, no score.
+ *
+ * NEVER BELIEVED BY ITSELF. `madeFrom` is a fingerprint of everything the answer
+ * rests on; it is worked out again in the query that reads the row, and the row
+ * is not used unless they are the same. Who may be named is asked again there too.
+ * One row for everybody apart from nobody, and one for each set of people somebody
+ * is apart from (`without`, a hash of who). Served by no door as it is, in no
+ * export, and gone with an erased account (`forgetAlike`).
+ */
+export const groupAlike = pgTable('group_alike', {
+  groupId: uuid('group_id').notNull().references(() => groups.id, { onDelete: 'cascade' }),
+  without: text('without').notNull(),
+  madeFrom: text('made_from').notNull(),
+  /** When the reading it was made from began. */
+  readAt: timestamp('read_at', { withTimezone: true }).notNull(),
+  said: jsonb('said').$type<{ people: string[]; saves: Record<string, number[]> }>().notNull(),
+}, (table) => ({
+  pk: primaryKey({ name: 'group_alike_pk', columns: [table.groupId, table.without] }),
+}));

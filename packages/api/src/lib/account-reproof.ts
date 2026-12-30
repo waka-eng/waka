@@ -26,6 +26,7 @@
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 
 import { accountPasskeys, accounts, agentKeys, cliLoginCodes, keeperKeys, mobileLoginCodes, profiles, sessions } from '../db/index.js';
+import { forgetAlike } from './who-else.js';
 import { leaveEveryGroup } from './group-departure.js';
 import { revokeIntroductionConsent } from './introductions.js';
 import { leaveEverything } from './people-chats.js';
@@ -72,6 +73,7 @@ export async function applyReproof(tx: Tx, accountId: string, current: { passwor
     await tx.delete(accountPasskeys).where(eq(accountPasskeys.accountId, accountId));
     await tx.update(profiles).set({ publicHandle: null, publicProfileEnabled: false, publicTopOfMindEnabled: false, updatedAt: now })
       .where(eq(profiles.accountId, accountId));
+    await forgetAlike(tx, ownedIds);
   }
   return wipe;
 }
