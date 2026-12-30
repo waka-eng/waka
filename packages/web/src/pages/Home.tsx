@@ -40,7 +40,7 @@ import { dayKey } from '../lib/archive-days';
 import { useAllRead } from '../lib/all-read';
 import { keepRead, stoodToday, useLineRead } from '../lib/lines-read';
 import { openingDay } from '../lib/opening-day';
-import { useRoomUnder } from '../lib/room-under';
+import { useSpaceUnder } from '../lib/space-under';
 import { usePastThoughts } from '../lib/past-thoughts';
 import { homePlace, stillUnheard, useStillDays } from '../lib/still-days';
 import { useResting } from '../lib/resting';
@@ -7649,7 +7649,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /* Its readings stand under WAKA (2026-12-30). MEASURED at 320x568 and 375x600: three rows of them reached into the
      bar. There WAKA steps up, as it does for a "why" asked beneath it, and stays so for as long as the question stands. */
   const asksBelow = Boolean(savedUp && keptAsk);
-  useRoomUnder(underWaka, agentAsks ? 0.95 : asksBelow && window.innerHeight < 650 ? 0.55 : 0, by => simApiRef.current?.stepAside(by !== null, by ?? 0));
+  useSpaceUnder(underWaka, agentAsks ? 0.95 : asksBelow && window.innerHeight < 650 ? 0.55 : 0, by => simApiRef.current?.stepAside(by !== null, by ?? 0));
   const settlesToSaved = savedUp && !saysBack && !saysQuietly && !keptMoment && visibleInspiration?.done === true && lookedFor.current === visibleInspiration.beat;
   /* IT CHEWS WHILE IT IS READ, from the moment it has it until the answer, and
      swallows when that comes (`SimApi.read`): the words under it may say so later.

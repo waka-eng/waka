@@ -5929,7 +5929,7 @@ saying how much later.
 Seen on home in a first week: "이어서 대화하기" lay over "나잖아", "해볼래" and "글쎄". The faces had words only until one had
 been pressed, and the place under them had been measured without any. **The class: a state that lasts a few days, looked
 at by nobody who has used it longer.** It stands under the words; where the bar is
-too near, WAKA steps up. **Held by** the measure in `under-waka.css` and `room-under`. **Look next** at every first-days word with something under it.
+too near, WAKA steps up. **Held by** the measure in `under-waka.css` and `space-under`. **Look next** at every first-days word with something under it.
 
 ### Law 4, again: home said a guess and the chat beside it was silent (2026-12-30)
 
@@ -6028,5 +6028,5 @@ by itself, on any day. **The rule: what is WAKA's own mark has its word, always,
 - **The dots could not be pressed on a short phone**: the middle face stood on them. It stands clear.
 
 What a line does was also lost as a reading was read, so every thought still had the same faces. **Held by**
-`line-reactions-home`, `room-under`, `api`. **Look next** at the list mark in home's bar, which opens 내 영감 and is named
+`line-reactions-home`, `space-under`, `api`. **Look next** at the list mark in home's bar, which opens 내 영감 and is named
 only once, and at "open as a page" and "paste" in the notepad, on a desk.
