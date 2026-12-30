@@ -269,6 +269,7 @@ export interface Entry {
   also?: ApiStates[];
   /** What they felt at this line (`line-reactions`). */
   reaction?: LineReaction | null;
+  /** Its writer's own word for what the sentence does (`line-answers`); absent on one from before. */ does?: string | null;
   /** Home's first line when it is not one of the reading's own (`home-lines`). `id` is
       then that of the pattern, the line of an earlier reading, the principle or the early guess. */
   from?: 'signal' | 'earlier' | 'principle' | 'guess' | 'nothing';

@@ -54,6 +54,9 @@ export const lineReactions = pgTable('line_reactions', {
   /** The wording it was given to; what is not rewritten has only the one. */
   bodyRevision: bigint('body_revision', { mode: 'bigint' }).notNull(),
   kind: text('kind', { enum: lineReactionKinds }).notNull(),
+  /** What the sentence did when it was given (`line-answers.ts`), which with `kind` is the word they pressed.
+      Null: given while the same five were held out for everything. */
+  saidTo: text('said_to', { enum: ['me', 'idea', 'todo', 'ask', 'memory', 'today', 'any'] }),
   feedbackId: uuid('feedback_id').references(() => feedback.id, { onDelete: 'cascade' }),
   /** The days it stood first since, on any of their devices (`YYYY-MM-DD`, theirs). */
   days: text('days').array().notNull().default(sql`'{}'::text[]`),
@@ -70,6 +73,7 @@ export const lineReactions = pgTable('line_reactions', {
   stoodShape: check('line_reactions_stood_check', sql`${table.stood} IS NULL OR (${table.stood} IN ('held', 'aspirational') AND ${table.principleId} IS NOT NULL AND ${table.kind} = 'no')`),
   ofOne: check('line_reactions_of_one_check', sql`num_nonnulls(${table.entryId}, ${table.signalId}, ${table.hunchId}, ${table.thoughtId}, ${table.saveId}, ${table.principleId}, ${table.askedEntryId}, ${table.nightId}) = 1 AND (${table.entryId} IS NULL) = (${table.topOfMindId} IS NULL)`),
   known: check('line_reactions_kind_check', sql`${table.kind} IN ('moved', 'me', 'try', 'think', 'no')`),
+  saidToKnown: check('line_reactions_said_to_check', sql`${table.saidTo} IS NULL OR ${table.saidTo} IN ('me', 'idea', 'todo', 'ask', 'memory', 'today', 'any')`),
   few: check('line_reactions_days_check', sql`cardinality(${table.days}) <= 12`),
   personIdx: index('line_reactions_person_idx').on(table.profileId, table.createdAt.desc()),
   answerIdx: index('line_reactions_feedback_idx').on(table.feedbackId),

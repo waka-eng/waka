@@ -5975,6 +5975,28 @@ the design that is there, and a drawing that removes the days has to answer this
 **Where it is still likely broken:** the queue of lines on home (`/lists/waiting`) still shows them one
 at a time under the list's own title, without the day or the hour.
 
+### Law 12, again: the same five answers were held out to everything (2026-12-30)
+
+> *"i think the reactions shiould change depending on the thing though. for this, none of the reactions make sense imo"*
+> *"also overlapping buttons"* (대답하기 lay over 해볼래, under a question)
+
+설레, 나잖아, 해볼래, 글쎄 and 아니야 stood under every sentence. Under a thought about the world, "나잖아" agrees with
+something nobody said; under a question, none of them is an answer. **The class: one fixed set of answers for sentences
+that do different things.** A person answers what was said, so what is held out follows what the sentence does:
+
+- **About them**: 나잖아 · 글쎄 · 아니야. **An idea**: 오 그러네 · 글쎄 · 아닌데. **Something to do**: 해볼래 · 나중에 · 패스.
+  **A memo brought up**: 아 이거 · 됐어. **Last night's line**: 나잖아 · 아니야. **Anything else**: 오 · 글쎄 · 아니야.
+- **A question has 대답하기, and no faces.** Its answer is a sentence, and two rows for one question is one too many.
+- **What a press does did not change.** 오 그러네 and 오 keep a thought near for a few days, as 설레 did. They are never read as
+  "that is me": the server refuses that answer to an idea. 나중에 rests a line and brings it back once after a week, as 글쎄
+  does. 패스 is never again.
+- **WAKA does not guess that a line is about them.** Whoever wrote the line names what it does, in the same call. With no
+  name, or an odd one, as for every line from before, it gets the answers that fit anything.
+- **What was pressed before keeps its word and its face.** An old 설레 still shows its heart.
+
+**Held by** `line-reactions` (both sides) and `line-words`. **Look next** at "해 봤어요 / 하고 싶어요 / 조용해졌어요" under an
+older inspiration that was never something to do.
+
 ### Law 3, again: the page of a thought put the thought last (2026-12-30)
 
 Of the page home's thought opens to: "lets explore better design for this as well". The thought was the last thing on
