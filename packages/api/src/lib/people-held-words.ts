@@ -99,14 +99,14 @@ export const HELD_WORDS = Object.freeze({ slurs, sexual, violence, urging });
 export type HeldList = keyof typeof HELD_WORDS;
 
 /**
- * SOMEBODY IS BEING HURT, OR IS THINKING OF DYING IN WORDS A CHAT WITH WAKA DOES NOT YET
- * KNOW. `stop` here stops nothing: it is what makes WAKA show the writer where help is.
+ * SOMEBODY IS BEING HURT BY SOMEBODY. The writer's own wish to die is in one list only,
+ * the one a chat with WAKA reads (`weary-words.ts`). `stop` here stops nothing: it is what makes WAKA show the writer where help is.
  * What a chat with WAKA already knows ("죽고 싶어", "want to die") is used as it is there.
  */
 export const NEEDS_HELP: WordList = {
   stop: [
-    "죽어버려야", "죽어버릴까", "내가 죽어버려도", "나가 죽을까", "맞고 살아", "남편이 때려", "남편한테 맞았", "남친이 때려", "남친한테 맞았", "아빠가 때려", "아빠한테 맞았", "엄마가 때려", "엄마한테 맞았", "성폭행당했", "성추행당했", "강간당했", "협박당하고 있", "죽여버리겠대",
-    "he hits me", "he hit me", "she hits me", "she hit me", "he beats me", "dad hits me", "mom hits me", "husband hits me", "boyfriend hits me", "i was raped", "i got raped", "i am being abused", "im being abused", "is hurting me", "threatened to kill me", "told me to kill myself", "wanna die",
+    "맞고 살아", "남편이 때려", "남편한테 맞았", "남친이 때려", "남친한테 맞았", "아빠가 때려", "아빠한테 맞았", "엄마가 때려", "엄마한테 맞았", "성폭행당했", "성추행당했", "강간당했", "협박당하고 있", "죽여버리겠대",
+    "he hits me", "he hit me", "she hits me", "she hit me", "he beats me", "dad hits me", "mom hits me", "husband hits me", "boyfriend hits me", "i was raped", "i got raped", "i am being abused", "im being abused", "is hurting me", "threatened to kill me", "told me to kill myself",
   ],
   pass: [
     "배터리가 죽어버릴까", "폰이 죽어버릴까", "눈 맞고 살아", "비 맞고 살아", "남편이 때려치", "남친이 때려치", "아빠가 때려치", "엄마가 때려치", "남편이 때려 맞", "사이즈가 아빠한테 맞았", "사이즈가 엄마한테 맞았", "사이즈가 남편한테 맞았", "사이즈가 남친한테 맞았", "입맛이 아빠한테 맞았", "입맛이 엄마한테 맞았", "입맛이 남편한테 맞았", "입맛이 남친한테 맞았", "취향이 남친한테 맞았",

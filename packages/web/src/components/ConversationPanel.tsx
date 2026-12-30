@@ -1260,9 +1260,13 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
                 stays where it is when they answer; WAKA stands by it, small, so it
                 reads as sent by someone and not as a caption. REPLACES the bubble before
                 the first word and the title over the talk after it. */}
+            {/* AND IN A CHAT THAT BEGAN EMPTY IT STAYS (2026-12-29): it stood in the middle and
+                was gone the moment something was sent, while a chat opened from home kept it. */}
+            {!subjectText&&!hasOpeningQuote&&!opener?.ask&&!opener?.sources?.length&&(conversation?.messageWindowStart??1)===1&&(conversation?.messages.length||sending||saying)?
+              <span className="chat-lead-who" aria-hidden="true" data-gone-to={waitingVisible&&!reply.state?.held?'theirs':undefined}><Companion size={CREATURE_MARK} label="" pressable={false} look={null}/></span>:null}
             {subjectText?<article className="chat-message chat-lead" data-role="assistant" data-provenance="application" data-run="fl" aria-label={say('worldConversationStartingFrom')}>
               <p className="chat-said">{say('worldConversationWaka')}</p>
-              <span className="chat-lead-who" aria-hidden="true" data-gone-to={waitingVisible&&!reply.state?.held?'theirs':undefined}><Companion size={CREATURE_MARK} label="" look={null}/></span>
+              <span className="chat-lead-who" aria-hidden="true" data-gone-to={waitingVisible&&!reply.state?.held?'theirs':undefined}><Companion size={CREATURE_MARK} label="" pressable={false} look={null}/></span>
               <div className="chat-bubble"><p className="chat-lead-line" lang={textLang(subjectText)}>{subjectText}</p></div>
               {(onAnother||onEmpty)&&unsaid&&!draft?.content.trim()&&!draft?.attachments?.length&&!uploads.length?<div className="chat-lead-ways">
                 {onAnother?<button type="button" className="chat-lead-another" onClick={onAnother}>{say('worldAnotherThought')}</button>:null}
@@ -1346,7 +1350,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
                     WAKA wrote for the person to press is not their thought to save. "ㅇㅇ"
                     and "그냥 잘래" are passed over (2026-12-29): the word stays by the last thing
                     they said that has something in it, so a talk can end and still be saved from. */}
-                {message.role==='user'&&(message.id===lastOwnId||keptWords[message.id])&&!pressedAsks.has(message.content.trim())?<button type="button" className="chat-keep-words" data-kept={keptWords[message.id]==='saved'?'1':undefined}
+                {message.role==='user'&&(message.id===lastOwnId||keptWords[message.id])&&!pressedAsks.has(message.content.trim())&&(!conversation?.still||keptWords[message.id])?<button type="button" className="chat-keep-words" data-kept={keptWords[message.id]==='saved'?'1':undefined}
                   aria-label={say(keptWords[message.id]==='saved'?'worldChatWordsSaved':'worldChatSaveWords')} aria-pressed={keptWords[message.id]==='saved'} disabled={keptWords[message.id]==='saving'}
                   onClick={()=>void keepWords(message)}>{say(keptWords[message.id]==='saved'?'worldChatWordsSaved':'worldSave')}</button>:null}
                 {/* AND THEY SAY WHOSE THEY ARE (founder, 2026-12-28: "이것들이 inspiration인것도 티가 하나도 안 나고"): home's words and mark for the same thing. */}

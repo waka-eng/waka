@@ -9662,6 +9662,20 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   .waka-over--line[data-pair] .waka-line-asks { padding: var(--sp-4) 0; }
 }
 
+/* SOMEBODY WHO ANSWERS (`SomebodyThere`, 2026-12-29): the middle of an empty page. */
+.waka-there { flex: 1 1 auto; min-height: 0; display: flex; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; font-family: var(--waka-face); text-align: center; }
+.waka-there > ul { display: flex; flex-direction: column; gap: var(--sp-56); width: min(34ch, 100%); margin: auto; padding: var(--sp-40) 0; box-sizing: border-box; list-style: none; }
+.waka-there li { display: grid; justify-items: center; gap: var(--sp-8); }
+.waka-there strong { color: var(--moon-warm); font-size: var(--t-bubble-reading); font-weight: 500; line-height: 1.35; text-shadow: var(--glow-lit); text-wrap: balance; }
+.waka-there p { margin: 0; color: var(--ink); font-size: var(--t-body); line-height: 1.6; text-wrap: balance; }
+.waka-there a { display: inline-grid; place-items: center; margin-top: var(--sp-8); font-size: var(--t-body); text-decoration: none; }
+.waka-there:focus-visible { outline: 2px solid var(--ink) !important; outline-offset: -2px; border-radius: var(--sp-14); }
+/* MEASURED at 844x390: one over the other left the second under the bar. Side by side both are seen. */
+@media (max-height: 500px) and (min-width: 600px) {
+  .waka-there > ul { flex-direction: row; align-items: flex-start; justify-content: center; width: 100%; padding: var(--sp-12) 0; }
+  .waka-there li { flex: 0 1 28ch; }
+}
+
 /* ═══ HOW THEIR THOUGHTS CHANGED (`PastThoughts`; founder, 2026-12-29) ═══ The line
    page's own words and line down, one after another. Only what stands now is lit. */
 .waka-past { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; overflow-anchor: none; mask-image: linear-gradient(to bottom, transparent, var(--ink) var(--sp-56), var(--ink) calc(100% - var(--sp-20)), transparent); }
