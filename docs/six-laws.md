@@ -6233,6 +6233,24 @@ that is ended.** WAKA takes the save first and claims its work after, or gives w
 wrote is written once more by itself. **Held by** `written-while-read.db` and `claim-order`. **Look next** at two saves
 under one guess: one judged hard while the other is edited.
 
+### Law 2 and Law 1, again: a failure costs no words (2026-12-30)
+
+No founder words. Every field in the app was tried against a server that answers 500 once. Most
+keep the words, say so, and send again. Four did not.
+
+- **An answer that failed after they had gone on.** The words were on the device and home said
+  nothing. They are back in the field, never over another answer begun since. Held by `pair-to-find`.
+- **The older card said nothing at all,** and closed over what was typed when the note was not found
+  (REPLACES "the words changing under you is the explanation"). Held by `editing-stale-answer`,
+  `home-memory`.
+- **A thought's own words: "Couldn't load this", said of a save.** It says it was not saved. Held by
+  `reading-details`.
+- **The line other people see, changed on another device.** What was typed was replaced by that one.
+  Both are there now; Cancel takes the other. Held by `people-line`, `people-pair`.
+
+**The class: a failure may change what the page says, never what the person typed.** Where to look
+next: any `catch` that reads the page again, and any field emptied before the answer is in.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

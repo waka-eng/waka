@@ -98,3 +98,10 @@ it("turned on: WAKA says at home that it goes, before anybody it found, and says
   await open(); await act(async () => { window.dispatchEvent(new CustomEvent("waka:introductions-changed", { detail: { source: "people" } })); }); await settle();
   expect(q("[role=status]")!.textContent).toBe(ko.out); expect(q(".waka-people-guest")).toBeNull(); await press("home"); expect(q("[data-people-door]")!.textContent).toContain(ko.knock);
 });
+it("a line that did not go stays in the field, whether the server was in trouble or another device changed it", async () => {
+  await open(); await press("who"); await press("swap");
+  const field = () => q<HTMLTextAreaElement>("textarea")!; await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field(), "지금 고친 한 줄"); field().dispatchEvent(new Event("input", { bubbles: true })); });
+  server.refuse = { status: 500, code: "x" }; await press("line"); expect(field().value).toBe("지금 고친 한 줄"); expect(q(".waka-account-failed")!.textContent).toBe(ko.failed);
+  server.refuse = { status: 409, code: "line_changed_elsewhere" }; server.line = "다른 기기의 한 줄"; await press("line"); expect(field().value).toBe("지금 고친 한 줄"); expect(q(".waka-account-failed")!.textContent).toContain("다른 기기의 한 줄");
+  server.refuse = undefined; await press("line"); expect(q("textarea")).toBeNull(); expect(sent.at(-1)![1]).toMatchObject({ line: "지금 고친 한 줄" });
+});

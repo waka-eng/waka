@@ -114,6 +114,9 @@ export interface OpenEdit {
    * face's and the reading face is what comes back.
    */
   readonly saved: boolean;
+  /** It was not written. The words stay in the field and the page says so;
+      Save is the way to try again. Gone with the next letter or the next try. */
+  readonly failed?: boolean;
 }
 
 /**
@@ -243,7 +246,7 @@ export function useEditing(deps: EditingDeps): Editing {
   const retype = useCallback(
     (text: string) => {
       const held = heldRef.current;
-      if (held) put({ ...held, text });
+      if (held) put({ ...held, text, failed: false });
     },
     [put],
   );
@@ -263,7 +266,7 @@ export function useEditing(deps: EditingDeps): Editing {
       ? !wordsCanStand(text, depsRef.current.memoryAttachmentCount?.(held.id) ?? 0)
       : text === "") return;
     const d = depsRef.current;
-    put({ ...held, saving: true });
+    put({ ...held, saving: true, failed: false });
     const token = ++keepToken.current;
     /**
      * THE BEAT BETWEEN WRITTEN AND GONE.
@@ -307,18 +310,16 @@ export function useEditing(deps: EditingDeps): Editing {
      * longer in the live version. The server resolves ids forward when the
      * text survived, so reaching this branch means the text did not.
      *
-     * Leaving the old words on screen beside a dead control invites the same
-     * dead click again, so the board is reloaded to show what is actually
-     * there now. The words changing under you IS the explanation.
+     * The board is reloaded to show what is actually there now. The words
+     * they were writing are not (2026-12-30): it closed the field over them,
+     * and a sentence of theirs was gone with nothing said. They stay until
+     * they save them or cancel.
      */
     const fail = (err?: unknown) => {
       const still = heldRef.current;
       const mine = ours(still);
-      if (mine) put({ ...still, saving: false, saved: false });
+      if (mine) put({ ...still, saving: false, saved: false, failed: true });
       if (err instanceof ApiError && err.status === 404) {
-        /* the reload below is about the board, not the edit, so it runs
-           either way; closing the edit is only ours to do if it is ours */
-        if (mine) put(null);
         if (d.reloadReading) { void d.reloadReading().catch(() => undefined); return; }
         void loadTopOfMind()
           .then((tom) => {

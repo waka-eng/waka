@@ -33,6 +33,7 @@
   "again": "Try again",
   "failed": "Nothing changed. Please press again.",
   "elsewhere": "It changed on another device, so here is how it is now.",
+  "elsewhereLine": "It now says “{line}” on another device. Your words are still here.",
   "knock": "Someone is here. Something similar has been on their mind.",
   "knockWho": "Who is it?",
   "later": "Later",
