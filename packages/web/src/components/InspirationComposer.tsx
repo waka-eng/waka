@@ -45,8 +45,6 @@ import { NoteBar, NoteBarAttach } from './NoteBar';
 import { TALLEST } from './NotePicture';
 import { ListeningView } from './ListeningView';
 import type { Dictation } from '../lib/use-dictation';
-import { ReadWordsQuote, type ReadWords } from './ImageWords';
-import type { FixOutcome } from '../lib/use-image-words';
 import { HomeActionIcon } from './HomeActionIcon';
 import { AuthoredSaveNotice } from './AuthoredSaveNotice';
 import {inspirationWithPendingLink} from '../lib/inspiration-input';
@@ -254,7 +252,6 @@ function MediaPreview({ item, recording = false, label, previewFailed }: { item:
   if (item.type === 'audio' && url) return <audio ref={audio} controls={!recording} src={url} preload="metadata" aria-label={label ?? item.name} />;
   return null;
 }
-export type { ReadWords } from './ImageWords';
 
 /* ═══ NO CREATURE ON THIS PAGE (founder, 2026-11-30) ═══════════════════════
    "The save should focus on saving. I don't want the creature to react to it
@@ -412,10 +409,6 @@ export function InspirationComposer(props: {
       sent to its own door by the page that owns the doors. Without it a
       drop goes where a picked picture goes. */
   onDropped?: (files: File[]) => void;
-  /** What the server read off the large photo, when it has said (seam). */
-  readWords?: ReadWords | null;
-  /** Correct those words; absent, Fix is not offered. Resolves to an outcome. */
-  onFixReadWords?: (text: string) => Promise<FixOutcome>;
   /** A share that arrived from another app (design F5): the creature asks
       why, with Add a note / That's all. It still waits for Save. */
   arrival?: boolean;
@@ -731,7 +724,6 @@ export function InspirationComposer(props: {
       onFiles={files => { if (!blocked) props.onFiles(files); }}
       onSlash={slash}
       removeLinkLabel={site => formatMessage(props.locale, 'worldComposeRemoveLink', { site })}
-      afterFirstPicture={props.readWords ? <ReadWordsQuote words={props.readWords} locale={props.locale} onFix={props.onFixReadWords} disabled={blocked} /> : null}
       renderMedia={item => {
         const name = attachmentLabel(props.locale, item.type, item.name);
         return <MediaTile item={item} name={name} disabled={blocked}
