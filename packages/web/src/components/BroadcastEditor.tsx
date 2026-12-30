@@ -14,7 +14,7 @@ import type {
   ApiBroadcastItemKind,
 } from "../lib/api/lists";
 import { parseBulkPaste } from "../lib/broadcast-lists";
-import { formatMessage, t, type SupportedLocale } from "../lib/i18n";
+import { formatMessage, t, type MessageKey, type SupportedLocale } from "../lib/i18n";
 import { textLang } from "../lib/text-lang";
 
 interface DraftItemRow {
@@ -176,6 +176,10 @@ export function validateBroadcastItems(
   return { ok: true, items: out };
 }
 
+const LOOK_AT = {
+  number: "adminCardLookNumber", speaker: "adminCardLookSpeaker", name: "adminCardLookName", alone: "adminCardLookAlone",
+} as const satisfies Record<ApiBroadcastCardCheck["look"][number], MessageKey>;
+
 /** Under a card made from a talk: the line it came from, and what to look at before sharing it. */
 function CardOrigin({ locale, origin, look, disabled, onLooked }: {
   locale: SupportedLocale;
@@ -194,7 +198,7 @@ function CardOrigin({ locale, origin, look, disabled, onLooked }: {
       ) : null}
       {look.length > 0 ? (
         <div className="waka-adm-origin-look">
-          <span>{look.map((one) => t(locale, one === "number" ? "adminCardLookNumber" : "adminCardLookSpeaker")).join(" ")}</span>
+          <span>{look.map((one) => t(locale, LOOK_AT[one])).join(" ")}</span>
           <button type="button" className="waka-adm-btn waka-adm-btn--sm" data-act="card-looked" disabled={disabled} onClick={onLooked}>
             {t(locale, "adminCardLooked")}
           </button>

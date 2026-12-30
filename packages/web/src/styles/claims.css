@@ -11380,6 +11380,13 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
 .waka-adm-origin-said { margin: 0; overflow-wrap: anywhere; }
 .waka-adm-origin-who { margin-right: var(--sp-8); color: var(--adm-ink); }
 .waka-adm-origin-look { margin: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-8); color: var(--adm-amber); font-size: var(--t-meta); }
+/* Good cards that were not chosen, one press from the list. */
+.waka-adm-spare { display: grid; gap: var(--sp-8); }
+.waka-adm-spare h3 { margin: 0; }
+.waka-adm-spare ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-8); }
+.waka-adm-spare li { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-12); padding: var(--sp-10) var(--sp-12); border-radius: var(--sp-10); background: var(--adm-card-elev); color: var(--adm-ink); font-size: var(--t-ui); line-height: 1.5; overflow-wrap: anywhere; }
+.waka-adm-spare li span { min-width: 0; }
+.waka-adm-spare li button { flex: none; }
 .waka-adm-extract-undo {
   display: flex;
   flex-wrap: wrap;
@@ -11705,6 +11712,8 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   padding: 0;
   list-style: none;
   display: grid;
+  /* As wide as the list, not as the longest card: the "…" is then on the screen. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--sp-6);
   max-height: 220px;
   overflow-y: auto;
@@ -11730,6 +11739,7 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   background: color-mix(in srgb, var(--adm-blue) 12%, var(--adm-card));
   color: var(--adm-ink);
 }
+.waka-adm-phone-outline .waka-adm-send-card-num { flex: none; }
 .waka-adm-phone-outline-text {
   min-width: 0;
   overflow: hidden;

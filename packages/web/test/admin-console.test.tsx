@@ -1323,6 +1323,29 @@ describe("cards made from a talk", () => {
       .toEqual(["attribution", "body", "kind", "secondaryText", "url"]);
   });
 
+  it("offers the good cards that were not chosen, and puts one at the end of the list when it is asked for", async () => {
+    tiro([{ id: "r1", title: "Voice memo", recordedAt: null, seconds: 60 }]);
+    const spare = (body: string, look: Array<"name" | "alone"> = []) => ({ item: { kind: "text" as const, body, attribution: "Kim" }, check: { quote: `Kim said: ${body}`, speaker: "Kim", look } });
+    mocks.extractAdminBroadcastCards.mockReset().mockResolvedValueOnce({ ...made, spare: [spare("Keep a list.", ["alone", "name"]), spare("Hire late.")] });
+    await renderAt(`/admin/send?program=${cohort.id}&talk=${keynote.id}`);
+    await flush();
+    await click('[data-tiro-recording="r1"]');
+    expect(host.querySelectorAll("[data-extract-spare] li")).toHaveLength(2);
+    expect(host.querySelectorAll("[data-draft-item]")).toHaveLength(2);
+
+    await click('[data-act="add-spare"]');
+    expect(host.querySelectorAll("[data-draft-item]")).toHaveLength(3);
+    const last = [...host.querySelectorAll("[data-card-origin]")].at(-1)!;
+    expect(last.textContent).toContain("Kim said: Keep a list.");
+    expect(last.textContent).toContain("It may not make sense without the talk.");
+    expect(last.textContent).toContain("It names something the talk does not.");
+    expect(host.querySelector("[data-extract-spare]")!.textContent).not.toContain("Keep a list.");
+
+    await click('[data-act="add-spare"]');
+    expect(host.querySelector("[data-extract-spare]")).toBeNull();
+    expect(host.querySelectorAll("[data-draft-item]")).toHaveLength(4);
+  });
+
   it("ties a recording to the talk that was on when it was made, and takes that talk's speaker", async () => {
     tiro([
       { id: "lunch", title: "Lunch", recordedAt: "2027-01-23T12:30:00+09:00", seconds: 60 },

@@ -74,6 +74,7 @@
     "eval:context": "tsx tools/eval/context.ts",
     "eval:cohort": "tsx tools/eval/cohort.ts",
     "eval:meeting-round": "tsx tools/eval/meeting-round.ts",
+    "eval:talk-cards": "tsx tools/eval/talk-cards.ts",
     "eval:principle-sharpness": "tsx tools/eval/principle-sharpness.ts",
     "mcp:package": "node tools/mcp-distribution/build.mjs",
     "mcp:check": "node --test tools/mcp-distribution/smoke.test.mjs",

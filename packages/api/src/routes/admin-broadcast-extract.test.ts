@@ -143,6 +143,7 @@ describe('POST /api/admin/cohorts/broadcast/extract', () => {
         },
       ],
       checks: [{ quote: 'Build one small tool you actually use every Tuesday before raising a single dollar or writing a pitch deck.', speaker: 'Kim', look: [] }],
+      spare: [],
       leftOut: { notInTalk: 0, repeated: 0, unusable: 0 },
       locked: 0,
     });

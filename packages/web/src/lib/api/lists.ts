@@ -282,7 +282,7 @@ export type ApiBroadcastExtractionLanguage = "source" | "ko" | "en" | "en_ko";
 export interface ApiBroadcastCardCheck {
   quote: string;
   speaker: string | null;
-  look: Array<"number" | "speaker">;
+  look: Array<"number" | "speaker" | "name" | "alone">;
 }
 
 export interface ApiBroadcastExtractionResult {
@@ -291,6 +291,8 @@ export interface ApiBroadcastExtractionResult {
   items: ApiBroadcastItemInput[];
   /** One for each item, in the same order. */
   checks?: ApiBroadcastCardCheck[];
+  /** Good cards that were not chosen, best first. */
+  spare?: Array<{ item: ApiBroadcastItemInput; check: ApiBroadcastCardCheck }>;
   leftOut?: { notInTalk: number; repeated: number; unusable: number };
   /** Parts Tiro would not hand over. */
   locked?: number;
