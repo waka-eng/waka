@@ -179,16 +179,19 @@ export function BroadcastEditor({
   bulkRaw,
   bulkOpen,
   detailsOpen,
+  extractOpen = false,
   disabled = false,
   studioMode = false,
   hideInlinePreview = false,
   hideTalkPicker = false,
   moments,
   pasteFieldRef,
+  extractPanel = null,
   onChangeEditor,
   onChangeBulkRaw,
   onToggleBulk,
   onToggleDetails,
+  onToggleExtract,
   onApplyBulk,
 }: {
   locale: SupportedLocale;
@@ -196,16 +199,19 @@ export function BroadcastEditor({
   bulkRaw: string;
   bulkOpen: boolean;
   detailsOpen: boolean;
+  extractOpen?: boolean;
   disabled?: boolean;
   studioMode?: boolean;
   hideInlinePreview?: boolean;
   hideTalkPicker?: boolean;
   moments?: Array<{ id: string; title: string }>;
   pasteFieldRef?: RefObject<HTMLTextAreaElement>;
+  extractPanel?: JSX.Element | null;
   onChangeEditor: (next: BroadcastEditorState) => void;
   onChangeBulkRaw: (next: string) => void;
   onToggleBulk: () => void;
   onToggleDetails: () => void;
+  onToggleExtract?: () => void;
   onApplyBulk: () => void;
 }): JSX.Element {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
@@ -393,15 +399,30 @@ export function BroadcastEditor({
           <div className="waka-adm-send-mode-bar">
             <span className="waka-adm-field-label">{say("adminSendItemsLabel")}</span>
             <div className="waka-adm-chips" role="tablist" aria-label={say("adminSendItemsLabel")}>
+              {extractPanel && onToggleExtract ? (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={extractOpen}
+                  className={extractOpen ? "waka-adm-chip waka-adm-chip--active waka-adm-chip--violet" : "waka-adm-chip"}
+                  data-act="toggle-extract"
+                  disabled={disabled}
+                  onClick={() => {
+                    if (!extractOpen) onToggleExtract();
+                  }}
+                >
+                  {say("adminExtractTab")}
+                </button>
+              ) : null}
               <button
                 type="button"
                 role="tab"
-                aria-selected={bulkOpen}
-                className={bulkOpen ? "waka-adm-chip waka-adm-chip--active waka-adm-chip--blue" : "waka-adm-chip"}
+                aria-selected={!extractOpen && bulkOpen}
+                className={!extractOpen && bulkOpen ? "waka-adm-chip waka-adm-chip--active waka-adm-chip--blue" : "waka-adm-chip"}
                 data-act="toggle-bulk"
                 disabled={disabled}
                 onClick={() => {
-                  if (!bulkOpen) onToggleBulk();
+                  if (extractOpen || !bulkOpen) onToggleBulk();
                 }}
               >
                 {say("adminSendModePaste")}
@@ -409,12 +430,12 @@ export function BroadcastEditor({
               <button
                 type="button"
                 role="tab"
-                aria-selected={detailsOpen && !bulkOpen}
-                className={detailsOpen && !bulkOpen ? "waka-adm-chip waka-adm-chip--active waka-adm-chip--amber" : "waka-adm-chip"}
+                aria-selected={!extractOpen && detailsOpen && !bulkOpen}
+                className={!extractOpen && detailsOpen && !bulkOpen ? "waka-adm-chip waka-adm-chip--active waka-adm-chip--amber" : "waka-adm-chip"}
                 data-act="toggle-details"
                 disabled={disabled}
                 onClick={() => {
-                  if (bulkOpen || !detailsOpen) onToggleDetails();
+                  if (extractOpen || bulkOpen || !detailsOpen) onToggleDetails();
                 }}
               >
                 {formatMessage(locale, "adminSendModeCards", { count: combinedPreview.length })}
@@ -422,7 +443,9 @@ export function BroadcastEditor({
             </div>
           </div>
 
-          {bulkOpen ? (
+          {extractPanel ? <div hidden={!extractOpen}>{extractPanel}</div> : null}
+
+          {extractOpen ? null : bulkOpen ? (
             <div className="waka-bc-paste" data-bulk-paste>
               {existingItemCount > 0 ? (
                 <p className="waka-adm-card-meta">

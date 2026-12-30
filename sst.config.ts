@@ -370,6 +370,15 @@ export default $config({
             cdn: (args) => {
               args.defaultCacheBehavior = $util.all([args.defaultCacheBehavior, responseHeaders.id])
                 .apply(([behavior, responseHeadersPolicyId]) => ({ ...behavior, responseHeadersPolicyId }));
+              if (args.origins) {
+                args.origins = $util.output(args.origins).apply((origins) =>
+                  origins.map((origin) =>
+                    origin.customOriginConfig
+                      ? { ...origin, customOriginConfig: { ...origin.customOriginConfig, originReadTimeout: 60 } }
+                      : origin,
+                  ),
+                );
+              }
             },
           },
           domain: {

@@ -265,6 +265,15 @@ export async function createAdminCohort(name: string, timezone: string): Promise
   ).cohort;
 }
 
+export type ApiBroadcastExtractionLanguage = "source" | "ko" | "en" | "en_ko";
+
+export interface ApiBroadcastExtractionResult {
+  title: string;
+  intro: string | null;
+  items: ApiBroadcastItemInput[];
+  sourceKind: "tiro" | "external";
+}
+
 export async function broadcastToAdminCohorts(
   input: BroadcastToCohortsPayload,
 ): Promise<ApiBroadcastToCohortsResult> {
@@ -272,6 +281,22 @@ export async function broadcastToAdminCohorts(
     apiPath("/admin/cohorts/broadcast"),
     input,
     "Failed to share list",
+  );
+}
+
+export async function extractAdminBroadcastCards(
+  input: {
+    source: { kind: "text"; text: string; fileName?: string };
+    language: ApiBroadcastExtractionLanguage;
+    speaker?: string | null;
+  },
+  signal?: AbortSignal,
+): Promise<ApiBroadcastExtractionResult> {
+  return postJson<ApiBroadcastExtractionResult>(
+    apiPath("/admin/cohorts/broadcast/extract"),
+    input,
+    "Failed to make cards from talk",
+    signal,
   );
 }
 

@@ -11,6 +11,11 @@ it('pins Terra for Top of Mind synthesis/review and keeps signals on DeepSeek in
   expect(shared).toContain('WAKA_MODEL_TOP_OF_MIND_REVIEW: "openai/gpt-6.1-terra"');
 });
 
+it('raises CloudFront custom origin read timeout to 60s to match the 60s API Lambda timeout', () => {
+  const router = sstConfig.match(/new sst\.aws\.Router\("Router", \{([\s\S]*?)\n        \}\)/)?.[1];
+  expect(router).toContain('originReadTimeout: 60');
+});
+
 describe("SST API admin route environment flags", () => {
   /*
     The two flags asserted here are the two the API actually reads
