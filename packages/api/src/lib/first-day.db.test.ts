@@ -43,7 +43,8 @@ async function newcomer(locale: 'en-US' | 'ko-KR') {
   app.route('/api/inspirations', createInspirationsRoutes({ getDatabase: () => t.db as never, authMiddleware }));
   /** Saved, answered by the one call, and read back as home reads it. */
   const save = async (text: string, answer: (input: SaveReactionInput) => Pick<SaveReactionResult, 'line' | 'anchor' | 'connectsTo'>) => {
-    react.mockImplementation(async input => answer(input));
+    /* The one call also says that it is nothing to leave alone (`tender.ts`), as it does of every ordinary one. */
+    react.mockImplementation(async input => ({ tender: false, ...answer(input) }));
     const made = await app.request('/api/inspirations', { method: 'POST', headers: { 'content-type': 'application/json', 'Idempotency-Key': randomUUID() }, body: JSON.stringify({ text }) });
     expect(made.status).toBe(201);
     const id = ((await made.json()) as { inspiration: { id: string } }).inspiration.id;

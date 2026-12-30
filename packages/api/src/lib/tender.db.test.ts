@@ -68,7 +68,7 @@ describe('the line after a save', () => {
     expect((await kept(id)).tender).toBe(true);
     /* The bubble: "Saved", and quiet. Nothing is looked for and nothing called the first of its kind. */
     expect(await recordSaveMoment(t.db as never, profileId, id)).toEqual({ outcome: null, link: null });
-    expect(await (await app.request(`/api/inspirations/${id}/reaction`)).json()).toEqual({ phase: 'none' });
+    expect(await (await app.request(`/api/inspirations/${id}/reaction`)).json()).toEqual({ phase: 'none', still: true });
     /* And it is not asked about again. */
     expect(await write(profileId, id)).toBe('left_alone');
     expect(react).toHaveBeenCalledTimes(1);
@@ -199,6 +199,6 @@ it('the whole way, from the door to the bubble', async () => {
   await t.sql`UPDATE background_jobs SET run_after = now() + interval '1 day' WHERE type <> 'react_to_save'`;
   await drainBackgroundJobs({ limit: 5, now: new Date(Date.now() + 1000) });
   expect(react).toHaveBeenCalledTimes(1);
-  expect(await (await app.request(`/api/inspirations/${id}/reaction`)).json()).toEqual({ phase: 'none' });
+  expect(await (await app.request(`/api/inspirations/${id}/reaction`)).json()).toEqual({ phase: 'none', still: true });
   expect((await kept(id)).tender).toBe(true);
 });
