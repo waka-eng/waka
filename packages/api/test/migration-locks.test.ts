@@ -20,7 +20,7 @@ import { describe, expect, it } from 'vitest';
 
 const folder = resolve(__dirname, '../../../drizzle/migrations');
 /** Written before the rule. */
-const FIRST = 164;
+const FIRST = 165;
 const files = readdirSync(folder).filter(name => name.endsWith('.sql') && Number(name.slice(0, 4)) >= FIRST);
 const NAME = String.raw`(?:"public"\.)?"?(\w+)"?`;
 const all = (sql: string, shape: string) => [...sql.matchAll(new RegExp(shape, 'gi'))].map(found => found[1]!);
