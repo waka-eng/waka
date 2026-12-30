@@ -34,6 +34,7 @@ import { useAllRead } from '../lib/all-read';
 import { keepRead, stoodToday, useLineRead } from '../lib/lines-read';
 import { usePastThoughts } from '../lib/past-thoughts';
 import { useStillDays } from '../lib/still-days';
+import { talkedWhen, useLastTalk } from '../lib/last-talk';
 import { withoutRefused } from '../lib/just-refused';
 import { bodyAnswers } from '../lib/body-answer';
 import { useFeltHere, useReactionDay } from '../lib/felt-here';
@@ -200,6 +201,7 @@ import { useHomeScreenOffer, useHomeScreenWay } from "../lib/home-screen";
 import { HomeScreenOffer } from "../components/HomeScreenOffer";
 import { NoticesOffer } from "../components/NoticesOffer";
 import { useNoticesOffer } from "../lib/notices";
+import { forgetCardLine, forgetGoneCardLines, WAKA_CARD_OPEN, WAKA_CARD_PATH } from "../lib/waka-card";
 import { FilmOffer } from "../components/FilmOffer";
 import { forgetFilmPick, forgetGoneFilmPicks, SEASON_FILM_OPEN, SEASON_FILM_PATH, useSeasonFilmOffer } from "../lib/season-film";
 import { PrinciplesAsterisk } from "../components/PrinciplesAsterisk";
@@ -2035,8 +2037,12 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const offersNotices = useNoticesOffer() && !stillDays && atWall.kind === 'self' && !offline;
   /* The evening a program of theirs ended, once, and before anything else is said. */
   const film = useSeasonFilmOffer(atWall.kind === 'self' && !offline ? storageScope : null, cohort.seats), offersFilm = film.offered && !stillDays;
-  const ownFieldThere = SEASON_FILM_OPEN && phase === 'ready' && atWall.kind === 'self' && !offline;
-  useEffect(() => { if (ownFieldThere && storageScope) void forgetGoneFilmPicks(storageScope, () => loadInspirations(undefined, { scope: storageScope })); }, [ownFieldThere, storageScope]);
+  const ownFieldThere = (SEASON_FILM_OPEN || WAKA_CARD_OPEN) && phase === 'ready' && atWall.kind === 'self' && !offline;
+  useEffect(() => {
+    if (!ownFieldThere || !storageScope) return;
+    const everything = () => loadInspirations(undefined, { scope: storageScope });
+    void forgetGoneFilmPicks(storageScope, everything); void forgetGoneCardLines(storageScope, everything);
+  }, [ownFieldThere, storageScope]);
   const promptLines = useMemo<CompanionPrompt[]>(() => {
     if (correcting) return ['reading'];
     /* What the first line says already is not said again behind it. An early guess
@@ -2757,9 +2763,10 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   /** The question a chat was opened to answer, and which chat that is: `null`
       while it is still new, its id once it is saved. Any other chat (one
       opened from Past chats) never shows it. See `ConversationPanel.opener`. */
-  const chatOpener = useRef<{ selection?:OpeningSelection;ask?: string; quote?: string; turn?: boolean; inspirationId?: string; sources?: ReadonlyArray<{ id: string; preview: string; photoId?: string | null; wordless?: boolean }>; whyOf?: Entry; asks?: readonly string[]; say?: string | null; another?: boolean; empty?: boolean; id: string | null } | null>(null);
+  const chatOpener = useRef<{ selection?:OpeningSelection;ask?: string; quote?: string; turn?: boolean; inspirationId?: string; sources?: ReadonlyArray<{ id: string; preview: string; photoId?: string | null; wordless?: boolean }>; whyOf?: Entry; asks?: readonly string[]; say?: string | null; another?: boolean; empty?: boolean; greets?: { line: MessageKey; talk?: string }; id: string | null } | null>(null);
   const chatOrList = Boolean(viewNavigation.view?.conversationId) || viewNavigation.view?.open === 'conversations';
   useEffect(() => { if (!chatOrList) { chatSwap.current = false; chatOpener.current = null; } }, [chatOrList]);
+  const lastTalk = useLastTalk(standingAsAgent || !earlierChat || stillDays ? null : storageScope?.profileId ?? null, chatOrList);
   const [crossSeen, setCrossSeen] = useState({ open: principlesOpen, now: atNowView });
   const [principlesCrossing, setPrinciplesCrossing] = useState<{ going: 'in' | 'out'; home: CreatureSpot | null } | null>(null);
   if (crossSeen.open !== principlesOpen || crossSeen.now !== atNowView) {
@@ -7281,7 +7288,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const [openerTurn, setOpenerTurn] = useState(0);
   /** The lines a new chat was asked to pass over, this visit (`openNewChat`). */
   const passedOver = useRef(new Set<string>());
-  const chatOn = useCallback((opener: { selection?:OpeningSelection;ask?: string; quote?: string; turn?: boolean; inspirationId?: string; sources?: ReadonlyArray<{ id: string; preview: string; photoId?: string | null; wordless?: boolean }>; whyOf?: Entry; asks?: readonly string[]; say?: string | null; another?: boolean; empty?: boolean }, principleId?: string) => {
+  const chatOn = useCallback((opener: { selection?:OpeningSelection;ask?: string; quote?: string; turn?: boolean; inspirationId?: string; sources?: ReadonlyArray<{ id: string; preview: string; photoId?: string | null; wordless?: boolean }>; whyOf?: Entry; asks?: readonly string[]; say?: string | null; another?: boolean; empty?: boolean; greets?: { line: MessageKey; talk?: string } }, principleId?: string) => {
     /* A save that is only a link is quoted by its title; what it is bound to is unchanged. */
     const about = opener.inspirationId ? inspirationsRef.current?.find(row => row.id === opener.inspirationId) : undefined;
     chatOpener.current = { ...opener, ...(about && opener.quote ? { quote: inspirationPreview(opener.quote, about.attachments) } : {}), selection:opener.selection??(opener.ask?{locale:localeRef.current,text:opener.ask}:undefined), id: null }; chatSwap.current = true;
@@ -8730,6 +8737,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       .then(() => {
         inspirationRemovedFromView(serverId, id);
         forgetFilmPick(storageScope, serverId);
+        forgetCardLine(storageScope, serverId);
         settled();
         /* `forget` is per memory: if the reader has moved to another one
            while this was in flight, that one's state is not ours to reset. */
@@ -9121,8 +9129,25 @@ const RETRY_READ_LIMIT_MS = 20_000;
     const next = offline ? undefined : freshEntries()[0]; if (next) { chatOnEntry(next, undefined, true); return; }
     /* Before there is a reading, the early guess is what WAKA brings. */
     if (!offline && !standingAsAgent && !lead && hunch?.asks?.length && !hunchChat && !passedOver.current.has(hunch.body)) { chatOnHunch(hunch, undefined, true); return; }
+    /* NOTHING FRESH: the talk they were in, asked about and never quoted (2026-12-29).
+       Before a principle, which comes every day. Answered with 새 얘기 it is not
+       asked again this visit. */
+    if (!offline && !another && lastTalk && !passedOver.current.has(lastTalk.id)) {
+      const when = talkedWhen(lastTalk.at);
+      chatOn({ empty: true, greets: { line: when === 'today' ? 'worldTalkGoOnToday' : when === 'yesterday' ? 'worldTalkGoOnYesterday' : 'worldTalkGoOnBefore', talk: lastTalk.id } }); return;
+    }
     const own = offline ? undefined : freshPrinciple();
-    if (own) { passedOver.current.add(own.id); if (own.asks?.length) chatOnPrinciple(own); else chatOn({}, own.id); } else openTalk(null); };
+    if (own) { passedOver.current.add(own.id); if (own.asks?.length) chatOnPrinciple(own); else chatOn({}, own.id); return; }
+    /* Saves, no thought from them yet and no talk before: WAKA says that it has none, and
+       hands it over. Not where an earlier talk stands and is not asked about: it may be a hard one. */
+    if (!offline && !standingAsAgent && !earlierChat && !notes?.length && !lead && !hunch && inspirations?.length) { chatOn({ empty: true, greets: { line: 'worldTalkNothingYet' } }); return; }
+    if (another) chatOn({ empty: true }); else openTalk(null); };
+  /** The answers to "이어서 할까요?". That very chat, or what a new one brings today. */
+  const greetsWith = (greets: { line: MessageKey; talk?: string } | undefined) => greets && { line: say(greets.line),
+    ...(greets.talk ? { ways: [
+      { word: say('worldTalkGoOn'), go: () => { chatOpener.current = null; viewNavigationRef.current.write({ ...EMPTY_VIEW, wallId: viewNavigationRef.current.view?.wallId ?? null, conversationId: greets.talk! }, { replace: true }); } },
+      { word: say('worldTalkNew'), go: () => { passedOver.current.add(greets.talk!); openNewChat(true); } },
+    ] } : {}) };
   /* HOW THEIR THOUGHTS CHANGED (`components/PastThoughts`), read once home has stood
      for a moment, so its first load waits for nothing and the way in is there when a
      line's page opens. */
@@ -9448,6 +9473,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         acts: [
           ...(entry.old ? [] : [{ first: true, label: say('worldReadingNotQuite'), run: backHomeTo(() => setNotQuite({ entryId: entry.id, ...(entry.from === 'signal' ? { signal: true as const } : {}), old: entry.body, phase: 'asking' })) }]),
           { label: say('worldShare'), run: backHomeTo(() => setPicturing(true)) },
+          ...(WAKA_CARD_OPEN && atWall.kind === 'self' ? [{ label: say('handCardOpen'), run: () => navigate(WAKA_CARD_PATH) }] : []),
         ] } : {}) };
   };
   /** The old question, what they saved since, and what the one says of the other. */
@@ -13860,7 +13886,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       {conversationScope&&conversationProfile&&viewNavigation.view?.open==='saves'?<SavesOverlay
         canReview={conversationProfile.type==='human'} onRelevanceChanged={()=>verifyReadingRef.current(true)}
         onArchiveChanged={conversationScope.profileId === storageScope?.profileId ? erased => { if (erased) momentLost(erased); refreshPersonalArchive(); } : undefined}
-        onNoteOpen={savedNoteChanged} onNoteEdited={kept.changed}
+        onNoteOpen={savedNoteChanged} onNoteEdited={id => { kept.changed(id); forgetCardLine(conversationScope, id); }}
         broadcast={conversationProfile.type === 'human' && storageScope && conversationScope.profileId === storageScope.profileId ? {
           shared: broadcastFeed.shared,
           archived: broadcastFeed.archived,
@@ -13892,6 +13918,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         locale={locale} profileId={conversationScope.profileId}
         title={say('worldMenuField')}
         onNewSave={conversationProfile.type === 'human' ? startNewInspiration : undefined}
+        onCard={WAKA_CARD_OPEN && conversationProfile.type === 'human' ? () => navigate(WAKA_CARD_PATH) : undefined}
         onFilm={SEASON_FILM_OPEN && conversationProfile.type === 'human' ? () => navigate(SEASON_FILM_PATH) : undefined}
         /* The question under what WAKA says of an inspiration begins a chat on it. */
         onWaka={conversationProfile.type === 'human' && conversationScope.profileId === storageScope?.profileId ? {
@@ -14001,7 +14028,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
               scope={conversationScope} id={talkId}
               initialPrincipleId={!talkId&&viewNavigation.view.principleId?viewNavigation.view.principleId:undefined}
               initialConversation={committedTalk.current?.row} locale={locale}
-              opener={chatOpener.current && chatOpener.current.id === talkId ? { empty: chatOpener.current.empty, selection:chatOpener.current.selection,asks: chatOpener.current.asks, say: chatOpener.current.say ?? undefined, goesOn: chatOpener.current.say === null, ask: chatOpener.current.ask, quote: chatOpener.current.quote, turn: chatOpener.current.turn, inspirationId: chatOpener.current.inspirationId,
+              opener={chatOpener.current && chatOpener.current.id === talkId ? { empty: chatOpener.current.empty, greets: greetsWith(chatOpener.current.greets), selection:chatOpener.current.selection,asks: chatOpener.current.asks, say: chatOpener.current.say ?? undefined, goesOn: chatOpener.current.say === null, ask: chatOpener.current.ask, quote: chatOpener.current.quote, turn: chatOpener.current.turn, inspirationId: chatOpener.current.inspirationId,
                 /* Why?'s saves are read as the chat draws, not when Why? was pressed,
                    so one fetched from outside the loaded window still arrives (code
                    review, 2026-11-12). */

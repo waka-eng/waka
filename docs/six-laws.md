@@ -5223,6 +5223,19 @@ named only where both are already going to be, read against the schedule each ti
 it never sends somebody to a bus the other has left. **Held by** `people-reports.db.test`,
 `admin-reports.test`. **Look next** at any list an organizer reads that can hold the organizer.
 
+### The world never moves, again: a phone somebody else is holding (2026-12-29)
+
+The founder: "와카가 그 컨텍스트 전달 방식의 명함이 되면 좋을 듯". A phone lent for one page is still the
+whole of somebody's notes, one swipe away. **The class: a screen that is safe to look at, on a device that
+is not safe to hold.** Hiding the ways out is not enough: Back, a reload, a link and a notice each open an
+address of their own. So the card stands in front of every address, nothing of theirs is mounted behind
+it, and no word that ends it faces the other person. **What it cannot do:** the phone's own way home, and what other
+apps show. Which way the words face is asked of the phone only where it answers without a question; one
+press on 똑바로 wins over it for good.
+
+Held by `waka-card`, `lies-flat`, `waka-card-absent`. **Look next** at anything else made to be looked at
+over somebody's shoulder: the decorated picture before Send, a film playing, a code to scan.
+
 ### Law 11, where a rule says no: pain is not bad wording (2026-12-29)
 
 People can write to each other, so some words must not be sent. The proposal did not say
@@ -5253,6 +5266,36 @@ The server says only that it is so, never why, and stores nothing (`still-days`)
 "저장" stands beside their words. And the other way round, dough is not a death: "반죽은", "호박죽은",
 "폭죽은" are read as what they are, and what could be either ("반죽은 듯이") stays pain. Next to look at:
 a line shown alone on home that was written from such a save opens a chat that does not know it.
+
+### Law 1, again: what they pressed is what opens (2026-12-29)
+
+A question pressed under what WAKA said of an inspiration sometimes opened an empty chat. The chat had been
+made, with the question in it; home, which writes down where it is a moment after a page settles, was one
+drawing behind and wrote the empty one back over it. **The class: what the app notices never writes over what
+a person just asked for.** Any press answered inside that moment could be undone so. Held by
+`chat-made-stays` and `note-address-history`.
+
+### Law 2, again: a talk goes on, and it ends (2026-12-29)
+
+Walked for five days, a talk with WAKA was pressed and not said, and the day after it nothing was there: the
+round Chat opened on WAKA and an empty field, as if they had never spoken.
+
+- **The next day.** With no thought of WAKA's still fresh, Chat asks "어제 하던 얘기, 이어서 할까요?" and nothing
+  that was in it is quoted: what it was about is theirs to open. 이어서 is that very chat at its end; 새 얘기 is
+  what today brings, and it is not asked again that visit. It comes before a principle, which comes every day.
+- **After a hard talk, nothing is asked**, and an older one is not brought instead (`last-talk.ts`). Hard is by their
+  words or by WAKA's own: it asked which it is, or gave a number to call. It is in
+  지난 대화, where it always was. The words are a second net: nothing is lifted even where they miss.
+- **Saves and no thought yet:** WAKA says that it has none, and hands it over.
+- **The end.** WAKA does not guess the sentence worth saving. "ㅇㅇ", "몰라" and "그냥 잘래" are passed over, so
+  저장 stays by the last thing they said that has something in it, and is still there after good night. One
+  저장 on leaving, then choosing the message, was drawn: two presses for one, and one more thing on every chat.
+- **The wait.** Three lights said a machine was working. WAKA comes over and leans in by what they just said,
+  and the one that stood by its line above is that one: never two.
+
+**The class: nothing of theirs is lifted out before they pressed it**, and a page they came back to knows that
+they were here. Held by `talk-goes-on`, `conversations-last.db`, `only-an-answer`. **Look next** at a message
+further back than the last: it can no longer be saved from the chat.
 
 ## How to use this
 

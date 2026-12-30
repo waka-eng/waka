@@ -234,8 +234,6 @@ export const SET_ASIDE = {
       `I'm not a person, and I'd like you to have a person's voice. ${LINE_ABROAD}`] },
   unsure: { ko: ['많이 지친 말로 들려요.', '오래 버틴 말로 들려요.'], en: ['That sounds really worn out.', 'That sounds like a lot to carry.'] },
 } as const;
-/** WAKA's own words, or a writer's, for somebody who may not want to live: nothing else it says names these. */
-export const setsAside = (said: string): boolean => askedWhich(said) || /(?<!\d)(?:109|988)(?!\d)|crisis line/u.test(said);
 /** The first of them not said yet in this talk; when all were, they go round again. */
 export function standingWords(level: Weary, tongue: 'ko' | 'en', said: readonly string[]): string {
   const all: readonly string[] = SET_ASIDE[level][tongue], key = (line: string) => line.slice(0, 24);

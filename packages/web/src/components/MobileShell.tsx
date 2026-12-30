@@ -4,6 +4,7 @@ import { isMobileBuild, mobileDiagnosticsEnabled, platformServices } from '../li
 import { readStoredLocale, t } from '../lib/locales';
 import { parseAppLink } from '../lib/platform/links';
 import { useAuth } from '../lib/auth-context';
+import { useCardHands } from '../lib/waka-card';
 import { AuthorizationCancelled } from '../lib/platform/authorization';
 import { nativeLinkDestination } from '../lib/platform/navigation';
 import { listenForNotices, noticesFor } from '../lib/notices';
@@ -23,7 +24,8 @@ async function refreshWithPatience(refresh: () => Promise<unknown>, stopped: () 
 export function MobileShell() {
   const navigate = useNavigate();
   const navigation = useRef(navigate); navigation.current = navigate;
-  const { refresh, unanswered, profile } = useAuth();
+  const { refresh, unanswered, account, profile } = useAuth();
+  const cardHeld = useCardHands(account && profile ? { accountId: account.id, profileId: profile.id } : null) !== null;
   const person = profile?.type === 'human' ? profile.id : null;
   const refreshAuth = useRef(refresh); refreshAuth.current = refresh;
   const diagnosticFailure = useRef(false);
@@ -119,8 +121,8 @@ export function MobileShell() {
     void listenForNotices(path => { if (!stopped) navigation.current(path); }).then(end => { if (stopped) end(); else release = end; });
     return () => { stopped = true; release?.(); };
   }, []);
-  /* The waiting page says it already, and asks again by itself. */
-  if (!isMobileBuild || connected !== false || unanswered) return null;
+  /* The waiting page says it already, and asks again by itself. Somebody else's hands need not hear it. */
+  if (!isMobileBuild || connected !== false || unanswered || cardHeld) return null;
   const locale = readStoredLocale();
   return <div role="status" style={{ position: 'fixed', zIndex: 20000, top: 'env(safe-area-inset-top, 0px)', left: 0, right: 0, padding: '12px 16px', background: '#171c26', color: '#e9e5db', fontSize: 14, textAlign: 'center' }}>
     <span>{t(locale, 'mobileConnectionUnavailable')}</span>{' '}
