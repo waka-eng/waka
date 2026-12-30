@@ -12,12 +12,14 @@
  * request a face makes. `lib/auth-context` is a signed-in owner, through
  * `helpers/render-home`, and `helpers/canvas-stub` stands in for drawing. Home, its dots
  * and what holds them are the shipped ones.
+ * `helpers/under-waka` replaces nothing: it finds what can be pressed under WAKA.
  */
 import { act } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { apiMockFrom, closeOverlay, dataMockFrom, mountWorld, pressHomeBar, VIEWER_ID, type MountedWorld } from './helpers/render-home';
 import { keptOrder } from '../src/lib/stay-on-line';
+import { wayOn } from './helpers/under-waka';
 import { keepTyped } from '../src/lib/typed-answers';
 import { forgetStill, heardStill } from '../src/lib/still-days';
 import { reactToLine } from '../src/lib/api/top-of-mind';
@@ -28,7 +30,7 @@ import { useAuthoredSave } from '../src/lib/use-authored-save';
 import { invalidateSourceRequest } from '../src/lib/inspiration-snapshots';
 
 const FACTS = vi.hoisted(() => ({ inspirations: Array.from({ length: 5 }, (_, i) => ({ id: `kept-${i}`, text: `Something ${i}`, daysAgo: i + 1 })) }));
-const HAS = vi.hoisted(() => ({ verdict: null as Promise<unknown> | null, standIns: null as null | Record<string, unknown>, stands: [] as Array<string | undefined>, before: {} as Record<string, unknown[]>, asked: [] as string[], newest: 0, down: false, delay: 0, deleted: [] as string[], sent: Promise.resolve(null) as Promise<unknown>, version: 1, changed: false, rows: [] as unknown[], claims: [] as unknown[], principles: [] as unknown[], pair: null as unknown, late: null as unknown, says: { phase: 'none' } as unknown, intro: null as unknown,
+const HAS = vi.hoisted(() => ({ guess: null as unknown, answered: Promise.resolve() as Promise<unknown>, verdict: null as Promise<unknown> | null, standIns: null as null | Record<string, unknown>, stands: [] as Array<string | undefined>, before: {} as Record<string, unknown[]>, asked: [] as string[], newest: 0, down: false, delay: 0, deleted: [] as string[], sent: Promise.resolve(null) as Promise<unknown>, version: 1, changed: false, rows: [] as unknown[], claims: [] as unknown[], principles: [] as unknown[], pair: null as unknown, late: null as unknown, says: { phase: 'none' } as unknown, intro: null as unknown,
   film: false, night: null as unknown, notices: false, shared: [] as unknown[] }));
 const reading = vi.hoisted(() => () => ({ id: `r${HAS.version}`, version: HAS.version, reason: 'initial', createdMs: Date.now(), supportChanged: HAS.changed, entries: HAS.rows }));
 vi.mock('../src/lib/data', async original => ({ ...await original<typeof import('../src/lib/data')>(), ...dataMockFrom(FACTS),
@@ -39,7 +41,7 @@ vi.mock('../src/lib/data', async original => ({ ...await original<typeof import(
   loadInspiration: async (id: string) => { if (HAS.deleted.includes(id)) throw new ApiError({ status: 404, message: 'gone' }); return { id, preview: id, text: id, attachments: [], updatedMs: 1, capturedMs: 1 }; } }));
 vi.mock('../src/lib/api', async original => ({ ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS),
   fetchInspirationSaveRequest: () => HAS.sent, fetchInspiration: async (id: string) => ({ id, profileId: VIEWER_ID, text: 'A bench by the canal', kind: 'note', source: 'app', visibility: 'private', category: null, createdAt: new Date(Date.now()).toISOString(), updatedAt: new Date(Date.now()).toISOString(), attachments: [], reflections: [] }),
-  createFeedback: async () => HAS.verdict ?? {}, fetchHunch: async () => null, listClaims: async () => ({ claims: HAS.claims, more: false }), fetchPrinciples: async () => HAS.principles,
+  createFeedback: async () => HAS.verdict ?? {}, fetchHunch: async () => HAS.guess, answerHunch: () => HAS.answered, listClaims: async () => ({ claims: HAS.claims, more: false }), fetchPrinciples: async () => HAS.principles,
   fetchPairToFind: async () => HAS.pair, fetchIntroductions: async () => HAS.intro, fetchUnsaidReaction: async () => HAS.late, fetchSaveReaction: async () => HAS.says, markReactionSaid: async () => undefined }));
 vi.mock('../src/lib/api/principles', async original => ({ ...await original<typeof import('../src/lib/api/principles')>(),
   fetchPrincipleRead: async () => ({ principles: HAS.principles, status: { phase: 'ready', eligible: false } }) }));
@@ -89,7 +91,7 @@ const everythingLooksAgain = async () => {
 };
 beforeAll(() => { installCanvasStub(); setViewport(1728, 993); (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
 beforeEach(() => { localStorage.clear(); sessionStorage.clear(); vi.mocked(reactToLine).mockClear();
-  Object.assign(HAS, { verdict: null, delay: 0, standIns: null, stands: [], before: {}, asked: [], newest: 0, down: false, deleted: [], version: 1, changed: false, rows: three(), claims: [], principles: [], pair: null, late: null, says: { phase: 'none' }, intro: null, film: false, night: null, notices: false, shared: [] });
+  Object.assign(HAS, { guess: null, answered: Promise.resolve(), verdict: null, delay: 0, standIns: null, stands: [], before: {}, asked: [], newest: 0, down: false, deleted: [], version: 1, changed: false, rows: three(), claims: [], principles: [], pair: null, late: null, says: { phase: 'none' }, intro: null, film: false, night: null, notices: false, shared: [] });
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] }); });
 afterEach(() => { world?.unmount(); vi.restoreAllMocks(); vi.useRealTimers(); });
 vi.setConfig({ testTimeout: 60_000 });
@@ -412,6 +414,30 @@ describe('and not by a late answer to what they did before', () => {
     const notice = button(en.worldAnswerKept); expect(notice, 'the words are nowhere').toBeTruthy();
     await act(async () => notice.click()); await settle(4); expect(says().words).toContain('A table keeps people late.');
     expect([...world.container.querySelectorAll<HTMLInputElement>('input, textarea')].map(one => one.value)).toContain('Half of it');
+  });
+  /* A guess is answered, and a reading comes before it is known that the answer did not go. */
+  const GUESS = 'You leave before the end.', field = () => world.container.querySelector<HTMLInputElement>('.waka-home-bar-answer-field');
+  const write = (words: string) => act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field(), words); field()!.dispatchEvent(new Event('input', { bubbles: true })); });
+  const send = () => act(async () => world.container.querySelector<HTMLFormElement>('.waka-home-bar-answer')!.requestSubmit());
+  const corrects = async () => { HAS.rows = []; HAS.guess = { id: 'g1', body: GUESS, inspirationIds: ['kept-1'], status: 'pending' }; await mount(); await settle(20); expect(says().words).toContain(GUESS);
+    await act(async () => wayOn(world.container)!.click()); await settle(4); await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-line-more > button')!.click()); await settle(4);
+    await act(async () => [...world.container.querySelectorAll<HTMLButtonElement>('.waka-line-more [role="menuitem"]')].find(one => one.textContent === en.worldReadingNotQuite)!.click()); await settle(4); expect(field()).toBeTruthy(); };
+  it('a guess put right that did not go, with a reading come since: what is read stays, the bar says so, and a press gives the words back', async () => {
+    await corrects(); let fails!: (reason: Error) => void; HAS.answered = new Promise((_, no) => { fails = no; }); await write('I leave when I am full.'); await send(); await settle(2);
+    HAS.rows = [row('n', NEW, 0)]; await everythingLooksAgain(); await act(async () => world.container.querySelector<HTMLButtonElement>('.jar-char-press')!.click()); await settle(10); const was = says(); expect(was.words, 'no reading came, so this proves nothing').toContain(NEW);
+    await act(async () => fails(new Error('500'))); expect(await seenIn(20)).toEqual([was.words]);
+    const notice = button(en.worldConversationNotSent); expect(notice, 'it failed in silence').toBeTruthy(); await act(async () => notice.click()); await settle(4);
+    expect(says().words).toContain(GUESS); expect(field()?.value).toBe('I leave when I am full.');
+    HAS.answered = Promise.resolve(); await send(); await settle(4); expect(says().words).toContain('I leave when I am full.');
+  });
+  it('words half typed under a guess are not lost to a reading that comes', async () => {
+    await corrects(); await write('I leave when'); const was = says(); HAS.rows = [row('n', NEW, 0)]; await everythingLooksAgain(); await settle(10);
+    if (field()) { expect(says().words).toBe(was.words); expect(field()!.value).toBe('I leave when'); return; }
+    const notice = button(en.worldAnswerKept); expect(notice, 'the words are nowhere').toBeTruthy(); await act(async () => notice.click()); await settle(4); expect(field()?.value).toBe('I leave when');
+  });
+  it('a guess they are reading stays when a reading comes', async () => {
+    HAS.rows = []; HAS.guess = { id: 'g1', body: GUESS, inspirationIds: ['kept-1'], status: 'pending' }; await mount(); await settle(20); const was = says(); expect(was.words).toContain(GUESS);
+    HAS.rows = [row('n', NEW, 0)]; await everythingLooksAgain(); expect(says().words).toBe(was.words);
   });
 });
 
