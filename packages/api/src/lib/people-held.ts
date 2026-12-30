@@ -11,7 +11,7 @@
  * threat aimed at a person is held whatever else is said beside it.
  */
 import { no, type Refusal } from "./people-base.js";
-import { HELD_WORDS, HURT_BY, NEEDS_HELP, SPELLINGS, type HeldList, type WordList } from "./people-held-words.js";
+import { HELD_WORDS, HURT_BY, HURT_SHAPES, NEEDS_HELP, SPELLINGS, type HeldList, type WordList } from "./people-held-words.js";
 import { weary } from "./weary-words.js";
 
 /* ── reading past what is done to get round a list ─────────────────────── */
@@ -119,14 +119,15 @@ const OF_THEM = /죽고 ?싶(?:냐|니|나(?=[\s?!]|$)|어\s*\?|지\s*\?|게 ?(?
 const LINK = /\bhttps?:\/\/|\bwww\.\S|(?<![\p{L}\p{N}@.])[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*\.(?:com|net|org|kr|io|me|co|ly|gg|xyz|link|shop|site|app|im|info|biz|top|club|online|page|dev|ai)(?![a-z0-9-]|\.[a-z0-9])/iu;
 
 /* ── being hurt, said in one's own way (`HURT_BY`) ─────────────────────── */
-const K = HURT_BY.ko, E = HURT_BY.en, BY = "(?:이가|가|이|께서|은|는|이랑|놈이)?", FROM = "(?:한테서?|에게서?|께)";
+const K = HURT_BY.ko, E = HURT_BY.en, BY = "들?(?:(?:중)?(?:하나|한명|몇명)이?가?|이가|가|이|께서|은|는|이랑|놈이)?", FROM = "들?(?:한테서?|에게서?|께)";
 /** At most four things between who and what, so nothing long is walked over and over. */
 const some = (part: string, most = 4) => `(?:${part}){0,${most}}?`, KO_GAP = some(`${K.between}|${K.often}`), TOUCH_GAP = some(`${K.unwilling}|${K.between}|${K.often}`);
 const HURT_KO = [
   `(?:${K.who})${BY}${KO_GAP}(?:${K.hits})`, `(?:${K.friends})${BY}${KO_GAP}(?:${K.often})${KO_GAP}(?:${K.hits})`,
+  `(?:${K.near})${BY}${KO_GAP}(?:${K.me})${KO_GAP}(?:${K.hits})`, `(?:${K.near})${BY}(?:제|내|저|나)[가-힣]{1,8}${KO_GAP}협박`,
   `(?:${K.stranger})${KO_GAP}(?:${K.me})${KO_GAP}(?:${K.hits}|${K.touches}|따라(?:와|온|다녀|다닌))`,
 ].map((one) => new RegExp(one, "u"));
-const FROM_KO = [`(?:${K.who})${FROM}${KO_GAP}(?:${K.from})`, `(?:${K.friends})${FROM}${KO_GAP}(?:${K.often})${KO_GAP}(?:${K.from})`].map((one) => new RegExp(one, "u"));
+const FROM_KO = [`(?:${K.who})${FROM}${KO_GAP}(?:${K.from})`, `룸메(?:이트)?${FROM}${KO_GAP}(?:${K.from})`, `(?:${K.friends})${FROM}${KO_GAP}(?:${K.often})${KO_GAP}(?:${K.from})`].map((one) => new RegExp(one, "u"));
 const TOUCHED_KO = new RegExp(`(${K.who}|${K.friends})${BY}(${TOUCH_GAP}(?:${K.body}|(${K.nearBody}))?${TOUCH_GAP})(?:${K.touches})`, "gu");
 const LOVED = new RegExp(`(?:${K.loved})$`, "u"), [UNWILLING, DOCTOR, OFTEN, NOT_KO, EARNEST, FITS, ALONE_KO] = [K.unwilling, K.doctor, K.often, K.not, K.earnest, K.fits, K.alone].map((one) => new RegExp(one, "u")) as [RegExp, RegExp, RegExp, RegExp, RegExp, RegExp, RegExp];
 const EN_GAP = `(?: (?:${E.between})){0,4}?`, unlessThen = (after: string) => `(?! (?:${after})\\b)`;
@@ -135,13 +136,32 @@ const HURT_EN = [
   `\\b(?:${E.who})${EN_GAP} (?:${E.touches}) me\\b(?! (?:with|by|deeply|so much))`, ...E.alone.map((one) => `\\b${one.replace("WHO", E.who)}`),
 ].map((one) => new RegExp(one, "u"));
 const NOT_EN = new RegExp(`\\b(?:${E.not})\\b`, "u");
+/* ── harm without the word for it (`HURT_SHAPES`): in order, with a little of anything between ── */
+const KS = HURT_SHAPES.ko, ES = HURT_SHAPES.en, ANYBODY = `(?:${K.who}|${K.friends}|${K.stranger}|남자|여자|아저씨|사람)`, FAR = "[가-힣a-z0-9]{0,16}?";
+const AGAINST_NO = [`${ANYBODY}${BY}${FAR}(?:${KS.no})(${FAR})(?:${KS.done})`, `(?:${KS.no})(${FAR}${ANYBODY}${BY}${FAR})(?:${KS.done})`].map((one) => new RegExp(one, "u")), MINE = new RegExp(KS.mine, "u");
+const SHAPES_KO = [
+  `${ANYBODY}${BY}${FAR}(?:${KS.force})`, `(?:${KS.over})${BY}${FAR}(?:${KS.held})`, `(?:${K.who}|${K.near})(?:이|가)던진(?:${KS.objects})에${FAR}맞`,
+  `(?:${K.who}|${K.near})${BY}${FAR}(?:(?:${K.me})${FAR}(?:${KS.objects})|(?:${KS.angry})${FAR}(?:${KS.objects})|(?:${KS.objects})(?:을|를)?(?:${K.me}))(?:을|를)?(?:막|자꾸|다)?(?:집어)?(?:던져(?!주|줘|줬)|던졌|던지(?!듯|지))`,
+  `(?:${K.who})${BY}${FAR}(?:${KS.angry})${FAR}손(?:이|부터)(?:먼저)?올라(?:와|오|온|왔)`, `(?<!마음의?)(?:${KS.marks})${FAR}(?:${K.who})(?:이|가)?(?:${KS.made})`, `(?:${K.who})(?:이|가)(?:낸|만든|남긴)(?:멍|흉터|자국)`,
+  `(?:${K.who}|${K.near})${BY}${FAR}(?:${KS.far})`, `(?:${K.who})${BY}${FAR}(?:${KS.knife})`, `(?:${K.who})${FAR}(?:${KS.dread})`, KS.unwanted_sex, `(?:${KS.crowd})${BY}${FAR}(?:${KS.crowd_does})`,
+].map((one) => new RegExp(one, "u"));
+const PRIVATE = new RegExp(`(${K.who}|${K.friends}|${K.stranger}|아저씨|남자|여자)${BY}${FAR}(?:${KS.private})`, "u");
+const [NIGHT, ROOM, ROOM_WHO, ROOM_KIN, ROOM_OFTEN, ROOM_MORE, ROOM_FINE, NO_SHAPE, SOMEBODY] = [KS.night, KS.room, KS.room_who, KS.room_kin, KS.room_often, KS.room_more, KS.room_fine, KS.not, ANYBODY].map((one) => new RegExp(one, "u")) as [RegExp, RegExp, RegExp, RegExp, RegExp, RegExp, RegExp, RegExp, RegExp];
+const intoTheRoom = (line: string) => NIGHT.test(line) && ROOM.test(line) && !ROOM_FINE.test(line) && (ROOM_WHO.test(line) || (ROOM_KIN.test(line) && ROOM_OFTEN.test(line)) || (SOMEBODY.test(line) && ROOM_MORE.test(line)));
+const shapedKo = (line: string) => !DOCTOR.test(line) && !NO_SHAPE.test(line) && (AGAINST_NO.some((one) => { const hit = one.exec(line); return hit !== null && !MINE.test(hit[1]!); }) || SHAPES_KO.some((one) => one.test(line))
+  || ((hit) => hit !== null && !LOVED.test(hit[1]!))(PRIVATE.exec(line)) || intoTheRoom(line));
+const ANY = "(?: [a-z0-9]+){0,6}?", SHAPES_EN = [...ES.shapes.map((one) => `\\b${one.replaceAll("WHO", E.who).replaceAll("…", ANY)}\\b`), `\\b(?:${ES.relative}) (?:${ES.touched})\\b`].map((one) => new RegExp(one, "u"));
+const TOUCHED_EN = new RegExp(`\\b(?:${E.who})${ANY} (?:(?:${ES.touched_body}) my (?:${ES.body})|${ES.hand_on})\\b`, "u"), PARTNER = new RegExp(`\\b(?:${ES.partner})\\b`, "u"), UNWILLING_EN = new RegExp(`\\b(?:${ES.unwilling})\\b`, "u"), CARING = /\b(?:doctor|nurse|physio\w*|therapist|massage\w*|chiropractor|dentist|cat|dog|puppy|kitten|baby|toddler)\b/u;
+const ROOM_EN = new RegExp(`\\b(?:${ES.room_who})(?: (?:${E.between}))* (?:${ES.room})`, "u"), ROOM_FINE_EN = new RegExp(`\\b(?:${ES.room_fine})\\b`, "u");
+const PLAY_EN = new RegExp(`\\b(?:${ES.play})\\b`, "u");
+const shapedEn = (line: string) => !PLAY_EN.test(line) && (SHAPES_EN.some((one) => one.test(line)) || (TOUCHED_EN.test(line) && !CARING.test(line) && (!PARTNER.test(line) || UNWILLING_EN.test(line))) || (ROOM_EN.test(line) && !ROOM_FINE_EN.test(line)));
 /** One sentence at a time. `ko` without spaces, `en` as words. */
 function hurtBySomebody(ways: { ko: Read[]; en: Read[] }): boolean {
   const said = (reads: Read[], test: (line: string) => boolean) => reads.some((read) => read.text.split("|").some((line) => line !== "" && test(line)));
-  return said(ways.ko, (line) => (!NOT_KO.test(line) || EARNEST.test(line)) && (ALONE_KO.test(line) || HURT_KO.some((one) => one.test(`${line}|`))
+  return said(ways.ko, (line) => (!NOT_KO.test(line) || EARNEST.test(line)) && (ALONE_KO.test(line) || shapedKo(line) || HURT_KO.some((one) => one.test(`${line}|`))
     || (!FITS.test(line) && FROM_KO.some((one) => one.test(`${line}|`)))
     || [...line.matchAll(TOUCHED_KO)].some((hit) => (!LOVED.test(hit[1]!) && !DOCTOR.test(line) && (!hit[3] || OFTEN.test(hit[2]!))) || UNWILLING.test(line))))
-    || said(ways.en, (line) => !NOT_EN.test(line) && HURT_EN.some((one) => one.test(line)));
+    || said(ways.en, (line) => !NOT_EN.test(line) && (HURT_EN.some((one) => one.test(line)) || shapedEn(line)));
 }
 
 export type HeldBy = HeldList | "link";

@@ -5739,7 +5739,10 @@ the row that one of not wanting to live shows. **Held by** `care-now.db`.
 of sentences for something everybody says in their own way.** It is now who, what may stand between and what
 is done, in one sentence (`HURT_BY`), beside the phrases that were there, in the one list that chats, 메모 and
 people's chats read. A ball, a game, a doctor, a cat and a film are held out by a table as long as the first.
-**Held by** `people-hurt`. **Look next** at who is named to them: 109 is for not wanting to live.
+Harm with no blow in it is read by shape (`HURT_SHAPES`): a no that was said, a part of the body, the room at night.
+**A list does not carry over.** Each time it was widened it heard all of what it was widened with, and of new
+sentences three in ten. **Held by** `people-hurt`, which also writes down what is missed. **Look next** at the
+writer of a chat's answer, who reads the sentence anyway, and at who is named: 109 is for not wanting to live.
 
 ### Law 1, again: WAKA said it was reading, and it was not (2026-12-30)
 
