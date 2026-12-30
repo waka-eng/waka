@@ -209,7 +209,9 @@ own, write it down.
 | They want to leave the program and keep WAKA | 설정 → **프로그램** → **사람들** (top right) → **프로그램 나가기**, then **나가고 내 메모는 비공개로**. Their saves stay theirs. |
 | The program's page is opened with no network | The talk and its field are there and what they write waits. What others made public comes in when the network is back. |
 | "화면을 일부 불러오지 못했어요." | With no network: wait, it opens by itself when it is back. With one: **다시 시도**. |
-| "지금은 정리할 수 없어요. 조금 뒤에 다시 눌러 주세요." | No network, or the writer did not answer. Press again in a few minutes. Twice in a row: write "no line". |
+| "이번에는 딱 맞는 한 문장을 못 찾았어요." | It read their week and had no good sentence. Nothing is broken. Press again later, after they save more. Twice in a row: write "no line". |
+| "아직 정리하고 있어요. 다 되면 여기에 보여 줄게요." | It is still being written and will come by itself. Go on with the day. |
+| "지금은 정리할 수 없어요. 조금 뒤에 다시 눌러 주세요." | No network. Press again when it is back. |
 | "지금은 새로 만날 사람이 없어요." (console) | True, not a fault: nobody has made public something a second person shares. |
 | "지금은 새 계정을 더 만들 수 없어요." | The hour's limit on new accounts. Call the operator; do not retry with another address. |
 | WAKA's home opens instead of the console | Your address is not on the admin list. Call the operator. |

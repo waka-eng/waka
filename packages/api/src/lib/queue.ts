@@ -202,7 +202,7 @@ import { hearPassage, sayInKorean } from './talk-passage.js';
 import { quoteMarks, talkStore, TalkSoundUnavailableError } from './talk-recordings.js';
 import { koreanForQuotes } from './talk-transcript.js';
 import { tonightDue, writeTonightLine } from './tonight-line.js';
-import { writeWeekReading } from './week-reading.js';
+import { weekReadingJobKey, writeWeekReading } from './week-reading.js';
 import { writePodSteps } from './pod-steps.js';
 import { writeSaveReaction } from './save-reactions.js';
 import { lookForAskedAnswer, writeAskedAnswer } from './asked-before.js';
@@ -865,7 +865,7 @@ function upsertProfileHunch(profileId: string, transaction?: Pick<ReturnType<typ
 export async function enqueueWeekReading(profileId: string, groupId: string,
   transaction?: Pick<ReturnType<typeof getDb>, "execute">): Promise<EnqueueResult> {
   return enqueueKeyedJob({ profileId, type: "write_week_reading", payload: { groupId },
-    idempotencyKey: `write_week_reading:${profileId}:${groupId}`, maxAttempts: 1 }, transaction);
+    idempotencyKey: weekReadingJobKey(profileId, groupId), maxAttempts: 1 }, transaction);
 }
 
 /** The pods' steps (plan F5), asked by the organizer: one job per cohort;

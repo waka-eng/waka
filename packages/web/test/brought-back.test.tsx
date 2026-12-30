@@ -19,13 +19,13 @@ import { apiMockFrom, dataMockFrom, mountWorld, VIEWER_ID, type MountedWorld } f
 
 const WISH = '우리 동네에도 이런 저녁이 있으면 좋겠다', PAPER = '밤새 종이로 앱 화면을 그렸다', FIRST = '못 만든 첫 작품을 보여 주는 쪽이 부러웠네요.';
 const item = (id: string, words: string) => ({ id, words, savedAt: '2027-01-28T12:00:00.000Z', answer: null });
-const SERVER = vi.hoisted(() => ({ week: null as unknown, asks: 0, back: null as unknown, said: [] as unknown[], shown: [] as unknown[], fails: false }));
+const SERVER = vi.hoisted(() => ({ week: null as unknown, asks: 0, writing: true, back: null as unknown, said: [] as unknown[], shown: [] as unknown[], fails: false }));
 vi.mock('../src/lib/api/brought-back', async original => ({ ...await original<typeof import('../src/lib/api/brought-back')>(),
   fetchBroughtBack: async () => SERVER.back,
   reportBroughtShown: async (kind: string, id: string) => { SERVER.shown.push([kind, id]); },
   answerBroughtBack: async (kind: string, id: string, answer: string | null) => { if (SERVER.fails) throw new Error('offline'); SERVER.said.push([kind, id, answer]); } }));
 vi.mock('../src/lib/api/cohorts', async original => ({ ...await original<typeof import('../src/lib/api/cohorts')>(),
-  askWeekReading: async () => { SERVER.asks += 1; return { outcome: 'asked', reading: null }; }, readWeekReading: async () => SERVER.week,
+  askWeekReading: async () => { SERVER.asks += 1; return { outcome: 'asked', reading: null }; }, readAskedWeek: async () => ({ reading: SERVER.week, writing: SERVER.writing }),
   answerWeekReading: async (_: string, id: string, verdict: string, novelty: string | null) => { SERVER.said.push(['week', id, verdict, novelty]); return { ...SERVER.week as object, verdict, novelty }; } }));
 const facts = { inspirations: Array.from({ length: 4 }, (_, i) => ({ id: `source-${i}`, text: `Synthetic source ${i}`, daysAgo: i })) };
 vi.mock('../src/lib/api', async original => ({ ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(facts) }));
@@ -124,6 +124,14 @@ describe('the week, the first day back', () => {
     expect(SERVER.asks).toBe(0);
     await press('read'); expect(SERVER.asks).toBe(1); expect(under().querySelector('.jar-pick-wait')).not.toBeNull();
     SERVER.week = READ; await wait(3_100); expect(bubble()?.textContent).toContain(READ.body);
+  });
+  it('one that ended with nothing to say is said at once; one still being written is not refused, and comes', async () => {
+    await open({ kind: 'week', groupId: 'g', items: [], reading: null });
+    await press('read'); await wait(63_000);
+    expect(bubble()?.textContent).toBe('아직 정리하고 있어요. 다 되면 여기에 보여 줄게요.');
+    SERVER.writing = false; await wait(5_000);
+    expect(bubble()?.textContent).toBe('이번에는 딱 맞는 한 문장을 못 찾았어요.');
+    expect(under().querySelector('.jar-pick-wait')).toBeNull();
   });
   it('no thanks: it goes and asks nothing', async () => {
     await open({ kind: 'week', groupId: 'g', items: [], reading: null });

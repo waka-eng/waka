@@ -18,7 +18,7 @@
  * expectations are replaced here; what the last save became is home's own
  * after-save answer and is held by home's tests.
  *
- * WHAT THIS MOCKS, AND WHY (gate G6). HTTP only: `readWeekReading`,
+ * WHAT THIS MOCKS, AND WHY (gate G6). HTTP only: `readAskedWeek`,
  * `readWeekOffer`, `askWeekReading`, `answerWeekReading`, `readTonightLine`,
  * and `answerTonightLine` in `lib/api/cohorts` (a small in-memory server).
  * The creature and the bubble are the real ones. Words mix Korean and
@@ -29,14 +29,14 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 type Reading = { id: string; body: string; writtenAt: string; saves: Array<{ id: string; text: string }>; verdict: string | null; novelty: string | null; newer: boolean };
-const server = vi.hoisted(() => ({ reading: null as Reading | null, tonight: null as (Omit<Reading, 'writtenAt' | 'newer'> & { evening: string }) | null, outcome: 'asked', queued: false, enough: true, offers: 0, readHold: null as null | Promise<void>, asks: 0, down: null as null | Error, answers: [] as Array<[string, string, string | null]> }));
+const server = vi.hoisted(() => ({ reading: null as Reading | null, tonight: null as (Omit<Reading, 'writtenAt' | 'newer'> & { evening: string }) | null, outcome: 'asked', queued: false, writing: undefined as undefined | boolean, enough: true, offers: 0, readHold: null as null | Promise<void>, asks: 0, down: null as null | Error, answers: [] as Array<[string, string, string | null]> }));
 const written = (): Reading => ({ id: 'w-1', body: '이번 주 저장은 당도계와 yield forecast 쪽으로 돌아와요', writtenAt: '2027-01-25T12:00:00Z',
   saves: [{ id: 's-1', text: '밭마다 센서를 달아 당도계 숫자를 모으고 싶다', talk: '작은 팀 small teams' }, { id: 's-2', text: 'a yield forecast must be simple enough for a farmer', talk: null }],
   verdict: null, novelty: null, newer: false });
 vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
   ...await importOriginal<typeof import('../src/lib/api/cohorts')>(),
   /* The queue's job: the reading lands on the first read after the ask. */
-  readWeekReading: async () => { if (server.readHold) await server.readHold; if (server.queued) { server.queued = false; server.reading = written(); } return server.reading; },
+  readAskedWeek: async () => { if (server.readHold) await server.readHold; if (server.queued) { server.queued = false; server.reading = written(); } return { reading: server.reading, writing: server.writing }; },
   askWeekReading: async () => {
     server.asks += 1;
     if (server.outcome === 'offline') throw new TypeError('Failed to fetch');
@@ -65,7 +65,7 @@ const scope = { accountId: 'account-a', profileId: 'profile-a' };
 let host: HTMLDivElement, root: Root;
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  localStorage.clear(); server.down = null; server.reading = null; server.tonight = null; server.outcome = 'asked'; server.queued = false; server.enough = true; server.asks = 0; server.answers = []; server.offers = 0; server.readHold = null;
+  localStorage.clear(); server.down = null; server.reading = null; server.tonight = null; server.outcome = 'asked'; server.queued = false; server.writing = undefined; server.enough = true; server.asks = 0; server.answers = []; server.offers = 0; server.readHold = null;
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
@@ -245,7 +245,27 @@ it('a reading that took longer than the minute comes by itself; one never asked 
     expect(host.querySelector('[data-reading-wait]')?.textContent).toBe('지금은 정리할 수 없어요. 조금 뒤에 다시 눌러 주세요.');
     server.reading = written(); await tick(30_000); expect(line(), 'it was not asked for').toBeUndefined();
     server.reading = null; server.outcome = 'asked'; await press('read-week'); server.queued = false;
-    await tick(62_000); expect(host.querySelector('[data-reading-wait]')).not.toBeNull();
+    /* REPLACES "지금은 정리할 수 없어요" for one still being written (January 10 walked, 2026-12-30). */
+    await tick(62_000); expect(host.querySelector('[data-reading-wait]')?.textContent).toBe('아직 정리하고 있어요. 다 되면 여기에 보여 줄게요.');
+    expect(host.querySelector('[data-act="read-week"]'), 'asked already').toBeNull();
     server.reading = written(); await tick(70_000); expect(line()).toContain('이번 주 저장은');
   } finally { vi.useRealTimers(); }
 });
+
+/* January 10 walked (2026-12-30): the writer had ended after two seconds, and the page said "cannot" a minute later. */
+it('a writer that ended with nothing to say is heard at the next look, in one sentence, and can be asked again', async () => {
+  await open(); await press('read-week'); server.queued = false; server.writing = true;
+  await wait(3_100); await settle();
+  expect(host.querySelector('[data-reading-now]'), 'still being written').not.toBeNull();
+  server.writing = false; await wait(3_100); await settle();
+  expect(host.querySelector('[data-reading-now]')).toBeNull();
+  expect(host.querySelector('[data-reading-wait]')?.textContent).toBe('이번에는 딱 맞는 한 문장을 못 찾았어요.');
+  expect(host.querySelector('[data-act="read-week"]')).not.toBeNull();
+}, 15_000);
+
+it('one they asked for before they left the page is still on its way when they come back', async () => {
+  server.writing = true; await open();
+  expect(host.querySelector('[data-reading-wait]')?.textContent).toBe('아직 정리하고 있어요. 다 되면 여기에 보여 줄게요.');
+  server.writing = false; server.reading = written(); await wait(4_100); await settle();
+  expect(line()).toContain('이번 주 저장은');
+}, 15_000);

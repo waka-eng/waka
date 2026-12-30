@@ -1088,6 +1088,8 @@
   "backWeekAgain": "새로 저장한 것까지 다시 정리하기",
   "backWeekTooFew": "저장한 게 조금 모이면 이번 주를 한 문장으로 정리해 줄게요.",
   "backWeekLater": "지금은 정리할 수 없어요. 조금 뒤에 다시 눌러 주세요.",
+  "backWeekNothing": "이번에는 딱 맞는 한 문장을 못 찾았어요.",
+  "backWeekStill": "아직 정리하고 있어요. 다 되면 여기에 보여 줄게요.",
   "backPartly": "어느 정도는요",
   "backNotMe": "나랑은 달라요",
   "backKnew": "알던 거예요",

@@ -1088,6 +1088,8 @@
   "backWeekAgain": "Read it again with my new inspirations",
   "backWeekTooFew": "Once you have saved a few things, I can read your week in one sentence.",
   "backWeekLater": "WAKA can't read your week right now. Try again soon.",
+  "backWeekNothing": "I couldn't find the right sentence this time.",
+  "backWeekStill": "Still reading your week. It will show here when it's ready.",
   "backPartly": "Partly",
   "backNotMe": "Not me",
   "backKnew": "I knew this",

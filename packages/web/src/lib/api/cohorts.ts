@@ -312,6 +312,11 @@ export function readWeekReading(groupId: string, signal?: AbortSignal): Promise<
   return getJson<{ reading: ApiWeekReading | null }>(apiPath(`/groups/${encodeURIComponent(groupId)}/week-reading`), "Could not read the week", signal).then((r) => r.reading);
 }
 
+/** The same, looked for after asking: `writing` is whether the one asked for is still being written. */
+export function readAskedWeek(groupId: string, signal?: AbortSignal): Promise<{ reading: ApiWeekReading | null; writing?: boolean }> {
+  return getJson(apiPath(`/groups/${encodeURIComponent(groupId)}/week-reading`), "Could not read the week", signal);
+}
+
 /** Whether there are saves enough to read a week from: asked before the page offers to. */
 export function readWeekOffer(groupId: string, signal?: AbortSignal): Promise<boolean> {
   return getJson<{ offered: boolean }>(apiPath(`/groups/${encodeURIComponent(groupId)}/week-reading/offer`), "Could not read the week", signal).then((r) => r.offered);
