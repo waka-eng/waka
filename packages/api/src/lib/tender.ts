@@ -23,7 +23,7 @@
  * choice, nothing changes.
  *
  * A YES DELETES NOTHING THEY TYPED OR PRESSED (2026-12-29). What WAKA wrote from
- * it and nobody answered goes; a guess they answered, what they said is closer, a
+ * it and nobody answered goes; a guess they answered or began a chat on, what they said is closer, a
  * verdict stay, keep every refusal working (`said-no.ts`), and are brought up by no
  * reader (`noneTender`, `groundNotTender`) while it is a yes; what a no brings back at once is in
  * `docs/generation.md`. A talk they began on it stays theirs to go on with. No

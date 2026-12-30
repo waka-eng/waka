@@ -2404,7 +2404,8 @@ not only one that turned. The writers are named in `tender-yes-and-no.db.test.ts
 on a week, an evening or a step, a principle they said yes or no to: all stay, every refusal keeps
 working (`said-no.ts`), and no reader brings one up or hands it to a writer while the judgement is yes.
 A chat already begun on a line, a guess or a pattern keeps the words it began with and opens on them,
-yes or no: they chose that talk. A run already writing finds its material changed and does not publish.
+yes or no: they chose that talk. A guess is kept for it even if they never answered it (migration
+`their_talk_stays`), and said nowhere else while it is a yes. A run already writing finds its material changed and does not publish.
 
 **What a no brings back.** With words of its own, a yes is taken back only after they are edited, and
 then little returns at once: a guess and a line after a save were about the old words and went with

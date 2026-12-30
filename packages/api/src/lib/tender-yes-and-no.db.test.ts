@@ -405,4 +405,27 @@ describe('what they felt at a thought keeps nothing of it on home', () => {
     const edited = !guess && [talk.source, ...talk.supports].some(row => row.id === chair);
     expect(await opens()).toMatchObject(edited ? { available: false } : WORDS);
   });
+
+  it('a guess they neither answered nor felt anything at is kept for the chat they began on it, and said nowhere; one without a chat goes', async () => {
+    const p = await person(), chair = await save(p, 'his chair by the window', 9), kettle = await save(p, 'two cups by the kettle', 8), other = await person(), theirChair = await save(other, 'a stool');
+    const guess = async (who: string, body: string, on: string[], status = 'pending') => (await t.sql`INSERT INTO hunches(profile_id,body,inspiration_ids,status) VALUES (${who},${body},${on},${status}) RETURNING id`)[0]!.id as string;
+    const talked = await guess(p, GUESS, [kettle, chair]), alone = await guess(p, 'Nobody opened this one', [chair, kettle], 'replaced'), left = await guess(p, 'They deleted that chat', [chair, kettle], 'replaced');
+    const talk = async (id: string, body: string, gone = false) => {
+      const made = await prepareConversationOpening(t.db as never, p, { locale: 'en-US', text: body, source: { kind: 'inspiration', id: body === GUESS ? kettle : chair, hunch: id } } as never);
+      expect(made).not.toBeNull();
+      await t.sql`INSERT INTO conversations(id,profile_id,subject_hash,opening,deleted_at) VALUES (${randomUUID()},${p},${openingSubjectHash('hunch', '', body)},${JSON.stringify(made)}::text::jsonb,${gone ? new Date().toISOString() : null})`;
+      return made;
+    };
+    const opening = await talk(talked, GUESS);
+    await talk(left, 'They deleted that chat', true);
+    /* Somebody else's chat that names it holds nothing of this person's. */
+    await t.sql`INSERT INTO conversations(id,profile_id,opening) VALUES (${randomUUID()},${other},${JSON.stringify({ version: 1, locale: 'en-US', hash: 'x', kind: 'source', why: false, source: { kind: 'inspiration', id: theirChair, hash: 'x' }, supports: [], hunch: { id: alone, hash: 'x' } })}::text::jsonb)`;
+    expect((await readCurrentHunch(t.db as never, p))?.body).toBe(GUESS);
+    await judge(p, chair, true);
+    expect((await t.sql`SELECT id FROM hunches WHERE profile_id=${p}`).map(row => row.id)).toEqual([talked]);
+    expect(await resolveConversationOpening(t.db as never, p, opening)).toMatchObject({ available: true, ask: GUESS });
+    expect(await readCurrentHunch(t.db as never, p)).toBeNull();
+    expect(JSON.stringify(await loadHunchInput(t.db as never, p))).not.toContain(GUESS);
+    expect(await prepareConversationOpening(t.db as never, p, { locale: 'en-US', text: GUESS, source: { kind: 'inspiration', id: kettle, hunch: talked } } as never)).toBeNull();
+  });
 });
