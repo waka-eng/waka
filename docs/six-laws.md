@@ -5159,6 +5159,13 @@ being alive were met as any short message is: with a thought to argue with, or a
 Held by `weary-words.test`, `save-reactions.db`, `inspirations-pair.db`, `automatic-support.db`,
 `conversation-replies.db`. **Look next** at lines already standing on home when such words are saved.
 
+**And after a save (2026-12-29).** "Saved" alone over "죽고 싶어" was quiet and also left them with nothing.
+Under it there is now one row, and behind the row a page with two calls and what each is for.
+**It is somewhere to go, never something that comes:** no popup, no question about them, one press to leave,
+and nowhere is it written that it was shown. Only where the words are plain; where they may mean the exam it is
+only "Saved". Two others were drawn and lost: one number large (it shouted, and hid the other), and the calls in
+WAKA's bubble (no room to say which is for what). In English no number is guessed. Held by `kept-bubble`.
+
 ### Law 1, and the picture with their own words (2026-12-29)
 
 The founder: "when taking capture to share boradly, i want to help user 꾸며 their image to insert
@@ -5330,6 +5337,19 @@ person who reported them. **One rule, one place** (`people_apart` in the databas
 `people-apart.test` finds every place that puts one person before another and fails for one that
 does not ask. An organizer who tries to seat two such people reads the reason anybody would.
 
+**And after it, home went on (2026-12-29).** Somebody wrote of not wanting to go on, to WAKA or in
+a save, and home asked for screenshots, offered "오늘 할 것 하나 고르기" and played "내 얘기 같아요?". That day
+and the next it asks for nothing: a thought may stand with nothing under it, and WAKA says that it is here.
+Only the server says that it is so, never why, and it stores nothing (`still-days`). **And only where it
+was said plainly, by them, here**: a novel about why people live and a job somebody is tired of had
+quieted home too, and so had an old talk opened again. **Look next** wherever one word of theirs, read by
+a list, changes what a whole surface does: whose word, how sure, how long ago, and how they get out. In that talk no
+"저장" stands beside their words. And the other way round, dough is not a death: "반죽은", "호박죽은",
+"폭죽은" are read as what they are, and what could be either ("반죽은 듯이") stays pain.
+Whatever a talk is opened from (a thought, shown alone or not, a principle, a guess, a sentence about a
+save) is asked whether such a save is behind it, also one nobody who writes is handed, and then the talk
+starts by hearing it (`wearyBehind`); behind a thing they count as they do for home, theirs and of these two days. A new chat brings no thought those two days: it is empty, WAKA is there.
+
 ### Law 1, again: what they pressed is what opens (2026-12-29)
 
 A question pressed under what WAKA said of an inspiration sometimes opened an empty chat. The chat had been
@@ -5456,6 +5476,9 @@ it isn't", and the talk heard "job" and gave tasks again. A named word is not an
 take it for is theirs, and where a sentence turns, what comes after decides (`namesTheThing`). Not sure is
 not answered, so the talk stays careful. **Look next** wherever a word is looked for in what somebody
 wrote: who says it, and does the sentence turn after it.
+
+The same day: home, still for two days, could open on "오늘 저녁 8시에 알람 하나만 맞춰요.", which Korean writes as
+a statement. On those days a line that gives them something to do stands aside (`tellsToDo`).
 
 ## How to use this
 

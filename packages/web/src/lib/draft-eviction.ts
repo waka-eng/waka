@@ -125,6 +125,8 @@ export const ON_THIS_DEVICE: Readonly<Record<string, 'goes' | 'unsent stays' | '
   'groupingsAsked:': 'stays',
   /* Shared into WAKA and not saved yet: words nobody submitted (`shares-waiting`). */
   sharedIn: 'goes',
+  /* That home may ask (`still-days`): asked anew by whoever signs in. */
+  'still:no': 'goes',
   weekOutbox: 'stays', cohortPresses: 'stays', cohortPlacements: 'stays', cohortChoices: 'stays',
   'pendingSave:': 'stays', 'unrecoveredSave:': 'stays', archiveClips: 'stays',
   /* Ids, times and yes-or-no marks. */

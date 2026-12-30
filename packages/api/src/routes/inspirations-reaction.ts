@@ -54,7 +54,8 @@
  * saves it connected with and these, so a save is never only its own words
  * (journeys audit, item 7, 2026-12-06).
  */
-import { weary } from "../lib/weary-words.js";
+import { ownWordsIn } from "../lib/save-material.js";
+import { hurtJustNow, wearyAmong } from "../lib/weary-words.js";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Hono } from "hono";
 import { z } from "zod";
@@ -222,7 +223,8 @@ export function registerReactionRoutes(routes: Hono<AuthEnv>, getDatabase: typeo
     /* Out of memory: nothing is looked for, and nothing is said. */
     if (save.excluded && !reaction) return c.json({ phase: "none" as const }, 200);
     /* Nothing is looked for over words like these, and nothing clever is said of them (`weary-words.ts`): it is saved, and that is all. */
-    if (weary(save.text)) return c.json({ phase: "none" as const }, 200);
+    const own = [save.text ?? "", ...await ownWordsIn(db, target.profileId, id)], tired = wearyAmong(own);
+    if (tired) return c.json({ phase: "none" as const, still: true as const, ...(tired === "plain" ? { help: own.some(hurtJustNow) ? "now" as const : "any" as const } : {}) }, 200);
     if (reaction) {
       const [moment, alone, next] = await together(() => readSaveMoment(db, target.profileId, id, reaction),
         () => standingThought(db, target.profileId, id, reaction), () => readReactionAsks(db, target.profileId, id, reaction.line));
