@@ -155,6 +155,8 @@ export function createAdminCohortRoutes(deps: AdminCohortRouteDependencies = {})
       people: 0,
       seated: true,
       runs: true,
+      createdAt: created.createdAt.toISOString(),
+      drafts: 0,
       talks: [],
     };
     return c.json({ cohort }, 201);

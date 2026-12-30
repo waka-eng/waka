@@ -107,6 +107,8 @@ export interface AdminDailyPoint {
   savedInspirations: AnalyticsCount;
 }
 
+export interface AdminWeeklyPoint extends Omit<AdminDailyPoint, 'day'> { from: string; to: string }
+
 export interface AdminPeopleSection {
   totalAccounts: AnalyticsCount;
   newAccounts: { yesterday: AnalyticsCount; earlier: AnalyticsCount; week: AnalyticsCount };
@@ -125,6 +127,8 @@ export interface AdminPeopleSection {
     startedYesterday: AnalyticsCount;
   };
   daily: AdminDailyPoint[];
+  /** Twelve whole weeks, the last one the week the cards show. */
+  weekly: AdminWeeklyPoint[];
 }
 
 export interface AdminMemorySection {
@@ -339,6 +343,7 @@ export function suppressPeopleCounts(raw: {
     newAccounts: number;
     savedInspirations: number;
   }>;
+  weekly?: ReadonlyArray<{ from: string; to: string; activeUsers: number; tookPart: number; newAccounts: number; savedInspirations: number }>;
 }): AdminPeopleSection {
   const weekRaw = raw.newYesterday + raw.newEarlier;
   const totalRaw = raw.totalAccounts ?? Math.max(weekRaw, raw.activeMonth ?? raw.activeWeek);
@@ -381,6 +386,7 @@ export function suppressPeopleCounts(raw: {
       newAccounts: point.newAccounts,
       savedInspirations: point.savedInspirations,
     })),
+    weekly: (raw.weekly ?? []).map((week) => ({ ...week, activeUsers: recorded(week.to) ? week.activeUsers : null })),
   };
 }
 
@@ -718,6 +724,24 @@ async function readRunningSection(
   };
 }
 
+/** What somebody leaves behind by using WAKA: when, and whose. */
+const whatTheyDid = sql`
+        SELECT i.profile_id, i.created_at AS at FROM inspirations i
+        WHERE i.source = 'app' AND (i.arrived_via IS NULL OR i.arrived_via <> 'import')
+        UNION ALL
+        SELECT m.profile_id, m.created_at FROM conversation_messages m WHERE m.role = 'user'
+        UNION ALL
+        SELECT r.profile_id, r.created_at FROM reflections r WHERE NOT r.skipped AND btrim(coalesce(r.answer, '')) <> ''
+        UNION ALL
+        SELECT f.profile_id, f.created_at FROM feedback f
+        UNION ALL
+        SELECT w.profile_id, w.answered_at FROM week_readings w WHERE w.verdict IS NOT NULL
+        UNION ALL
+        SELECT t.profile_id, t.answered_at FROM tonight_lines t WHERE t.verdict IS NOT NULL`;
+
+/** How many weeks the longer trend goes back; the last one is the week the cards show. */
+const TREND_WEEKS = 12;
+
 async function readPeopleSection(
   { ask }: Asker,
   opts: { bounds: SeoulDayBounds; adminEmails: readonly string[] },
@@ -791,20 +815,7 @@ async function readPeopleSection(
         SELECT DISTINCT account_id FROM month_days WHERE day < ${fromDay}::date
       ),
       -- what somebody left behind by using WAKA: a save, their words to WAKA, an answer
-      acts AS (
-        SELECT i.profile_id, i.created_at AS at FROM inspirations i
-        WHERE i.source = 'app' AND (i.arrived_via IS NULL OR i.arrived_via <> 'import')
-        UNION ALL
-        SELECT m.profile_id, m.created_at FROM conversation_messages m WHERE m.role = 'user'
-        UNION ALL
-        SELECT r.profile_id, r.created_at FROM reflections r WHERE NOT r.skipped AND btrim(coalesce(r.answer, '')) <> ''
-        UNION ALL
-        SELECT f.profile_id, f.created_at FROM feedback f
-        UNION ALL
-        SELECT w.profile_id, w.answered_at FROM week_readings w WHERE w.verdict IS NOT NULL
-        UNION ALL
-        SELECT t.profile_id, t.answered_at FROM tonight_lines t WHERE t.verdict IS NOT NULL
-      ),
+      acts AS (${whatTheyDid}),
       took AS (
         SELECT DISTINCT e.account_id, (a.at AT TIME ZONE 'Asia/Seoul')::date AS day
         FROM acts a
@@ -860,6 +871,41 @@ async function readPeopleSection(
         AND i.created_at >= ${weekStart.toISOString()}::timestamptz
         AND i.created_at < ${todayStart.toISOString()}::timestamptz
       GROUP BY (i.created_at AT TIME ZONE 'Asia/Seoul')::date
+    `),
+  );
+  const trendFrom = new Date(todayStart.getTime() - TREND_WEEKS * 7 * DAY_MS).toISOString();
+  const weeklyRows = rowsOf<{ from_day: string; to_day: string; active: number; took: number; joined: number; saves: number }>(
+    await ask('weekly', sql`
+      WITH eligible AS (${eligible}),
+      -- whole weeks, back from the last finished day
+      weeks AS (
+        SELECT ${toDay}::date - 7 * back - 6 AS from_day, ${toDay}::date - 7 * back AS to_day
+        FROM generate_series(0, ${TREND_WEEKS - 1}::int) AS back
+      ),
+      acts AS (${whatTheyDid}),
+      took AS (
+        SELECT DISTINCT e.account_id, (a.at AT TIME ZONE 'Asia/Seoul')::date AS day
+        FROM acts a
+        JOIN eligible e ON e.profile_id = a.profile_id
+        WHERE a.at >= ${trendFrom}::timestamptz AND a.at < ${todayStart.toISOString()}::timestamptz
+      ),
+      saved AS (
+        SELECT (i.created_at AT TIME ZONE 'Asia/Seoul')::date AS day, count(*) AS saves
+        FROM inspirations i
+        JOIN eligible e ON e.profile_id = i.profile_id
+        WHERE i.source = 'app' AND (i.arrived_via IS NULL OR i.arrived_via <> 'import')
+          AND i.created_at >= ${trendFrom}::timestamptz AND i.created_at < ${todayStart.toISOString()}::timestamptz
+        GROUP BY 1
+      )
+      SELECT to_char(w.from_day, 'YYYY-MM-DD') AS from_day, to_char(w.to_day, 'YYYY-MM-DD') AS to_day,
+        (SELECT count(DISTINCT aad.account_id)::int FROM account_activity_days aad
+          JOIN eligible e ON e.account_id = aad.account_id WHERE aad.day BETWEEN w.from_day AND w.to_day) AS active,
+        (SELECT count(DISTINCT account_id)::int FROM took WHERE day BETWEEN w.from_day AND w.to_day) AS took,
+        (SELECT count(*)::int FROM eligible e
+          WHERE (e.created_at AT TIME ZONE 'Asia/Seoul')::date BETWEEN w.from_day AND w.to_day) AS joined,
+        (SELECT coalesce(sum(saves), 0)::int FROM saved WHERE day BETWEEN w.from_day AND w.to_day) AS saves
+      FROM weeks w
+      ORDER BY w.from_day
     `),
   );
   const guestStage =
@@ -935,6 +981,14 @@ async function readPeopleSection(
       newAccounts: newByDay.get(day) ?? 0,
       tookPart: Number(activeRow?.took_days?.[day] ?? 0),
       savedInspirations: savesByDay.get(day) ?? 0,
+    })),
+    weekly: weeklyRows.map((row) => ({
+      from: row.from_day,
+      to: row.to_day,
+      activeUsers: Number(row.active ?? 0),
+      tookPart: Number(row.took ?? 0),
+      newAccounts: Number(row.joined ?? 0),
+      savedInspirations: Number(row.saves ?? 0),
     })),
   });
 }

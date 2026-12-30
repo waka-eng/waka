@@ -72,3 +72,12 @@ One PR targeting `dev` delivering a unified, Moonlight-calm `/admin` console:
   - On a phone the menu took 526px of 844 before a page said its name; it is 160 with the status line and slides sideways.
   - A program's days on its card are on the program's clock; they were on the admin's.
   - Not done: a schedule is still typed one talk at a time (four fields and a save each), and one program's link cannot be closed alone.
+- 2026-12-30 — **Numbers that can be checked** (founder: *"Improve the integrity of the data for the dashboards. have a small button to show the query that's used for each."*).
+  - Every card has a Query button: what is counted, in words, when it was counted, and the SQL that was sent. What is shown is the statement that ran; admin addresses are written as `(admin address)`, and a database test runs each one as text.
+  - **Active was a real 0 for days nobody wrote down.** `account_activity_days` began with migration 0151 and has no earlier rows, so the week, the four weeks and "returning" were too low and looked exact. Those days are now blank, the card says since when, and returning waits for four recorded weeks.
+  - Active means: opened WAKA while signed in, on that day in Seoul. Beside it now stands how many saved, chatted or answered.
+  - "Met someone" counted WAKA's introductions, so it says introduced. A third layer needs a reading with something in it. True or partly is out of those who answered.
+  - A snapshot from an older version of the dashboard was worked out again on every load, forever; it is replaced now.
+  - Twelve whole weeks, beside the seven days. What needs doing, above the numbers: reports, talks that ended with no list, lists saved for later, a program with no talks or nobody in it. A talk's row opens the list screen with that talk chosen.
+  - On a phone the memory layers' counts were cut off by the card (364px of row in 316).
+  - Not done: a snapshot is still only taken when an admin opens the page.

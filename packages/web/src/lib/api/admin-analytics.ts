@@ -33,6 +33,8 @@ export interface ApiAdminDailyPoint {
   savedInspirations: AnalyticsCount;
 }
 
+export interface ApiAdminWeeklyPoint extends Omit<ApiAdminDailyPoint, "day"> { from: string; to: string }
+
 interface ApiAdminPeopleSection {
   totalAccounts?: AnalyticsCount;
   newAccounts: { yesterday: AnalyticsCount; earlier: AnalyticsCount; week: AnalyticsCount };
@@ -49,6 +51,8 @@ interface ApiAdminPeopleSection {
     startedYesterday: AnalyticsCount;
   };
   daily?: ApiAdminDailyPoint[];
+  /** Twelve whole weeks, the last one the week the cards show. */
+  weekly?: ApiAdminWeeklyPoint[];
 }
 
 interface ApiAdminMemorySection {

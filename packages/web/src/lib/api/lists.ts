@@ -130,7 +130,11 @@ export interface ApiAdminCohort {
   people: number;
   seated: boolean;
   runs: boolean;
-  talks: Array<{ id: string; title: string; speaker: string | null; startsAt: string; endsAt: string }>;
+  createdAt?: string;
+  /** Lists written for it and not shared yet. */
+  drafts?: number;
+  /** `shared`: a list from this talk has been shared. */
+  talks: Array<{ id: string; title: string; speaker: string | null; startsAt: string; endsAt: string; shared?: boolean }>;
 }
 
 export interface BroadcastToCohortsPayload {

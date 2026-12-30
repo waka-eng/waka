@@ -101,7 +101,7 @@ export function AdminAnalyticsBody({
     chats: { title: "adminKpiChatTitle", how: "adminHowChats", from: [memory], asks: [["chats", "adminKpiChatTitle"]] },
     trend: {
       title: "adminTrendTitle", how: "adminHowTrend", from: [people],
-      asks: [["dailyActive", "adminTrendActive"], ["active", "adminKpiTookPart"], ["dailySaved", "adminTrendInspirations"], ["dailyAccounts", "adminTrendNewAccounts"]],
+      asks: [["dailyActive", "adminTrendActive"], ["active", "adminKpiTookPart"], ["dailySaved", "adminTrendInspirations"], ["dailyAccounts", "adminTrendNewAccounts"], ["weekly", "adminTrendWeeks"]],
     },
     layers: { title: "adminLayersTitle", how: "adminHowLayers", from: [memory], asks: [["layers", "adminLayersTitle"], ["mcp", "adminLayerMcp"]] },
     firstDay: { title: "adminChartFirstDayFunnel", how: "adminHowFirstDay", from: [people], asks: [["accounts", "adminChartFirstDayFunnel"]] },
@@ -411,15 +411,9 @@ export function AdminAnalyticsBody({
               <article className="waka-adm-card">
                 <div className="waka-adm-card-head">
                   <h3 className="waka-adm-card-title">{say("adminTrendTitle")}</h3>
-                  <span className="waka-adm-card-aside">
-                    <span className="waka-adm-card-meta">
-                      {data.days.from} → {data.days.to}
-                    </span>
-                    <CardQuery locale={locale} {...ask.trend} />
-                  </span>
+                  <CardQuery locale={locale} {...ask.trend} />
                 </div>
-                <DailyTrendChart points={people.daily} locale={locale} />
-                {!wholeWeek ? <p className="waka-adm-card-meta">{sinceNote}</p> : null}
+                <DailyTrendChart points={people.daily} weekly={people.weekly} sinceNote={since === undefined ? null : sinceNote} since={since ?? null} locale={locale} />
               </article>
             ) : null}
 

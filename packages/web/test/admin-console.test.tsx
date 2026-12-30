@@ -367,6 +367,32 @@ describe("how each number is counted", () => {
   });
 });
 
+describe("what needs doing, on the admin home", () => {
+  const over = () => ({ ...SAMPLE_COHORTS[0]!.talks[0]!, startsAt: new Date(Date.now() - 7_200_000).toISOString(), endsAt: new Date(Date.now() - 3_600_000).toISOString(), shared: false });
+
+  it("lists it above the numbers, and opens the list screen with that talk chosen", async () => {
+    mocks.fetchAdminCohorts.mockResolvedValue([{ ...SAMPLE_COHORTS[0]!, drafts: 0, talks: [over()] }, SAMPLE_COHORTS[1]!]);
+    await renderAt("/admin");
+    await flush();
+    const row = host.querySelector<HTMLAnchorElement>('[data-todo="talks"]')!;
+    expect(row.textContent).toBe("Share a list from “Opening Keynote”SNU January");
+    await renderAt(row.getAttribute("href")!);
+    await flush();
+    expect(host.querySelector<HTMLSelectElement>("select")?.value).toBe(SAMPLE_COHORTS[0]!.talks[0]!.id);
+  });
+
+  it("says so when there is nothing, and says nothing when the programs could not be read", async () => {
+    mocks.fetchAdminCohorts.mockResolvedValue([SAMPLE_COHORTS[1]!]);
+    await renderAt("/admin");
+    await flush();
+    expect(host.querySelector("[data-admin-todo]")?.textContent).toContain("Nothing needs doing right now.");
+    mocks.fetchAdminCohorts.mockRejectedValue(new Error("offline"));
+    await renderAt("/admin");
+    await flush();
+    expect(host.querySelector("[data-admin-todo]")).toBeNull();
+  });
+});
+
 describe("unified Admin Console (/admin*)", () => {
   it("leaves /admin open with Analytics only when cohorts are off, shows all doors when on, and shows retryable error on failure", async () => {
     mocks.fetchAdminAnalytics.mockResolvedValue({

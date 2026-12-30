@@ -85,7 +85,7 @@ export async function createCohort(db: Db, input: { name: string; timezone: stri
     const code = joinCode();
     const created = await db.transaction(async (tx) => {
       const [group] = await tx.insert(groups).values({ name: input.name, joinCode: code, createdByProfileId: input.ownerProfileId, kind: 'cohort', timezone: input.timezone })
-        .onConflictDoNothing().returning({ id: groups.id, name: groups.name, joinCode: groups.joinCode, timezone: groups.timezone });
+        .onConflictDoNothing().returning({ id: groups.id, name: groups.name, joinCode: groups.joinCode, timezone: groups.timezone, createdAt: groups.createdAt });
       if (!group) return null;
       await tx.insert(groupMembers).values({ groupId: group.id, profileId: input.ownerProfileId, role: 'owner' });
       await tx.insert(groupMembershipEvents).values({ groupId: group.id, profileId: input.ownerProfileId, kind: 'joined' });
@@ -380,17 +380,21 @@ export interface AdminCohortSummary {
   seated: boolean;
   /** Whether the calling admin holds the `owner` seat in this cohort (decides if Manage program works). */
   runs: boolean;
-  talks: Array<{ id: string; title: string; speaker: string | null; startsAt: string; endsAt: string }>;
+  createdAt: string;
+  /** Lists written for it and not shared yet. */
+  drafts: number;
+  /** `shared`: a list from this talk has been shared. */
+  talks: Array<{ id: string; title: string; speaker: string | null; startsAt: string; endsAt: string; shared: boolean }>;
 }
 
 async function hydrateAdminCohorts(
   db: Db,
-  rows: Array<{ id: string; name: string; timezone: string | null; joinCode: string }>,
+  rows: Array<{ id: string; name: string; timezone: string | null; joinCode: string; createdAt: Date }>,
   adminProfileId: string,
 ): Promise<AdminCohortSummary[]> {
   if (!rows.length) return [];
   const ids = rows.map((row) => row.id);
-  const [members, moments] = await Promise.all([
+  const [members, moments, lists] = await Promise.all([
     db
       .select({ groupId: groupMembers.groupId, role: groupMembers.role, profileId: groupMembers.profileId })
       .from(groupMembers)
@@ -407,7 +411,12 @@ async function hydrateAdminCohorts(
       .from(groupMoments)
       .where(and(inArray(groupMoments.groupId, ids), isNull(groupMoments.removedAt)))
       .orderBy(asc(groupMoments.startsAt), asc(groupMoments.id)),
+    db
+      .select({ groupId: broadcastLists.groupId, momentId: broadcastLists.groupMomentId, status: broadcastLists.status })
+      .from(broadcastLists)
+      .where(and(inArray(broadcastLists.groupId, ids), inArray(broadcastLists.status, ['draft', 'published']))),
   ]);
+  const sharedTalks = new Set(lists.flatMap((list) => (list.status === 'published' && list.momentId ? [list.momentId] : [])));
 
   const peopleByCohort = new Map<string, number>();
   const seatedCohorts = new Set<string>();
@@ -431,6 +440,7 @@ async function hydrateAdminCohorts(
       speaker: t.speaker,
       startsAt: t.startsAt.toISOString(),
       endsAt: t.endsAt.toISOString(),
+      shared: sharedTalks.has(t.id),
     });
     talksByCohort.set(t.groupId, list);
   }
@@ -443,6 +453,8 @@ async function hydrateAdminCohorts(
     people: peopleByCohort.get(row.id) ?? 0,
     seated: seatedCohorts.has(row.id),
     runs: ownedCohorts.has(row.id),
+    createdAt: row.createdAt.toISOString(),
+    drafts: lists.filter((list) => list.groupId === row.id && list.status === 'draft').length,
     talks: talksByCohort.get(row.id) ?? [],
   }));
 }
@@ -454,7 +466,7 @@ async function hydrateAdminCohorts(
  */
 export async function listCohortsForAdmin(db: Db, adminProfileId: string): Promise<AdminCohortSummary[]> {
   const rows = await db
-    .select({ id: groups.id, name: groups.name, timezone: groups.timezone, joinCode: groups.joinCode })
+    .select({ id: groups.id, name: groups.name, timezone: groups.timezone, joinCode: groups.joinCode, createdAt: groups.createdAt })
     .from(groups)
     .where(eq(groups.kind, 'cohort'))
     .orderBy(desc(groups.createdAt), asc(groups.id));
@@ -1052,7 +1064,7 @@ export async function loadCohortForAdmin(
   adminProfileId: string,
 ): Promise<AdminCohortSummary | null> {
   const rows = await db
-    .select({ id: groups.id, name: groups.name, timezone: groups.timezone, joinCode: groups.joinCode })
+    .select({ id: groups.id, name: groups.name, timezone: groups.timezone, joinCode: groups.joinCode, createdAt: groups.createdAt })
     .from(groups)
     .where(and(eq(groups.id, groupId), eq(groups.kind, 'cohort')))
     .limit(1);

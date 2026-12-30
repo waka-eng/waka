@@ -10628,6 +10628,9 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   letter-spacing: 0.07em;
   color: var(--adm-ink-soft);
 }
+.waka-adm-todo { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--sp-8); }
+.waka-adm-todo-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-4) var(--sp-12); min-height: var(--sp-44); box-sizing: border-box; padding: var(--sp-10) var(--sp-16); border: 1px solid var(--adm-border); border-radius: var(--sp-12); background: var(--adm-card); color: var(--adm-ink); font-size: var(--t-ui); text-decoration: none; overflow-wrap: anywhere; }
+.waka-adm-todo-row:focus-visible { outline: 2px solid var(--adm-blue); outline-offset: 2px; }
 .waka-adm-card-aside { display: inline-flex; align-items: center; gap: var(--sp-6); margin-inline-start: auto; }
 /* It stands in the line of the card's title and adds no height to it. */
 .waka-adm-query-open { margin-block: calc(-1 * var(--sp-8)); margin-inline: auto calc(-1 * var(--sp-10)); padding-inline: var(--sp-10); }
@@ -11746,6 +11749,11 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   .waka-adm-rail { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--line); }
   .waka-adm-grid-4, .waka-adm-grid-3, .waka-adm-grid-2, .waka-adm-split, .waka-adm-bc-split, .waka-adm-send-cohorts, .waka-adm-extract-opts { grid-template-columns: minmax(0, 1fr); }
   .waka-adm-phone-wrap { position: static; }
+}
+/* MEASURED at 390x844: a layer's name, bar and count need 364px and the card gives 316, so the count was cut off. The bar takes its own line. */
+@media (max-width: 640px) {
+  .waka-adm-layer-row, .waka-adm-funnel-row { grid-template-columns: minmax(0, 1fr) auto; row-gap: var(--sp-6); }
+  .waka-adm-layer-row > :nth-child(2), .waka-adm-funnel-row > :nth-child(2) { grid-row: 2; grid-column: 1 / -1; }
 }
 
 /* WAKA'S SECRET (`SecretStage`): while it is a shape its bubble is out of the way, and the one act stands over the bar. */

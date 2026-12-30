@@ -555,7 +555,14 @@ describe('/api/admin/analytics seeded metrics, privacy allow-list, Seoul boundar
 
     // People (20 total eligible: 5 earlier + 5 yesterday + 4 small + 6 veterans; 2 post-midnight & 4 non-eligible excluded;
     // 10 live signed-out guests: 5 with 11 total saves, 5 started yesterday; expired & post-midnight guests excluded)
-    expect(numbersOf(data.people)).toEqual({
+    const { weekly, ...people } = numbersOf(data.people) as { weekly: Array<Record<string, unknown>> };
+    // Twelve whole weeks; the last is the cards' own week, and nothing was written down before Jan 5
+    expect(weekly).toHaveLength(12);
+    expect(weekly[11]).toEqual({ from: '2027-01-13', to: '2027-01-19', activeUsers: 15, tookPart: 10, newAccounts: 10, savedInspirations: 15 });
+    expect(weekly[10]).toMatchObject({ from: '2027-01-06', to: '2027-01-12', activeUsers: 0, tookPart: 5 });
+    expect(weekly[9]).toMatchObject({ from: '2026-12-30', to: '2027-01-05', activeUsers: 5, newAccounts: 10 });
+    expect(weekly[8]).toMatchObject({ to: '2026-12-29', activeUsers: null, newAccounts: 0 });
+    expect(people).toEqual({
       state: 'ok',
       totalAccounts: 20,
       newAccounts: { yesterday: 5, earlier: 5, week: 10 },

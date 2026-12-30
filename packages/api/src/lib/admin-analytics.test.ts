@@ -141,6 +141,7 @@ describe('exact unfloored admin analytics shaping', () => {
         { day: '2027-01-18', activeUsers: 2, tookPart: 1, newAccounts: 2, savedInspirations: 4 },
         { day: '2027-01-19', activeUsers: 1, tookPart: 1, newAccounts: 1, savedInspirations: 3 },
       ],
+      weekly: [],
     });
   });
 
@@ -161,6 +162,9 @@ describe('exact unfloored admin analytics shaping', () => {
     expect(partly.returningWeek).toBeNull();
     expect(partly.daily.map((point) => point.activeUsers)).toEqual([null, 4, 4]);
     expect(partly.daily.map((point) => point.tookPart)).toEqual([2, 2, 2]);
+    const weeks = [{ from: '2027-01-06', to: '2027-01-12' }, { from: '2027-01-13', to: '2027-01-19' }]
+      .map((week) => ({ ...week, activeUsers: 0, tookPart: 3, newAccounts: 0, savedInspirations: 0 }));
+    expect(suppressPeopleCounts({ ...raw, activeSince: '2027-01-18', weekly: weeks }).weekly.map((week) => week.activeUsers)).toEqual([null, 0]);
 
     const onlyToday = suppressPeopleCounts({ ...raw, activeSince: '2027-01-20' });
     expect(onlyToday.active).toEqual({ yesterday: null, week: null, month: null });
