@@ -5607,6 +5607,19 @@ small screens (2026-12-29). **Held by** `bubble-spec`, `line-reactions-home`, `h
 question from months ago and a principle. The server cannot keep a feeling about those, and a face that keeps nothing
 is not offered.
 
+### Law 12, again: that two are alike is not a thought (2026-12-30)
+
+The founder opened a screenshot they had saved and found the page confusing. WAKA's sentence over it said that it was
+"the same worry" as something they wrote before. Nobody in the screenshot worries: it is a cheerful argument, and the
+feeling came from the older one. And had it been true, it still left nothing to ask, think or do. **The class: a line
+over two that says THAT they meet and not what follows.** Every gate let it through, because each asked whether the
+words were in the two and none asked whether the claim was. The short line of a link was even told to say "what the two
+hold in common". **The rule:** a feeling is given to an inspiration only if its own words show it, a line over two
+leaves something neither holds, and WAKA names what a thing is about, never "this post". **Held by** `borrowed-feeling`
+(what it cannot catch is written in its test). A line already stored is hidden when it is untrue, not when it is only
+thin. **Look next** at the line of an evening, still
+told to say what two share, and at chat, whose replies are not held by this check.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
