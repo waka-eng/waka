@@ -16,14 +16,16 @@
  * the door it always had (`day-one-import.ts`), and the page says it is
  * done and gives the way to see it.
  *
- * NOT OFFERED, because it cannot be finished today: WAKA in the iPhone's
- * share sheet. A web app is not in it, and the Shortcut that would be
- * (`lib/share-shortcut.ts`) has not been built.
+ * WAKA IN THE IPHONE'S SHARE SHEET is a row here once the Shortcut that puts it
+ * there exists (`lib/share-shortcut.ts`; empty until then, and so is the row). It
+ * is not shown on Android, whose share sheet has WAKA by itself. The same row is
+ * the way back to end it, from any computer too if the phone is gone.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { KEEP_WORDS_LIMIT } from "../lib/keep-ready";
 import { readBrought } from "../lib/many-notes";
+import { SHARE_SHORTCUT_URL } from "../lib/share-shortcut";
 import type { NotesToBring } from "./BringNotes";
 import { t, type MessageKey, type SupportedLocale } from "../lib/locales";
 import { RowState, SettingsGroup } from "./SettingsFrame";
@@ -41,6 +43,8 @@ export interface BringIn {
   myName?: string;
   /** What was pasted is plainly several: they are shown before any is saved (`BringNotes`). */
   onSeveral: (found: NotesToBring) => void;
+  /** Where the iPhone's share button is connected, and disconnected. */
+  onShareButton?: () => void;
   /** The saves, to see what came in. */
   onSaves: () => void;
 }
@@ -85,6 +89,10 @@ export function BringInGroups({ locale, bringIn, here }: { locale: SupportedLoca
   const bringing = bringIn.state === "bringing";
   return (
     <>
+      {/* First: last, on the smallest phone it stood under the page's edge. */}
+      {SHARE_SHORTCUT_URL && bringIn.onShareButton && !/Android/i.test(navigator.userAgent) ? <SettingsGroup>
+        <button type="button" className="waka-settings-row" data-bring="share-button" onClick={bringIn.onShareButton}><span>{say("shareSetupRow")}</span></button>
+      </SettingsGroup> : null}
       <SettingsGroup label={say("settingsBringFromPhone")}>
         {/* THE PICKER OPENS INSIDE THE PRESS: a file input may only be clicked from a person's own gesture. */}
         <button type="button" className="waka-settings-row" data-bring="photos" disabled={bringing} onClick={bringIn.onPhotos}>

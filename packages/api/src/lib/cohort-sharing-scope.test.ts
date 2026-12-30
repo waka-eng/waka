@@ -40,7 +40,6 @@ const naming = (shape: RegExp) => files(SRC).filter((file) => shape.test(readFil
 const PLACED_BY: Record<string, string> = {
   'lib/cohorts.ts': 'defines it',
   'routes/cohorts.ts': 'the student turns "In the cohort" on for one save',
-  'routes/share-door.ts': 'the student shares from their phone through a link that says "to the cohort"',
   'lib/moment-notes.ts': 'the student marks a line in a talk with "In the cohort" on',
 };
 /** Every file that removes a placement, and why the save came out. */
@@ -62,6 +61,19 @@ it('a save enters a cohort only through a listed act of its owner', () => {
   expect(naming(/\.insert\(\s*groupInspirations\s*\)|INSERT\s+INTO\s+"?group_inspirations"?/i)).toEqual(['lib/cohorts.ts']);
   /* and nothing queued or scheduled places one */
   expect(files(join(SRC, 'queue')).filter((file) => /placeInCohort|groupInspirations/.test(readFileSync(file, 'utf8')))).toEqual([]);
+});
+
+/* What comes from outside WAKA is private, whatever the address says (2026-12-29). A share with
+   `?to=cohort`, cohorts on, is sent for real in `routes/share-door.db.test.ts`: it places nothing
+   and saves privately. Here, that the door has nothing to place one with, and reads no address. */
+it('the share door can put nothing in a cohort, and reads nothing its address says', () => {
+  for (const file of ['routes/share-door.ts', 'lib/share-door.ts']) {
+    const source = readFileSync(join(SRC, file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(source, file).not.toMatch(/placeInCohort|groupInspirations|group_inspirations|createCohort\w*Routes|visibility/);
+    expect(source, file).not.toMatch(/\.(query|queries|param|url|path)\b|searchParams/);
+  }
+  const told = readFileSync(join(SRC, 'routes/share-door.db.test.ts'), 'utf8');
+  expect(told).toContain("it('?to=cohort, cohorts on, a program and a talk under way: nothing is placed, and it is saved privately'");
 });
 
 it('every file that removes a placement is listed and writes it down', () => {
