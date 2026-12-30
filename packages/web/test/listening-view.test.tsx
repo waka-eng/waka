@@ -11,7 +11,7 @@
  * read for the rules that would clip.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): `components/Companion` stands in for
- * the creature, which draws on a canvas. The view's own words, scroll and
+ * the creature, which draws on a canvas, and records what it is told it hears. The view's own words, scroll and
  * settling run.
  */
 import { readFileSync } from 'node:fs';
@@ -22,7 +22,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { ListeningView, settledLength } from '../src/components/ListeningView';
 
-vi.mock('../src/components/Companion', () => ({ Companion: () => null }));
+const hearing = vi.fn();
+vi.mock('../src/components/Companion', () => ({ Companion: (props: { hearing?: number }) => { hearing(props.hearing); return null; } }));
 
 let host: HTMLDivElement, root: Root;
 beforeEach(() => {
@@ -116,4 +117,40 @@ it('has Done as a word and nothing else in its foot', async () => {
   expect(foot.querySelector('.waka-listening-notice')).toBeNull();
   expect(foot.querySelector('.waka-listening-done')?.textContent).toBe('Done');
   expect(document.activeElement).toBe(foot.querySelector('.waka-listening-done'));
+});
+
+/* 2026-12-30 */
+it('WAKA hears the words as they arrive, and stands straight while it is paused', async () => {
+  await show('the guy'); expect(hearing).toHaveBeenLastCalledWith(2);
+  await act(async () => root.render(<ListeningView locale="en-US" words="the guy" onDone={() => {}} dictation={{ held: true, pause: () => {}, resume: () => {}, discard: () => {} }} />));
+  expect(hearing).toHaveBeenLastCalledWith(undefined);
+});
+
+/* A misheard word is put right BEFORE it is saved, by pressing it (2026-12-30). */
+it('opens the note at the letter pressed, for a thumb, and at the end for a screen reader, whose button is named', async () => {
+  const mend = vi.fn(), held = { held: true, pause: () => {}, resume: () => {}, discard: () => {} };
+  const talk = 'what I wrote. the guy at the coffee shop said nobody rushes';
+  const say = (text: string, paused = false) => act(async () => root.render(<ListeningView locale="ko-KR" words={text} onDone={() => {}} onSave={() => {}} onMend={mend} dictation={paused ? held : { ...held, held: false }} />));
+  await say(''); expect(host.querySelector('.waka-listening-mend'), 'nothing said yet, and it can be put right').toBeNull();
+  await say('what I wrote.'); await say(talk);
+  const parts = [...words().querySelectorAll('span')]; expect(parts.length).toBeGreaterThan(1);
+  const last = parts.at(-1)!, page = document as unknown as { caretPositionFromPoint?: unknown };
+  page.caretPositionFromPoint = () => ({ offsetNode: last.firstChild, offset: 5 });
+  try {
+    await act(async () => last.click()); expect(mend).toHaveBeenLastCalledWith(talk.length - last.textContent!.length + 5);
+    await say(talk, true); await act(async () => words().click()); expect(mend, 'paused, the words do not answer').toHaveBeenCalledTimes(2);
+  } finally { delete page.caretPositionFromPoint; }
+  const named = host.querySelector<HTMLButtonElement>('.waka-listening-mend')!;
+  expect(named.textContent).toBe('고치기'); expect(named.classList.contains('sr-only')).toBe(true);
+  await act(async () => named.click()); expect(mend).toHaveBeenLastCalledWith(null);
+});
+
+it('saves with the press that ends it where the note is new, and never an empty one', async () => {
+  const saved = vi.fn(), done = vi.fn(), last = () => host.querySelector<HTMLButtonElement>('.waka-listening-done')!;
+  const say = (words: string) => act(async () => root.render(<ListeningView locale="ko-KR" words={words} onDone={done} onSave={saved} />));
+  await say(''); expect(last().textContent).toBe('저장'); expect(last().disabled).toBe(true);
+  await say('버스에서 생각난 것'); await act(async () => last().click());
+  expect(saved).toHaveBeenCalledTimes(1); expect(done).not.toHaveBeenCalled();
+  await act(async () => { host.querySelector('.waka-listening')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+  expect(done, 'Escape threw the words at a save').toHaveBeenCalledTimes(1); expect(saved).toHaveBeenCalledTimes(1);
 });

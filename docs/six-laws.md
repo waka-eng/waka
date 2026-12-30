@@ -5172,6 +5172,28 @@ lines to pick from, and anything that may be somebody else's is not among them. 
 coloured papers and a serif, was refused ("이건 너무 그냥 딴판임.."). **Held by** `report-lines`,
 `reports.db`, `fit-to-show`. **Look next** at anywhere WAKA picks words of theirs for a picture.
 
+### "정말 귀엽고 쓰기 재밌고 쉬운 프로덕트를 만들고 싶어" (2026-12-29) · laws 4 and 5
+
+**WAKA was absent exactly when they gave it something.** A save dissolved into the body, a yes got a glow,
+a no got nothing, and a press got one of seventeen tricks drawn by lot. **The class: an answer that would
+have been the same whatever they had done.** Now the body answers the thing itself.
+
+- **What they give, it takes.** WAKA catches the note or the picture and eats it, and only once the server has
+  it. What was not saved is held out to them. It chews exactly as long as the reading takes.
+- **One feeling, one answer** (`wakaFeels`): 맞아요, 💓, 😳 and 🔥 are the same yes; 아니에요 and 🙅 the same no.
+- **Where it is pressed is where it gives.** Five quick ones roll it over. The seventeen tricks, asked for on
+  2026-11-20 so that no two presses were alike, went: chance is not an answer.
+- Nothing waits for a move, the next press ends one, and reduced motion holds one still pose.
+- **Easy is also easy to put right.** Since Save ends the talking and saves in one press, a misheard word is
+  pressed where it stands and the note opens there. The last words still come, and never over what they fixed.
+  Where the phone can only record, Save ends that and saves it too. Leaning in is one switch, `WAKA_LISTENS`.
+
+- **Words of pain are held, not eaten.** One rule (`isHard`): no jump, no swallow, no chewing, no light. The
+  three lights in the bubble went everywhere WAKA chews; its sentence says it is reading, and hugs its words.
+
+Held by `gesture.test`, `give-to-waka.test`, `waka-attends`, `line-reactions.test`. **Look next** at a chat,
+where what they send still goes to nobody's hands.
+
 ### 2026-12-29, "이 메모, 지금도 중요해요?" asked it of a death too (found by a reviewer)
 
 **Law 6, nothing moves unless they moved it, for their own words too.** By itself, a month after
@@ -5217,6 +5239,48 @@ somebody else to hurt themselves is held.
 
 Found by the lead, reading the proposal. Held by `people-held` (both files). **Look next** at every
 other place that refuses what somebody wrote: a line, a name, a save that is too long.
+
+The same evening, three more ways it could be told or lost. A third person in a group knows who said
+what, so nobody who is or was in the talk reads its report. When that leaves nobody, both are told
+that one waits which nobody here may read, and not whose. And **what is promised to go, goes with the
+switch off**: the daily clearing ran only while the feature was on, so a lost setting would have
+kept everybody's words. **Look next** at any other clearing that asks a feature flag first.
+
+And a stop has to hold everywhere: the program's own meeting round, its pods and the names under a
+save had never asked who was blocked or stopped, so WAKA could have handed somebody back to the
+person who reported them. **One rule, one place** (`people_apart` in the database), and
+`people-apart.test` finds every place that puts one person before another and fails for one that
+does not ask. An organizer who tries to seat two such people reads the reason anybody would.
+
+### Law 1, again: what they pressed is what opens (2026-12-29)
+
+A question pressed under what WAKA said of an inspiration sometimes opened an empty chat. The chat had been
+made, with the question in it; home, which writes down where it is a moment after a page settles, was one
+drawing behind and wrote the empty one back over it. **The class: what the app notices never writes over what
+a person just asked for.** Any press answered inside that moment could be undone so. Held by
+`chat-made-stays` and `note-address-history`.
+
+### Law 2, again: a talk goes on, and it ends (2026-12-29)
+
+Walked for five days, a talk with WAKA was pressed and not said, and the day after it nothing was there: the
+round Chat opened on WAKA and an empty field, as if they had never spoken.
+
+- **The next day.** With no thought of WAKA's still fresh, Chat asks "어제 하던 얘기, 이어서 할까요?" and nothing
+  that was in it is quoted: what it was about is theirs to open. 이어서 is that very chat at its end; 새 얘기 is
+  what today brings, and it is not asked again that visit. It comes before a principle, which comes every day.
+- **After a hard talk, nothing is asked**, and an older one is not brought instead (`last-talk.ts`). Hard is by their
+  words or by WAKA's own: it asked which it is, or gave a number to call. It is in
+  지난 대화, where it always was. The words are a second net: nothing is lifted even where they miss.
+- **Saves and no thought yet:** WAKA says that it has none, and hands it over.
+- **The end.** WAKA does not guess the sentence worth saving. "ㅇㅇ", "몰라" and "그냥 잘래" are passed over, so
+  저장 stays by the last thing they said that has something in it, and is still there after good night. One
+  저장 on leaving, then choosing the message, was drawn: two presses for one, and one more thing on every chat.
+- **The wait.** Three lights said a machine was working. WAKA comes over and leans in by what they just said,
+  and the one that stood by its line above is that one: never two.
+
+**The class: nothing of theirs is lifted out before they pressed it**, and a page they came back to knows that
+they were here. Held by `talk-goes-on`, `conversations-last.db`, `only-an-answer`. **Look next** at a message
+further back than the last: it can no longer be saved from the chat.
 
 ## How to use this
 
