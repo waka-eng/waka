@@ -27,6 +27,7 @@ import { textLang } from "../../lib/text-lang";
 import { BroadcastComposer } from "../BroadcastComposer";
 import { JoinLink } from "../console/JoinLink";
 import { ProgramDoors } from "../console/ProgramDoors";
+import { ProgramSpent } from "../console/ProgramSpent";
 import { Door } from "../Door";
 import { AdminShell } from "./AdminShell";
 
@@ -216,6 +217,7 @@ export function AdminProgram({
           without={["people", "lists"]}
         />
       ) : null}
+      <ProgramSpent spent={activeCohort.spent} locale={locale} />
 
       {copiedBanner ? (
         <p className="waka-bc-error" role="status" data-copied-to-program>

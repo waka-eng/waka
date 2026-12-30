@@ -1,26 +1,45 @@
 -- WHATEVER WAKA SAYS ON HOME CAN BE FELT (2026-12-30, `packages/api/src/lib/line-reactions.ts`):
 -- the thought after a save, a memo brought up, a principle, the answer to an old question
 -- and last night's line, in the one table that held a line, a pattern and a guess.
-ALTER TABLE "tonight_lines" ADD CONSTRAINT "tonight_lines_profile_id_id_unique" UNIQUE("profile_id","id");--> statement-breakpoint
-ALTER TABLE "line_reactions" DROP CONSTRAINT "line_reactions_of_one_check";--> statement-breakpoint
-ALTER TABLE "line_reactions" ADD COLUMN "thought_id" uuid;--> statement-breakpoint
-ALTER TABLE "line_reactions" ADD COLUMN "save_id" uuid;--> statement-breakpoint
-ALTER TABLE "line_reactions" ADD COLUMN "principle_id" uuid;--> statement-breakpoint
-ALTER TABLE "line_reactions" ADD COLUMN "asked_entry_id" uuid;--> statement-breakpoint
-ALTER TABLE "line_reactions" ADD COLUMN "night_id" uuid;--> statement-breakpoint
-ALTER TABLE "line_reactions" ADD COLUMN "stood" text;--> statement-breakpoint
-ALTER TABLE "line_reactions" ADD CONSTRAINT "line_reactions_thought_fk" FOREIGN KEY ("profile_id","thought_id") REFERENCES "public"."save_reactions"("profile_id","inspiration_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "line_reactions" ADD CONSTRAINT "line_reactions_save_fk" FOREIGN KEY ("profile_id","save_id") REFERENCES "public"."inspirations"("profile_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "line_reactions" ADD CONSTRAINT "line_reactions_principle_fk" FOREIGN KEY ("profile_id","principle_id") REFERENCES "public"."principles"("profile_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "line_reactions" ADD CONSTRAINT "line_reactions_asked_fk" FOREIGN KEY ("profile_id","asked_entry_id") REFERENCES "public"."asked_before"("profile_id","entry_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "line_reactions" ADD CONSTRAINT "line_reactions_night_fk" FOREIGN KEY ("profile_id","night_id") REFERENCES "public"."tonight_lines"("profile_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "line_reactions" ADD CONSTRAINT "line_reactions_thought_unique" UNIQUE("thought_id");--> statement-breakpoint
-ALTER TABLE "line_reactions" ADD CONSTRAINT "line_reactions_save_unique" UNIQUE("save_id");--> statement-breakpoint
-ALTER TABLE "line_reactions" ADD CONSTRAINT "line_reactions_principle_unique" UNIQUE("principle_id");--> statement-breakpoint
-ALTER TABLE "line_reactions" ADD CONSTRAINT "line_reactions_asked_unique" UNIQUE("asked_entry_id");--> statement-breakpoint
-ALTER TABLE "line_reactions" ADD CONSTRAINT "line_reactions_night_unique" UNIQUE("night_id");--> statement-breakpoint
-ALTER TABLE "line_reactions" ADD CONSTRAINT "line_reactions_stood_check" CHECK ("line_reactions"."stood" IS NULL OR ("line_reactions"."stood" IN ('held', 'aspirational') AND "line_reactions"."principle_id" IS NOT NULL AND "line_reactions"."kind" = 'no'));--> statement-breakpoint
-ALTER TABLE "line_reactions" ADD CONSTRAINT "line_reactions_of_one_check" CHECK (num_nonnulls("line_reactions"."entry_id", "line_reactions"."signal_id", "line_reactions"."hunch_id", "line_reactions"."thought_id", "line_reactions"."save_id", "line_reactions"."principle_id", "line_reactions"."asked_entry_id", "line_reactions"."night_id") = 1 AND ("line_reactions"."entry_id" IS NULL) = ("line_reactions"."top_of_mind_id" IS NULL));--> statement-breakpoint
+-- Every lock together, or none (0164 says why); held already where 0164 runs in the same transaction.
+SET LOCAL lock_timeout = '5s';
+DO $$
+DECLARE began timestamptz := clock_timestamp();
+BEGIN
+  LOOP
+    BEGIN
+      PERFORM set_config('lock_timeout', '200ms', true);
+      LOCK TABLE line_reactions, tonight_lines IN ACCESS EXCLUSIVE MODE;
+      LOCK TABLE inspirations, profiles, save_reactions, principles, asked_before IN SHARE ROW EXCLUSIVE MODE;
+      EXIT;
+    EXCEPTION WHEN lock_not_available THEN
+      IF clock_timestamp() > began + interval '15 seconds' THEN RAISE; END IF;
+      PERFORM pg_sleep(0.1);
+    END;
+  END LOOP;
+  PERFORM set_config('lock_timeout', '5s', true);
+END;
+$$;
+ALTER TABLE "tonight_lines" ADD CONSTRAINT "tonight_lines_profile_id_id_unique" UNIQUE("profile_id","id");
+ALTER TABLE "line_reactions" DROP CONSTRAINT "line_reactions_of_one_check";
+ALTER TABLE "line_reactions" ADD COLUMN "thought_id" uuid;
+ALTER TABLE "line_reactions" ADD COLUMN "save_id" uuid;
+ALTER TABLE "line_reactions" ADD COLUMN "principle_id" uuid;
+ALTER TABLE "line_reactions" ADD COLUMN "asked_entry_id" uuid;
+ALTER TABLE "line_reactions" ADD COLUMN "night_id" uuid;
+ALTER TABLE "line_reactions" ADD COLUMN "stood" text;
+ALTER TABLE "line_reactions" ADD CONSTRAINT "line_reactions_thought_fk" FOREIGN KEY ("profile_id","thought_id") REFERENCES "public"."save_reactions"("profile_id","inspiration_id") ON DELETE cascade ON UPDATE no action;
+ALTER TABLE "line_reactions" ADD CONSTRAINT "line_reactions_save_fk" FOREIGN KEY ("profile_id","save_id") REFERENCES "public"."inspirations"("profile_id","id") ON DELETE cascade ON UPDATE no action;
+ALTER TABLE "line_reactions" ADD CONSTRAINT "line_reactions_principle_fk" FOREIGN KEY ("profile_id","principle_id") REFERENCES "public"."principles"("profile_id","id") ON DELETE cascade ON UPDATE no action;
+ALTER TABLE "line_reactions" ADD CONSTRAINT "line_reactions_asked_fk" FOREIGN KEY ("profile_id","asked_entry_id") REFERENCES "public"."asked_before"("profile_id","entry_id") ON DELETE cascade ON UPDATE no action;
+ALTER TABLE "line_reactions" ADD CONSTRAINT "line_reactions_night_fk" FOREIGN KEY ("profile_id","night_id") REFERENCES "public"."tonight_lines"("profile_id","id") ON DELETE cascade ON UPDATE no action;
+ALTER TABLE "line_reactions" ADD CONSTRAINT "line_reactions_thought_unique" UNIQUE("thought_id");
+ALTER TABLE "line_reactions" ADD CONSTRAINT "line_reactions_save_unique" UNIQUE("save_id");
+ALTER TABLE "line_reactions" ADD CONSTRAINT "line_reactions_principle_unique" UNIQUE("principle_id");
+ALTER TABLE "line_reactions" ADD CONSTRAINT "line_reactions_asked_unique" UNIQUE("asked_entry_id");
+ALTER TABLE "line_reactions" ADD CONSTRAINT "line_reactions_night_unique" UNIQUE("night_id");
+ALTER TABLE "line_reactions" ADD CONSTRAINT "line_reactions_stood_check" CHECK ("line_reactions"."stood" IS NULL OR ("line_reactions"."stood" IN ('held', 'aspirational') AND "line_reactions"."principle_id" IS NOT NULL AND "line_reactions"."kind" = 'no'));
+ALTER TABLE "line_reactions" ADD CONSTRAINT "line_reactions_of_one_check" CHECK (num_nonnulls("line_reactions"."entry_id", "line_reactions"."signal_id", "line_reactions"."hunch_id", "line_reactions"."thought_id", "line_reactions"."save_id", "line_reactions"."principle_id", "line_reactions"."asked_entry_id", "line_reactions"."night_id") = 1 AND ("line_reactions"."entry_id" IS NULL) = ("line_reactions"."top_of_mind_id" IS NULL));
 -- WHAT THEY FELT SOMETHING AT IS NOT DELETED BY A YES ("does this speak of something WAKA
 -- leaves alone"): the face is kept, and no reader says the line while the judgement is yes.
 -- The rest of the function is as in `their_talk_stays`.
@@ -47,7 +66,6 @@ BEGIN
   RETURN NULL;
 END;
 $$;
---> statement-breakpoint
 -- THE ANSWER GOES WITH THE MEMO IT WAS READ IN (0148 empties the row, which stays), and so
 -- does what they felt at it: other words later are not the ones they felt it at.
 CREATE OR REPLACE FUNCTION "forget_what_was_felt_at_an_answer"() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -56,11 +74,9 @@ BEGIN
   RETURN NULL;
 END;
 $$;
---> statement-breakpoint
 CREATE TRIGGER "asked_before_forget_what_was_felt" AFTER UPDATE OF "sentence" ON "asked_before"
   FOR EACH ROW WHEN (OLD."sentence" IS NOT NULL AND NEW."sentence" IS DISTINCT FROM OLD."sentence")
   EXECUTE FUNCTION "forget_what_was_felt_at_an_answer"();
---> statement-breakpoint
 -- And a thought written over in its place: a face is at the words that stood there.
 CREATE OR REPLACE FUNCTION "forget_what_was_felt_at_a_thought"() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
@@ -68,7 +84,6 @@ BEGIN
   RETURN NULL;
 END;
 $$;
---> statement-breakpoint
 CREATE TRIGGER "save_reactions_forget_what_was_felt" AFTER UPDATE OF "line" ON "save_reactions"
   FOR EACH ROW WHEN (NEW."line" IS DISTINCT FROM OLD."line")
   EXECUTE FUNCTION "forget_what_was_felt_at_a_thought"();

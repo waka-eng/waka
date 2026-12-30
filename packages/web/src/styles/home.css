@@ -1193,6 +1193,8 @@
   margin: var(--sp-16) auto 0;
   padding: 0 var(--sp-20);
 }
+/* Until they go up to it, it is not there: MEASURED at 390x373 with the text at 200%, its foot was behind the top of home. */
+.jar-values-room[inert]:has(> .jar-values-empty) { visibility: hidden; }
 .jar-values-eyebrow {
   margin: 0 0 var(--sp-24);
   color: var(--jar-faint);

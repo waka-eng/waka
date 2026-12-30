@@ -69,8 +69,8 @@ export function PeopleDoor({ intro, locale, size, onLook, onTalk, home, onAway }
   const bubble = (text: string, fine: string | null | undefined, acts: ReactNode) => (
     <div className="jar-char-bubble waka-intro-bubble" data-jar-chrome="1" data-jar-interactive="1" data-people-door>
       <span className="jar-char-bubble-body">
-        <span className="jar-char-bubble-reading" role={said || intro.peopleOut ? "status" : undefined}>{text}</span>
-        {fine ? <span className="waka-intro-fine">{fine}</span> : null}
+        <span className="jar-char-bubble-all"><span className="jar-char-bubble-reading" role={said || intro.peopleOut ? "status" : undefined}>{text}</span>
+          {fine ? <span className="waka-intro-fine">{fine}</span> : null}</span>
         <BubbleActs>{acts}</BubbleActs>
       </span>
     </div>

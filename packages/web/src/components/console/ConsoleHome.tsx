@@ -15,6 +15,7 @@ import { textLang } from "../../lib/text-lang";
 import { ConsoleFrame } from "./ConsoleFrame";
 import { JoinLink } from "./JoinLink";
 import { ProgramDoors, useRead } from "./ProgramDoors";
+import { ProgramSpent } from "./ProgramSpent";
 
 export function ConsoleHome({
   cohortId,
@@ -75,12 +76,7 @@ export function ConsoleHome({
 
       <ProgramDoors cohortId={cohortId} locale={locale} lines={{ lists: listsLine, people: peopleLine, pods: podsLine }} />
 
-      {/* Under the doors, so nothing above it moves when it arrives. */}
-      {roster?.spent ? (
-        <p className="waka-cohort-when" role="status" data-program-spent={roster.spent}>
-          {say(roster.spent === "all" ? "consoleSpentAll" : roster.spent === "most" ? "consoleSpentMost" : "consoleSpentHalf")}
-        </p>
-      ) : null}
+      <ProgramSpent spent={roster?.spent} locale={locale} />
 
       {!multiplePrograms ? (
         <div className="waka-console-foot">
