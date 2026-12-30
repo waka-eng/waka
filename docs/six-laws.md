@@ -5206,6 +5206,33 @@ are asked as before. One left out earlier still has its way back on its own page
 on the question still opens. **Held by** `home-asks-of-no-old-one`, `inspiration-relevance.db`,
 `conversation-opening`. **Look next** at everything else home brings up from the past by itself.
 
+### 2026-12-29, a chat shared from another app was offered with "그냥 저장" (found by a walk)
+
+**Law 6, nothing of somebody else's is taken either.** The import has never taken a chat with another
+person's words in it. Shared to WAKA, the same chat stood in the bubble with "그냥 저장" under it, and
+through the iPhone's share button it would have been saved unseen. **The class: one rule about whose words
+these are, kept at one door of several.** Both doors ask the import's own reader now (`readBrought`), with
+no second rule. The bubble says why, in the import's words, and leads to what may come in; the phone says it
+in one sentence. Nothing of the chat is written on the device or sent back. A chat only one person wrote in
+is asked about first, as the import asks. **What it cannot do:** a picture of a chat is not known for one.
+The same day the door stopped reading its address: `?to=cohort` let whoever held the key put something in
+front of the program. What comes from outside is private, always.
+**Held by** `share-lands-in-notepad`, `share-door.db`. **Look next** at a chat pasted into the open note, and
+at what an AI tool sends in: neither asks.
+
+### 2026-12-29, saving with the iPhone's share button was for a program only, and four steps to set up
+
+**Law 1, a way in that somebody cannot finish is not a way in.** Setting it up was: make a key, copy it, open
+the Shortcut, paste. It said "connected" as soon as a key existed, so whoever stopped half way was told it
+worked and could not go on. And it asked who may see each thing, in the one moment nobody wants a question.
+**The class: a state said from what WAKA did, not from what the person has.** Now one press makes the key,
+copies it and opens the Shortcut; it is connected when something has come through it; what is shared is
+private and nothing is asked. It is for everybody with an account, one row in Settings, 다른 앱에서 가져오기,
+drawn only once the Shortcut's link exists. A key that was ended is told to the phone as a sentence.
+**Not seen on an iPhone:** the copy and the Shortcut's page opening from the one press. If it does not copy,
+the key is shown to copy, and nothing opens over it. **Held by** `share-setup`, `share-door.db`. **Look next**
+at the keys in 개발자, and whether one is called connected before anything has used it.
+
 ### Law 1, for whoever reads a report: what the page can tell is told (2026-12-29)
 
 A report is read by two people, and one of them may be in it. **A page that shows somebody a report
@@ -5281,6 +5308,16 @@ round Chat opened on WAKA and an empty field, as if they had never spoken.
 **The class: nothing of theirs is lifted out before they pressed it**, and a page they came back to knows that
 they were here. Held by `talk-goes-on`, `conversations-last.db`, `only-an-answer`. **Look next** at a message
 further back than the last: it can no longer be saved from the chat.
+
+### What they post is read by somebody else, small and in silence (2026-12-29)
+
+Found by putting the film's last picture in a story, at the size a friend holds it: the line it was all for
+was smaller than WAKA, and `waka.im` could not be read. **The class: a picture to post judged at the size it
+was made.** Now the line is as large as a story holds and WAKA looks over it, inside what Instagram leaves
+free. Two more were found on the way. Large words one after another on black can hurt somebody with
+photosensitive epilepsy, so no more than three changes start in a second and nothing goes black between. And
+a hand put right above a letter changes it (a dot over 제 is 체), so WAKA's hands look for an empty place.
+Held by `film-last-shot`. **Look next** at every other picture they can send, in a story, at arm's length.
 
 ### Law 4, again: one door, one name (2026-12-30)
 
