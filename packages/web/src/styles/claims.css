@@ -10252,7 +10252,11 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   min-width: var(--sp-24); min-height: var(--sp-44); padding: 0 var(--sp-4); border: 0; background: transparent;
   color: var(--ink); font: inherit; font-size: var(--t-body); overflow-wrap: anywhere; cursor: pointer;
 }
+span.waka-said-word { display: inline-flex; align-items: center; cursor: default; }
 .waka-said-word:disabled { cursor: default; }
+/* the whole line, however long: it is read before it is shared */
+.waka-said-line { field-sizing: content; }
+.waka-said-original { display: grid; gap: var(--sp-4); margin: 0; color: var(--ink); font-size: var(--t-body); line-height: 1.5; overflow-wrap: anywhere; }
 .waka-said-word:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; border-radius: var(--sp-8); }
 .waka-said-foot { display: flex; flex-wrap: wrap; gap: var(--sp-10); align-items: center; }
 .waka-said-foot > .field-input {

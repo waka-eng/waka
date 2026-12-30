@@ -24,9 +24,9 @@ export function PhraseBreaks({ phrases, disabled, locale, onChange }: {
       <div className="waka-said-phrases" lang={textLang(phrases.join(" "))}>
         {pieces.map((words, piece) => (
           <span key={piece} className="waka-said-phrase">
-            {words.map((word, at) => (
+            {words.map((word, at) => piece === 0 && at === 0 ? <span key={at} className="waka-said-word">{word}</span> : (
               <button key={at} type="button" className="waka-said-word" data-act="break" aria-pressed={at === 0 && piece > 0}
-                disabled={disabled || (piece === 0 && at === 0) || (at > 0 && phrases.length >= PHRASES_MAX)} onClick={() => turn(piece, at)}>
+                disabled={disabled || (at > 0 && phrases.length >= PHRASES_MAX)} onClick={() => turn(piece, at)}>
                 {word}
               </button>
             ))}

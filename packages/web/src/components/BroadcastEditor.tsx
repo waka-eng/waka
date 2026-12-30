@@ -339,8 +339,14 @@ export function BroadcastEditor({
               </button>
             </div>
           </div>
+          {row.fromTalk && row.secondaryText.trim() ? (
+            <p className="waka-said-original">
+              <span className="waka-cohort-saver">{say("saidOriginal")}</span>
+              <span lang={textLang(row.secondaryText)}>{row.secondaryText}</span>
+            </p>
+          ) : null}
           <textarea
-            className={studioMode ? "waka-adm-textarea" : "waka-bc-textarea"}
+            className={studioMode ? "waka-adm-textarea" : row.fromTalk ? "waka-bc-textarea waka-said-line" : "waka-bc-textarea"}
             rows={2}
             disabled={disabled}
             value={row.body}
@@ -380,15 +386,17 @@ export function BroadcastEditor({
             />
           ) : null}
           <div className={studioMode ? "waka-adm-grid-2" : "waka-bc-item-meta-fields"}>
-            <input
-              className={studioMode ? "waka-adm-input" : "field-input"}
-              disabled={disabled}
-              value={row.secondaryText}
-              aria-label={say(row.fromTalk ? "saidOriginal" : "broadcastItemSecondary")}
-              placeholder={say(row.fromTalk ? "saidOriginal" : "broadcastItemSecondary")}
-              lang={textLang(row.secondaryText)}
-              onChange={(event) => updateItem(row.key, { secondaryText: event.target.value })}
-            />
+            {row.fromTalk ? null : (
+              <input
+                className={studioMode ? "waka-adm-input" : "field-input"}
+                disabled={disabled}
+                value={row.secondaryText}
+                aria-label={say("broadcastItemSecondary")}
+                placeholder={say("broadcastItemSecondary")}
+                lang={textLang(row.secondaryText)}
+                onChange={(event) => updateItem(row.key, { secondaryText: event.target.value })}
+              />
+            )}
             <input
               className={studioMode ? "waka-adm-input" : "field-input"}
               disabled={disabled}

@@ -169,7 +169,8 @@ it("puts Korean first and the words as they were said beside it", async () => {
   try {
     await show(); await press(piece(3)); await press('[data-act="add-words"]'); await press('[data-act="in-korean"]');
     const korean = $<HTMLTextAreaElement>('[data-draft-item="0"] textarea');
-    expect([korean.value, korean.placeholder]).toEqual(["", ko.saidKoreanLine]); expect(host.querySelector(".waka-said-breaks")).toBeNull();
+    expect([korean.value, korean.placeholder]).toEqual(["", ko.saidKoreanLine]);
+    expect($(".waka-said-original").textContent).toContain("Start with a small boat."); expect(host.querySelector(".waka-said-breaks")).toBeNull();
     await press('[data-act="as-said"]'); expect(korean.value).toBe("Start with a small boat."); await press('[data-act="in-korean"]');
     await type('[data-draft-item="0"] textarea', "작은 배로 시작하세요.");
     await type(title, "배 이야기"); await press('[data-act="save-draft"]');
