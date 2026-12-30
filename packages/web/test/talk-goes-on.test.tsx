@@ -20,7 +20,7 @@ import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { mountWorld, dataMockFrom, apiMockFrom, VIEWER_ID, type MountedWorld } from './helpers/render-home';
 import { ConversationPanel } from '../src/components/ConversationPanel';
 import { forgetChatStands, noteChatStands } from '../src/lib/chat-stands';
-import { fetchConversation, fetchConversationReply, fetchLastTalk, listConversations, type ApiConversation } from '../src/lib/api/conversations';
+import { fetchConversation, fetchConversationReply, fetchLastTalk, listConversations, prepareConversationOpening, type ApiConversation } from '../src/lib/api/conversations';
 import { talkedWhen } from '../src/lib/last-talk';
 
 const FACTS = vi.hoisted(() => ({ inspirations: [{ id: '00000000-0000-4000-8000-0000000000a1', profileId: 'viewer', text: 'Whoever leaves last turns off the lights', createdAt: '2026-12-20T00:00:00.000Z' }] as never[], groups: [] as never[] }));
@@ -28,7 +28,7 @@ const GUESS = vi.hoisted(() => ({ now: null as { id: string; body: string; inspi
 vi.mock('../src/lib/api/principles', async original => ({ ...await original<typeof import('../src/lib/api/principles')>(), fetchPrincipleRead: vi.fn(async () => ({ principles: [], status: { phase: 'ready', eligible: false } })) }));
 vi.mock('../src/lib/data', async original => ({ ...await original<typeof import('../src/lib/data')>(), ...dataMockFrom(FACTS) }));
 vi.mock('../src/lib/api', async original => ({ ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS), fetchPrinciples: vi.fn(async () => []), fetchHunch: vi.fn(async () => GUESS.now) }));
-vi.mock('../src/lib/api/conversations', async original => ({ ...await original<typeof import('../src/lib/api/conversations')>(), fetchLastTalk: vi.fn(), listConversations: vi.fn(), fetchConversation: vi.fn(), fetchConversationReply: vi.fn() }));
+vi.mock('../src/lib/api/conversations', async original => ({ ...await original<typeof import('../src/lib/api/conversations')>(), fetchLastTalk: vi.fn(), prepareConversationOpening: vi.fn(async () => { throw new Error('not here'); }), listConversations: vi.fn(), fetchConversation: vi.fn(), fetchConversationReply: vi.fn() }));
 vi.mock('../src/lib/auth-context', async original => {
   const session = { status: 'authenticated', account: { id: 'account-1', email: 'you@example.test' }, profile: { id: VIEWER_ID, name: 'You', type: 'human' }, profiles: [], refresh: async () => undefined, signOut: async () => undefined };
   return { ...await original<typeof import('../src/lib/auth-context')>(), useOptionalAuth: () => session, useAuth: () => session };
@@ -114,7 +114,7 @@ it('a new chat opens on the guess home says, also with no question under it', as
   await arrive(null, false);
   expect(world!.container.querySelector('.jar-char-bubble')?.textContent).toContain('You notice who stays to the end.');
   await chat();
-  expect(world!.container.querySelector('.waka-over--talk')?.textContent).toContain('You notice who stays to the end.');
+  expect(JSON.stringify(vi.mocked(prepareConversationOpening).mock.calls), 'home said a guess and the chat was silent').toContain('You notice who stays to the end.');
 });
 
 it('is today, yesterday or before by the day it is for them, which begins at four', () => {
