@@ -42,7 +42,8 @@
  * says nearly the same or eight newer ones would crowd it out. Everything else is asked of
  * it as of any other: one they refused, or whose save is gone, is not sent. That the
  * device named it is not kept anywhere. A line their reaction keeps or brings back
- * (`line-reactions.ts`) is offered the same way, on every device.
+ * (`line-reactions.ts`) is offered the same way, on every device; so is one of those that asks,
+ * which stands behind and never first.
  *
  * ONLY THIS PERSON'S: every table is read by their own profile id.
  */
@@ -113,7 +114,7 @@ export async function earlierStatements(db: Db, profileId: string, standing: rea
   /* Whichever reading its id is of, it is its words that stand. */
   const named = stands.length ? await db.select({ id: topOfMindEntries.id, body: topOfMindEntries.body }).from(topOfMindEntries)
     .innerJoin(topOfMinds, eq(topOfMinds.id, topOfMindEntries.topOfMindId)).where(and(inArray(topOfMindEntries.id, [...stands]), eq(topOfMinds.profileId, profileId))) : [];
-  const held = [...new Set(stands.flatMap(id => named.find(row => row.id === id)?.body ?? []))].filter(words => !asksOrOffers(words) && standing[0] && sameLanguage(words, standing[0]) && !standing.includes(words));
+  const held = [...new Set(stands.flatMap(id => named.find(row => row.id === id)?.body ?? []))].filter(words => standing[0] && sameLanguage(words, standing[0]) && !standing.includes(words));
   const fits = rows.filter(row => held.includes(row.body) || standsFirstOver(row.body, standing));
   const hidden = fits.length ? await hiddenLineIds(db, profileId, fits, now) : new Set<string>();
   return eachNew(fits.filter(row => !hidden.has(row.id)), row => row.body, standing, said, EARLIER_OFFERED, held.map(words => fits.find(row => row.body === words && !hidden.has(row.id)))).map(row => ({ id: row.id, body: row.body, signalIds: row.signalIds,
@@ -148,9 +149,10 @@ export async function confirmedPrinciples(db: Db, profileId: string, standing: r
   return eachNew(rows, row => row.statement, standing, said, PRINCIPLES_OFFERED, [rows.find(row => row.id === stands)]);
 }
 
-/** The pattern that stands first on their device, when no question of the reading rests on it any more. */
-export async function standingSignal(db: Db, profileId: string, stands: string, like: string): Promise<{ id: string; statement: string } | null> {
-  const [row] = await db.select({ id: signals.id, statement: signals.statement }).from(signals)
-    .where(and(eq(signals.id, stands), eq(signals.profileId, profileId), personalSignalReadable(profileId))).limit(1);
-  return row && saysAsTheyDo(row.statement, like) ? row : null;
+/** The patterns that stand first on their device, or that a reaction keeps, when no question of the reading rests on them any more. */
+export async function standingSignals(db: Db, profileId: string, stands: readonly string[], like: string): Promise<Array<{ id: string; statement: string }>> {
+  if (!stands.length) return [];
+  const rows = await db.select({ id: signals.id, statement: signals.statement }).from(signals)
+    .where(and(inArray(signals.id, [...stands]), eq(signals.profileId, profileId), personalSignalReadable(profileId)));
+  return stands.flatMap(id => rows.find(row => row.id === id && saysAsTheyDo(row.statement, like)) ?? []);
 }

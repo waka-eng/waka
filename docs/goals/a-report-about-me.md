@@ -47,8 +47,8 @@ have not said) stays on the private side.
 
 ## The film
 
-Chosen 2026-12-29 (the founder's round on the look): under eight seconds, their lines going
-by like the credits, then WAKA breathes on the glass and writes what has not happened yet.
+Chosen 2026-12-29 (the founder's round on the look): under ten seconds, their lines going
+by like the credits, then what has not happened yet stands large and WAKA looks over it, holding on.
 WAKA's own look and feel, no date, time or numeral on it; "OO의 겨울" stands. They press, and
 nothing says one is due.
 
@@ -105,6 +105,14 @@ nobody had picked, and no screen asked for it. Its last commit is 66e717f6.
   talk ended, and never after a hard month: then the page says "옆에 있을게요. 보고 싶을 때
   봐요." first.
 - "쿠키 영상" was left out: not everybody of forty-five knows it. It says "끝나고 나오는 장면".
+- **The last shot is what a friend sees**: a story passes with no sound, as one still. WAKA first
+  breathed on a window and wrote the line there, and at that size the line was smaller than WAKA.
+  Now it is as large as a story holds, `waka.im` can be read, and both stand clear of what
+  Instagram lays over a story (`film/last-shot.ts`). WAKA is larger here than its one size, and
+  only here.
+- **It never flashes.** Large bright words changing on black can bring on a seizure, so no more
+  than three changes start in any second, each fades in, WAKA's light stays on under them, and a
+  line of one phrase only arrives (`film-last-shot.test`).
 - With less motion asked for, the last picture stands with its lines under it. A screen
   reader has the words in order.
 
@@ -136,4 +144,6 @@ server answers 404 without `WAKA_REPORT=1`. Then there is no way in, and nothing
   everyday word nearest to ambition (대학내일20대연구소). Read as direction, not proof.
 - 2026-12-29, a poster set in coloured papers with a serif title was drawn and refused by
   the founder: it was not WAKA. Taken out whole.
+- 2026-12-29, the last two seconds were drawn eight ways at the size a friend sees them, and
+  the breath on the glass was replaced by WAKA looking over the line.
 - 2026-12-29, built with no model; then made theirs to pick, after the review above.

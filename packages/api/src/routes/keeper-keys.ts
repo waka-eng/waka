@@ -18,7 +18,6 @@ import type { MiddlewareHandler } from "hono";
 import { z } from "zod";
 
 import { keeperKeys, profiles } from "../db/index.js";
-import { cohortsAvailable } from "../lib/cohorts.js";
 import { getDb } from "../lib/db.js";
 import {
   KEEPER_KEY_DISPLAY_CHARS,
@@ -51,8 +50,6 @@ export interface KeeperKeyView {
 export interface KeeperKeyRouteDependencies {
   getDatabase?: typeof getDb;
   authMiddleware?: MiddlewareHandler<AuthEnv>;
-  /** The share key belongs to the week, so it cannot be made while cohorts are off. */
-  cohorts?: () => boolean;
 }
 
 export function createKeeperKeyRoutes(deps: KeeperKeyRouteDependencies = {}): Hono<AuthEnv> {
@@ -71,10 +68,6 @@ export function createKeeperKeyRoutes(deps: KeeperKeyRouteDependencies = {}): Ho
         { error: "Invalid key request", details: validationDetails(parsed.error) },
         400,
       );
-    }
-
-    if (parsed.data.access === "share" && !(deps.cohorts ?? (() => cohortsAvailable()))()) {
-      return c.json({ error: "Not available" }, 404);
     }
 
     const db = getDatabase();

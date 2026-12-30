@@ -25,9 +25,9 @@
  */
 
 import { WeekOutboxFlush } from "./components/WeekOutboxFlush";
-import React, { Suspense, lazy } from "react";
+import React, { Suspense, lazy, useEffect, useLayoutEffect } from "react";
 import ReactDOM from "react-dom/client";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 
 import { arriveAtTodaysAddress } from "./lib/old-addresses";
 
@@ -53,6 +53,7 @@ import { AnalyticsNavigation } from './components/AnalyticsNavigation';
 import { startAnalytics } from './lib/analytics';
 import { installPebbles } from './lib/pebble';
 import { applyDocumentLocale, readStoredLocale } from './lib/locales';
+import { letIn, useWayThrough } from './lib/front-door';
 import { forgetLegacyHeldStores } from './lib/onboarding-answers';
 import { installShareWorker, SHARE_IN } from './lib/share-worker';
 // The one typeface, from the app's own origin, for the web and the phone
@@ -117,7 +118,8 @@ const HomePage = lazy(openHome);
 // Menu/settings/chat dependencies into the public login's startup bundle.
 // Login stays eager so the first screen adds no extra module round trip.
 const Days = lazy(() => import("./pages/Days").then(module => ({ default: module.Days })));
-const OnboardingPage = lazy(() => import("./pages/Onboarding"));
+const openOnboarding = () => import("./pages/Onboarding");
+const OnboardingPage = lazy(openOnboarding);
 const JoinCohort = lazy(() => import("./pages/JoinCohort"));
 const openTogether = () => import("./pages/Together");
 const Together = lazy(openTogether);
@@ -192,26 +194,42 @@ function ProtectedHome() {
  */
 function OnboardingRoute() {
   const { isAuthenticated, isLoading, unanswered, askAgain } = useAuth();
+  /* WHAT COMES AFTER THE ACCOUNT IS FETCHED WHILE THEY MAKE IT (2026-12-29). The
+     three questions' page and home were asked for only once the server had said
+     yes, and on a hall's line home alone was three seconds more. */
+  const newcomer = !isLoading && !isAuthenticated && !unanswered;
+  useEffect(() => { if (newcomer) void openOnboarding().then(openHome).catch(() => undefined); }, [newcomer]);
   if (isLoading) return <LoadingHome />;
   if (!isAuthenticated && unanswered) return <NotReached askAgain={askAgain} />;
   if (!isAuthenticated) return <Suspense fallback={<LoadingHome />}><WelcomePage /></Suspense>;
   return <RequireAuth><Suspense fallback={<LoadingHome />}><OnboardingPage /></Suspense></RequireAuth>;
 }
 
+/** The press on the hello that stood in front while this came (`lib/front-door.ts`).
+ * Begin is `Welcome`'s to answer; the sign-in line is answered here, and so is a
+ * press that finds somebody already here. */
+function ThroughTheHello() {
+  const through = useWayThrough(), navigate = useNavigate(), { pathname } = useLocation(), { isAuthenticated } = useAuth();
+  /* Once only: `navigate` is a new one at every address, and a second step onto /login cost a second Back. */
+  useEffect(() => { if (through === "sign-in" && !isAuthenticated && pathname !== "/login") navigate("/login"); }, [through, isAuthenticated, navigate, pathname]);
+  useLayoutEffect(() => { if (through && (isAuthenticated || pathname === "/login")) letIn(); }, [through, isAuthenticated, pathname]);
+  return null;
+}
+
 /* Before React mounts, so a stylesheet that never arrives cannot cost the
    screen that needed it. See lib/preload-recovery.ts for why this is narrow
    rather than a blanket ignore. */
 applyDocumentLocale(readStoredLocale());
-installPreloadRecovery();
+if (!window.__wakaHello) installPreloadRecovery();
 /* Onboarding's answers live in memory now; the stores that once held them go. */
 forgetLegacyHeldStores();
 startAnalytics();
 /* Android's share menu can send a picture (`lib/share-worker.ts`). */
 installShareWorker();
 /* The phone's own offer to hold WAKA waits for the creature's (`lib/home-screen.ts`). */
-watchForHomeScreen();
+if (!window.__wakaHello) watchForHomeScreen();
 // Every pebble answers a press with light and a spring (`lib/pebble.ts`).
-installPebbles();
+if (!window.__wakaHello) installPebbles();
 
 /* Someone is known here: the page they are going to, and home's reading,
    leave with the question of who they are (`lib/home-ahead.ts`). */
@@ -250,6 +268,7 @@ if (returnPageAttempt() !== null) {
       */}
       <AuthProvider>
         <MobileShell />
+        <ThroughTheHello />
         <WeekOutboxFlush />
         <ArchiveRecordingBoundary>
         <InFront>
@@ -323,7 +342,7 @@ if (returnPageAttempt() !== null) {
           <Route path="/admin/programs" element={<RequireAuth requireAdmin><SurfaceBoundary surface="admin"><Suspense fallback={<LoadingHome />}><AdminHub view="programs" /></Suspense></SurfaceBoundary></RequireAuth>} />
           <Route path="/admin/c/:groupId" element={<RequireAuth requireAdmin><SurfaceBoundary surface="admin"><Suspense fallback={<LoadingHome />}><AdminHub view="program" /></Suspense></SurfaceBoundary></RequireAuth>} />
           <Route path="/admin/c/:groupId/people" element={<RequireAuth requireAdmin><SurfaceBoundary surface="admin"><Suspense fallback={<LoadingHome />}><AdminHub view="program-people" /></Suspense></SurfaceBoundary></RequireAuth>} />
-          <Route path="/share-setup" element={<RequireAuth cohortPlace><SurfaceBoundary surface="saving from the share button"><Suspense fallback={<LoadingHome />}><ShareSetup /></Suspense></SurfaceBoundary></RequireAuth>} />
+          <Route path="/share-setup" element={<RequireAuth><SurfaceBoundary surface="saving from the share button"><Suspense fallback={<LoadingHome />}><ShareSetup /></Suspense></SurfaceBoundary></RequireAuth>} />
           <Route path="/home-screen" element={<SurfaceBoundary surface="WAKA on the home screen"><Suspense fallback={<LoadingHome />}><HomeScreen /></Suspense></SurfaceBoundary>} />
           {SeasonFilm ? <Route path="/season-film" element={<RequireAuth><SurfaceBoundary surface="the film of a season"><Suspense fallback={<LoadingHome />}><SeasonFilm /></Suspense></SurfaceBoundary></RequireAuth>} /> : null}
           {WakaCard ? <Route path="/card" element={<RequireAuth><SurfaceBoundary surface="their card"><Suspense fallback={<LoadingHome />}><WakaCard /></Suspense></SurfaceBoundary></RequireAuth>} /> : null}

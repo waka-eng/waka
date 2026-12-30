@@ -4267,7 +4267,7 @@ from any page, and a message only while its own chat was on the screen; closed, 
 nothing said so. It goes from any page now, once, by the same clock (`chat-outbox`); words never sent
 are never sent for them. **And Law 1, one name for one thing:** one chat page said 내 영감 over the
 inspirations a reply used and 내 메모 over the one it began from. 내 영감 is the name of all of them
-together, and each one in a chat is 내 메모. Held by `chat-outbox` and `chat-thinking-with-saves`.
+together, and each one in a chat is 내 메모 (since 2026-12-30 the mark is 내 영감 in a chat too). Held by `chat-outbox` and `chat-thinking-with-saves`.
 
 **2026-12-28, a reply that waited for a press after the network came back.** Found by pulling the
 connection while WAKA was thinking. Two failed reads stopped the watch with "could not check", and the
@@ -4348,6 +4348,24 @@ back at each hand-over on the way in; it stays now. **Held by** counts and
 bytes, never a clock: `late-piece`, `asked-ahead`, `pages-ahead`,
 `words-before-light`, `waiting-stays`. **Look next** at both languages' words,
 which still travel together, and at any part home waits to hear back from.
+
+### Law 12, again: the hello waits for nothing but itself (2026-12-29)
+
+Measured as a hall of newcomers on one line (400 kbit/s, 400 ms); no founder
+words. The same class one door earlier: eleven sentences, a creature and a press
+stood behind the whole app, both languages and the typeface, nine seconds. Now
+the document sends a newcomer the hello alone, in rules the build cuts from the
+app's own sheet and letters cut from the typeface, and the app comes in behind
+it unseen. The press is where they change places, and what follows the account
+is fetched while they make it. Two of the fixes would each have broken Law 6:
+the next page came before its letters and its bubble stood a line taller, then
+moved, so those letters now come with it;
+and the small first file renamed most of the app at every release, two seconds
+for everybody who was already here, until what does not change had files of its
+own (`STEADY`). **Held by** `HELLO_BUDGET`, which stops
+the build, and by `first-hello`, `hello-only`, `pages-ahead`. **Look next** at a
+press made before the app is there, which waits, and at both languages' words,
+which still travel together in the app.
 
 ### Law 6, again: WAKA faces what it is attending to (2026-12-29)
 
@@ -5223,6 +5241,33 @@ are asked as before. One left out earlier still has its way back on its own page
 on the question still opens. **Held by** `home-asks-of-no-old-one`, `inspiration-relevance.db`,
 `conversation-opening`. **Look next** at everything else home brings up from the past by itself.
 
+### 2026-12-29, a chat shared from another app was offered with "그냥 저장" (found by a walk)
+
+**Law 6, nothing of somebody else's is taken either.** The import has never taken a chat with another
+person's words in it. Shared to WAKA, the same chat stood in the bubble with "그냥 저장" under it, and
+through the iPhone's share button it would have been saved unseen. **The class: one rule about whose words
+these are, kept at one door of several.** Both doors ask the import's own reader now (`readBrought`), with
+no second rule. The bubble says why, in the import's words, and leads to what may come in; the phone says it
+in one sentence. Nothing of the chat is written on the device or sent back. A chat only one person wrote in
+is asked about first, as the import asks. **What it cannot do:** a picture of a chat is not known for one.
+The same day the door stopped reading its address: `?to=cohort` let whoever held the key put something in
+front of the program. What comes from outside is private, always.
+**Held by** `share-lands-in-notepad`, `share-door.db`. **Look next** at a chat pasted into the open note, and
+at what an AI tool sends in: neither asks.
+
+### 2026-12-29, saving with the iPhone's share button was for a program only, and four steps to set up
+
+**Law 1, a way in that somebody cannot finish is not a way in.** Setting it up was: make a key, copy it, open
+the Shortcut, paste. It said "connected" as soon as a key existed, so whoever stopped half way was told it
+worked and could not go on. And it asked who may see each thing, in the one moment nobody wants a question.
+**The class: a state said from what WAKA did, not from what the person has.** Now one press makes the key,
+copies it and opens the Shortcut; it is connected when something has come through it; what is shared is
+private and nothing is asked. It is for everybody with an account, one row in Settings, 다른 앱에서 가져오기,
+drawn only once the Shortcut's link exists. A key that was ended is told to the phone as a sentence.
+**Not seen on an iPhone:** the copy and the Shortcut's page opening from the one press. If it does not copy,
+the key is shown to copy, and nothing opens over it. **Held by** `share-setup`, `share-door.db`. **Look next**
+at the keys in 개발자, and whether one is called connected before anything has used it.
+
 ### Law 1, for whoever reads a report: what the page can tell is told (2026-12-29)
 
 A report is read by two people, and one of them may be in it. **A page that shows somebody a report
@@ -5298,6 +5343,76 @@ round Chat opened on WAKA and an empty field, as if they had never spoken.
 **The class: nothing of theirs is lifted out before they pressed it**, and a page they came back to knows that
 they were here. Held by `talk-goes-on`, `conversations-last.db`, `only-an-answer`. **Look next** at a message
 further back than the last: it can no longer be saved from the chat.
+
+### What they post is read by somebody else, small and in silence (2026-12-29)
+
+Found by putting the film's last picture in a story, at the size a friend holds it: the line it was all for
+was smaller than WAKA, and `waka.im` could not be read. **The class: a picture to post judged at the size it
+was made.** Now the line is as large as a story holds and WAKA looks over it, inside what Instagram leaves
+free. Two more were found on the way. Large words one after another on black can hurt somebody with
+photosensitive epilepsy, so no more than three changes start in a second and nothing goes black between. And
+a hand put right above a letter changes it (a dot over 제 is 체), so WAKA's hands look for an empty place.
+Held by `film-last-shot`. **Look next** at every other picture they can send, in a story, at arm's length.
+
+### Law 4, again: one door, one name (2026-12-30)
+
+Found by signing up, logging out and logging in: the way in by email was "이메일로 계속하기" on one page
+and "다른 방법으로" on the next, over the same field. And the round mark home calls 내 영감 was over
+"내 메모" when a chat wore it. **The class: a thing met twice, named for where it stands and not for
+what it is.** The email door has one name in both places, and it is the plain one, because a
+nearsighted glance looks for the word it pressed last time; "다른 방법으로" is only where several ways
+follow. The mark says 내 영감 wherever it is drawn. The card a chat was begun on carries no mark and
+is one of them, so it stays 내 메모. **Held by** `signup-way-on`, `chat-thinking-with-saves`.
+**Look next** at any mark with words beside it: the same mark, the same words.
+
+### Law 1, again: no reason, no light (2026-12-30)
+
+Two inspirations stood under a thought with one lit word in one of them, "만들던". The other, with
+nothing lit, was drawn whole and bright, so what shared nothing was the first thing read. Two faults
+in one light. **A word that fits any two things joins none of them**: 만들던, 보여, 해보고 are verbs of
+everybody's, and the list that says so for other forms (`shared-verbs`) let these past because it
+looked at stems it had built wrongly. They stay lit inside a phrase that says something, as in
+손으로 만든. **And light is only ever a reason**: every row under a thought rests at the quiet step, and
+nothing but a shared word is bright, so a row that shares nothing cannot win by being plain. A counted thing is lit
+with its number, "네 명이면" and never "명이면". **The class: brightness by default.** The two places inspirations are listed under a thought have it now.
+**Held by** `shared-words`, `lit-contrast`.
+
+### Law 6, again: the way back stands where it always stands (2026-12-30)
+
+Choosing the line for the picture of home, "<" floated over the last row at 390 and over two of them
+at 320: the picture's own bar had been taken away and its button left behind. **The class: a control
+kept when the thing that held it went.** The way back is on the foot every page has, the same one,
+and the list ends above it with room for the largest text. The same on the page a principle or a
+save is shared from: in English at 320 with large text "Share" stood on "<" and "Download image" ran
+off the edge; the acts stand beside it now. There "Customize" opened wholly under the foot, so the
+press looked as if it did nothing: what it opens is brought into view. **Held by** `picture-of-home`,
+`principle-share`.
+
+### Law 10, again: they chose, and it asked them to choose again (2026-12-30)
+
+🔥 puts "오늘 할 것 하나 고르기" under a thought. They pressed it, chose watering a plant, came home, and the row asked
+them to choose. Pressed, it began a second talk that knew nothing of the first; the next day it stood there still.
+**The class: a control that starts something, and goes on offering to start it.** An offer that was taken says what
+came of it and leads there. The row says "오늘은 “화분에 물 주기”", in the words they said it in, and opens that talk; with
+nothing chosen yet it goes on with it. It is today's one thing, so for today the thought stands though a newer
+one is written, and tomorrow the row is gone, and the 🔥 on the thought is not. No words are claimed for them: a nod, a question or a no is not a choice, and a talk that turned to something hard is
+led back to and never quoted as a thing to do. It is read from the talk itself, so
+another phone says the same. The row is one line however long they said it: the thought does not move up for it. Two such talks also stood under one name in 지난 대화, our own sentence; each is called by
+what they said now. **Held by** `line-reactions-home`, `tried-today`, `line-reactions.db`. **Look next** at every
+row that begins a chat: does it know the one it began?
+
+### Law 7, again: the first one could be felt and the others could not (2026-12-30)
+
+"user should be able to react to these top of minds" was built on the first line alone. The one behind it, the early
+guess and a pattern said in the first line's place stood in the same bubble with nothing under WAKA, so a hand that
+had learned the five looked for them and found dark. **The class: a gesture kept to the place it was asked for.** Every
+thought WAKA has of them, said in home's bubble, has the same five in the same place, and what was pressed stays with its thought:
+on the dot it stands on, on every phone, after a newer guess, and into the first reading. What WAKA says it will do is
+true of each: a guess they love stays its days, one they refuse is not written again, and one that asks keeps its
+place behind. What has answers of its own keeps those: "Is this you?", a pattern still forming, a pair to find; and
+their own words and principles are theirs, not WAKA's to be felt. **Held by** `line-reactions-home`,
+`line-reactions.db`, `tried-today`. **Look next** at what WAKA says of one save when it stands
+as a dot: it goes by itself after its days and has no five yet.
 
 ## How to use this
 

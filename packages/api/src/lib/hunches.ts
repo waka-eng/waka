@@ -15,12 +15,14 @@ import { and, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 
 import { isRefused, saidNo, saysItAgain } from './said-no.js';
 import { signalRefused } from './signal-refusal.js';
-import { hunches, inspirations, profiles, saveReactions, signalEvidence, signals, topOfMindEntries, topOfMinds } from '../db/index.js';
+import { hunches, inspirations, lineReactions, profiles, saveReactions, signalEvidence, signals, topOfMindEntries, topOfMinds } from '../db/index.js';
 import type { getDb } from './db.js';
 import { hasSaveMaterial, loadSaveMaterials, renderSaveMaterial } from './save-material.js';
 import { isSupportedLocale } from './locales.js';
 import { draftHunchOpening, openingSubjectHash, readStandingOpenings, standingChatFor, writeHunchOpening, type OpenerWork } from './chat-openings.js';
 import type { HunchInput, HunchResult, ModelProvider } from './model-provider.js';
+import type { LineReaction } from '../../../web/src/lib/line-reactions.js';
+import { asFelt, keptByReaction, readLineReactions, type GivenReaction } from './felt-thoughts.js';
 import { together } from './together.js';
 
 type Db = ReturnType<typeof getDb>;
@@ -122,6 +124,10 @@ export async function loadHunchInput(db: Pick<Db, 'select'>, profileId: string):
   }
   const kin = [...bySignal.values()].filter(group => group.saveIds.size >= 2)
     .map(group => ({ statement: group.statement, saveIds: ids.filter(id => group.saveIds.has(id)) }));
+  /* One they felt was them is a link they know of too (2026-12-30): "I’ll look at this when I write the next one". */
+  const felt = await db.select({ statement: hunches.body, saveIds: hunches.inspirationIds }).from(hunches)
+    .innerJoin(lineReactions, and(eq(lineReactions.hunchId, hunches.id), eq(lineReactions.kind, 'me'))).where(eq(hunches.profileId, profileId)).orderBy(desc(lineReactions.createdAt)).limit(2);
+  for (const { statement, saveIds } of felt) if (saveIds.length > 1 && saveIds.every(id => ids.includes(id))) kin.push({ statement, saveIds });
   const declined = await db.select({ body: hunches.body, correction: hunches.correction }).from(hunches)
     .where(and(eq(hunches.profileId, profileId), eq(hunches.status, 'declined')))
     .orderBy(desc(hunches.updatedAt)).limit(2);
@@ -215,18 +221,35 @@ export async function writeHunchForProfile(db: Db, provider: Pick<ModelProvider,
 
 export type HunchView = { id: string; body: string; inspirationIds: string[]; status: 'pending' | 'affirmed' | 'declined';
   /** The person's next questions, written ahead with it; and the chat that already stands on it. */
-  asks: string[]; chatId: string | null };
+  asks: string[]; chatId: string | null; reaction?: LineReaction };
 
-/** The hunch the creature says now: the newest pending one, while no reading is live. */
+const guessRow = { id: hunches.id, body: hunches.body, inspirationIds: hunches.inspirationIds };
+/** Every inspiration a guess rests on is still in memory; one deleted or edited took the guess with it. */
+const guessGrounds = sql`NOT EXISTS (SELECT 1 FROM unnest("hunches"."inspiration_ids") AS ground(id) WHERE NOT EXISTS (SELECT 1 FROM inspirations own WHERE own.id = ground.id AND own.profile_id = "hunches"."profile_id" AND own.memory_excluded_at IS NULL))`;
+/** The guesses a reaction keeps or brings back (`felt-thoughts.ts`), the newest press first, whether or not a newer
+    one was written: 💓 says it stays a few days, and the next save must not make that untrue. None they refused or put right. */
+export async function feltGuesses(db: Pick<Db, 'select'>, profileId: string, felt: ReadonlyMap<string, GivenReaction>, no: Awaited<ReturnType<typeof saidNo>>): Promise<Array<{ id: string; body: string; inspirationIds: string[] }>> {
+  const ids = keptByReaction(felt, 'guess');
+  if (!ids.length) return [];
+  const rows = await db.select(guessRow).from(hunches).where(and(eq(hunches.profileId, profileId), inArray(hunches.id, ids), inArray(hunches.status, ['pending', 'replaced']), guessGrounds));
+  return ids.flatMap(id => rows.find(row => row.id === id && !isRefused(row.body, no)) ?? []);
+}
+
+/** The hunch the creature says now, while no reading is live: one that moved them, for its days, or that they are
+    trying today; else the newest pending one. One they are thinking over comes back once the newest is a day old: by then it was read. */
 export async function readCurrentHunch(db: Pick<Db, 'select' | 'execute'>, profileId: string): Promise<HunchView | null> {
   if (await hasLiveReading(db, profileId)) return null;
-  const [[row], no] = await together(() => db.select({ id: hunches.id, body: hunches.body, inspirationIds: hunches.inspirationIds, status: hunches.status })
+  const [[newest], no, felt] = await together(() => db.select({ ...guessRow, createdAt: hunches.createdAt })
     .from(hunches).where(and(eq(hunches.profileId, profileId), eq(hunches.status, 'pending')))
-    .orderBy(desc(hunches.createdAt)).limit(1), () => saidNo(db, profileId));
+    .orderBy(desc(hunches.createdAt)).limit(1), () => saidNo(db, profileId), () => readLineReactions(db, profileId));
+  const kept = await feltGuesses(db, profileId, felt, no), read = !newest || Date.now() - newest.createdAt.getTime() > 86_400_000;
+  /* Whose today it is only their phone knows; a day from the press is never less than theirs. */
+  const stays = (one: { body: string }) => { const given = felt.get(one.body); return given?.kind === 'moved' || given?.kind === 'try' && Date.now() - Date.parse(given.at) < 86_400_000; };
+  const row = kept.find(stays) ?? (read ? kept.find(one => felt.get(one.body)?.kind === 'think') : undefined) ?? newest;
   if (!row || isRefused(row.body, no)) return null;
   const [opening] = await readStandingOpenings(db, profileId, [openingSubjectHash('hunch', '', row.body)]);
-  const chats = await standingChatFor(db, profileId, [{ kind: 'hunch', id: row.id, text: row.body }]);
-  return { ...row, status: 'pending', asks: opening?.asks ?? [], chatId: chats.get(row.id) ?? null };
+  const chats = await standingChatFor(db, profileId, [{ kind: 'hunch', id: row.id, text: row.body }]), reaction = felt.get(row.body);
+  return { id: row.id, body: row.body, inspirationIds: row.inspirationIds, status: 'pending', asks: opening?.asks ?? [], chatId: chats.get(row.id) ?? null, ...(reaction ? { reaction: asFelt(reaction) } : {}) };
 }
 
 /**

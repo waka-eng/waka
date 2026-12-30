@@ -152,7 +152,7 @@ it('an early guess stands alone under its label; a press opens the page of the s
   world = await mountWorld(FACTS); await settle();
   expect(sentence().textContent).toBe('You seem to guard your evenings.');
   expect(tiles(), 'the early guess drew save tiles').toEqual([]);
-  expect([...bubble().children].map(child => child.className.split(' ')[0])).toEqual(['jar-char-bubble-of', 'waka-reading-preview', 'jar-char-bubble-acts']);
+  expect([...bubble().children].map(child => child.className.split(' ')[0])).toEqual(['jar-char-bubble-of', 'waka-reading-preview', 'jar-char-bubble-acts', 'waka-feel-open']);
   expect(bubble().querySelector('.jar-char-bubble-of')?.textContent, 'a guess was called the top of mind').not.toBe('Top of Mind');
   await press(sentence()); await settle(2);
   expect(theirWords().map(([id]) => id).sort()).toEqual(['founders', 'six']);

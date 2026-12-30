@@ -18,7 +18,7 @@ export const NOTHING_PICKED: FilmPicks = { goBy: [], last: null };
 
 /** More than this and each is gone before it is read. */
 export const GO_BY_MOST = 9;
-/** What the glass holds in letters that can be read across a table. The server's own longest is a little under it. */
+/** What the last shot holds in letters a friend can read on a phone. The server's own longest is a little under it. */
 export const SCENE_MAX = 60;
 
 export const same = (one: Picked | FilmPicks["last"], line: Picked): boolean => one?.from === line.from && one.words === line.words;
