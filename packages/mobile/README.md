@@ -160,13 +160,22 @@ refused, a picture kept for nobody.
   each, never from a file address or WAKA's own provider. With nobody signed in no
   picture is copied: the sign-in page says to sign in and share it once more, and
   words wait ten minutes, as on the website. What comes while somebody signed in
-  answers the first questions waits an hour at most.
+  answers the first questions waits an hour at most. The other app is read on a
+  thread of its own: signing out, an ended session and another account stop it and
+  wait for nothing, and one share has a minute to be handed over.
 - **iPhone** (`ios/App/ShareToWaka`, with `SharedStore.swift` in both targets): an
   extension may not open its app. It says that nothing is saved yet and that home
   will ask, and home does when WAKA is next opened with nothing in front of it. It
-  keeps nothing unless somebody is signed in, and signing out empties it. A chat
+  keeps nothing unless somebody is signed in, and signing out empties it. While that
+  person is signed in, theirs waits with no limit in time. A chat
   with somebody else's words lies in that folder until WAKA is opened, and is then
   refused and removed: the reader that knows a chat is in the page, not here.
+- **A session that ended by itself**, on both: when WAKA opens and learns that nobody
+  is signed in, what was shared under an account goes, pictures and words, and the
+  sign-in page says to share it once more. Only words shared with nobody signed in
+  (Android) wait on.
+- **300 MB in all** may wait in that folder, on both. Past it the newest is refused in
+  words, and nothing that waited is dropped.
 
 Xcode's own setting names given on the command line reach every target. Use
 `WAKA_APP_ID`, `WAKA_APP_NAME`, `WAKA_APP_INFOPLIST`, `WAKA_APP_ENTITLEMENTS` and

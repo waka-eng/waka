@@ -163,6 +163,9 @@ const ENDED = "ended";
 export function sessionEndedHere(): boolean {
   try { return window.localStorage.getItem(SEEN_KEY) === ENDED; } catch { return false; }
 }
+/** In the installed app, from the press on Sign out until somebody is here again: not a session that ended by itself. */
+let pressedSignOut = false;
+export const signedOutByHand = (): boolean => pressedSignOut;
 export function hasSignedInHere(): boolean {
   if (typeof window === "undefined") return false;
   // A cached viewer predates this flag: anyone signed in before it shipped.
@@ -365,7 +368,7 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
       if (options?.countAsAuthMutation !== false) {
         authMutationRef.current += 1;
       }
-      if (next) { setUnanswered(false); setOwed(false); }
+      if (next) { setUnanswered(false); setOwed(false); pressedSignOut = false; }
       setViewer(next);
       viewerRef.current = next;
       setInspirationSnapshotOwner(next?{accountId:next.account.id,profileId:next.profile.id}:null);
@@ -617,7 +620,8 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
     if (isMobileBuild) {
       // Native invalidation is emitted after durable retirement, before the
       // server round trip. A failed secure write must not claim successful logout.
-      await apiLogout();
+      pressedSignOut = true;
+      try { await apiLogout(); } catch (failed) { pressedSignOut = viewerRef.current === null; throw failed; }
       await clearUnsentDrafts(leaving);
       return;
     }

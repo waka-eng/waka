@@ -56,10 +56,11 @@ final class ShareViewController: UIViewController {
             for provider in item.attachments ?? [] {
                 if let kind = provider.registeredTypeIdentifiers.first(where: { UTType($0)?.conforms(to: .image) == true }) {
                     if share.pictures.count == SharedStore.mostPictures { if share.left.isEmpty { share.left = "many" }; continue }
-                    switch await picture(provider, kind: kind, to: place.folder.appendingPathComponent(String(share.pictures.count))) {
+                    switch await picture(provider, kind: kind, room: store.room(), to: place.folder.appendingPathComponent(String(share.pictures.count))) {
                     case .came(let one): share.pictures.append(one)
                     case .large: share.left = "large"
                     case .missed: share.missed = "1"
+                    case .full: store.drop(folder: place.folder); return "full"
                     }
                 } else if provider.hasItemConformingToTypeIdentifier(UTType.url.identifier) {
                     if let url = await address(provider), ["http", "https"].contains(url.scheme?.lowercased() ?? ""), share.url.isEmpty { share.url = String(url.absoluteString.prefix(4000)) }
@@ -72,18 +73,19 @@ final class ShareViewController: UIViewController {
         }
         share.text = String(texts.joined(separator: "\n").prefix(20000))
         if share.title.isEmpty, share.text.isEmpty, share.url.isEmpty, share.pictures.isEmpty, share.left.isEmpty { store.drop(folder: place.folder); return "missed" }
-        do { try store.keep(share, id: place.id, folder: place.folder) } catch { store.drop(folder: place.folder); return "missed" }
+        do { try store.keep(share, id: place.id, folder: place.folder) } catch SharedStore.Refused.nobody { store.drop(folder: place.folder); return "nobody" } catch { store.drop(folder: place.folder); return "missed" }
         return "waits"
     }
 
-    private enum Came { case came(SharedStore.Picture), large, missed }
+    private enum Came { case came(SharedStore.Picture), large, missed, full }
     /// Copied from file to file: an extension is closed if it holds much in memory.
-    private static func picture(_ provider: NSItemProvider, kind: String, to place: URL) async -> Came {
+    private static func picture(_ provider: NSItemProvider, kind: String, room: Int, to place: URL) async -> Came {
         let name = String((provider.suggestedName ?? "").prefix(255))
         return await withCheckedContinuation { answer in
             _ = provider.loadFileRepresentation(forTypeIdentifier: kind) { file, _ in
                 guard let file, let size = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > 0 else { answer.resume(returning: .missed); return }
                 guard size <= SharedStore.largestPicture else { answer.resume(returning: .large); return }
+                guard size <= room else { answer.resume(returning: .full); return }
                 do { try FileManager.default.copyItem(at: file, to: place) } catch { answer.resume(returning: .missed); return }
                 answer.resume(returning: .came(SharedStore.Picture(file: place.lastPathComponent, name: name, type: UTType(kind)?.preferredMIMEType ?? "image/jpeg")))
             }

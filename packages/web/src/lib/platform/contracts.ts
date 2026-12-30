@@ -44,9 +44,11 @@ export interface SharedInbox {
   done(id: string): Promise<void>;
   /** Signed out: nothing waits here for anybody. */
   forget(): Promise<void>;
-  /** Who is signed in, and that nobody is: with nobody, no picture is kept on the phone, and an iPhone keeps nothing. */
+  /** Who is signed in: what waited for somebody else goes. */
   belongTo(account: string): Promise<void>;
-  nobody(): Promise<void>;
+  /** Nobody is signed in: no picture is kept on the phone, and an iPhone keeps nothing. What was shared
+      while somebody was goes, words too; true when something did. */
+  nobody(): Promise<boolean>;
   /** Android: choosing WAKA opens it. An iPhone leaves it closed. */
   opens: boolean;
   /** Android opens WAKA with it, already open or not. */

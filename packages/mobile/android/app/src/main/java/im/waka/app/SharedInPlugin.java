@@ -22,10 +22,17 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -42,7 +49,8 @@ import org.json.JSONObject;
  *
  * WITH NOBODY SIGNED IN NO PICTURE IS COPIED, not for a moment: the page says to sign
  * in and share it once more, as the website does. The page writes down who is here
- * ({@code belongTo}), and that nobody is ({@code nobody}).
+ * ({@code belongTo}), and that nobody is ({@code nobody}): what was shared while
+ * somebody was signed in then goes, and is not offered to the next one.
  */
 @CapacitorPlugin(name = "SharedIn")
 public class SharedInPlugin extends Plugin {
@@ -51,9 +59,23 @@ public class SharedInPlugin extends Plugin {
     static final int MOST_WAITING = 20;
     /** Words shared with nobody signed in, as on the website; and what waits for somebody's first questions to end. */
     static final long NOBODYS_WAIT = 10L * 60 * 1000, LONGEST_WAIT = 60L * 60 * 1000;
+    /** All that may wait together: another app can send again and again. */
+    static final long MOST_BYTES = 300L * 1024 * 1024;
+    /** One share's pictures may take this long to be handed over. */
+    static final long LONGEST_COPY = 60L * 1000;
+    /** Shorter and smaller in the test. */
+    long mostBytes = MOST_BYTES, longestCopy = LONGEST_COPY;
     private static final String WORDS = "share.json";
     /** One at a time and in order: the page's question waits for a copy under way. */
     private final ExecutorService inOrder = Executors.newSingleThreadExecutor();
+    /**
+     * What touches the other app, which may never answer. A sign-out does not wait for
+     * it: it stops what is coming ({@code Arrival}), and only then takes its turn.
+     */
+    private final ExecutorService readers = Executors.newCachedThreadPool(work -> { Thread one = new Thread(work, "waka-shared"); one.setDaemon(true); return one; });
+    /** Its lock also keeps a stop and its turn in the queue together. */
+    private final Set<Arrival> arriving = new HashSet<>();
+    private String said;
 
     static boolean isShare(Intent intent) {
         return intent != null && (Intent.ACTION_SEND.equals(intent.getAction()) || Intent.ACTION_SEND_MULTIPLE.equals(intent.getAction()));
@@ -90,10 +112,13 @@ public class SharedInPlugin extends Plugin {
         intent.setAction(Intent.ACTION_MAIN);
         final String saidTitle = title, saidText = text;
         final List<Uri> sent = streams;
-        inOrder.execute(() -> {
-            try { keep(saidTitle, saidText, type, sent); } catch (IOException | JSONException | RuntimeException error) { return; }
+        final Arrival arrival = new Arrival();
+        synchronized (arriving) { arriving.add(arrival); inOrder.execute(() -> {
+            try { keep(arrival, saidTitle, saidText, type, sent); } catch (IOException | JSONException | RuntimeException error) { return; }
+            finally { synchronized (arriving) { arriving.remove(arrival); } }
+            if (arrival.dropped()) return;
             getBridge().executeOnMainThread(() -> notifyListeners("came", new JSObject(), true));
-        });
+        }); }
     }
     private static String words(Intent intent, String name, int most) {
         CharSequence said = intent.getCharSequenceExtra(name);
@@ -114,7 +139,7 @@ public class SharedInPlugin extends Plugin {
         return found;
     }
 
-    private void keep(String title, String text, String type, List<Uri> sent) throws IOException, JSONException {
+    private void keep(Arrival arrival, String title, String text, String type, List<Uri> sent) throws IOException, JSONException {
         File[] here = shares();
         /* Past what may wait, one line says that something did not come. */
         boolean over = here.length >= MOST_WAITING;
@@ -123,29 +148,105 @@ public class SharedInPlugin extends Plugin {
         File part = new File(waiting(), id + ".part"), whole = new File(waiting(), id);
         remove(part);
         if (!part.mkdirs()) throw new IOException("No place to keep a share.");
+        if (!over && !account.isEmpty() && !sent.isEmpty()) read(arrival, sent, type, part);
+        if (arrival.dropped()) { remove(part); return; }
+        String missed = over || (account.isEmpty() && !sent.isEmpty()) ? "1" : arrival.missed;
         JSONArray pictures = new JSONArray();
-        String left = "", missed = over || (account.isEmpty() && !sent.isEmpty()) ? "1" : "";
-        if (!over && !account.isEmpty()) for (int at = 0; at < sent.size(); at++) {
-            if (pictures.length() == MOST_PICTURES) { if (left.isEmpty()) left = "many"; break; }
+        for (JSONObject one : arrival.pictures) pictures.put(one);
+        if (title.isEmpty() && text.isEmpty() && pictures.length() == 0 && arrival.left.isEmpty() && missed.isEmpty()) missed = "1";
+        JSONObject share = new JSONObject().put("at", System.currentTimeMillis()).put("account", account).put("title", over ? "" : title).put("text", over ? "" : text)
+            .put("left", arrival.left).put("missed", missed).put("pictures", pictures);
+        try (OutputStream out = new FileOutputStream(new File(part, WORDS))) { out.write(share.toString().getBytes(StandardCharsets.UTF_8)); }
+        remove(whole);
+        if (!part.renameTo(whole)) { remove(part); throw new IOException("A share could not be kept."); }
+    }
+    /** The pictures, on a thread that may be left behind. Past the time the rest is said not to have come. */
+    private void read(Arrival arrival, List<Uri> sent, String type, File part) {
+        long room = mostBytes - size(waiting());
+        Future<?> reading = arrival.start(readers, () -> pictures(arrival, sent, type, part, room));
+        if (reading == null) return;
+        try { reading.get(longestCopy, TimeUnit.MILLISECONDS); }
+        catch (TimeoutException slow) { arrival.stop(false); }
+        catch (CancellationException stopped) { /* whoever stopped it is next in the queue */ }
+        catch (ExecutionException error) { arrival.miss("1"); }
+        catch (InterruptedException closing) { arrival.stop(false); }
+    }
+    private void pictures(Arrival arrival, List<Uri> sent, String type, File part, long room) {
+        long took = 0;
+        int came = 0;
+        for (int at = 0; at < sent.size() && !arrival.gone(); at++) {
+            if (came == MOST_PICTURES) { arrival.leave("many"); return; }
             Uri from = sent.get(at);
             String kind = pictureType(from, type);
             if (kind == null) continue;
             File to = new File(part, String.valueOf(at));
             try {
-                if (!copy(from, to)) { left = "large"; continue; }
-                pictures.put(new JSONObject().put("file", to.getName()).put("name", name(from)).put("type", kind));
-            } catch (IOException | RuntimeException error) {
+                long size = copy(arrival, from, to, room - took);
+                if (size < 0) { arrival.leave("large"); continue; }
+                took += size;
+                arrival.took(new JSONObject().put("file", to.getName()).put("name", name(from)).put("type", kind));
+                came++;
+            } catch (NoRoom full) {
+                /* The newest is refused, whole. What waited before it stays. */
+                if (arrival.refuse()) for (int one = 0; one <= at; one++) new File(part, String.valueOf(one)).delete();
+                return;
+            } catch (IOException | JSONException | RuntimeException error) {
                 to.delete();
-                missed = part.getUsableSpace() < LARGEST_PICTURE ? "full" : "1";
+                arrival.miss(part.getUsableSpace() < LARGEST_PICTURE ? "full" : "1");
             }
         }
-        if (title.isEmpty() && text.isEmpty() && pictures.length() == 0 && left.isEmpty() && missed.isEmpty()) missed = "1";
-        JSONObject share = new JSONObject().put("at", System.currentTimeMillis()).put("account", account).put("title", over ? "" : title).put("text", over ? "" : text)
-            .put("left", left).put("missed", missed).put("pictures", pictures);
-        try (OutputStream out = new FileOutputStream(new File(part, WORDS))) { out.write(share.toString().getBytes(StandardCharsets.UTF_8)); }
-        remove(whole);
-        if (!part.renameTo(whole)) { remove(part); throw new IOException("A share could not be kept."); }
     }
+    private static final class NoRoom extends IOException { }
+
+    /**
+     * ONE SHARE COMING IN. Only the thread that reads the other app waits for it, and
+     * that thread can be left where it hangs: once stopped, nothing it reads is written.
+     */
+    private static final class Arrival {
+        final List<JSONObject> pictures = new ArrayList<>();
+        String left = "", missed = "";
+        private boolean gone, dropped;
+        private InputStream open;
+        private Future<?> reading;
+
+        synchronized Future<?> start(ExecutorService readers, Runnable work) { return gone ? null : (reading = readers.submit(work)); }
+        /** {@code whole}: it was somebody's who is not here any more, so nothing of it is kept. */
+        void stop(boolean whole) {
+            InputStream was; Future<?> work;
+            synchronized (this) {
+                dropped |= whole;
+                if (!gone && !whole) missed = "1";
+                gone = true; was = open; work = reading; open = null;
+            }
+            if (was != null) try { was.close(); } catch (IOException | RuntimeException closed) { /* closed all the same */ }
+            if (work != null) work.cancel(true);
+        }
+        synchronized boolean gone() { return gone; }
+        synchronized boolean dropped() { return dropped; }
+        synchronized void took(JSONObject picture) { if (!gone) pictures.add(picture); }
+        synchronized void leave(String why) { if (!gone) left = why; }
+        synchronized void miss(String why) { if (!gone) missed = why; }
+        synchronized boolean refuse() { if (gone) return false; pictures.clear(); left = ""; missed = "1"; return true; }
+        /** The stream to close if it is stopped, and the file, made only while it is not. */
+        synchronized OutputStream begin(InputStream in, File to) throws IOException {
+            if (gone) throw new IOException("Stopped.");
+            open = in;
+            return new FileOutputStream(to);
+        }
+        synchronized void write(OutputStream out, byte[] some, int read) throws IOException {
+            if (gone) throw new IOException("Stopped.");
+            out.write(some, 0, read);
+        }
+    }
+    /** What was shared while somebody was here, and is still coming, is dropped. True when there was any. */
+    private boolean stopArriving() {
+        boolean any = !arriving.isEmpty();
+        for (Arrival one : arriving) one.stop(true);
+        return any;
+    }
+    /** Who the page said is here; before it has said anything, who it said last time. */
+    private String said() { return said == null ? account() : said; }
+
     /** What kind of picture, or null: not one, or nothing another app may hand over. */
     private String pictureType(Uri from, String said) {
         if (!ContentResolver.SCHEME_CONTENT.equals(from.getScheme()) || from.getAuthority() == null) return null;
@@ -164,21 +265,24 @@ public class SharedInPlugin extends Plugin {
         } catch (RuntimeException unnamed) { /* it is kept without its name */ }
         return "";
     }
-    /** False: over the size one picture may have. It is counted as it comes, never as it is said to be. */
-    private boolean copy(Uri from, File to) throws IOException {
+    /** Its size, or -1: over the size one picture may have. It is counted as it comes, never as it is said to be. */
+    private long copy(Arrival arrival, Uri from, File to, long room) throws IOException {
         long size = 0;
-        try (InputStream in = getContext().getContentResolver().openInputStream(from); OutputStream out = new FileOutputStream(to)) {
+        try (InputStream in = getContext().getContentResolver().openInputStream(from)) {
             if (in == null) throw new IOException("Nothing to read.");
-            byte[] some = new byte[64 * 1024];
-            for (int read = in.read(some); read != -1; read = in.read(some)) {
-                size += read;
-                if (size > LARGEST_PICTURE) break;
-                out.write(some, 0, read);
+            try (OutputStream out = arrival.begin(in, to)) {
+                byte[] some = new byte[64 * 1024];
+                for (int read = in.read(some); read != -1; read = in.read(some)) {
+                    size += read;
+                    if (size > LARGEST_PICTURE) break;
+                    if (size > room) throw new NoRoom();
+                    arrival.write(out, some, read);
+                }
             }
         }
         if (size == 0) throw new IOException("Nothing in it.");
-        if (size > LARGEST_PICTURE) { to.delete(); return false; }
-        return true;
+        if (size > LARGEST_PICTURE) { to.delete(); return -1; }
+        return size;
     }
 
     /** What waits, the first first. It stays until the page says {@code done}. */
@@ -206,35 +310,50 @@ public class SharedInPlugin extends Plugin {
         inOrder.execute(() -> { remove(new File(waiting(), id)); call.resolve(); });
     }
     /** Signed out: nothing that waits here is anybody's. */
-    @PluginMethod public void forget(PluginCall call) { inOrder.execute(() -> { remove(root()); call.resolve(); }); }
+    @PluginMethod public void forget(PluginCall call) {
+        synchronized (arriving) {
+            stopArriving();
+            said = "";
+            inOrder.execute(() -> { remove(root()); call.resolve(); });
+        }
+    }
     /** Who is signed in. What waits for somebody else goes; words of nobody's yet are theirs, as on the website. */
     @PluginMethod public void belongTo(PluginCall call) {
         String account = call.getString("account");
         if (account == null || !account.matches("[A-Za-z0-9-]{1,64}")) { call.reject("Invalid account."); return; }
-        inOrder.execute(() -> {
-            for (File share : shares()) {
-                try { String whose = read(share).getString("account"); if (!whose.isEmpty() && !whose.equals(account)) remove(share); } catch (IOException | JSONException unreadable) { remove(share); }
-            }
-            root().mkdirs();
-            try (OutputStream out = new FileOutputStream(owner())) { out.write(account.getBytes(StandardCharsets.UTF_8)); } catch (IOException unwritten) { owner().delete(); call.reject("A share cannot be kept here."); return; }
-            call.resolve();
-        });
+        synchronized (arriving) {
+            String before = said();
+            if (!before.isEmpty() && !before.equals(account)) stopArriving();
+            said = account;
+            inOrder.execute(() -> {
+                for (File share : shares()) {
+                    try { String whose = read(share).getString("account"); if (!whose.isEmpty() && !whose.equals(account)) remove(share); } catch (IOException | JSONException unreadable) { remove(share); }
+                }
+                root().mkdirs();
+                try (OutputStream out = new FileOutputStream(owner())) { out.write(account.getBytes(StandardCharsets.UTF_8)); } catch (IOException unwritten) { owner().delete(); call.reject("A share cannot be kept here."); return; }
+                call.resolve();
+            });
+        }
     }
-    /** The session had ended by itself: a picture that came since then goes, and is said not to have come. */
+    /**
+     * Nobody is signed in. What was shared while somebody was goes, pictures and words:
+     * the next one here may be somebody else. Only what was nobody's waits on.
+     * {@code removed} says that something went, so that the page can ask for it again.
+     */
     @PluginMethod public void nobody(PluginCall call) {
-        inOrder.execute(() -> {
-            owner().delete();
-            for (File share : shares()) {
-                try {
-                    JSONObject said = read(share);
-                    if (said.getJSONArray("pictures").length() > 0) said.put("pictures", new JSONArray()).put("missed", "1");
-                    File[] inside = share.listFiles();
-                    if (inside != null) for (File one : inside) if (!one.getName().equals(WORDS)) one.delete();
-                    try (OutputStream out = new FileOutputStream(new File(share, WORDS))) { out.write(said.put("account", "").toString().getBytes(StandardCharsets.UTF_8)); }
-                } catch (IOException | JSONException unreadable) { remove(share); }
-            }
-            call.resolve();
-        });
+        synchronized (arriving) {
+            boolean stopped = !said().isEmpty() && stopArriving();
+            said = "";
+            inOrder.execute(() -> {
+                boolean removed = stopped;
+                owner().delete();
+                for (File share : shares()) {
+                    try { if (read(share).getString("account").isEmpty()) continue; removed = true; } catch (IOException | JSONException unreadable) { /* whose it is cannot be told */ }
+                    remove(share);
+                }
+                call.resolve(new JSObject().put("removed", removed));
+            });
+        }
     }
 
     private File[] shares() {
@@ -257,6 +376,13 @@ public class SharedInPlugin extends Plugin {
             for (int at = 0, read; at < bytes.length; at += read) { read = in.read(bytes, at, bytes.length - at); if (read < 0) throw new IOException("Cut short."); }
         }
         return bytes;
+    }
+    private static long size(File file) {
+        File[] inside = file.listFiles();
+        if (inside == null) return file.length();
+        long all = 0;
+        for (File one : inside) all += size(one);
+        return all;
     }
     private static void remove(File file) {
         File[] inside = file.listFiles();

@@ -5,7 +5,7 @@
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): `lib/platform`, because its other half is a
  * phone: the app's folder is a list here, with what was taken out of it recorded.
- * `lib/auth-context` states who is signed in to `/share`. Left real: `ShareArrival`,
+ * `lib/auth-context` states who is signed in to `/share`, and whether they pressed Sign out. Left real: `ShareArrival`,
  * the router, `shares-waiting`, `shared-pictures`, and signing out (`draft-eviction`).
  * `indexedDB` is `fake-indexeddb`, a real engine; `Blob` and `File` are Node's, which
  * can be stored in it.
@@ -18,7 +18,7 @@ import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-rou
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 type Share = { id: string; title: string; text: string; url?: string; left?: string; missed?: string; pictures: Array<{ path: string; name: string; type: string }> };
-const P = vi.hoisted(() => ({ iphone: false, waits: [] as unknown[], calls: [] as string[], came: null as null | (() => void), broken: false, who: null as string | null }));
+const P = vi.hoisted(() => ({ iphone: false, waits: [] as unknown[], calls: [] as string[], came: null as null | (() => void), broken: false, removes: false, byHand: false, who: null as string | null }));
 vi.mock('../src/lib/platform', () => {
   const inbox = {
     take: async () => [...P.waits], done: async (id: string) => { P.calls.push(`done ${id}`); P.waits = P.waits.filter((one) => (one as { id: string }).id !== id); },
@@ -26,9 +26,9 @@ vi.mock('../src/lib/platform', () => {
     read: async ({ name, type }: { name: string; type: string }) => { if (P.broken) throw new Error('gone'); return new (globalThis as unknown as { File: typeof File }).File([new Uint8Array([1, 2, 3])], name, { type }); },
     onCame: async (listener: () => void) => { P.came = listener; return () => { P.came = null; }; },
   };
-  return { isMobileBuild: true, mobileDiagnosticsEnabled: false, platformServices: async () => ({ shared: { ...inbox, opens: !P.iphone, belongTo: async (who: string) => { P.calls.push(`for ${who}`); }, nobody: async () => { P.calls.push('for nobody'); } } }) };
+  return { isMobileBuild: true, mobileDiagnosticsEnabled: false, platformServices: async () => ({ shared: { ...inbox, opens: !P.iphone, belongTo: async (who: string) => { P.calls.push(`for ${who}`); }, nobody: async () => { P.calls.push('for nobody'); return P.removes; } } }) };
 });
-vi.mock('../src/lib/auth-context', async (original) => ({ ...await original<typeof import('../src/lib/auth-context')>(), useOptionalAuth: () => ({ isLoading: false, account: P.who ? { id: P.who } : null }) }));
+vi.mock('../src/lib/auth-context', async (original) => ({ ...await original<typeof import('../src/lib/auth-context')>(), signedOutByHand: () => P.byHand, useOptionalAuth: () => ({ isLoading: false, account: P.who ? { id: P.who } : null }) }));
 import { ShareArrival } from '../src/components/ShareArrival';
 import { clearUnsentDrafts } from '../src/lib/draft-eviction';
 import { useSharedIn, type WhoIsHere } from '../src/lib/shared-in';
@@ -38,9 +38,9 @@ import { sharesAtTheDoor, takeSharesIn } from '../src/lib/shares-waiting';
 const ME = { accountId: 'account-1', profileId: 'profile-1' };
 const words = (id: string, text: string, more: Partial<Share> = {}): Share => ({ id, title: '', text, pictures: [], ...more });
 const picture = (id: string, more: Partial<Share> = {}): Share => ({ id, title: '', text: '', pictures: [{ path: `/kept/${id}/0`, name: 'river.jpg', type: 'image/jpeg' }], ...more });
-let root: Root, host: HTMLDivElement, go: (to: string) => void, be: (who: WhoIsHere) => void, seen: string[];
+let root: Root, host: HTMLDivElement, go: (to: string) => void, goWith: (to: string, state: unknown) => void, be: (who: WhoIsHere) => void, seen: string[];
 function App({ first }: { first: WhoIsHere }) {
-  const [who, setWho] = useState(first), at = useLocation(); be = setWho; go = useNavigate();
+  const [who, setWho] = useState(first), at = useLocation(); be = setWho; const to = useNavigate(); go = to; goWith = (path, state) => to(path, { state });
   seen.push(at.pathname); useSharedIn(who);
   return <Routes><Route path="/share" element={<ShareArrival />} /><Route path="*" element={<output>{at.pathname}{at.search}{at.state ? ` ${JSON.stringify(at.state)}` : ''}</output>} /></Routes>;
 }
@@ -52,7 +52,7 @@ async function open(path = '/', more: Partial<WhoIsHere> = {}) {
 }
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  localStorage.clear(); sessionStorage.clear(); Object.assign(P, { iphone: false, waits: [], calls: [], came: null, broken: false }); seen = [];
+  localStorage.clear(); sessionStorage.clear(); Object.assign(P, { iphone: false, waits: [], calls: [], came: null, broken: false, removes: false, byHand: false }); seen = [];
   vi.stubGlobal('indexedDB', new IDBFactory()); vi.stubGlobal('Blob', Blob); vi.stubGlobal('File', File);
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
 });
@@ -123,6 +123,27 @@ it('a picture that cannot be read is said not to have come, and its words stay',
 });
 it('nobody signed in, words alone: the front door, as on the website, with nothing said of a picture', async () => {
   P.waits = [words('a', 'a line')]; await open('/onboarding', { account: null }); expect(host.textContent).toBe('/'); expect(sharesAtTheDoor()).toMatchObject([{ text: 'a line' }]);
+});
+it('A SESSION THAT ENDED BY ITSELF, either phone: what was shared under it is gone, and the sign-in page says to share it once more', async () => {
+  for (const iphone of [false, true]) {
+    Object.assign(P, { iphone, removes: true, calls: [] }); await open('/chat/a-talk', { account: null });
+    expect(P.calls).toEqual(['for nobody']); expect(host.textContent, 'a page being read is not left for it').toBe('/chat/a-talk');
+    await act(async () => go('/login')); await settle(); expect(host.textContent).toBe('/login {"shareAgain":true}');
+    await act(async () => go('/onboarding')); await settle(); expect(host.textContent, 'said once').toBe('/onboarding');
+    await act(async () => root.unmount()); root = createRoot(host);
+  }
+});
+it('the way back after signing in is kept when that line is said', async () => {
+  P.iphone = true; await open('/chat/a-talk'); P.removes = true;
+  await act(async () => { be({ account: null, known: true, cardHeld: false }); goWith('/login', { from: '/chat/a-talk', owner: 'account-1' }); }); await settle();
+  expect(host.textContent).toBe('/login {"from":"/chat/a-talk","owner":"account-1","shareAgain":true}');
+});
+it('ANDROID: nobody\'s own words wait at the door, and the line is still said of what went', async () => {
+  P.removes = true; P.waits = [words('a', 'a line')]; await open('/onboarding', { account: null });
+  expect(host.textContent).toBe('/login {"from":"/","shareAgain":true}'); expect(sharesAtTheDoor().map((one) => one.text)).toEqual(['a line']);
+});
+it('after a sign-out they pressed there is nothing to say', async () => {
+  P.iphone = true; P.removes = true; P.byHand = true; await open('/login', { account: null }); expect(host.textContent).toBe('/login');
 });
 it('signing out empties the app\'s folder too', async () => {
   P.waits = [words('a', 'a line')]; await clearUnsentDrafts(ME); expect(P.calls).toEqual(['forget']); expect(P.waits).toEqual([]);

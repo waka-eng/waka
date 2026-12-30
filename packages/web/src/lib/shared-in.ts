@@ -17,10 +17,16 @@
  * WITH NOBODY SIGNED IN it is the website's way and no more: the words wait at the
  * door, and no picture is on the phone at all (`missed`), so `/share` steps to the
  * sign-in page, which says to sign in and share it once more.
+ *
+ * A SESSION THAT ENDED BY ITSELF takes what was shared under it, on both phones: the
+ * next one to sign in may be somebody else. The sign-in page says the same line then
+ * (`lost`), once they are at the door; a public page they are reading is not left for
+ * it. After a sign-out they pressed there is nothing to say.
  */
 import { useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
+import { signedOutByHand } from './auth-context';
 import { isMobileBuild, platformServices } from './platform';
 import type { SharedInbox, SharedShare } from './platform/contracts';
 import { dropOldSharedPictures, putSharedPictures } from './shared-pictures';
@@ -42,32 +48,43 @@ async function layDown(inbox: SharedInbox, share: SharedShare): Promise<URLSearc
 export interface WhoIsHere { account: string | null; known: boolean; cardHeld: boolean }
 
 export function useSharedIn({ account, known, cardHeld }: WhoIsHere): void {
-  const navigate = useNavigate(), { pathname, search } = useLocation();
-  const now = useRef({ account, known, cardHeld, pathname, search, navigate });
-  now.current = { account, known, cardHeld, pathname, search, navigate };
+  const navigate = useNavigate(), { pathname, search, state } = useLocation();
+  const now = useRef({ account, known, cardHeld, pathname, search, state, navigate });
+  now.current = { account, known, cardHeld, pathname, search, state, navigate };
   const look = useRef<() => void>(() => undefined);
   useEffect(() => {
     if (!isMobileBuild) return;
-    let stopped = false, busy = false, again = false, release: (() => void) | undefined, under: string | null | undefined;
+    let stopped = false, busy = false, again = false, lost = false, release: (() => void) | undefined, under: string | null | undefined;
     void dropOldSharedPictures();
     const once = async (inbox: SharedInbox) => {
       const here = now.current;
       if (!here.known) return;
-      if (under !== here.account) { await (here.account ? inbox.belongTo(here.account) : inbox.nobody()); under = here.account; }
-      if (!here.account && !inbox.opens) return;
+      if (under !== here.account) {
+        if (here.account) { await inbox.belongTo(here.account); lost = false; }
+        else if (await inbox.nobody() && !signedOutByHand()) lost = true;
+        under = here.account;
+      }
+      const askAgain = () => {
+        const { pathname: path, state: carried, account: who, cardHeld: held, navigate: to } = now.current;
+        if (!lost || stopped || who || held || !/^\/(?:login|onboarding)\/?$/.test(path)) return;
+        lost = false;
+        to('/login', { replace: true, state: { ...(carried as object | null), shareAgain: true } });
+      };
+      if (!here.account && !inbox.opens) { askAgain(); return; }
       const ready = () => {
         const { pathname: path, search: asked, cardHeld: held, account: who } = now.current;
         return !stopped && !held && who === here.account && !/^\/(?:share|auth)(?:\/|$)/.test(path) && !(who && /^\/onboarding(?:\/|$)/.test(path)) && (inbox.opens || path === '/' && !asked);
       };
       if (!ready()) return;
       const shares = await inbox.take();
-      if (!shares.length) return;
+      if (!shares.length) { askAgain(); return; }
       const said: URLSearchParams[] = [];
       for (const share of shares) said.push(await layDown(inbox, share));
       if (!ready()) return;
       const last = said.pop()!;
       /* a picture that asks for the sign-in is said by the last one, which the page reads */
       for (const one of said) if (bringToTheDoor(one, here.account)) last.set('missed', '1');
+      if (lost && !here.account) { last.set('missed', '1'); lost = false; }
       await Promise.allSettled(shares.map((share) => inbox.done(share.id)));
       now.current.navigate(`/share#${last}`, { replace: now.current.pathname === '/' || !here.account });
     };

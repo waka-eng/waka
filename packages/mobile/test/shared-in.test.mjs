@@ -30,8 +30,14 @@ test('the website, Android and the iPhone take the same number of pictures, of t
   const most = Number(worker.match(/MOST_PICTURES = (\d+)/)[1]); assert.match(worker, /LARGEST_PICTURE = 25 \* 1024 \* 1024/);
   assert.match(java, new RegExp(`MOST_PICTURES = ${most};`)); assert.match(java, /LARGEST_PICTURE = 25L \* 1024 \* 1024/);
   assert.match(store, new RegExp(`mostPictures = ${most}\\n`)); assert.match(store, /largestPicture = 25 \* 1024 \* 1024/);
+  const all = Number(java.match(/MOST_BYTES = (\d+)L \* 1024 \* 1024;/)[1]); assert.match(store, new RegExp(`mostBytes = ${all} \\* 1024 \\* 1024\\n`)); assert.ok(all >= 2 * most * 25, 'one whole share always fits beside another');
   const waits = Number(read('../../web/src/lib/shares-waiting.ts').match(/SHARES_MOST = (\d+)/)[1]);
   assert.match(java, new RegExp(`MOST_WAITING = ${waits};`)); assert.match(store, new RegExp(`mostWaiting = ${waits}\\n`));
+});
+test('the iPhone, told that nobody is signed in, keeps nothing shared before, and refuses what is over the limit in words', () => {
+  const nobody = store.match(/func nobody\(\) -> Bool \{([\s\S]*?)\n    \}/)[1]; for (const goes of ['owner', 'waiting']) assert.match(nobody, new RegExp(`removeItem\\(at: ${goes}\\)`));
+  assert.match(read('../ios/App/App/SharedInPlugin.swift'), /\["removed": store\?\.nobody\(\) \?\? false\]/); assert.match(store, /guard account\(\) == share\.account else \{ throw Refused\.nobody \}/);
+  assert.match(sheet, /guard size <= room else/); assert.match(sheet, /case \.full: store\.drop\(folder: place\.folder\); return "full"/);
 });
 test('neither phone\'s half reaches the network', () => { for (const source of [java, store, sheet]) assert.doesNotMatch(source, /URLSession|HttpURLConnection|https?:\/\/\w/); });
 test('the iPhone\'s extension is built, put inside the app, and shares one folder with it', () => {
@@ -72,7 +78,7 @@ test('one command takes the extension out of the app, and leaves the rest of the
 /* `SharedInPlugin.java` itself, compiled and run with stand-ins for Android and Capacitor
    (`test/shared-in-java`): there is no Android SDK here. */
 const javaHere = spawnSync('javac', ['-version']).status === 0;
-test('Android\'s half, run: signed out no picture is opened or on the phone afterwards; signed in, six at most, none of WAKA\'s own', { skip: javaHere || process.env.CI ? false : 'no Java here' }, () => {
+test('Android\'s half, run: signed out no picture is opened or on the phone afterwards, nor what was shared before; a sender that never finishes holds up nobody; signed in, six at most, none of WAKA\'s own', { skip: javaHere || process.env.CI ? false : 'no Java here' }, () => {
   const stands = fileURLToPath(new URL('./shared-in-java/', import.meta.url)), out = mkdtempSync(join(tmpdir(), 'waka-java-'));
   try {
     const sources = readdirSync(stands, { recursive: true }).filter(name => name.endsWith('.java')).map(name => join(stands, name));

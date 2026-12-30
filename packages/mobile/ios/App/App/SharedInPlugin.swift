@@ -21,7 +21,7 @@ public class SharedInPlugin: CAPPlugin, CAPBridgedPlugin {
         }
         do { try store?.belong(to: account); call.resolve() } catch { call.reject("A share cannot be kept here.") }
     }
-    @objc func nobody(_ call: CAPPluginCall) { store?.nobody(); call.resolve() }
+    @objc func nobody(_ call: CAPPluginCall) { call.resolve(["removed": store?.nobody() ?? false]) }
     @objc func take(_ call: CAPPluginCall) {
         let owner = store?.account()
         let waits: [JSObject] = (store?.shares() ?? []).filter { $0.share.account == owner }.map { one in
