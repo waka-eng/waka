@@ -60,7 +60,7 @@ export function PastThoughts({ past, cards, locale, gesture = null, feltAt, onOp
     return () => watch.disconnect();
   }, [thoughts, left]);
   const onScroll = () => { const at = scroller.current!; left.current = Math.max(0, at.scrollHeight - at.clientHeight - at.scrollTop); if (more && state === 'read' && at.scrollTop < NEAR_TOP) older(); };
-  const downward = [...thoughts].reverse(), day = (ms: string) => dateWords(Date.parse(ms), Date.now(), locale);
+  const downward = [...thoughts].reverse(), day = (ms: string) => new Date(ms).toDateString() === new Date().toDateString() ? say('worldChatsToday') : dateWords(Date.parse(ms), Date.now(), locale);
   const stem = (up = false) => <i className="waka-line-stem" data-up={up ? '' : undefined} aria-hidden="true" />;
   return <div className="waka-page">
     <DialogSurface className="waka-over waka-over--line" motion="modal" modal={false} focusFirst={false} escapeLeavesAsModal={false}
