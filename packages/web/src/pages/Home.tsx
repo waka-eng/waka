@@ -9356,8 +9356,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
     const own = offline ? undefined : freshPrinciple();
     if (own) { passedOver.current.add(own.id); if (own.asks?.length) chatOnPrinciple(own); else chatOn({}, own.id); return; }
     /* Saves, no thought from them yet and no talk before: WAKA says that it has none, and
-       hands it over. Not where an earlier talk stands and is not asked about: it may be a hard one. */
-    if (!offline && !standingAsAgent && !earlierChat && !notes?.length && !lead && !hunch && inspirations?.length) { chatOn({ empty: true, greets: { line: 'worldTalkNothingYet' } }); return; }
+       hands it over. Not where an earlier talk stands and is not asked about: it may be a hard one. Nor after
+       something hard they saved: the chat opens silent. */
+    if (!offline && !standingAsAgent && !earlierChat && !notes?.length && !lead && !hunch && inspirations?.length && mayAskForMore) { chatOn({ empty: true, greets: { line: 'worldTalkNothingYet' } }); return; }
     if (another) chatOn({ empty: true }); else openTalk(null); };
   /** The answers to "이어서 할까요?". That very chat, or what a new one brings today. */
   const greetsWith = (greets: { line: MessageKey; talk?: string } | undefined) => greets && { line: say(greets.line),
@@ -11958,6 +11959,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
           {hereAlone && saysHere ? (
             <div className="jar-char-bubble" data-jar-chrome="1" data-jar-interactive="1">
               <span className="jar-char-bubble-body"><span className="jar-char-bubble-reading"><BreathWords text={say('stillHere')} /></span></span>
+              {/* The way to somebody who answers, for as long as home is still (2026-12-30): an hour after "아빠가 때려" it was gone. */}
+              <BubbleFoot row={{ label: say('thereRow'), run: () => viewNavigation.write({ ...EMPTY_VIEW, open: 'there' }) }} />
             </div>
           ) : null}
           {!introSays && readingPlaceFree && !hereAlone ? (

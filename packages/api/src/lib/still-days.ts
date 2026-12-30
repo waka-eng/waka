@@ -32,6 +32,9 @@ type Db = Pick<ReturnType<typeof getDb>, "select" | "selectDistinct">;
 export const talkIsWeary = (rows: ReadonlyArray<{ role: string; content: string }>): boolean =>
   wearyTalk(rows) !== null || tookCare([...rows].reverse().find(row => row.role === "assistant")?.content ?? "");
 
+/** Plainly not wanting to live, or being hurt by somebody. */
+const saysHelp = (text: string): boolean => weary(text) === "plain" || readWords(text, false).help;
+
 export async function homeIsStill(db: Db, profileId: string, now = new Date()): Promise<boolean> {
   const since = new Date(now.getTime() - MINDED_HOURS * 3_600_000);
   const [saved, talks] = await together(
@@ -40,7 +43,7 @@ export async function homeIsStill(db: Db, profileId: string, now = new Date()): 
       .innerJoin(conversations, and(eq(conversations.id, conversationMessages.conversationId), isNull(conversations.deletedAt)))
       .where(and(eq(conversationMessages.profileId, profileId), eq(conversationMessages.role, "user"), gt(conversationMessages.createdAt, since))));
   /* Or that somebody is hurting them (2026-12-30): the way to somebody who answers stood there, and an hour later home went on. */
-  if (saved.some(text => weary(text) === "plain" || readWords(text, false).help)) return true;
+  if (saved.some(saysHelp)) return true;
   if (!talks.length) return false;
   const said = await db.select({ talk: conversationMessages.conversationId, role: conversationMessages.role, content: conversationMessages.content, at: conversationMessages.createdAt }).from(conversationMessages)
     .where(and(eq(conversationMessages.profileId, profileId), inArray(conversationMessages.conversationId, talks.map(row => row.id))))
@@ -48,6 +51,11 @@ export async function homeIsStill(db: Db, profileId: string, now = new Date()): 
   return talks.some(({ id }) => saidPlainly(said.filter(row => row.talk === id), since));
 }
 
+/** Of the ones that say so (`saysHelp`), the last: the way to somebody who answers stands on its page while it is. */
+export async function lastToSayHelp(db: Db, profileId: string, id: string): Promise<boolean> {
+  const [own] = await db.select({ at: inspirations.createdAt }).from(inspirations).where(and(eq(inspirations.profileId, profileId), eq(inspirations.id, id))).limit(1);
+  return Boolean(own) && !(await ownWordsSince(db, profileId, own!.at, undefined, id)).some(saysHelp);
+}
 /**
  * HOME DOES NOT ASK FOR MORE JUST NOW, and goes on otherwise. For a day after something WAKA leaves alone
  * (`tender.ts`); for a week while that is the last thing they saved, since "캡처나 카톡에 적어 둔 메모도 있죠?" was what
@@ -62,8 +70,8 @@ export async function savedSomethingHard(db: Db, profileId: string, now = new Da
       .leftJoin(saveReactions, eq(saveReactions.inspirationId, inspirations.id))
       .where(and(mine, gt(inspirations.createdAt, since(7)))).orderBy(desc(inspirations.createdAt), desc(inspirations.id)).limit(1));
   if (hard || newest?.tender) return true;
-  if (!newest || newest.tender === false) return false;
-  if (!newest.answered && newest.at > since(1)) return true;
+  if (!newest) return false;
+  if (newest.tender === null && !newest.answered && newest.at > since(1)) return true;
   /* One that says they cannot go on is handed to nobody who reads saves (`save-material.ts`), so it is asked for by itself. */
   const reader = db as Parameters<typeof loadSaveMaterials>[0], save = (await loadSaveMaterials(reader, profileId, [newest.id])).get(newest.id);
   return save ? isTender(save) : await wornAmong(reader, profileId, [newest.id]) !== null;

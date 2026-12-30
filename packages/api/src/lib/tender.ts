@@ -73,8 +73,8 @@ export const groundNotTender = (profileId: string, ids: SQL | AnyColumn): SQL<bo
    때려", this one did not, and home drew a thought from it an hour later when the reader missed it. */
 const outright = (words: string): boolean => saysTender(words) || readWords(words, false).help;
 export const listsSayTender = (save: Pick<SaveMaterial, 'text' | 'reflections' | 'attachments'>): boolean => outright(answeringText(save));
-/** Judged yes, or not judged and our own lists say so. */
-export const isTender = (save: SaveMaterial): boolean => save.tender ?? listsSayTender(save);
+/** Judged yes, or our own lists say so WHATEVER THE READER ANSWERED (2026-12-30): it can miss an illness told plainly. */
+export const isTender = (save: SaveMaterial): boolean => save.tender === true || listsSayTender(save);
 
 /** The saves of these WAKA may bring up by itself, in the shape every writer reads. */
 export async function loadLiftable(db: Reader, profileId: string, ids: readonly string[]): Promise<Map<string, SaveMaterial>> {
