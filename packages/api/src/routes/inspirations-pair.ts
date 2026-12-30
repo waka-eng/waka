@@ -53,6 +53,6 @@ export function registerPairRoutes(routes: Hono<AuthEnv>, getDatabase: typeof ge
     const [still, later, hold] = await together(() => homeIsStill(db, target.profileId), () => savedSomethingHard(db, target.profileId),
       () => cohortSpendHold(db, session.account.id, now()));
     /* `resting`: nothing new is written for them just now. For this person alone, and never why. */
-    return c.json({ still, ...(later ? { later } : {}), ...(hold && !still ? { resting: true } : {}) }, 200);
+    return c.json({ still, ...(later && !still ? { later } : {}), ...(hold && !still ? { resting: true } : {}) }, 200);
   });
 }

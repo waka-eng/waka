@@ -13,7 +13,7 @@
  * English on purpose (metadata, like a signal's time line); the person's own
  * words are passed through as they wrote them.
  */
-import { and, asc, eq, gt, inArray, isNull, or } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNull, ne, or } from 'drizzle-orm';
 import { attachments, inspirations, reflections, type AttachmentType, type InspirationKind } from '../db/index.js';
 import type { getDb } from './db.js';
 import { wearyAmong, type Weary } from './weary-words.js';
@@ -86,9 +86,9 @@ export async function ownWordsIn(db: Db, profileId: string, id: string): Promise
 }
 /** What they wrote or said in WAKA itself since then: never what was brought in or shared in from
     elsewhere, what an agent saved, or what a picture or a link says. All of it, however much came after.
-    `ids`: in these saves only. */
-export async function ownWordsSince(db: Db, profileId: string, since: Date, ids?: readonly string[]): Promise<string[]> {
-  const inWaka = and(ids ? inArray(inspirations.id, [...ids]) : undefined, eq(inspirations.profileId, profileId), eq(inspirations.source, 'app'), isNull(inspirations.memoryExcludedAt)), typed = or(isNull(inspirations.arrivedVia), eq(inspirations.arrivedVia, 'chat'));
+    `ids`: in these saves only. `not`: this one left out. */
+export async function ownWordsSince(db: Db, profileId: string, since: Date, ids?: readonly string[], not?: string): Promise<string[]> {
+  const inWaka = and(ids ? inArray(inspirations.id, [...ids]) : undefined, not ? ne(inspirations.id, not) : undefined, eq(inspirations.profileId, profileId), eq(inspirations.source, 'app'), isNull(inspirations.memoryExcludedAt)), typed = or(isNull(inspirations.arrivedVia), eq(inspirations.arrivedVia, 'chat'));
   const [saves, answers, spoken] = await Promise.all([
     db.select({ text: inspirations.text }).from(inspirations).where(and(inWaka, typed, gt(inspirations.createdAt, since))),
     db.select({ text: reflections.answer }).from(reflections).innerJoin(inspirations, eq(inspirations.id, reflections.inspirationId))

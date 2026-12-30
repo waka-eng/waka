@@ -20,7 +20,7 @@ import { WhoElse } from './WhoElse';
 /** `link`: the ONE earlier save this one connects with, and the line why
     when one stood. `asks`: what they might ask next, from there. */
 type Became = { link: SaveLink | null; thought: string | null; asks: readonly string[]; close: CloseSave[]; /** What it said before they put it right; the words above are then theirs. */ old?: string;
-  /** They just saved words that say plainly they may not want to live: the way to somebody who answers, and nothing else. */ help?: { now: boolean } };
+  /** They just saved words that say plainly they may not want to live: the way to somebody who answers, and nothing else. */ help?: { now: boolean; /** Opened again: the row alone. */ again?: true } };
 
 /** An earlier one tied to it and why; a thought of its own; or nothing WAKA has to say. */
 export type Has = 'two' | 'says' | 'none';
@@ -56,10 +56,16 @@ function useBecame(id: string, profileId: string | null, saved: boolean, onRead?
       ]);
       if (controller.signal.aborted) return;
       const moment = savedMoment(answer, true);
-      /* Only after they saved it, never each time it is opened again; nothing stands beside it. */
+      /* "Saved" only after they saved it; nothing stands beside it. */
       if (moment?.kind === 'help' && justSaved) {
         tell.current?.('says');
         setBecame({ id, read: { link: null, thought: null, asks: [], close: [], help: { now: moment.now } } });
+        return;
+      }
+      /* Opened again: the way stands there by itself while it is the last to say so, and nothing beside it. */
+      if (moment?.kind === 'help' && answer?.phase === 'none' && answer.last) {
+        tell.current?.('says');
+        setBecame({ id, read: { link: null, thought: null, asks: [], close: [], help: { now: moment.now, again: true } } });
         return;
       }
       const link = moment?.kind === 'link' ? { save: moment.save, why: moment.why }
@@ -149,13 +155,15 @@ export function SaveBecame({ id, profileId, locale, onOpen, stands = true, onAsk
   }, [listed, id]);
   /* A picture keeps its height, and under one the row was behind the bar (2026-12-30): the page goes to it. */
   const somebody = useRef<HTMLDivElement>(null), helps = stands ? read?.help : undefined;
-  useEffect(() => { if (helps) somebody.current?.scrollIntoView?.({ block: 'nearest', behavior: prefersStillness() ? 'auto' : 'smooth' }); }, [helps]);
+  useEffect(() => { if (helps && !helps.again) somebody.current?.scrollIntoView?.({ block: 'nearest', behavior: prefersStillness() ? 'auto' : 'smooth' }); }, [helps]);
   if (helps && onSomebody) return (
     <section className="waka-became" aria-label={t(locale, 'worldNoteBecame')}>
       <div ref={somebody} className="waka-became-says waka-became-helps">
-        <div className="jar-char-bubble-body waka-ground-bubble" role="status"><span className="jar-char-bubble-reading">{t(locale, 'worldBubbleKept')}</span></div>
-        <div className="waka-became-waka"><Companion size={CREATURE_MARK} /></div>
-        <BubbleFoot row={{ label: t(locale, 'thereRow'), run: () => { wentToSomebody.add(id); onSomebody(helps.now); } }} />
+        {helps.again ? null : <>
+          <div className="jar-char-bubble-body waka-ground-bubble" role="status"><span className="jar-char-bubble-reading">{t(locale, 'worldBubbleKept')}</span></div>
+          <div className="waka-became-waka"><Companion size={CREATURE_MARK} /></div>
+        </>}
+        <BubbleFoot row={{ label: t(locale, 'thereRow'), run: () => { if (!helps.again) wentToSomebody.add(id); onSomebody(helps.now); } }} />
       </div>
     </section>
   );

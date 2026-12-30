@@ -5980,6 +5980,15 @@ With no guess to say, home asks "내 얘기 같아요?" first. Two were waiting,
 at once. **The class: a queue that hears "not now" as "next".** One put off is the last one asked first on that visit;
 the others keep their dot. **Held by** `hunch-bubble`. **Look next** at a review: Later there ends it, and must go on doing so.
 
+### Law 6, again: asked for more over the worst day (2026-12-30)
+
+A first save was a death. Three days later home said "캡처나 카톡에 적어 둔 메모도 있죠?"; with the reader down it said so
+after twenty seconds, and offline "하나만 저장해 볼래요?" stood over the save that was waiting. **The class: an ask that is
+timed by the clock, and not by what they last did.** Nothing more is asked for while something hard is the last thing
+they saved, for a week, nor before anybody has read the newest; somebody hurting them quiets home as wanting to die
+does; one waiting to be sent is one saved. **Held by** `still-days.db`, `inspirations-pair.db`, `still-days-newest-read`,
+`home-capture-recovery`. **Look next** at what goes out by mail or push in that week.
+
 ### Law 4 and Law 5, again: what was said there is found by its day and its session (2026-12-30)
 
 > "remove all the categories for inspirations today and then just have your inspirations and from
@@ -6027,6 +6036,15 @@ the bubble at five sizes, three text sizes and two languages.
 - **The Principles line is not there until they go up to it.** On a very short page its foot was behind the top of home.
 
 **Held by** `bubble-holds-its-words`. **Look next** at a page or a sheet whose words are in a box with a set height.
+
+### Law 2, again: the way to somebody was there once (2026-12-30)
+
+"사람이 받는 전화 보기" stood under "저장했어요", and an hour later home said "여기 있을게요." with no way to go. **The class: help
+that is an answer to a press, and not a place.** It stands for as long as home is still, also under a thought that stands,
+and on the page of the last one that says so. The reader may answer no: WAKA's own lists are asked as well, wherever a
+thought is made or said. They are a small net: of thirty new lines about not wanting to live they heard four, and
+widening them set off ordinary lines. **Held by** `line-reactions-home`, `opened-again`, `talk-goes-on`, `still-days.db`,
+`weary-lines-later.json` (`missed`). **Look next** at what a reader that misses one still shows.
 
 ## How to use this
 
