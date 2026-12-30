@@ -4,7 +4,7 @@
  * (goal `people-you-share-it-with`).
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): `fetch`, the one HTTP boundary, answers as the server
- * does for one group and one link. `../src/lib/auth-context` says who is signed in, since no
+ * does for one group and one link. `lib/auth-context` says who is signed in, since no
  * session is under test. `matchMedia`, which this page does not have, says reduced motion.
  */
 import { act } from "react";
@@ -49,7 +49,7 @@ const q = <T extends HTMLElement = HTMLElement>(selector: string) => document.qu
 const press = async (name: string) => { await act(async () => q(`[data-people-act="${name}"]`)!.click()); await settle(); };
 const up = async () => { await act(async () => q("[data-people-start]")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }))); await settle(); };
 const write = async (words: string) => { const field = q<HTMLTextAreaElement>("textarea")!; await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field, words); field.dispatchEvent(new Event("input", { bubbles: true })); }); };
-const Where = () => { const here = useLocation(); at = here.pathname + here.search + here.hash; return null; };
+const Where = () => { const here = useLocation(); at = here.pathname + here.search + here.hash + JSON.stringify(here.state); return null; };
 const link = async (hash = `#${TOKEN}`) => { await act(async () => root.render(<MemoryRouter initialEntries={[`/sit${hash}`]}><Where /><Routes><Route path="/sit" element={<PeopleLink />} /><Route path="*" element={<p>elsewhere</p>} /></Routes></MemoryRouter>)); await settle(); };
 
 it("asks one thing, says what is true before the press, and answering is coming in", async () => {
@@ -66,9 +66,10 @@ it("refused words stay in the field, with where help is, and nobody came in", as
 it("signed out: the question and who asks, and no address the server is told holds the link", async () => {
   AUTH.isAuthenticated = false; AUTH.profile = null; await link(); expect(text()).toContain(QUESTION); expect(text()).toContain("살구빛의 질문"); expect(q("textarea")).toBeNull();
   for (const one of document.querySelectorAll<HTMLAnchorElement>("a[data-act]")) expect(one.getAttribute("href")).not.toContain(TOKEN);
-  await act(async () => q("[data-act=sign-up]")!.click()); expect(at).toBe("/login?signup=1&returnTo=%2Fsit");
+  await act(async () => q("[data-act=sign-up]")!.click()); expect(at, "Google's way sends all of this to the server").toBe('/login?signup=1&returnTo=%2Fsit{"from":"/sit"}');
   AUTH.isAuthenticated = true; await act(async () => root.unmount()); root = createRoot(host); await link(""); expect(q("h1")!.textContent, "back from signing in, with nothing after the #").toBe(QUESTION);
 });
+it("with no link to open it asks for the one they were sent, and asks the server nothing", async () => { await link(""); expect(text()).toContain(ko.linkLost); expect(sent).toEqual([]); });
 it("closed is one answer, and says what to do", async () => { refuse = { status: 404, code: "link_closed" }; await link(); expect(text()).toContain(ko.linkClosed); expect(text()).toContain(ko.linkClosedFine); });
 it("asking friends: one line, or one WAKA picks, then the link goes out with the question", async () => {
   const opened = vi.fn(); await act(async () => root.render(<PeopleList locale="ko-KR" open={null} onTalk={opened} />)); await settle(); await press("start"); expect(text()).toContain(ko.startFine);

@@ -119,8 +119,9 @@ button.waka-people-word { min-height: var(--sp-44); padding: var(--sp-8) var(--s
 .waka-people-by-waka::before { content: ""; position: absolute; left: 50%; top: 50%; border-radius: 50%; box-shadow: 0 0 100px 80px rgb(255 244 226 / 0.1); pointer-events: none; }
 .waka-people-hand { position: relative; align-self: center; display: grid; justify-items: center; gap: var(--sp-6); min-width: 88px; min-height: 64px; padding: var(--sp-6); border: 0; background: none; color: var(--ink); font-family: inherit; font-size: var(--t-meta); line-height: 1.35; cursor: pointer; }
 .waka-people-seen-as { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; margin: 0 0 var(--sp-6); color: var(--ink-soft); font-size: var(--t-ui); line-height: 1.5; }
-/* At WAKA's right hand, clear of the bubble's own tail. */
-.waka-people-do { display: flex; flex-wrap: wrap; justify-content: flex-end; }
+/* Under the bubble's own tail, as home's acts are. */
+.waka-people-do { margin-top: var(--sp-28); }
+.waka-people-slots + .waka-people-do { margin-top: var(--sp-12); }
 .waka-people-says > .waka-people-slots { margin-top: var(--sp-28); color: var(--ink); }
 .waka-people-foot { position: relative; flex: none; display: flex; flex-direction: column; align-items: center; padding-bottom: var(--bar-bottom); }
 .waka-page[data-keyboard] .waka-people-foot { padding-bottom: var(--bar-bottom-keyboard); }

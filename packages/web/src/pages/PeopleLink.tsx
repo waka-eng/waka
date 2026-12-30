@@ -37,7 +37,7 @@ const HELD = "waka:sit", ANSWER_MAX = 200;
 const hold = (token: string | null) => { try { if (token) sessionStorage.setItem(HELD, token); else sessionStorage.removeItem(HELD); } catch { /* the address still has it */ } };
 const held = () => { try { return sessionStorage.getItem(HELD) ?? ""; } catch { return ""; } };
 
-type State = { kind: "loading" } | { kind: "closed" } | { kind: "unread" } | { kind: "stopped"; text: string } | { kind: "asked"; link: ApiPeopleLink } | { kind: "in"; chat: string };
+type State = { kind: "loading" } | { kind: "lost" } | { kind: "closed" } | { kind: "unread" } | { kind: "stopped"; text: string } | { kind: "asked"; link: ApiPeopleLink } | { kind: "in"; chat: string };
 
 export default function PeopleLink(): JSX.Element {
   const { isAuthenticated, profile } = useAuth(), { hash } = useLocation(), navigate = useNavigate();
@@ -49,7 +49,7 @@ export default function PeopleLink(): JSX.Element {
 
   useEffect(() => {
     let on = true;
-    if (!token) { setState({ kind: "closed" }); return; }
+    if (!token) { setState({ kind: "lost" }); return; }
     hold(token);
     openPeopleLink(token).then(({ link }) => { if (on) setState(link.chatId ? { kind: "in", chat: link.chatId } : { kind: "asked", link }); }, (error: unknown) => {
       if (on) setState(error instanceof ApiError && error.code === "stopped" ? { kind: "stopped", text: error.message } : mayGoYet(error) ? { kind: "unread" } : { kind: "closed" });
@@ -74,6 +74,8 @@ export default function PeopleLink(): JSX.Element {
 
   const home = <Link to="/" className="onb-peb onb-peb--lit" data-act="continue" onClick={() => hold(null)}>{t(locale, "cohortJoinContinue")}</Link>;
   if (state.kind === "loading") return <Door lang={lang} above={<p className="sr-only" role="status">{t(locale, "cohortJoinLoading")}</p>} />;
+  /* They signed in in another browser than the one the link was opened in. */
+  if (state.kind === "lost") return <Door lang={lang} say={{ key: "lost", line: say("linkLost") }} act={home} />;
   if (state.kind === "closed") return <Door lang={lang} say={{ key: "closed", line: say("linkClosed"), note: say("linkClosedFine") }} act={home} />;
   if (state.kind === "stopped") return <Door lang={lang} say={{ key: "stopped", line: state.text }} act={home} />;
   if (state.kind === "unread") return <Door lang={lang} say={{ key: "unread", line: t(locale, "notReached") }} act={<button type="button" className="onb-peb onb-peb--lit" data-act="again" onClick={again}>{t(locale, "worldRetry")}</button>} />;
@@ -82,11 +84,12 @@ export default function PeopleLink(): JSX.Element {
   const { link } = state, words = link.topic ?? "", asks = say("asksYou", { name: link.by.name ?? link.by.colour.name });
   if (!isAuthenticated) {
     const back = `/sit#${token}`, browser = opensABrowser();
-    /* The address sign-in is told holds no token: it waits in this tab, and comes back with it. */
-    const signUp = <Link to="/login?signup=1&returnTo=%2Fsit" state={{ from: back, ...(browser ? { emailChosen: true } : {}) }} className={browser ? "onb-quiet" : "onb-peb onb-peb--lit"} data-act="sign-up">{browser ? t(locale, "entryUseEmail") : say("comeIn")}</Link>;
+    /* Sign-in is told where they were going and never the token: Google's and Apple's ways send that
+       address to the server. It waits in this tab. */
+    const signUp = <Link to="/login?signup=1&returnTo=%2Fsit" state={{ from: "/sit", ...(browser ? { emailChosen: true } : {}) }} className={browser ? "onb-quiet" : "onb-peb onb-peb--lit"} data-act="sign-up">{browser ? t(locale, "entryUseEmail") : say("comeIn")}</Link>;
     return <Door lang={lang} say={{ key: "asked", line: words, lineLang: textLang(words), note: `${asks}. ${say("linkRule")}`, titleId: "link-title" }}
       above={browser ? null : insideAnApp() ? <OpenElsewhere locale={locale} path={back} /> : null} act={browser ? <OpenElsewhere locale={locale} main path={back} /> : signUp}
-      quiet={browser ? signUp : <Link to="/login?returnTo=%2Fsit" state={{ from: back }} className="onb-quiet" data-act="sign-in">{t(locale, "cohortJoinSignIn")}</Link>} />;
+      quiet={browser ? signUp : <Link to="/login?returnTo=%2Fsit" state={{ from: "/sit" }} className="onb-quiet" data-act="sign-in">{t(locale, "cohortJoinSignIn")}</Link>} />;
   }
   return <main ref={page} className="waka-page waka-people-over" lang={lang}><div className="waka-people-talk" data-people-link>
     <PeopleAround label={asks} words={words} guest={link.by.colour} fine={say("linkRule")}>
