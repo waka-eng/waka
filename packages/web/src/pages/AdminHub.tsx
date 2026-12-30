@@ -21,7 +21,7 @@ import { AdminSend } from "../components/admin/AdminSend";
 import { useAuth } from "../lib/auth-context";
 import { readStoredLocale, type SupportedLocale } from "../lib/i18n";
 
-type AdminView = "home" | "analytics" | "send" | "programs" | "program" | "program-people" | "reports";
+type AdminView = "home" | "analytics" | "people" | "send" | "programs" | "program" | "program-people" | "reports";
 
 export default function AdminHub({ view }: { view?: AdminView } = {}): JSX.Element {
   const { groupId } = useParams<{ groupId?: string }>();
@@ -34,6 +34,9 @@ export default function AdminHub({ view }: { view?: AdminView } = {}): JSX.Eleme
 
   if (resolvedView === "analytics") {
     return <AdminAnalytics locale={locale} onBack={() => navigate("/admin")} />;
+  }
+  if (resolvedView === "people") {
+    return <AdminProgramPeople locale={locale} onBack={() => navigate("/admin")} />;
   }
   if (resolvedView === "reports") {
     return <AdminReports locale={locale} onBack={() => navigate("/admin")} />;
