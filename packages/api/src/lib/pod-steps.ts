@@ -114,7 +114,7 @@ export type PodStepView = { body: string; answer: 'done' | 'not_for_me' | null }
 
 /* One they answered that rests on something WAKA leaves alone since is not shown, and no other is
    written in its place, on purpose: a pod has one step, they answered it, and their answer is
-   not deleted for a judgement of ours (`tender.ts`). Judged no, it is there again. */
+   not deleted for a judgement of ours (`tender.ts`). Judged no with its words as they were, it is there again. */
 export async function readPodStep(db: Pick<Db, 'select'>, podGroupId: string): Promise<PodStepView | null> {
   const [row] = await db.select({ body: podSteps.body, answer: podSteps.answer }).from(podSteps).where(and(eq(podSteps.podGroupId, podGroupId), standing, noneTenderOfAnyone(sql`${podSteps.inspirationIds}`)));
   return row ? { body: row.body, answer: (row.answer as PodStepView['answer']) ?? null } : null;
