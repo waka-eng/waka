@@ -74,7 +74,7 @@ interface Args {
 }
 
 function parseArgs(argv: string[]): Args {
-  const args: Args = { baseUrl: "http://127.0.0.1:3010", headed: false, keep: 3 };
+  const args: Args = { baseUrl: "http://localhost:3010", headed: false, keep: 3 };
   for (let i = 0; i < argv.length; i += 1) {
     const [flag, inline] = argv[i]!.split(/=(.*)/s);
     const take = (): string => inline ?? argv[++i] ?? "";

@@ -910,7 +910,7 @@ async function main(): Promise<number> {
   const jsonAt = argv.indexOf("--json");
   const fileAt = argv.indexOf("--file");
   const onlyFile = fileAt >= 0 ? argv[fileAt + 1] : null;
-  const base = process.env.WAKA_BASE_URL ?? "http://127.0.0.1:3010";
+  const base = process.env.WAKA_BASE_URL ?? "http://localhost:3010";
 
   const indexes = new Map<string, Map<string, Set<string>[]>>();
   /* stripped selector -> the sheets that write it, and how they write it */
