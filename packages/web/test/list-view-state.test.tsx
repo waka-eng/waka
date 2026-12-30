@@ -125,6 +125,16 @@ it('brings a search back after the page is loaded again, for that person alone, 
   expect(Object.keys(sessionStorage).filter(key => key.includes('listSearch'))).toEqual([]);
 });
 
+/* A walk, 2026-12-30: a word that found nothing was searched, home was visited, and the whole list was one line saying there is none. */
+it('opens whole again once a search that found nothing was left, in both lists', async () => {
+  await show(); await search('zebra'); await show({ tab: 'home' }); await show();
+  expect(host.querySelector('input')?.value ?? '').toBe(''); expect(host.textContent).toContain('Work idea');
+  vi.mocked(listConversations).mockResolvedValueOnce({ profileId: 'noah', generationEnabled: false, conversations: [{ id: 'chat', profileId: 'noah', revision: 1, preview: 'Walk ideas', updatedAt: new Date().toISOString() }] } as never)
+    .mockResolvedValueOnce({ profileId: 'noah', generationEnabled: false, conversations: [] } as never);
+  await show({ tab: 'chats' }); await search('zebra'); expect(host.textContent).not.toContain('Walk ideas'); await show({ tab: 'home' }); await show({ tab: 'chats' });
+  expect(host.querySelector('input')?.value ?? '').toBe('');
+});
+
 /* 2026-12-29: a note reloaded and closed landed at the top of a list left far below. */
 it('comes back to the place in the list, and the row, after the page is loaded again with a note open', async () => {
   await show(); await scrollTo(350);
