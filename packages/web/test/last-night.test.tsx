@@ -7,7 +7,7 @@
  * mounted home asks for (`helpers/render-home`), `lib/auth-context` (a signed-in
  * owner), `lib/api/principles` and `lib/api/conversations` (the reads of a
  * mounted home), `lib/api/cohorts`' three reads (the seats, their talks and the
- * line), `indexedDB` and the canvas: the server and the browser. Home, its dots
+ * line), `indexedDB` and the canvas (`helpers/canvas-stub`): the server and the browser. Home, its dots
  * and the hook are the shipped ones, and the day is the real clock's.
  */
 import { act } from 'react';
