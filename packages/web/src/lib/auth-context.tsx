@@ -687,7 +687,7 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
     const leavingProfileId = viewerRef.current?.profile?.id ?? null;
     await apiDeleteAccount(currentPassword);
     if (isMobileBuild && aliveRef.current && startedAt === authMutationRef.current) {
-      await unregisterNoticesForSignOut(leavingProfileId);
+      await unregisterNoticesForSignOut(leavingProfileId, true);
     }
     if (aliveRef.current && startedAt === authMutationRef.current) applyViewer(null);
   }, [applyViewer]);
