@@ -3,7 +3,7 @@ import { useAgainByItself } from "../lib/again-by-itself";
 import { bookmarkletHref } from "../lib/bookmarklet";
 
 import { changePassword, fetchCurrentViewer } from "../lib/api/auth";
-import { askAboutAi, noteAi, sayAi, useAi, useAnswerWaits } from "../lib/ai-yes";
+import { answerWaits, askAboutAi, noteAi, sayAi, useAi, useAnswerWaits } from "../lib/ai-yes";
 import { ApiError, neverHeard } from "../lib/api/http";
 import { isMobileBuild, platformServices } from "../lib/platform";
 import { fetchProfiles, type ApiOwnedProfile } from "../lib/api/profiles";
@@ -147,11 +147,11 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
   const ai = useAi(), aiYes = ai?.answer === "yes";
   const [aiSaid, setAiSaid] = useState<"aiAskStopped" | "aiAskNotKept" | null>(null), aiGoing = useRef(false), waits = useAnswerWaits();
   /* An answer on its way says so until the server has it; over a yes, a no has stopped nothing yet. */
-  const aiLine = waits ? aiYes && waits === "no" ? "aiAskNoWaits" as const : "aiAskWaits" as const : aiYes ? null : aiSaid;
+  const aiLine = waits ? aiYes && waits === "no" ? "aiAskNoWaits" as const : "aiAskWaits" as const : aiYes && aiSaid !== "aiAskNotKept" ? null : aiSaid;
   const turnAi = async () => {
     if (aiGoing.current) return;
     aiGoing.current = true; setAiSaid(null);
-    try { if (aiYes) { await sayAi("no"); setAiSaid("aiAskStopped"); } else await askAboutAi(); } catch { setAiSaid(aiYes ? "aiAskStopped" : "aiAskNotKept"); } finally { aiGoing.current = false; }
+    try { if (aiYes) { await sayAi("no"); setAiSaid("aiAskStopped"); } else await askAboutAi(); } catch { setAiSaid(!answerWaits() ? "aiAskNotKept" : aiYes ? "aiAskStopped" : null); } finally { aiGoing.current = false; }
   };
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);

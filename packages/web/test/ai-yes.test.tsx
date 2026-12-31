@@ -15,8 +15,9 @@ vi.mock('../src/lib/platform', () => ({ get isMobileBuild() { return phone.is; }
   platformServices: async () => ({ credentials: { get: async () => null, set: async () => undefined, remove: async () => undefined } }) }));
 vi.mock('../src/lib/platform/api-origin', () => ({ checkedNativeApiOrigin: () => 'https://waka.test' }));
 
+let ahead = 0; /* the server's clock, against this device's */
 let host: HTMLDivElement, root: Root, arrived: string[], pressed: boolean, off: boolean, down: boolean, gone: boolean;
-let server: { asks: boolean; answer: 'yes' | 'no' | null; at: string | null };
+let server: { asks: boolean; answer: 'yes' | 'no' | null; at: string | null; now?: string };
 async function app(asks: '1' | '', mobile = true) {
   phone.is = mobile; vi.stubEnv('VITE_ASK_AI', asks); vi.stubEnv('VITE_API_URL', 'https://waka.test'); vi.resetModules();
   const [{ apiFetch }, ai, { AiAskWhenAsked }, me] = await Promise.all([import('../src/lib/api/transport'), import('../src/lib/ai-yes'), import('../src/components/AiAskWhenAsked'), import('../src/lib/api/ai-answer')]);
@@ -33,7 +34,7 @@ const answer = async (which: 'yes' | 'no') => { await act(async () => host.query
 const asking = () => host.querySelector('[role="dialog"]') !== null;
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  host = document.createElement('div'); document.body.append(host); root = createRoot(host); localStorage.clear(); arrived = []; pressed = true; off = down = gone = false;
+  host = document.createElement('div'); document.body.append(host); root = createRoot(host); localStorage.clear(); ahead = 0; arrived = []; pressed = true; off = down = gone = false;
   server = { asks: false, answer: null, at: null };
   Object.defineProperty(navigator, 'userActivation', { configurable: true, get: () => ({ isActive: pressed }) });
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
@@ -41,7 +42,7 @@ beforeEach(() => {
     if (down && path.startsWith('/auth/me')) return Response.json({ error: 'down' }, { status: 503 });
     if (gone && path.startsWith('/auth/me/ai-answer')) return Response.json({ error: 'Not found' }, { status: 404 });
     if (path.startsWith('/auth/me/ai-answer')) { server = { asks: true, answer: JSON.parse(String(init!.body)).answer, at: '2026-12-31T00:00:00.000Z' }; return Response.json({ ai: server }); }
-    if (path.startsWith('/auth/me')) { if (path.includes('asks=ai')) server.asks = true; return Response.json(off ? {} : { ai: server }); }
+    if (path.startsWith('/auth/me')) { if (path.includes('asks=ai')) server.asks = true; return Response.json(off ? {} : { ai: { ...server, now: new Date(Date.now() + ahead).toISOString() } }); }
     return Response.json({});
   }));
 });
@@ -153,4 +154,17 @@ it('a no over a yes stays a no where this device’s clock is behind the server�
   server = { asks: true, answer: 'yes', at: '2099-01-01T00:00:00.000Z' };
   let { ai, opens } = await app('1'); await opens(); down = true; await ai.sayAi('no').catch(() => undefined); expect(ai.answerWaits()).toBe('no');
   down = false; ({ ai, opens } = await app('1')); await opens(); await settle(); expect([server.answer, ai.answerWaits()]).toEqual(['no', null]);
+});
+it('an older yes of their other phone does not win over a later no, however far behind this device’s clock is; a later one does', async () => {
+  const { ai, opens } = await app('1'); await opens(); ahead = 3_600_000;
+  const ago = (minutes: number) => new Date(Date.now() + ahead - minutes * 60_000).toISOString();
+  server = { asks: true, answer: 'yes', at: ago(5) }; down = true; await ai.sayAi('no').catch(() => undefined); down = false;
+  await opens(); await settle(); expect(server.answer).toBe('no');
+  server = { asks: true, answer: 'no', at: ago(5) }; await opens(); down = true; await ai.sayAi('no').catch(() => undefined); down = false;
+  await new Promise((done) => setTimeout(done, 20)); server = { asks: true, answer: 'yes', at: ago(0) };
+  await opens(); await settle(); expect([server.answer, localStorage.length]).toEqual(['yes', 0]);
+});
+it('a server that does not say its clock never undoes a no', async () => {
+  const { ai, opens } = await app('1'); await opens(); down = true; await ai.sayAi('no').catch(() => undefined); down = false;
+  ai.noteAi({ asks: true, answer: 'yes', at: '2099-01-01T00:00:00.000Z' }); await settle(); expect(server.answer).toBe('no');
 });

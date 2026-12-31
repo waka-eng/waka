@@ -124,7 +124,7 @@ export function waitsForTheirYes(alias: string): SQL<boolean> | null {
         WHERE link.id::text = ${job}.payload->>'attachmentId' AND link.type::text = 'link'))))`;
 }
 
-export interface AiStanding { /** Whether they are to be asked, wherever they are. */ asks: boolean; answer: AiAnswer | null; at: string | null }
+export interface AiStanding { /** Whether they are to be asked, wherever they are. */ asks: boolean; answer: AiAnswer | null; at: string | null; /** Our clock as this was read: a device tells by it when an answer it still holds was given. */ now?: string }
 
 /** What is known of this person's answer; null while the switch is off, and nothing is read then. `here`: they are in an app that asks. */
 export async function readAiStanding(db: Pick<Db, 'select' | 'update'>, accountId: string, here = false): Promise<AiStanding | null> {
@@ -133,7 +133,7 @@ export async function readAiStanding(db: Pick<Db, 'select' | 'update'>, accountI
   if (!row) return null;
   /* Before anything they do in it can be read by AI, so before the app is told who they are. */
   if (here && !row.since) await db.update(accounts).set({ aiAskedSince: new Date() }).where(eq(accounts.id, accountId));
-  return { asks: here || row.since !== null || row.answer !== null || aiSwitch() === 'all', answer: row.answer as AiAnswer | null, at: row.at?.toISOString() ?? null };
+  return { asks: here || row.since !== null || row.answer !== null || aiSwitch() === 'all', answer: row.answer as AiAnswer | null, at: row.at?.toISOString() ?? null, now: new Date().toISOString() };
 }
 
 /** How many of what waited are let go at once after a yes, and how long until the next. */

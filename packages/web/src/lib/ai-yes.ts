@@ -23,7 +23,7 @@ import { useSyncExternalStore } from 'react';
 import { isMobileBuild } from './platform';
 import { readProfileText, writeProfileText, type ProfileStorageScope } from './profile-storage';
 
-export interface AiStanding { asks: boolean; answer: 'yes' | 'no' | null; at: string | null }
+export interface AiStanding { asks: boolean; answer: 'yes' | 'no' | null; at: string | null; /** The server's clock as it said so. */ now?: string }
 export const appAsks = isMobileBuild && import.meta.env.VITE_ASK_AI === '1';
 
 let standing: AiStanding | null = null, known = false, openedOnce = false, person = 0;
@@ -42,8 +42,9 @@ export function noteAi(next: AiStanding | null): void {
   known = true; learning = null;
   const waits = owed();
   /* A newer answer, given on another device, is the one that stands. A no gives way only to one given after it,
-     and never to the one it was said over, whatever this device's clock says. */
-  if (waits && next?.at && next.at !== waits.over && (waits.answer !== 'no' || next.at > waits.said)) settled();
+     and never to the one it was said over. When it was given is told by the server's clock, not by this device's, which
+     may be behind: an older yes of another device would win. Where that cannot be told, the no stands. */
+  if (waits && next?.at && next.at !== waits.over && (waits.answer !== 'no' || next.now !== undefined && Date.parse(next.at) > Date.parse(next.now) - (Date.now() - Date.parse(waits.said)))) settled();
   else if (waits && next) void tell().catch(() => undefined);
   if (next || standing) change(next);
 }

@@ -50,9 +50,9 @@ const save = (p: Person, text: string) => p.ask('POST', '/inspirations', { text 
 
 it('the web is asked nothing and stopped by nothing, until the same person is in an app that asks', async () => {
   const p = await person();
-  expect((await p.ask('GET', '/auth/me')).json.ai).toEqual({ asks: false, answer: null, at: null });
+  expect((await p.ask('GET', '/auth/me')).json.ai).toEqual({ asks: false, answer: null, at: null, now: expect.any(String) });
   expect(await whoseMayGo(t.db as never, [p.profileId])).toEqual([p.profileId]);
-  expect((await p.inTheApp()).json.ai).toEqual({ asks: true, answer: null, at: null });
+  expect((await p.inTheApp()).json.ai).toEqual({ asks: true, answer: null, at: null, now: expect.any(String) });
   expect(await whoseMayGo(t.db as never, [p.profileId])).toEqual([]);
   /* and from then on wherever they are */
   expect((await p.ask('GET', '/auth/me')).json.ai.asks).toBe(true);
@@ -61,7 +61,7 @@ it('the web is asked nothing and stopped by nothing, until the same person is in
 it('`all` asks everybody', async () => {
   vi.stubEnv('WAKA_ASK_AI', 'all');
   const p = await person();
-  expect((await p.ask('GET', '/auth/me')).json.ai).toEqual({ asks: true, answer: null, at: null });
+  expect((await p.ask('GET', '/auth/me')).json.ai).toEqual({ asks: true, answer: null, at: null, now: expect.any(String) });
   expect(await whoseMayGo(t.db as never, [p.profileId])).toEqual([]);
 });
 
