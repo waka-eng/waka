@@ -3,6 +3,16 @@ node_modules
 .env
 .env.*
 !.env.example
+# Keys and what Apple, Google and Firebase hand out for the phone apps
+# (docs/operations/phone-app.md): they live in GitHub's secrets, never here.
+*.p8
+*.p12
+*.pem
+*.jks
+*.keystore
+*.mobileprovision
+google-services.json
+GoogleService-Info.plist
 .vercel
 dist
 .DS_Store
