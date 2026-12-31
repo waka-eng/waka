@@ -251,7 +251,7 @@ export function AdminPush({
   function openConfirm() {
     setErrorText("");
     setConfirmOpen(true);
-    setTimeout(() => confirmRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 20);
+    setTimeout(() => confirmRef.current?.scrollIntoView?.({ behavior: "smooth", block: "nearest" }), 20);
   }
 
   async function handleSend() {
