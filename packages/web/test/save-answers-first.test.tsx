@@ -4,7 +4,7 @@
  * waiting; the next save was met with "내 얘기 같아요?" where "저장했어요" belongs: all the twenty seconds a save about a
  * death was being read, and for a moment after "나 진짜 죽고 싶어". Every frame is looked at here, from the press on Save.
  *
- * WHAT THIS MOCKS, AND WHY (gate G6): `lib/data` and `lib/api` (`helpers/render-home`: the saves, a save that lands when the
+ * WHAT THIS MOCKS, AND WHY (gate G6): `lib/data` and `lib/api` and `lib/api/inspirations` (`helpers/render-home`: the saves, a save that lands when the
  * test says so, what is heard of it, and everything that waits for home's first place), `lib/api/still` (whether these are
  * still days, and when that is heard), what waits by rules of its own (`lib/api/principles`, `lib/api/brought-back`,
  * `lib/use-together-door`, a group's list; `lib/season-film`; `lib/last-night`; `lib/notices`), `lib/inspiration-photo` and
@@ -19,6 +19,8 @@ import { apiMockFrom, closeOverlay, dataMockFrom, mountWorld, pressHomeBar, VIEW
 import en from '../src/lib/i18n/messages/en-US.json';
 import { SHARED_KEY } from '../src/components/ShareArrival';
 import { forgetStill } from '../src/lib/still-days';
+import { heardUnread } from '../src/lib/unread-save';
+import { saveListItem } from '../src/lib/save-list-item';
 import { ApiError } from '../src/lib/api/http';
 import { flushWeekOutbox } from '../src/lib/week-outbox';
 
@@ -28,13 +30,16 @@ const HAS = vi.hoisted(() => ({ entries: [] as unknown[], hunch: null as unknown
 const made = vi.hoisted(() => (text: string, id: string, pictures: unknown[] = []) => ({ id, profileId: 'profile-viewer', text, kind: 'note', source: 'app', visibility: 'private', attachments: pictures.map((_, at) => ({ id: `${id}-${at}`, type: 'image', url: '', name: 'a.png' })), reflections: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }));
 vi.mock('../src/lib/data', async original => ({ ...await original<typeof import('../src/lib/data')>(), ...dataMockFrom(FACTS),
   loadTopOfMind: async () => HAS.entries.length ? { id: 'reading', version: 1, reason: 'initial', createdMs: Date.now(), entries: HAS.entries } : null }));
-vi.mock('../src/lib/api', async original => { const { mayBeStill, wordsChanged } = await import('../src/lib/still-days');
+/* As the real one: that a save is in has nothing asked again (2026-12-31: it did here, and danger saved offline was missed). */
+vi.mock('../src/lib/api/inspirations', async original => ({ ...await original<typeof import('../src/lib/api/inspirations')>(),
+  createInspiration: vi.fn(async (input: { text: string; attachments?: unknown[] }) => { await HAS.goes; HAS.saves += 1; return made(input.text, `new-${HAS.saves}`, input.attachments); }) }));
+vi.mock('../src/lib/api', async original => { const { mayBeStill, newestRead } = await import('../src/lib/still-days'), { createInspiration } = await import('../src/lib/api/inspirations');
   return { ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS),
-    createInspiration: vi.fn(async (input: { text: string; attachments?: unknown[] }) => { await HAS.goes; wordsChanged(); HAS.saves += 1; return made(input.text, `new-${HAS.saves}`, input.attachments); }),
+    createInspiration,
     presignAttachment: async (input: { filename: string }) => ({ profileId: 'profile-viewer', uploadUrl: `https://bucket.test/${input.filename}`, key: `uploads/${input.filename}`, expiresAt: new Date(Date.now() + 60_000).toISOString(), headers: { 'Content-Type': 'image/png', 'Content-Length': '8' } }), uploadToPresignedUrl: async () => undefined,
     fetchInspirationSaveRequest: async () => { throw new ApiError({ status: 404, code: 'save_not_found', message: 'Not saved yet' }); },
-    /* as the real one: a save that hurts has home asked about again */
-    fetchSaveReaction: async (id: string) => { const answer = await HAS.says(id) as { still?: boolean }; if (answer.still) mayBeStill('profile-viewer'); return answer; },
+    /* as the real one: a save that hurts has home asked about again, and so has one read */
+    fetchSaveReaction: async (id: string) => { const answer = await HAS.says(id) as { phase: string; still?: boolean }; if (answer.phase === 'none' && answer.still) mayBeStill('profile-viewer'); else if (answer.phase !== 'pending') newestRead('profile-viewer'); return answer; },
     fetchHunch: async () => HAS.hunch, listClaims: async () => ({ claims: HAS.claims, more: false }), fetchPrinciples: async () => HAS.principles, fetchPairToFind: async () => HAS.pair, fetchIntroductions: async () => HAS.intro, fetchUnsaidReaction: async () => null, markReactionSaid: async () => undefined }; });
 vi.mock('../src/lib/inspiration-media-upload', () => ({ uploadInspirationMedia: async ({ media }: { media: Array<Record<string, unknown> & { id: string }> }) => media.map(item => ({ ...item, uploaded: { key: `k/${item.id}`, contentType: 'audio/webm', size: 3 } })) }));
 vi.mock('../src/lib/inspiration-photo', async original => ({ ...await original<typeof import('../src/lib/inspiration-photo')>(), inspectInspirationPhoto: async (file: File) => file }));
@@ -73,7 +78,7 @@ let world: MountedWorld, frames: Array<{ words: string; dots: number; under: str
 const all = (what: string) => [...world.container.querySelectorAll<HTMLElement>(what)], bubble = () => world.container.querySelector('.jar-char-bubble')?.textContent ?? '', dots = () => all('.jar-char-line-go').length;
 const settle = async (turns = 6, ms = 200) => { for (let turn = 0; turn < turns; turn += 1) { await world.step(20); await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); } };
 /** Everything drawn from here on. */
-const looks = () => { frames = []; watcher?.disconnect(); watcher = new MutationObserver(() => frames.push({ words: bubble(), dots: dots(), under: all('.waka-under button').map(one => one.textContent).join('/') })); watcher.observe(world.container, { childList: true, subtree: true, characterData: true, attributes: true }); };
+const looks = () => { frames = []; watcher?.disconnect(); watcher = new MutationObserver(() => frames.push({ words: document.querySelector('.jar-char-bubble')?.textContent ?? '', dots: document.querySelectorAll('.jar-char-line-go').length, under: [...document.querySelectorAll('.waka-under button')].map(one => one.textContent).join('/') })); watcher.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true }); };
 const waka = async () => { await act(async () => all('.jar-char-press')[0]!.click()); await settle(8); };
 const write = async (text: string) => { const field = all('textarea.jar-composer-text')[0] as HTMLTextAreaElement;
   await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, text); field.dispatchEvent(new Event('input', { bubbles: true })); }); await settle(3); };
@@ -145,4 +150,47 @@ it('one that waits for the network says so, and a press goes past it; one whose 
 it('whether it was hard cannot be heard: it stays with their save, and is asked again at a press', async () => {
   await open('a pattern'); let down = false, asked = 0; HAS.says = async () => { down = true; return { phase: 'none', still: true }; }; HAS.still = async () => { asked += 1; if (down) throw new Error('no answer'); return 'later'; };
   await save(HURTS); await settle(30); onlyTheirSave(); const was = asked; HAS.still = async () => { asked += 1; return 'calm'; }; await waka(); await settle(6); expect(asked).toBeGreaterThan(was); await waka(); onlyTheirSave(); expect(bubble()).toBe(HERE);
+});
+
+it('four in a row that are never answered hold home no longer than one', async () => {
+  const lasts: number[] = [];
+  for (const many of [1, 4]) { await open('their top of mind'); HAS.says = async () => ({ phase: 'pending' }); for (let one = 0; one < many; one += 1) { await save(`${MINE} ${one}`); await settle(8); }
+    /* The mounted world's own clock moves by frames: a second waited is a second on it too. */
+    onlyTheirSave(); const clock = Date.now; let seconds = 0, later = 0; Date.now = () => clock() + later;
+    try { for (; !dots() && seconds < 400; seconds += 1) { const from = Date.now(); await settle(1, 1_000); later += Math.max(0, 1_000 - (Date.now() - from)); } } finally { Date.now = clock; }
+    lasts.push(seconds); world.unmount(); }
+  expect(lasts[0]!, 'one was not waited for').toBeGreaterThan(30); expect(lasts[1]!, `${lasts} seconds`).toBeLessThan(lasts[0]! * 1.3);
+});
+
+/** Home loaded again: nothing is left but what the device keeps, and the server. */
+const again = async (turns = 16) => { world.unmount(); forgetStill(); looks(); world = await mountWorld(FACTS); await settle(turns); };
+const NEW = { id: 'new-1', text: MINE, daysAgo: 0 };
+describe.each(['a pattern', 'their top of mind', 'a pattern, a film, a list and a guess'])('%s waits, and home is opened while their save is being read', waits => {
+  beforeEach(() => { FACTS.inspirations = FACTS.inspirations.filter(row => row.id.startsWith('kept-')); });
+  afterEach(() => { FACTS.inspirations = FACTS.inspirations.filter(row => row.id.startsWith('kept-')); });
+  /* The server, for a save made `ago`, read after `takes`, by a clock of its own: the world's goes by its frames. */
+  const server = (ago: number, takes: number, hard: boolean, slow = 100) => { let gone = ago; setInterval(() => { gone += 100; }, 100); const read = () => gone >= takes;
+    HAS.still = async () => { const asked = Date.now(), left = 60_000 - gone, is = read(); await after(slow); heardUnread(VIEWER_ID, !is && left > 0 ? { id: NEW.id, for: left } : null, asked); return is ? hard ? 'calm' : false : 'later'; };
+    HAS.says = async () => read() ? hard ? { phase: 'none', still: true } : { phase: 'none' } : { phase: 'pending', candidates: [] }; };
+  it('loaded again on this device: their save from the first frame, a press goes nowhere, and then the rest', async () => {
+    await open(waits); server(0, 20_000, false); await save(MINE); await settle(20); FACTS.inspirations.push(NEW); await again(30);
+    onlyTheirSave(); expect(bubble()).toMatch(/Saved|bench/); await waka(); onlyTheirSave(); await settle(60);
+    const seen = new Set<string>(); for (let turn = 0; turn < 6; turn += 1) { await waka(); seen.add(bubble()); } expect([...seen].join(' | ')).toContain(EARLIER[waits]![1]);
+  });
+  it('loaded again, and the save is found to be hard: home is still, with nothing between', async () => {
+    await open(waits); server(0, 15_000, true, 1_000); await save(HURTS); await settle(20); FACTS.inspirations.push({ ...NEW, text: HURTS }); await again(90); onlyTheirSave(); await waka(); onlyTheirSave(); expect(bubble()).toBe(HERE);
+  });
+  it.each([['in the list', true], ['not in the list yet', false]] as const)('opened on another device, the save %s: from the server’s answer on', async (_, listed) => {
+    EARLIER[waits]![0](); server(5_000, 25_000, true); if (listed) FACTS.inspirations.push({ ...NEW, text: HURTS }); world = await mountWorld(FACTS); await settle(4); looks(); await settle(120); onlyTheirSave(); await waka(); expect(bubble()).toBe(HERE); onlyTheirSave();
+  });
+  it('whose reader never answers: no longer than its minute', async () => {
+    EARLIER[waits]![0](); server(30_000, 1e9, false); FACTS.inspirations.push(NEW); world = await mountWorld(FACTS); await settle(4); looks(); await settle(60); onlyTheirSave(); await settle(170); await waka(); await waka(); expect(dots() + EVERY.filter(words => bubble().includes(words)).length).toBeGreaterThan(0);
+  });
+  it('an ordinary opening is as it was: the same words from the same frame', async () => {
+    EARLIER[waits]![0](); looks(); world = await mountWorld(FACTS); await settle(16); expect(frames.some(one => one.words.includes('Saved'))).toBe(false); expect(EVERY.some(words => bubble().includes(words))).toBe(true);
+  });
+  it('added from a list of their group’s, away from home', async () => {
+    await open(waits); server(0, 15_000, true); world.unmount(); await saveListItem({ scope: { accountId: 'owner', profileId: VIEWER_ID }, item: { id: '11111111-1111-4111-8111-111111111111', kind: 'text', body: HURTS, revision: 1, saveTimes: 0 } });
+    looks(); world = await mountWorld(FACTS); await settle(90); onlyTheirSave(); await waka(); expect(bubble()).toBe(HERE); onlyTheirSave();
+  });
 });

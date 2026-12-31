@@ -14,6 +14,7 @@ import {
   listSaveRequestId,
 } from "./broadcast-lists";
 import type { ProfileStorageScope } from "./profile-storage";
+import { savedUnread } from "./unread-save";
 import { enqueueWeekSaves, mayStillArrive, outboxTryFailed } from "./week-outbox";
 
 const SAVE_HANDOVER_MS = 3_000;
@@ -72,6 +73,8 @@ export async function saveListItem(input: {
       signal: controller.signal,
     });
     window.clearTimeout(timer);
+    /* A save of theirs, made away from home: home answers it first as they come back. */
+    savedUnread(scope, made.id);
 
     let thoughtWaiting = false;
     if (thought) {

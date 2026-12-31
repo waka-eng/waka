@@ -50,6 +50,8 @@ import { sameLanguage } from '../lib/stated-for';
 import { useHomeVisit, useVisitRef } from '../lib/home-visit';
 import { useSpaceUnder } from '../lib/space-under';
 import { usePastThoughts } from '../lib/past-thoughts';
+import { REACTION_WAIT_MS } from '../lib/kept-bubble';
+import { readUnread, savedUnread, useUnreadSave } from '../lib/unread-save';
 import { homePlace, readsThere, stillUnheard, turnedLine, useStillDays } from '../lib/still-days';
 import { beginAnew, calmIsPassed, passCalm } from '../lib/calm-passed';
 import { useResting } from '../lib/resting';
@@ -2296,11 +2298,12 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   /** Where bringing things in has got to: said below. */
   const [importRun, setImportRun] = useState<null | 'bringing' | 'reading'>(null);
   /* ═══ THEIR SAVE IS ANSWERED FIRST (2026-12-31, `lib/save-first`) ═══ */
-  const closeAfterSaveRef = useRef(false), [pressedSave, setPressedSave] = useState(false), [owedSaved, setOwedSaved] = useState(false), hardWaits = useRef(false);
+  const closeAfterSaveRef = useRef(false), [pressedSave, setPressedSave] = useState(false), [owedSaved, setOwedSaved] = useState(false), [keepsPick, setKeepsPick] = useState(false), hardWaits = useRef(false);
+  const unreadNow = useUnreadSave(atWall.kind === 'self' ? storageScope : null), unreadHere = unreadNow && !kept.knows(unreadNow.id) && unreadNow.until > Date.now() ? unreadNow : null;
   const waitsSaid = charSay !== '' && (['weekWaiting', 'worldSendsItself', 'worldChatSending', 'worldImportBringing'] as const).some(key => t(locale, key) === charSay);
   if (!outbox.waiting && !pressedSave && !waitsSaid) hardWaits.current = false;
   const newestKept = kept.newest && !kept.newest.late ? kept.newest : null;
-  const saveFirst = useSaveFirst(promptScope, { sending: pressedSave, brings: importRun !== null, saysWaiting: waitsSaid || charSay === t(locale, 'worldSavedAfterWait'), hardWaits: hardWaits.current && (outbox.waiting || waitsSaid), unanswered: kept.unanswered, owed: owedSaved,
+  const saveFirst = useSaveFirst(promptScope, { sending: pressedSave || keepsPick, brings: importRun !== null, saysWaiting: waitsSaid || charSay === t(locale, 'worldSavedAfterWait'), hardWaits: hardWaits.current && (outbox.waiting || waitsSaid), unanswered: kept.unanswered, owed: owedSaved || unreadHere !== null,
     hurts: Boolean(newestKept && (newestKept.quiet || isHard(newestKept.own))), asks: stillAsks, still: stillDays, released: () => stays.placed() });
   const saveHolds = saveFirst.holds && atWall.kind === 'self', saveFirstRef = useRef(saveFirst); saveFirstRef.current = saveFirst;
   /** A save's own words stand over home, answered or not. */
@@ -6051,7 +6054,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
      thing that must still be said, that a pick could not be saved, is said
      in the card. */
   const sittingAsks = asking && !(askWaits && asksFirst) && !(asksHere && offeredShare) && !mouthOpen && !harvestWhy && !turning;
-  const sittingCard = sittingAsks && Boolean(harvestQueue[0] || claimQueue[0]);
+  const sittingCard = sittingAsks && Boolean(harvestQueue[0] || claimQueue[0] && !saveHolds);
   const introSays = atDoor && (ownStands ? bubbleFree && companionPrompt === 'visit' : readingPlaceFree && !doorWaits && (heldFirstPlace === null || heldFirstPlace === 'door'));
   /* ═══ IT STAYS UNTIL IT IS SAVED OR PUT AWAY (2026-12-29) ═══ It was taken
      out of storage as it was drawn: a reload or a second share before a press,
@@ -6671,8 +6674,25 @@ const RETRY_READ_LIMIT_MS = 20_000;
   useEffect(() => { if (pressedSave && !preparingInspiration && !inspirationSave.busy) setPressedSave(false); }, [pressedSave, preparingInspiration, inspirationSave.busy]);
   /* From the first frame, and back from any page while it has no answer: before anything is drawn. */
   const saysSave = saveHolds && !importRun && !charSay && !mouthOpen && atNowView && !reviewing && !refusedAlone && (owedSaved || !companionPrompt.startsWith('kept:'));
-  useEffect(() => { if (stillDays) setOwedSaved(false); }, [stillDays]);
-  useLayoutEffect(() => { if (saysSave) { setCharSayNow(kept.newest && !pressedSave && !outbox.waiting ? say('worldBubbleKept') : waitLineRef.current()); setOwedSaved(false); } }, [saysSave, kept.newest, pressedSave, outbox.waiting, say]);
+  useEffect(() => { if (stillDays || owedSaved && charSay === say('worldBubbleKept')) setOwedSaved(false); }, [stillDays, owedSaved, charSay, say]);
+  useLayoutEffect(() => { if (saysSave) { setCharSayNow((kept.newest || unreadHere) && !pressedSave && !keepsPick && !outbox.waiting ? say('worldBubbleKept') : waitLineRef.current()); setOwedSaved(false); } }, [saysSave, kept.newest, unreadHere, pressedSave, keepsPick, outbox.waiting, say]);
+  /* One they made just before home was opened is looked for as one made here is: for what is left of its minute. */
+  useEffect(() => {
+    if (!unreadHere || !keptOwner || memoryScope?.profileId !== storageScope?.profileId) return;
+    const held = inspirations?.find(row => row.id === unreadHere.id);
+    if (!held && phase !== 'ready') return;
+    savesAnswered.current = new Set([unreadHere.id]); setOwedSaved(true);
+    kept.put({ owner: keptOwner, id: unreadHere.id, text: held?.preview ?? '', own: held && !held.attachments?.length ? held.preview : '', attachments: held?.attachments ?? [], waited: Math.max(0, REACTION_WAIT_MS - (unreadHere.until - Date.now())), unheld: true });
+    setKeptSaves(n => n + 1);
+  }, [unreadHere, keptOwner, memoryScope?.profileId, storageScope?.profileId, inspirations, phase, kept.put]);
+  const unreadMarked = useRef<string | null>(null);
+  useEffect(() => {
+    if (!storageScope || atWall.kind !== 'self' || offline || memoryScope?.profileId !== storageScope.profileId) return;
+    if (unreadMarked.current && unreadMarked.current !== kept.unread) readUnread(storageScope, unreadMarked.current);
+    unreadMarked.current = kept.unread; if (kept.unread) savedUnread(storageScope, kept.unread);
+  }, [kept.unread, storageScope, atWall.kind, offline, memoryScope?.profileId]);
+  /* A sitting goes on with what else was picked from their day; what WAKA thinks of earlier saves waits for this one. */
+  useEffect(() => { if (reviewing && saveHolds && !harvestWhy && !harvestQueue.length) leaveReview(); }, [reviewing, saveHolds, harvestWhy, harvestQueue.length, leaveReview]);
   /** Said over the bar while a line of WAKA's stands in the bubble: read once, then gone by itself. */
   const saysOverBar = (said: MessageKey[]) => {
     setImportNotice(said);
@@ -8237,7 +8257,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
    */
   /* A save made for a candidate whose link to the basket has not landed yet. */
   const keptSavesRef = useRef(new Map<string, { made: Awaited<ReturnType<typeof createInspiration>>; savedAs: string }>());
-  const keepCandidate = useCallback(async (candidate: ApiHarvestCandidate, words: string, requeue = true): Promise<boolean> => {
+  const keepCandidate = useCallback(async (candidate: ApiHarvestCandidate, words: string, requeue = true): Promise<ApiInspiration | null> => {
     const profile = storageScope?.profileId, since = sinceNow(); barDone('keep');
     if (!profile || offlineRef.current) {
       /* Nothing was sent, so the card comes back rather than vanishing. */
@@ -8246,7 +8266,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         else setHarvestQueue((queue) => [candidate, ...queue.filter((row) => row.id !== candidate.id)]);
         setCharSay(say('worldHarvestKeepFailed'));
       }
-      return false;
+      return null;
     }
     try {
       /* ONE SAVE PER CANDIDATE, WHATEVER FAILS. The request id is known
@@ -8286,17 +8306,24 @@ const RETRY_READ_LIMIT_MS = 20_000;
         if (!(err instanceof ApiError && err.status === 409 && err.code === 'harvest_decided')) throw err;
       }
       keptSavesRef.current.delete(candidate.id);
-      return true;
+      return made;
     } catch {
-      if (!readingMountedRef.current) return false;
+      if (!readingMountedRef.current) return null;
       if (requeue) {
         if (harvestLeavingRef.current.has(candidate.id)) harvestReturnRef.current.add(candidate.id);
         else setHarvestQueue((queue) => [candidate, ...queue.filter((row) => row.id !== candidate.id)]);
         since.tell('keep', say('worldHarvestKeepFailed'));
       }
-      return false;
+      return null;
     }
   }, [storageScope?.profileId, say]);
+  /** One picked from their day and kept is a save of theirs: home answers it before anything older (`lib/save-first`). */
+  const pickKept = (made: ApiInspiration) => {
+    if (!memoryScope || !readingMountedRef.current) return;
+    const detail = toInspirationDetail(made); savedHere.current(); savesAnswered.current = new Set([made.id]); setCharSay(say('worldBubbleKept'));
+    keptRef.current.put({ owner: `${memoryScope.accountId}:${memoryScope.profileId}`, id: made.id, text: detail.preview, own: made.text, attachments: detail.attachments }); setKeptSaves(n => n + 1);
+  };
+  const pickGoes = useRef<Promise<ApiInspiration | null> | null>(null);
 
   /** Letting a candidate go, with or without a reason. The words are deleted
       on the server in the same write. On failure the question stays open
@@ -12233,7 +12260,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                 const candidate = harvestQueue[0]!;
                 harvestLeavingRef.current.add(candidate.id);
                 if (answer === 'keep') {
-                  const since = sinceNow(); void keepCandidate(candidate, candidate.text).then((kept) => { if (kept) since.say(say('worldHarvestKept')); });
+                  pickGoes.current = keepCandidate(candidate, candidate.text);
                 } else {
                   /* LET GO NOW; THE REASON IS A SECOND, OPTIONAL THOUGHT.
                      The decline lands on the swipe, so a closed tab or an
@@ -12253,12 +12280,14 @@ const RETRY_READ_LIMIT_MS = 20_000;
                   const rest = queue.filter((row) => row.id !== candidate.id);
                   return comesBack ? [candidate, ...rest] : rest;
                 });
+                /* Answered once the card has left: it is what they pressed, and stands until then. */
+                if (answer === 'keep' && pickGoes.current && !comesBack) { setKeepsPick(true); void pickGoes.current.then(made => { setKeepsPick(false); if (made) pickKept(made); }); }
                 /* Why not is a page of its own, and the sitting is what holds it. */
                 if (answer === 'not') { setReviewing(true); setHarvestWhy({ candidate, busy: false, failed: false }); }
               }}
             />
           ) : null}
-          {sittingAsks && !harvestQueue[0] && claimQueue[0] ? (
+          {sittingAsks && !harvestQueue[0] && claimQueue[0] && !saveHolds ? (
             /* ═══ A READING, ASKED IN THE BUBBLE (founder, 2026-12-27: "why
                not centered", "i also think this design can be prettier") ═══
                The creature says its sentence about the person where it
@@ -13087,14 +13116,14 @@ const RETRY_READ_LIMIT_MS = 20_000;
                 failed={harvestWhy.failed}
                 onReason={(reason, note) => { void letCandidateGo(harvestWhy.candidate, reason, note); }}
                 onKeepFixed={(words) => {
-                  const candidate = harvestWhy.candidate, since = sinceNow();
+                  const candidate = harvestWhy.candidate;
                   setHarvestWhy({ candidate, busy: true, failed: false });
                   void keepCandidate(candidate, words, false).then((kept) => {
                     /* Kept: the question is finished. Not kept: it stays
                        open with the corrected words and says so — the swipe
                        already declined it, so putting the original back in
                        the queue would only lose the edit. */
-                    if (kept) { setHarvestWhy(null); since.say(say('worldHarvestKept')); }
+                    if (kept) { setHarvestWhy(null); pickKept(kept); }
                     else setHarvestWhy({ candidate, busy: false, failed: true });
                   });
                 }}

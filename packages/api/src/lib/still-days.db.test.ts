@@ -9,7 +9,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { createTestDatabase, type TestDatabase } from "../../test/helpers/index.js";
-import { homeIsStill, lastToSayHelp, newestIsHard, savedSomethingHard, wasStillAt } from "./still-days.js";
+import { homeIsStill, lastToSayHelp, newestIsHard, newestOfTheirs, savedSomethingHard, wasStillAt } from "./still-days.js";
 import { WHICH_IS_IT } from "./weary-words.js";
 
 let t: TestDatabase, n = 0;
@@ -224,5 +224,24 @@ describe("whether home was still when something was saved", () => {
     const p = await person(); await talk(p, [["user", PLAIN], ["assistant", HELP], ["user", "농담이야"]], [100, 100, 90]);
     expect(await at(p, 95, 85)).toEqual([true, false]);
     const other = await person(), id = await save(other, PLAIN, { hours: 100 }); await t.sql`DELETE FROM inspirations WHERE id=${id}`; expect(await at(other, 95)).toEqual([false]);
+  });
+});
+
+/* Home opened again while a save was being read asked about an earlier one (2026-12-31): the server says that it is new, never what it is. */
+describe("that the newest of theirs has not been read yet", () => {
+  const PLAINLY = "창가 자리", of = async (p: string) => (await newestOfTheirs(t.db as never, p)).unread, ago = (id: string, seconds: number) => t.sql`UPDATE inspirations SET created_at = now() - make_interval(secs => ${seconds}) WHERE id=${id}`;
+  it("is said with how long is left of its minute, and no longer than that", async () => {
+    const p = await person(); expect(await of(p), "nothing saved").toBeNull(); const id = await save(p, PLAINLY, { hours: 0 });
+    await ago(id, 20); const said = await of(p); expect(said!.id).toBe(id); expect(said!.for).toBeGreaterThan(30_000); expect(said!.for).toBeLessThanOrEqual(40_500);
+    await ago(id, 61); expect(await of(p), "its reader is down, or failed").toBeNull();
+    await t.sql`UPDATE inspirations SET created_at = now() + interval '5 minutes' WHERE id=${id}`; expect((await of(p))!.for, "a clock ahead of this one").toBe(60_000);
+  });
+  it("is over as soon as it is read, hard or not, or where our lists know already", async () => {
+    for (const tender of [true, false]) { const p = await person(), id = await save(p, PLAINLY, { hours: 0 }); await t.sql`UPDATE inspirations SET tender=${tender} WHERE id=${id}`; expect(await of(p)).toBeNull(); }
+    const known = await person(); await save(known, "할머니가 지난밤에 돌아가셨다", { hours: 0 }); expect(await newestOfTheirs(t.db as never, known)).toEqual({ hardAt: expect.any(Date), unread: null });
+  });
+  it("is not said of what an agent kept or what they brought in", async () => {
+    const p = await person(); await save(p, PLAINLY, { hours: 0, source: "agent" }); expect(await of(p)).toBeNull();
+    await t.sql`UPDATE inspirations SET arrived_via='import' WHERE id=${await save(p, PLAINLY, { hours: 0 })}`; expect(await of(p)).toBeNull();
   });
 });

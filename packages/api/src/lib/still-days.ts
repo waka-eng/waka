@@ -119,11 +119,22 @@ const SOME = 20;
  */
 export const newestIsHard = async (db: Db, profileId: string, now = new Date()): Promise<boolean> => await newestHardAt(db, profileId, now) !== null;
 /** When that one was saved, or null. */
-export async function newestHardAt(db: Db, profileId: string, now = new Date()): Promise<Date | null> {
-  const [newest] = await db.select({ id: inspirations.id, tender: inspirations.tender, at: inspirations.createdAt }).from(inspirations)
+export const newestHardAt = async (db: Db, profileId: string, now = new Date()): Promise<Date | null> => (await newestOfTheirs(db, profileId, now)).hardAt;
+/** How long home stays with a save nobody has read yet, from when it was saved (`REACTION_WAIT_MS`, `web/src/lib/kept-bubble.ts`). A reader that failed, or is down, holds home no longer. */
+const UNREAD_MS = 60_000;
+/**
+ * `unread`: the newest of theirs that no reader has judged yet, and for how much longer home stays with it (2026-12-31).
+ * Home opened again while a save was being read, or opened on another device, did not know of it, and asked about an
+ * earlier one. Null as soon as it is known, hard or not: it says that a save is new, and nothing of what it is.
+ */
+export async function newestOfTheirs(db: Db, profileId: string, now = new Date()): Promise<{ hardAt: Date | null; unread: { id: string; for: number } | null }> {
+  const [newest] = await db.select({ id: inspirations.id, tender: inspirations.tender, at: inspirations.createdAt, answered: saveReactions.inspirationId }).from(inspirations)
+    .leftJoin(saveReactions, eq(saveReactions.inspirationId, inspirations.id))
     .where(and(eq(inspirations.profileId, profileId), eq(inspirations.source, "app"), sql`${inspirations.arrivedVia} IS DISTINCT FROM 'import'`)).orderBy(desc(inspirations.createdAt), desc(inspirations.id)).limit(1);
-  if (!newest || newest.at <= new Date(now.getTime() - MINDED_HOURS * 3_600_000)) return null;
-  return newest.tender ?? await allHard(db, profileId, [newest.id]) ? newest.at : null;
+  if (!newest || newest.at <= new Date(now.getTime() - MINDED_HOURS * 3_600_000)) return { hardAt: null, unread: null };
+  if (newest.tender ?? await allHard(db, profileId, [newest.id])) return { hardAt: newest.at, unread: null };
+  const left = Math.min(UNREAD_MS, newest.at.getTime() + UNREAD_MS - now.getTime());
+  return { hardAt: null, unread: newest.tender === null && !newest.answered && left > 0 ? { id: newest.id, for: left } : null };
 }
 /** By our own lists, for saves with no yes. One that says they cannot go on is handed to nobody who reads saves (`save-material.ts`), so it is asked for by itself. */
 async function allHard(db: Db, profileId: string, ids: readonly string[]): Promise<boolean> {
