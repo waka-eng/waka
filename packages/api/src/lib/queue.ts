@@ -1042,15 +1042,17 @@ async function guessAfterReading(job: Pick<BackgroundJob, "type" | "profileId" |
   const id = readString(job.payload, "inspirationId");
   if (!id) return;
   try {
-    const rows = await getDb().execute(sql`SELECT guess.id FROM background_jobs AS guess
+    /* Taken off in the ask's own transaction: of two readings that end together, one asks. */
+    const asked = await getDb().transaction(async tx => (await tx.execute(sql`UPDATE background_jobs AS guess SET payload = guess.payload - 'leftOut'
       WHERE guess.idempotency_key = ${hunchJobKey(job.profileId)} AND guess.profile_id = ${job.profileId}::uuid
         AND guess.status IN ('running'::background_job_status, 'succeeded'::background_job_status) AND NOT guess.rerun_requested
         AND guess.payload->'leftOut'->'ids' ? ${id}
         AND EXISTS (SELECT 1 FROM inspirations AS own WHERE own.profile_id = guess.profile_id AND guess.payload->'leftOut'->'ids' ? own.id::text
           AND own.memory_excluded_at IS NULL AND ${notTender('own')} AND NOT ${beingRead('own')})
         AND (guess.payload->'leftOut'->>'nothingElse' = 'true' OR NOT EXISTS (SELECT 1 FROM inspirations AS other WHERE other.profile_id = guess.profile_id
-          AND guess.payload->'leftOut'->'ids' ? other.id::text AND ${beingRead('other')}))`);
-    if ((rows as unknown as unknown[]).length && await enqueueProfileHunch(job.profileId, undefined, { immediate: true })) await wakeCommittedBackgroundJobs();
+          AND guess.payload->'leftOut'->'ids' ? other.id::text AND ${beingRead('other')})) RETURNING guess.id`)).length > 0
+      && Boolean(await enqueueProfileHunch(job.profileId, tx, { immediate: true })));
+    if (asked) await wakeCommittedBackgroundJobs();
   } catch (error) {
     console.warn('[hunch] not asked again after a reading', { reason: error instanceof Error ? error.name : 'unknown' });
   }

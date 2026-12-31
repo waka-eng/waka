@@ -98,7 +98,7 @@ describe('a reading that takes longer than the burst', () => {
       told.push(ids, nothingElse);
       await t.sql`UPDATE inspirations SET tender=false, tender_revision=(SELECT personal_revision FROM inspiration_revisions WHERE inspiration_id=${hard}) WHERE id=${hard}`;
     } });
-    expect(told).toEqual([[hard], true]); expect(read()).toEqual([[hard]]);
+    expect(told, 'and it is taken off again, so its end asks for nothing').toEqual([[hard], true, [], false]); expect(read()).toEqual([[hard]]);
   });
 
   it('and fails: nothing is said from it until the daily sweep has had it read, and then the guess comes', async () => {
@@ -111,6 +111,14 @@ describe('a reading that takes longer than the burst', () => {
     await t.sql`UPDATE background_jobs SET status='pending', attempts=0, run_after=now(), created_at=now() WHERE type='derive_signals'`;
     await afterBurst(); await afterBurst();
     expect(read()).toEqual([[hard]]);
+  });
+
+  it('of many brought in, leaves the ones read before them to guess from', async () => {
+    const before = await save(STAIRS, 90), many: string[] = [];
+    for (let n = 0; n < 25; n += 1) { const id = await save(`A note brought in, number ${n}.`, 30 - n); await reading(id, 'pending'); many.push(id); }
+    const leftOut: string[] = [];
+    expect((await loadHunchInput(t.db as never, profileId, false, leftOut))?.saves.map(row => row.id)).toEqual([before]);
+    expect(leftOut).toEqual(many.slice(-10).reverse());
   });
 
   it('and words changed while a guess is written from them are not guessed from', async () => {

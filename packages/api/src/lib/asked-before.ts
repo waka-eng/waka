@@ -223,8 +223,12 @@ export async function writeAskedAnswer(db: Db, provider: Pick<ModelProvider, 'an
   };
   const [[profile], before] = [await db.select({ locale: profiles.preferredLocale }).from(profiles).where(eq(profiles.id, profileId)).limit(1), await read(db)];
   if (!before) return 'skipped';
-  /* Nobody waits for this one, so it waits for whoever still reads the inspiration. */
-  if ((await notForNow(db, profileId, [inspirationId])).size) throw new BackgroundJobHeldError(new Date(Date.now() + 5 * 60_000), 'The inspiration is being read');
+  /* Nobody waits for this one, so it waits for whoever still reads the inspiration. After a reading that failed there may be
+     nobody (one refused for good is not asked for again): it ends, and the next reading that lands looks once more. */
+  const reads = async () => (await db.execute(sql`SELECT 1 FROM background_jobs WHERE profile_id = ${profileId}::uuid AND payload->>'inspirationId' = ${inspirationId}
+    AND status IN ('pending'::background_job_status, 'running'::background_job_status)
+    AND type IN ('react_to_save'::background_job_type, 'derive_signals'::background_job_type, 'enrich_attachment'::background_job_type) LIMIT 1`)).length > 0;
+  if ((await notForNow(db, profileId, [inspirationId])).size) if (!await reads()) return 'skipped'; else throw new BackgroundJobHeldError(new Date(Date.now() + 5 * 60_000), 'The inspiration is being read');
   const locale = isSupportedLocale(profile?.locale) ? profile.locale : 'en-US', saved = before.text.slice(0, ASKED_SAVED_CHARS);
   /* Written down before the money is spent: whatever comes of it, this pair is not paid for again. */
   const mark = { profileId, entryId, topOfMindId: before.question.topOfMindId, bodyRevision: before.question.bodyRevision, shownAt: before.question.shownAt };

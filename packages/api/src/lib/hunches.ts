@@ -59,17 +59,22 @@ export const HUNCH_SAVE_CHARS = 500;
 /** `byItself`: nothing new was saved and nothing was asked, so none they said has gone quiet (`goneQuiet`). */
 /** `leftOut`: filled with the ones a reader still has (`beingRead`), which are then not among them. */
 async function hunchWindow(db: Pick<Db, 'select'>, profileId: string, byItself = false, leftOut?: string[]) {
-  const recent = await db.select({ id: inspirations.id, text: inspirations.text, prompt: inspirations.prompt, createdAt: inspirations.createdAt }).from(inspirations)
-    .where(and(eq(inspirations.profileId, profileId), isNull(inspirations.memoryExcludedAt), byItself ? mayComeBack(profileId) : notTender()))
+  const newest = (read = false) => db.select({ id: inspirations.id, text: inspirations.text, prompt: inspirations.prompt, createdAt: inspirations.createdAt }).from(inspirations)
+    .where(and(eq(inspirations.profileId, profileId), isNull(inspirations.memoryExcludedAt), byItself ? mayComeBack(profileId) : notTender(), read ? sql`NOT ${beingRead()}` : undefined))
     .orderBy(desc(inspirations.createdAt), desc(inspirations.id)).limit(HUNCH_SAVES * 2);
-  const materials = await loadLiftable(db, profileId, recent.map(row => row.id));
-  const waits = leftOut ? await notForNow(db, profileId, [...materials.keys()]) : new Set<string>();
-  const window = recent.flatMap(row => {
-    const material = materials.get(row.id);
-    return material && hasSaveMaterial(material) ? [{ ...row, material }] : [];
-  }).slice(0, HUNCH_SAVES);
+  const windowOf = async (recent: Awaited<ReturnType<typeof newest>>) => {
+    const materials = await loadLiftable(db, profileId, recent.map(row => row.id));
+    return recent.flatMap(row => {
+      const material = materials.get(row.id);
+      return material && hasSaveMaterial(material) ? [{ ...row, material }] : [];
+    }).slice(0, HUNCH_SAVES);
+  };
+  const window = await windowOf(await newest()), waits = leftOut ? await notForNow(db, profileId, window.map(row => row.id)) : new Set<string>();
   leftOut?.push(...window.flatMap(row => waits.has(row.id) ? [row.id] : []));
-  return window.filter(row => !waits.has(row.id));
+  if (!waits.size) return window;
+  /* Hundreds brought in wait for days, each in its turn: the ones read before them are what there is. */
+  const known = await windowOf(await newest(true)), late = await notForNow(db, profileId, known.map(row => row.id));
+  return known.filter(row => !late.has(row.id));
 }
 
 /** The ids of the saves a hunch reads now. */
@@ -213,7 +218,12 @@ export async function writeHunchForProfile(db: Db, provider: Pick<ModelProvider,
   /* Told, and looked at once more: a reading that ended in between is in this run, one that ends later finds what was told. */
   let leftOut: string[] = [], material = await loadHunchInput(db, input.profileId, input.another, leftOut);
   await input.leavesOut?.(leftOut, !material);
-  if (leftOut.length) material = await loadHunchInput(db, input.profileId, input.another, leftOut = []);
+  if (leftOut.length) {
+    const told = leftOut.length;
+    material = await loadHunchInput(db, input.profileId, input.another, leftOut = []);
+    /* One that this run has after all is not left out: its end would ask for the same guess again. */
+    if (leftOut.length !== told) await input.leavesOut?.(leftOut, !material);
+  }
   if (!material) return 'skipped';
   const said = input.another ? null : await theOneThoughtSaid(db, input.profileId, material);
   const wrote = said ? { hunch: said.body, inspirationIds: said.inspirationIds } as HunchResult : await provider.writeHunch(material);
