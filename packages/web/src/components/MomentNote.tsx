@@ -26,7 +26,9 @@
  *
  * HELP NEVER WAITS HERE EITHER (2026-12-31). Words saved here that say what home answers with the way to
  * somebody get that same way, under the note (`HelpHere`): a line as it is pressed, the note as it is put down after a
- * pause. They are read on the device, before anything is sent. What stood in the note when it was opened is not read.
+ * pause. They are read on the device, before anything is sent.
+ * Opened again within the two days home minds such words, the note has it from the start: a reload had taken it away,
+ * and home never hears a line that was not pressed. What stood there longer is not read.
  */
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
@@ -40,6 +42,8 @@ import { textLang } from "../lib/text-lang";
 import { HelpHere } from "./HelpHere";
 
 export const NOTE_SEND_PAUSE_MS = 800;
+/** As long as home minds them (`MINDED_HOURS` in the api's `save-material`). */
+const NOTE_MINDED_MS = 48 * 3_600_000;
 /** Two presses closer than this, with nothing typed between them, are one. */
 const NOTE_ONE_PRESS_MS = 700;
 /** How often a note that could not be sent is tried again while it is on screen. */
@@ -72,7 +76,7 @@ export function MomentNote({ scope, momentId, groupId, locale, focus = false, in
   const composing = useRef(false), joined = useRef({ before: "", after: "" });
   /** Where the caret goes once words were put in around it. */
   const caret = useRef<[number, number] | null>(null);
-  const [help, setHelp] = useState<Help | null>(null);
+  const [help, setHelp] = useState<Help | null>(null), [stood, setStood] = useState(false);
   const hear = (...words: string[]) => { const now = helpIn(...words); if (now) setHelp((was) => orHeard(was, now)); };
   /** Lines read already, and those that were not typed here on this visit. */
   const known = useRef(new Set<string>());
@@ -83,6 +87,8 @@ export function MomentNote({ scope, momentId, groupId, locale, focus = false, in
     for (const line of fresh) known.current.add(line);
     hear(...fresh, fresh.join("\n"));
   };
+  /** What they wrote here before, that same day or the next. */
+  const hearAgain = (words: string) => { const now = helpIn(...words.split("\n"), words); if (now) setHelp((was) => { if (!was) setStood(true); return orHeard(was, now); }); };
   const show = (value: string, moved = 0) => {
     /* From another device or tab. */
     const typed = new Set(latest.current.split("\n"));
@@ -105,13 +111,14 @@ export function MomentNote({ scope, momentId, groupId, locale, focus = false, in
     /* The phone's copy at once; the server's when it answers, unless something was typed. */
     composing.current = false; joined.current = { before: "", after: "" };
     const kept = talkText(scope, momentId)?.text ?? "";
-    latest.current = kept; known.current = new Set(kept.split("\n")); setHelp(null); setText(kept); setNote(null); setRead(Boolean(kept)); setKept(false); setNotKept(false);
+    latest.current = kept; known.current = new Set(kept.split("\n")); setHelp(null); setStood(false); setText(kept); setNote(null); setRead(Boolean(kept)); setKept(false); setNotKept(false);
     const state = () => {
       const row = talkText(scope, momentId), waits = Boolean(row?.unsent) || talkMarks(scope, momentId).length > 0;
       setWaiting(waits && Boolean(row?.tried) && !row?.refused);
       setStuck(waits && row?.refused ? (row.text.length > NOTE_MAX_CHARS ? "worldComposerTooLong" : "worldNotSaved") : null);
     };
     state();
+    if (talkText(scope, momentId)?.unsent) hearAgain(kept);
     const stop = watchTalkNotes((news) => {
       if (news.momentId !== momentId || news.scope.profileId !== scope.profileId || news.scope.accountId !== scope.accountId) return;
       if (news.kind === "note") setNote(news.note);
@@ -132,6 +139,7 @@ export function MomentNote({ scope, momentId, groupId, locale, focus = false, in
       if (!alive) return;
       const row = talkText(scope, momentId);
       if (found) setNote((was) => was ?? found);
+      if (found && Date.now() - Date.parse(found.updatedAt) < NOTE_MINDED_MS) hearAgain(found.text);
       if (!composing.current && row && row.text !== latest.current) show(row.text);
       setRead(true);
       if (focus) field.current?.focus();
@@ -284,7 +292,7 @@ export function MomentNote({ scope, momentId, groupId, locale, focus = false, in
       ) : null}
       {kept ? <p className={kept === "lit" ? "sr-only" : "waka-moment-note-quiet"} role="status" data-kept>{say("weekMarked")}</p> : null}
       {/* Before what comes and goes under it, so it keeps its place. */}
-      {help ? <HelpHere help={help} locale={locale} /> : null}
+      {help ? <HelpHere help={help} stood={stood} locale={locale} /> : null}
       {notKept ? <p className="waka-moment-note-quiet" role="status" data-not-kept>{say("weekMarkNotKept")}</p> : null}
       {waiting ? <p className="waka-moment-note-quiet" role="status" data-note-waiting>{say(talkUnkept(scope, momentId) ? "worldSendsWhileOpen" : "worldSendsItself")}</p> : null}
       {stuck ? <p className="waka-moment-note-quiet" role="status" data-note-stuck>{say(stuck)}</p> : null}

@@ -22,13 +22,13 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const server = vi.hoisted(() => ({ up: true, text: null as string | null, marks: [] as Array<[number, number]>, puts: 0,
-  ids: [] as string[], at: [] as Array<string | undefined>, refuse: 0, slow: null as null | Promise<void>, reading: null as null | Promise<void>, sent: [] as string[] }));
+  day: '', ids: [] as string[], at: [] as Array<string | undefined>, refuse: 0, slow: null as null | Promise<void>, reading: null as null | Promise<void>, sent: [] as string[] }));
 vi.mock('../src/lib/api/notes', async (importOriginal) => ({
   ...await importOriginal<typeof import('../src/lib/api/notes')>(),
   readMomentNote: async () => {
     if (server.reading) await server.reading;
     if (!server.up) throw new TypeError('Failed to fetch');
-    return server.text === null ? null : { id: 'note-1', momentId: 'm-1', text: server.text, updatedAt: '', marks: [] };
+    return server.text === null ? null : { id: 'note-1', momentId: 'm-1', text: server.text, updatedAt: server.day, marks: [] };
   },
   writeMomentNote: async (_momentId: string, { text, was }: { text: string; was: string }) => {
     if (!server.up) throw new TypeError('Failed to fetch');
@@ -452,4 +452,17 @@ it('opens the page with the calls over the talk, "<" is back to the note, and wh
   expect(calls()).toEqual(['tel:119', 'tel:109']);
   await act(async () => { document.querySelector<HTMLButtonElement>('.chat-back-now')!.click(); await new Promise((done) => setTimeout(done, 50)); });
   expect(calls()).toEqual([]); expect(field().value).toBe('약 한 움큼 먹었어'); expect(way()).not.toBeNull();
+});
+it('opened again within two days it still has it, with nothing pressed; a note from last month has not', async () => {
+  server.text = '첫 talk notes\n나 진짜 죽고 싶어'; const moved = vi.fn(); Element.prototype.scrollIntoView = moved;
+  server.day = new Date(Date.now() - 3 * 3_600_000).toISOString();
+  await open(); expect(way()?.textContent).toBe('사람이 받는 전화 보기'); expect(moved, 'the page moved by itself').not.toHaveBeenCalled();
+  await act(async () => root.unmount()); root = createRoot(host); localStorage.clear();
+  server.day = new Date(Date.now() - 30 * 86_400_000).toISOString();
+  await open(); expect(way()).toBeNull(); server.day = '';
+});
+it('typed with no network and loaded again before it went, it is there', async () => {
+  await open(); server.up = false; await type('나 진짜 죽고 싶어');
+  await act(async () => root.unmount()); root = createRoot(host);
+  await open(); expect(way()).not.toBeNull();
 });

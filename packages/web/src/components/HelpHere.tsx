@@ -13,6 +13,7 @@ import { overHere } from '../lib/over-here';
 import { keyboardUp } from '../lib/use-page-follows-keyboard';
 import { BubbleFoot } from './ReadingBubbleText';
 import { SomebodyThere } from './SomebodyThere';
+import { UnderWaka } from './UnderWaka';
 
 const THERE = 'wakaThere', opened = () => Boolean((window.history.state as Record<string, unknown> | null)?.[THERE]);
 
@@ -33,7 +34,7 @@ export function useHelpOver(locale: SupportedLocale): [open: (now: boolean) => v
     there ? createPortal(<SomebodyThere over now={there.now} locale={locale} onBack={back} />, document.body) as unknown as JSX.Element : null];
 }
 
-export function HelpHere({ help, locale }: { help: Help; locale: SupportedLocale }): JSX.Element {
+export function HelpHere({ help, locale, stood = false }: { help: Help; locale: SupportedLocale; /** Here as the page opened: nobody pressed, so the page is not moved to it. */ stood?: boolean }): JSX.Element {
   const row = useRef<HTMLDivElement>(null), [open, page] = useHelpOver(locale);
   /* ABOVE THE KEYBOARD, which on an iPhone lies over the page and does not make it shorter: while it is up the
      page ends at the keys (a clear border, so its words keep their place), and goes to the row, as the row comes. */
@@ -47,14 +48,15 @@ export function HelpHere({ help, locale }: { help: Help; locale: SupportedLocale
       const first = was < 0; was = covered;
       if (page) page.style.borderBottom = covered ? `${covered}px solid transparent` : '';
       if (covered) node.dataset.keyboard = '1'; else delete node.dataset.keyboard;
-      if (first || covered) node.scrollIntoView?.({ block: 'nearest' });
+      if (first ? !stood : covered) node.scrollIntoView?.({ block: 'nearest' });
     };
     clear();
     view?.addEventListener('resize', clear); view?.addEventListener('scroll', clear);
     return () => { view?.removeEventListener('resize', clear); view?.removeEventListener('scroll', clear); if (page) page.style.borderBottom = ''; };
   }, []);
   return <div ref={row} className="waka-help-here" data-help-here>
-    <BubbleFoot row={{ label: t(locale, 'thereRow'), run: () => open(help === 'now') }} />
+    {/* Here, under what was saved, on a page whose bubble has its answers under WAKA too (a chat). */}
+    <UnderWaka value={undefined}><BubbleFoot row={{ label: t(locale, 'thereRow'), run: () => open(help === 'now') }} /></UnderWaka>
     {page}
   </div>;
 }
