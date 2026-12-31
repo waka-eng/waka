@@ -1,11 +1,12 @@
 /**
- * THE CONSOLE'S OVERVIEW (goal `admin-console`): who comes to WAKA, what they do
- * first, whether they come back, and what they say of WAKA's lines.
+ * THE NUMBERS OF THE CONSOLE'S ANALYTICS (goal `admin-console`): WAKA's pulse
+ * (`AdminPulse`), then who comes, what they do first, whether they come back and
+ * what they say of WAKA's lines, then the first day and how WAKA answered.
  *
- * EVERY CHART SAYS ONE THING IN WORDS, and opens the numbers behind it
+ * EVERY CHART OF HOW PEOPLE MOVE SAYS ONE THING IN WORDS, and opens the numbers behind it
  * (`AdminOverviewDetails`), where the SQL that counted them is too. The two
- * choices at the top, who and how far back, change every chart in the first
- * section; what they cannot change stands in a section of its own under it.
+ * choices above them, who and how far back, change all of them; what they cannot
+ * change stands in the sections before and after.
  */
 import { useState, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 
@@ -21,6 +22,7 @@ import {
   asShare, BarRows, Columns, DayBars, FlowChart, GrowthBars, HabitDots, HeatGrid, LandBars, Legend, MainChart, StayCurve, TrendLine, type Mark,
 } from "./AdminJourneyCharts";
 import { AdminOverviewDetails } from "./AdminOverviewDetails";
+import { AdminActivation, AdminPulse } from "./AdminPulse";
 
 export type Words = Parameters<typeof t>[1];
 export type WorkTile = "line" | "none" | "replies" | "failed";
@@ -242,30 +244,14 @@ export function workNumbers(totals: ApiAdminTotals, tile: WorkTile, locale: Supp
 }
 const WORK_TILES = ["line", "none", "replies", "failed"] as const satisfies readonly WorkTile[];
 
-function TotalsSection({ totals, speak, open }: { totals: ApiAdminTotals; speak: Speaker; open: (what: string) => void }): JSX.Element {
-  const { locale, say, fill } = speak;
-  const big: ReadonlyArray<readonly [name: Words, value: string, beside: string]> = [
-    ["adminKpiTotalUsers", String(totals.accounts), ""],
-    ["adminOvOpened", totals.opened.week === null ? "–" : String(totals.opened.week), say("adminKpiThisWeek")],
-    ["adminKpiSavedInspirations", String(totals.inspirations.total), fill("adminOvPlusWeek", { count: totals.inspirations.week })],
-    ["adminOvChatters", String(totals.chats.peopleWeek), totals.chats.medianPerPerson === null ? "" : fill("adminOvMedianMessages", { count: totals.chats.medianPerPerson })],
-    ["adminOvMcp", String(totals.mcp.peopleMonth), say("adminKpiActiveMonth")],
-    ["adminOvWeekReadings", `${totals.weekReadings.answered} / ${totals.weekReadings.given}`, say("adminKpiThisWeek")],
-    ["adminOvPutRight", String(totals.putRight), say("adminKpiThisWeek")],
-    ...(totals.guests ? [["adminOvGuests", String(totals.guests.live), fill("adminOvGuestsSaved", { count: totals.guests.withSaves })] as const] : []),
-  ];
+function WorkTiles({ totals, speak, open }: { totals: ApiAdminTotals; speak: Speaker; open: (what: string) => void }): JSX.Element {
   return (
     <div className="waka-adm-board">
-      <Card locale={locale} size={12} id="totals" title={say("adminOvTotals")} says={say("adminOvTotalsSays")} more={() => open("totals")}>
-        <dl className="waka-adm-totals">
-          {big.map(([name, value, beside]) => <div key={name}><dt>{say(name)}</dt><dd><b>{value}</b>{beside ? <span>{beside}</span> : null}</dd></div>)}
-        </dl>
-      </Card>
       {WORK_TILES.map((tile) => {
-        const { now, days } = workNumbers(totals, tile, locale);
+        const { now, days } = workNumbers(totals, tile, speak.locale);
         return (
           <button key={tile} type="button" className="waka-adm-card waka-adm-work" aria-haspopup="dialog" data-work={tile} onClick={() => open(`work:${tile}`)}>
-            <span>{say(WORK_WORDS[tile][0])}</span><DayBars values={days} /><b>{now}</b>
+            <span>{speak.say(WORK_WORDS[tile][0])}</span><DayBars values={days} /><b>{now}</b>
           </button>
         );
       })}
@@ -299,9 +285,18 @@ export function AdminOverview({ data, locale }: { data: ApiAdminAnalytics; local
     const what = target.closest<HTMLElement>("[data-open]")?.dataset.open;
     if (what) open(what);
   };
+  const finished = <span className="waka-adm-fresh">{fill("adminBadgeFinished", { from: data.days.from, to: data.days.to })}</span>;
+  const failed = <p className="waka-adm-card" role="status" data-group-failed="totals">{say("consoleNumbersFailed")}</p>;
 
   return (
     <div className="waka-adm-overview" onPointerMove={point} onPointerLeave={() => setPointed(null)} onClick={press} data-admin-overview>
+      <section className="waka-adm-section" data-admin-pulse>
+        <header className="waka-adm-section-head">
+          <h2 className="waka-adm-section-title">{say("adminSecPulse")}</h2>
+          {finished}
+        </header>
+        {totals ? <AdminPulse totals={totals} days={data.days} locale={locale} /> : failed}
+      </section>
       <section className="waka-adm-section">
         <header className="waka-adm-section-head">
           <h2 className="waka-adm-section-title">{say("adminOvSection")}</h2>
@@ -315,13 +310,17 @@ export function AdminOverview({ data, locale }: { data: ApiAdminAnalytics; local
         {journey ? <JourneySection journey={journey} speak={speak} metric={metric} choose={setMetric} open={open} who={who} span={span} />
           : <p className="waka-adm-card" role="status" data-group-failed="journey">{say("consoleNumbersFailed")}</p>}
       </section>
-      <section className="waka-adm-section">
+      <section className="waka-adm-section" data-admin-activation>
         <header className="waka-adm-section-head">
-          <h2 className="waka-adm-section-title">{say("adminOvAll")}</h2>
-          <span className="waka-adm-fresh">{say("adminOvAllSays")}</span>
+          <h2 className="waka-adm-section-title">{say("adminSecActivation")}</h2>
+          {finished}
         </header>
-        {totals ? <TotalsSection totals={totals} speak={speak} open={open} />
-          : <p className="waka-adm-card" role="status" data-group-failed="totals">{say("consoleNumbersFailed")}</p>}
+        {totals ? (
+          <>
+            <AdminActivation totals={totals} journey={journey} days={data.days} locale={locale} />
+            <WorkTiles totals={totals} speak={speak} open={open} />
+          </>
+        ) : failed}
       </section>
       {pointed ? (
         <div className="waka-adm-tip" aria-hidden="true" style={{ left: Math.min(pointed.x + 14, window.innerWidth - 256), top: Math.max(8, pointed.y - 12) }}>{pointed.text}</div>

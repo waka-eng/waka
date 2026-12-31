@@ -252,4 +252,59 @@ describe('totals', () => {
     expect(totals.chats).toEqual({ peopleWeek: 3, messagesWeek: 33, medianPerPerson: 2, totalMessages: 33 });
     expect(totals.guests).toBeNull();
   });
+
+  it('counts the first 24 hours of those who have had them: their own save, and the line it got', async () => {
+    const lined = await person(3), kept = await person(3), late = await person(3);
+    await person(3); await person(0); await person(9);
+    await saved(lined, 3, { hour: 13, line: 'unseen' });
+    await saved(kept, 3, { hour: 13 });
+    await saved(kept, 2, { hour: 20, line: 'seen' }); // its line came on the second day
+    await saved(late, 1, { line: 'seen' });
+    const { totals } = await read();
+    expect(totals.firstDay).toEqual({ joined: 4, saved: 2, gotLine: 1 });
+    expect(totals.newAccounts).toEqual({ yesterday: 1, week: 5 });
+  });
+
+  it('counts each day and each whole week the same way, and knows no openings from before they were written down', async () => {
+    const opened = (profileId: string, daysAgo: number) => t.sql`
+      INSERT INTO account_activity_days (account_id, day) SELECT account_id, ${ago(daysAgo).slice(0, 10)}::date FROM profiles WHERE id = ${profileId}`;
+    const [often, once, back] = [await person(40), await person(40), await person(2)];
+    await saved(often!, 0); await saved(often!, 0); await wrote(often!, 1); await saved(often!, 8); await saved(once!, 1);
+    await opened(often!, 0); await opened(often!, 1); await opened(once!, 1); await opened(back!, 4);
+    const { totals } = await read();
+    expect(totals.daily).toHaveLength(7);
+    expect(totals.daily.at(-1)).toEqual({ from: '2027-01-19', to: '2027-01-19', opened: 1, tookPart: 1, joined: 0, saved: 2 });
+    expect(totals.daily.at(-2)).toEqual({ from: '2027-01-18', to: '2027-01-18', opened: 2, tookPart: 2, joined: 0, saved: 1 });
+    expect(totals.daily.map((one) => one.opened)).toEqual([null, null, 1, 0, 0, 2, 1]);
+    expect(totals.weekly).toHaveLength(12);
+    expect(totals.weekly.at(-1)).toEqual({ from: '2027-01-13', to: '2027-01-19', opened: 3, tookPart: 2, joined: 1, saved: 3 });
+    expect(totals.weekly.at(-2)).toEqual({ from: '2027-01-06', to: '2027-01-12', opened: null, tookPart: 1, joined: 0, saved: 1 });
+    expect(totals.tookPart).toBe(2);
+    expect(totals.returning).toBeNull(); // nobody's earlier openings are known
+    await opened(often!, 9); await opened(back!, 8);
+    await t.sql`DELETE FROM admin_analytics_snapshots`;
+    expect((await read()).totals.returning).toBe(2);
+  });
+
+  it('counts the layers people have now, and leaves out a thought or a principle that is gone', async () => {
+    const [deep, faded] = [await person(20), await person(20)];
+    await saved(deep!, 5); await saved(faded!, 5); await signal(faded!); await person(20); // a signal still emerging is not one yet
+    const thought = async (profileId: string, daysAgo: number, says: boolean) => {
+      const [reading] = await t.sql`INSERT INTO top_of_minds (profile_id, status, created_at) VALUES (${profileId}, 'superseded', ${ago(daysAgo)}) RETURNING id`;
+      if (says) await t.sql`INSERT INTO top_of_mind_entries (top_of_mind_id, type, body, sort_order) VALUES (${reading!.id}, 'pattern', 'Small things.', 0)`;
+    };
+    await thought(deep!, 4, false); await thought(deep!, 2, true);
+    await thought(faded!, 4, true); await thought(faded!, 2, false);
+    const { totals } = await read();
+    expect(totals.layers).toEqual({ inspirations: 2, signals: 0, activeSignals: 0, topOfMind: 1, principles: 0, heldPrinciples: 0 });
+  });
+
+  it('tells their own saves from the ones a shared list gave them', async () => {
+    const [much, little] = [await person(20), await person(20)];
+    for (let at = 0; at < 4; at += 1) await saved(much!, 1);
+    await saved(little!, 0); await saved(little!, 0); await saved(little!, 3, { via: 'list' }); await saved(little!, 9); await saved(little!, 1, { via: 'import' });
+    const { totals } = await read();
+    expect(totals.inspirations).toEqual({ total: 8, week: 7, yesterday: 2, ownWeek: 6, fromListsWeek: 1 });
+    expect(totals.savers).toEqual({ people: 2, middle: 3 });
+  });
 });

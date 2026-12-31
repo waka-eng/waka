@@ -52,7 +52,6 @@ export function AdminOverviewDetails({ what, open, close, speak, journey, totals
   const points = (count: number) => fill("adminOvPoints", { count });
 
   const told = (): Details | null => {
-    if (kind === "totals") return totals && totalsDetails(totals);
     if (kind === "work") return totals && workDetails(totals, part as WorkTile);
     return journey && journeyDetails(journey);
   };
@@ -260,40 +259,9 @@ export function AdminOverviewDetails({ what, open, close, speak, journey, totals
     };
   }
 
-  function totalsDetails(from: ApiAdminTotals): Details {
-    const { opened, inspirations, chats, mcp, weekReadings, guests } = from;
-    const row = (name: Words, ...values: Array<number | null | "">): Cell[] => [say(name), ...values.map((value) => value ?? "–")];
-    return {
-      title: say("adminOvTotals"), says: say("adminOvTotalsDetails"),
-      body: (
-        <>
-          <h3>{say("adminOvOpened")}</h3>
-          <Table heads={["", say("adminOvPeopleHead")]} rows={[row("adminKpiYesterday", opened.yesterday), row("adminKpiThisWeek", opened.week), row("adminKpiActiveMonth", opened.month), row("adminKpiTotalUsers", from.accounts)]} />
-          <p className="waka-adm-details-note" data-opened-since>{from.openedSince ? fill("adminActiveSince", { day: from.openedSince }) : say("adminActiveUnrecorded")}</p>
-          <h3>{say("adminOvKeptAndSaid")}</h3>
-          <Table heads={["", say("adminKpiThisWeek"), say("adminKpiAllTime")]} rows={[
-            row("adminKpiSavedInspirations", inspirations.week, inspirations.total), row("adminOvMessages", chats.messagesWeek, chats.totalMessages),
-            row("adminOvChatters", chats.peopleWeek, ""), row("adminOvMedian", chats.medianPerPerson, ""),
-            row("adminOvReadingsGiven", weekReadings.given, ""), row("adminOvReadingsAnswered", weekReadings.answered, ""), row("adminOvPutRight", from.putRight, "")]} />
-          <h3>{say("adminOvMcp")}</h3>
-          <Table heads={["", say("adminKpiActiveMonth")]} rows={[row("adminOvPeopleHead", mcp.peopleMonth), row("adminOvMcpReads", mcp.readsMonth)]} />
-          {guests ? (
-            <>
-              <h3>{say("adminOvGuests")}</h3>
-              <Table heads={["", say("adminOvNow")]} rows={[row("adminOvGuestsLive", guests.live), row("adminOvGuestsWithSaves", guests.withSaves), row("adminKpiSavedInspirations", guests.saves), row("adminOvGuestsYesterday", guests.startedYesterday)]} />
-            </>
-          ) : null}
-        </>
-      ),
-      how: "adminHowTotals",
-      asks: [["accounts", "adminKpiTotalUsers"], ["opened", "adminOvOpened"], ["inspirations", "adminKpiSavedInspirations"], ["chats", "adminOvMessages"], ["mcp", "adminOvMcp"],
-        ["weekReadings", "adminOvWeekReadings"], ["putRight", "adminOvPutRight"], ["guests", "adminOvGuests"]],
-    };
-  }
-
   const details = told();
   if (!details) return null;
-  const scope = kind === "totals" || kind === "work" ? null
+  const scope = kind === "work" ? null
     : [...(programsOn ? [say(who === "all" ? "adminOvEveryone" : who === "program" ? "adminOvInProgram" : "adminOvNoProgram")] : []), fill("adminOvWeeks", { count: span })].join(" · ");
   const leave = () => (details.back ? open(details.back) : close());
   return createPortal(
@@ -307,8 +275,8 @@ export function AdminOverviewDetails({ what, open, close, speak, journey, totals
           {details.notes?.map((note) => <p key={note} className="waka-adm-details-note">{note}</p>)}
           <footer>
             <span>{say("adminOvHowCounted")}</span>
-            <CardQuery locale={locale} title={details.asks.length === 1 ? details.asks[0]![1] : "adminOvTotals"} how={details.how} asks={details.asks}
-              from={[kind === "totals" || kind === "work" ? totals : journey]} people={details.people ?? true} />
+            <CardQuery locale={locale} title={details.asks[0]![1]} how={details.how} asks={details.asks}
+              from={[kind === "work" ? totals : journey]} people={details.people ?? true} />
           </footer>
         </div>
       </DialogSurface>

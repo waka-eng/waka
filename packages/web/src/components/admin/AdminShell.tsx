@@ -141,7 +141,7 @@ export function AdminShell({
               className={`waka-adm-nav-link${activeNav === "overview" ? " waka-adm-nav-link--active" : ""}`}
               data-door="analytics"
             >
-              <span className="waka-adm-nav-name">{say("adminNavOverview")}</span>
+              <span className="waka-adm-nav-name">{say("adminNavAnalytics")}</span>
             </Link>
             {reports ? (
               <Link

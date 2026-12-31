@@ -46,6 +46,7 @@ const numbers = (over: object = {}) => ({
 });
 const panel = () => document.querySelector<HTMLElement>("[data-admin-details]");
 const chart = (id: string) => page.find(`[data-chart="${id}"]`).textContent ?? "";
+const pulse = (id: string) => page.find(`[data-pulse="${id}"]`).textContent ?? "";
 const metric = (id: string) => page.find(`[data-metric="${id}"]`).textContent ?? "";
 const details = (id: string) => page.press(`[data-details="${id}"]`);
 const rows = (at = 0) => [...panel()!.querySelectorAll("table")[at]!.querySelectorAll("tbody tr")].map((row) => [...row.children].map((cell) => cell.textContent));
@@ -109,7 +110,7 @@ it("who and how far back change every chart, and not the numbers of all of WAKA"
   expect(panel()!.querySelector("[data-details-scope]")!.textContent).toBe("In a program · 4 weeks");
   expect(rows()).toEqual([["Joined", "12", "", ""], ["Saved", "10", "83%", "2"], ["Saw a line", "7", "70%", "3"], ["Answered", "6", "86%", "1"]]);
   await escape();
-  expect(page.find('[data-chart="totals"]').textContent).toContain("Total users48");
+  expect(pulse("users")).toContain("Total users");
 });
 
 it("a group in the flow opens beside everyone, says it is small, and goes back", async () => {
@@ -156,11 +157,10 @@ it("a part of a chart opens that part", async () => {
 it("says what is not known: openings before they were recorded, a day with no line, and guests while there are none", async () => {
   server.answer("GET /api/admin/analytics", { body: numbers({ totals: { state: "ok", ...totals({ opened: { yesterday: 4, week: null, month: null }, openedSince: "2027-01-18" }) } }) });
   await page.open("/admin");
-  expect(page.find('[data-chart="totals"]').textContent).toContain("Opened WAKA–");
-  expect(page.find('[data-chart="totals"]').textContent).not.toContain("without an account");
-  await details("totals");
-  expect(panel()!.querySelector("[data-opened-since]")!.textContent).toBe("Openings have been recorded since 2027-01-18. Earlier days are not known.");
-  await escape();
+  expect(pulse("active")).toContain("Active users");
+  expect(page.find('[data-pulse="active"] .waka-adm-kpi-num').textContent).toBe("–");
+  expect(page.find("[data-active-since]").textContent).toBe("Openings have been recorded since 2027-01-18. Earlier days are not known.");
+  expect(page.has('[data-pulse="guests"]')).toBe(false);
   await page.press('[data-work="line"]');
   expect(rows()).toContainEqual(["Jan 15", "–"]);
   await escape();
@@ -172,7 +172,7 @@ it("one section that could not be read leaves the other, and with programs off n
   server.answer("GET /api/admin/analytics", { body: { ...numbers({ journey: { state: "failed" } }), programs: { state: "off" }, sharedLists: { state: "off" } } });
   await page.open("/admin");
   expect(page.has('[data-group-failed="journey"]')).toBe(true);
-  expect(page.find('[data-chart="totals"]').textContent).toContain("Total users48");
+  expect(pulse("users")).toContain("Total users");
   server.answer("GET /api/admin/analytics", { body: { ...numbers(), programs: { state: "off" }, sharedLists: { state: "off" } } });
   await page.open("/admin");
   expect(page.has('[data-choice="program"]')).toBe(false);
@@ -197,7 +197,7 @@ it("with nobody yet, it says so and makes up no share", async () => {
 it("in Korean every word of it is Korean", async () => {
   mocks.locale = "ko-KR";
   await page.open("/admin");
-  const english = (text: string) => (text.replace(/WAKA|AI|SQL/g, "").match(/[A-Za-z]{2,}/g) ?? []).filter((word) => word !== "pts");
+  const english = (text: string) => (text.replace(/WAKA|AI|SQL|MCP/g, "").match(/[A-Za-z]{2,}/g) ?? []).filter((word) => word !== "pts");
   expect(english(page.find("[data-admin-overview]").textContent!)).toEqual([]);
   expect(metric("part")).toBe("참여한 사람9지난주보다 ▲ 2");
   for (const button of page.all("[data-details], [data-work]")) {
@@ -205,4 +205,48 @@ it("in Korean every word of it is Korean", async () => {
     expect(english(panel()!.textContent!), button.dataset.details ?? button.dataset.work).toEqual([]);
     await escape();
   }
+});
+
+it("shows WAKA's pulse first: the four cards, activity day by day or week by week, and how deep it goes", async () => {
+  await page.open("/admin");
+  expect(page.find("h1").textContent).toBe("Analytics");
+  expect(page.all(".waka-adm-section-title").map((title) => title.textContent)).toEqual(["Core pulse", "People and what they do", "Activation & memory quality", "Programs & shared lists", "System health"]);
+  expect(page.all("[data-pulse] .waka-adm-kpi-num").map((number) => number.textContent)).toEqual(["48", String(totals().opened.week), "420", String(totals().chats.messagesWeek)]);
+  expect(pulse("saved")).toContain("This week: Own 71 · Lists 15");
+  expect(pulse("chats")).toContain(`Per person, in the middle${totals().chats.medianPerPerson}`);
+  expect(pulse("layers")).toContain("On your mind18 (38%)");
+
+  const said = () => page.find("[data-trend-summary]").textContent;
+  expect(said()).toBe("Peak day 14 · Yesterday 14");
+  await page.press('[data-trend-series="saved"]');
+  expect(said()).toBe("Week total 91 · Peak day 16");
+  await page.press('[data-trend-span="weeks"]');
+  expect(said()).toBe("546 in 12 weeks · Peak week 51");
+  await page.press('[data-trend-series="opened"]');
+  /* five weeks from before openings were written down are a gap, not nobody */
+  expect(page.find("[data-activity-chart] [role=img]").getAttribute("aria-label")!.match(/ –/g)).toHaveLength(5);
+  expect(page.has("[data-trend-since]")).toBe(true);
+});
+
+it("holds what people say of WAKA's words against its targets, with a no counted and a later on neither side", async () => {
+  await page.open("/admin");
+  const all = answered({ save: { me: 5, moved: 1, try: 1, think: 4, no: 3 }, week: { partly: 2 } });
+  server.answer("GET /api/admin/analytics", { body: numbers({ journey: { state: "ok", ...journey(group({ weeks: { 0: week({ answers: all }) } }), group({})) } }) });
+  await page.open("/admin/analytics");
+  expect(pulse("truth")).toContain("True or partly 56%");
+  expect(pulse("truth")).toContain("Not true 19%");
+  expect(pulse("truth")).toContain("Answered true: 7 (44%)");
+  expect(pulse("truth")).toContain("Hmm, or later: 4 (25%)");
+  server.answer("GET /api/admin/analytics", { body: numbers({ journey: { state: "failed" } }) });
+  await page.open("/admin");
+  expect(pulse("truth")).toContain("Couldn't load these numbers right now.");
+  expect(pulse("truth")).not.toContain("True or partly");
+  expect(pulse("first-day")).toContain("Saved their own on day one5 (71%)");
+});
+
+it("shows people trying WAKA without an account only while there can be any", async () => {
+  server.answer("GET /api/admin/analytics", { body: numbers({ totals: { state: "ok", ...totals({ guests: { live: 8, withSaves: 2, saves: 5, startedYesterday: 1 } }) } }) });
+  await page.open("/admin");
+  expect(pulse("guests")).toContain("2 · 25%");
+  expect(pulse("users")).toContain("Active guest trials8");
 });

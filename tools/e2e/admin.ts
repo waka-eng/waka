@@ -617,7 +617,7 @@ async function main() {
         await assertNoHorizontalOverflow(page, "/admin/people 1280 KO");
         await snap(page, "09b-admin-people-1280-ko");
 
-        // Simulate cohorts-off payload on /admin -> stays open with Overview/Analytics only
+        // Simulate cohorts-off payload on /admin -> stays open with Analytics only
         await page.route("**/api/admin/analytics", async (route) => {
           const real = await route.fetch();
           const json = (await real.json()) as Record<string, unknown>;

@@ -15,7 +15,7 @@ import { PgDialect } from 'drizzle-orm/pg-core';
 export const analyticsQueryIds = [
   'waiting', 'failed', 'lineTime', 'replyTime', 'hourlyLimit', 'signups', 'spend',
   'journeyWeeks', 'journeyStays', 'journeyFirstWeek', 'journeyAnswers', 'journeyWays', 'journeyTimes',
-  'accounts', 'opened', 'guests', 'inspirations', 'chats', 'mcp', 'weekReadings', 'putRight', 'lineDays', 'workDays',
+  'accounts', 'opened', 'activity', 'guests', 'inspirations', 'ownSaves', 'layers', 'chats', 'mcp', 'weekReadings', 'putRight', 'lineDays', 'workDays',
   'listMembers', 'listOpens', 'listSaves', 'listDismissals', 'afterSaving',
   'programs',
 ] as const;

@@ -21,7 +21,11 @@ export const journey = (program = group(), other = group()): ApiAdminJourney => 
   weeks: Array.from({ length: 17 }, (_, at) => ({ from: day(at * 7 + 6), to: day(at * 7) })), groups: { program, other },
 });
 export const totals = (over: Partial<ApiAdminTotals> = {}): ApiAdminTotals => ({
-  accounts: 48, opened: { yesterday: 10, week: 15, month: 28 }, openedSince: "2026-12-01", guests: null, inspirations: { total: 420, week: 86 },
+  accounts: 48, newAccounts: { yesterday: 2, week: 9 }, firstDay: { joined: 7, saved: 5, gotLine: 4 }, returning: 11, tookPart: 14,
+  daily: Array.from({ length: 7 }, (_, at) => ({ from: day(6 - at), to: day(6 - at), opened: 8 + at, tookPart: 5 + at, joined: at % 3, saved: 10 + at })),
+  weekly: Array.from({ length: 12 }, (_, at) => ({ from: day((11 - at) * 7 + 6), to: day((11 - at) * 7), opened: at < 5 ? null : 10 + at, tookPart: 3 + at, joined: at, saved: 40 + at })),
+  opened: { yesterday: 10, week: 15, month: 28 }, openedSince: "2026-12-01", guests: null, inspirations: { total: 420, week: 86, yesterday: 13, ownWeek: 71, fromListsWeek: 15 },
+  savers: { people: 14, middle: 3 }, layers: { inspirations: 40, signals: 22, activeSignals: 51, topOfMind: 18, principles: 9, heldPrinciples: 12 },
   chats: { peopleWeek: 12, messagesWeek: 74, medianPerPerson: 4, totalMessages: 310 }, mcp: { peopleMonth: 6, readsMonth: 45 }, weekReadings: { given: 12, answered: 8 }, putRight: 6,
   work: { lineMedianMs: 18_000, lineP90Ms: 32_000, days: Array.from({ length: 7 }, (_, at) => ({ day: day(6 - at), lineMedianMs: at === 2 ? null : 17_000 + at * 1000, saves: 10, noLine: at === 3 ? 2 : 0, replies: 5, failedReplies: at === 6 ? 1 : 0, failedWork: 0 })) },
   ...over,

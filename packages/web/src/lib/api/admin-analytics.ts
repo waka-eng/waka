@@ -64,14 +64,29 @@ export interface JourneyGroup { weeks: JourneyWeek[]; joiners: JourneyJoiners[] 
 export interface ApiAdminJourney { weeks: Array<{ from: string; to: string }>; groups: Record<"program" | "other", JourneyGroup> }
 
 export interface ApiAdminWorkDay { day: string; lineMedianMs: AnalyticsCount; saves: number; noLine: number; replies: number; failedReplies: number; failedWork: number }
+/** One finished day, or one whole week of them. */
+export interface ApiAdminActivityPoint { from: string; to: string; opened: AnalyticsCount; tookPart: number; joined: number; saved: number }
 export interface ApiAdminTotals {
   accounts: number;
+  newAccounts: { yesterday: number; week: number };
+  /** Of those who joined this week and have had their first 24 hours. */
+  firstDay: { joined: number; saved: number; gotLine: number };
+  /** Opened it this week and in the three weeks before. */
+  returning: AnalyticsCount;
+  tookPart: number;
+  /** Seven days, and twelve whole weeks; the oldest first. */
+  daily: ApiAdminActivityPoint[];
+  weekly: ApiAdminActivityPoint[];
   opened: { yesterday: AnalyticsCount; week: AnalyticsCount; month: AnalyticsCount };
   /** The first day an opening was written down. */
   openedSince: string | null;
   /** Null while nobody can use WAKA without an account. */
   guests: { live: number; withSaves: number; saves: number; startedYesterday: number } | null;
-  inspirations: { total: number; week: number };
+  inspirations: { total: number; week: number; yesterday: number; ownWeek: number; fromListsWeek: number };
+  /** People who saved one of their own this week, and how many the one in the middle saved. */
+  savers: { people: number; middle: AnalyticsCount };
+  /** What people have now. */
+  layers: { inspirations: number; signals: number; activeSignals: number; topOfMind: number; principles: number; heldPrinciples: number };
   chats: { peopleWeek: number; messagesWeek: number; medianPerPerson: AnalyticsCount; totalMessages: number };
   mcp: { peopleMonth: number; readsMonth: number };
   weekReadings: { given: number; answered: number };

@@ -2,7 +2,7 @@
  * Unified Admin Console router (`/admin*`, goal `admin-console`).
  *
  * One lazy chunk hosting five calm pages (Law 5: one page, one subject):
- * - `/admin`              — What needs doing, then the numbers (works even when cohorts are off).
+ * - `/admin`              — Analytics (works even when cohorts are off).
  *   `/admin/analytics` was the same numbers at a second address, and opens this
  * - `/admin/send`         — Write once, share with 1+ programs atomically
  * - `/admin/programs`     — Program list and inline creation form

@@ -1,7 +1,7 @@
 /**
- * WHAT `/admin` SHOWS under what needs doing (goal `admin-console`): the overview
- * (`AdminOverview`), then the programs and shared lists while they are on, then
- * how WAKA itself is running. Exact counts of groups, never a person.
+ * WHAT `/admin` SHOWS (goal `admin-console`): the numbers (`AdminOverview`), then
+ * the programs and shared lists while they are on, then how WAKA itself is
+ * running. Exact counts of groups, never a person.
  */
 import { Link } from "react-router-dom";
 

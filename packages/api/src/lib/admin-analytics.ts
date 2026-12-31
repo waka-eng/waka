@@ -32,7 +32,7 @@ import {
 } from '../db/index.js';
 import { getAdminEmailAllowlist } from './admin-auth.js';
 import { readJourneySection, type AdminJourneySection } from './admin-journey.js';
-import { eligibleAccountsCte, rowsOf } from './analytics-people.js';
+import { eligibleAccountsCte, rowsOf, whatTheyDid } from './analytics-people.js';
 import { asker, type AnalyticsQuery, type AnalyticsQueryId, type Asker } from './analytics-queries.js';
 import { countListReach } from './broadcast-lists.js';
 import { spendMonth } from './cohort-spend.js';
@@ -40,6 +40,7 @@ import type { getDb } from './db.js';
 import { firstVisitEnabled } from './first-visit.js';
 import { COHORT_MODEL_CEILING_USD, modelBudgetStarts } from './model-budget.js';
 import { readOutcomesReport, type OutcomesReport } from './outcomes-report.js';
+import { PRINCIPLE_ASK_SINCE } from './principle-proposal.js';
 import { readBackgroundJobRecoveryState } from './queue.js';
 import { signupConfiguration, type SignupConfig } from './signup-admission.js';
 
@@ -116,16 +117,42 @@ export interface AdminWorkDay {
   failedWork: number;
 }
 
-/** What is counted once, and not by week or by group. */
+/** What happened on one finished day, or in one whole week of them. */
+export interface AdminActivityPoint {
+  /** The day, or the first and last day of the week. */
+  from: string;
+  to: string;
+  /** Null for days before openings were written down. */
+  opened: AnalyticsCount;
+  tookPart: number;
+  joined: number;
+  saved: number;
+}
+
+/** What is counted for everybody at once, and not by group. */
 export interface AdminTotalsSection {
   accounts: number;
+  newAccounts: { yesterday: number; week: number };
+  /** Of those who joined this week and have had their first 24 hours. */
+  firstDay: { joined: number; saved: number; gotLine: number };
   /** Opened WAKA while signed in. Null where no day of the window was recorded. */
   opened: { yesterday: AnalyticsCount; week: AnalyticsCount; month: AnalyticsCount };
+  /** Opened it this week and in the three weeks before. Null until a day before this week was recorded. */
+  returning: AnalyticsCount;
+  /** Saved, wrote or answered, this week. */
+  tookPart: number;
+  /** The last seven days, and twelve whole weeks; the oldest first. */
+  daily: AdminActivityPoint[];
+  weekly: AdminActivityPoint[];
   /** The first Seoul day an opening was written down anywhere, or null when none was. */
   openedSince: string | null;
   /** Null while nobody can use WAKA without an account (`WAKA_FIRST_VISIT`). */
   guests: { live: number; withSaves: number; saves: number; startedYesterday: number } | null;
-  inspirations: { total: number; week: number };
+  inspirations: { total: number; week: number; yesterday: number; ownWeek: number; fromListsWeek: number };
+  /** People who saved one of their own this week, and how many the one in the middle saved. */
+  savers: { people: number; middle: AnalyticsCount };
+  /** What people have now, so every one of these can fall. */
+  layers: { inspirations: number; signals: number; activeSignals: number; topOfMind: number; principles: number; heldPrinciples: number };
   /** `medianPerPerson`: the person in the middle, so one long talker does not move it. */
   chats: { peopleWeek: number; messagesWeek: number; medianPerPerson: AnalyticsCount; totalMessages: number };
   mcp: { peopleMonth: number; readsMonth: number };
@@ -526,6 +553,9 @@ async function readRunningSection(
   };
 }
 
+/** As far back as the activity chart goes. */
+const ACTIVITY_WEEKS = 12;
+
 async function readTotalsSection(
   { ask }: Asker,
   opts: { bounds: SeoulDayBounds; adminEmails: readonly string[] },
@@ -535,14 +565,47 @@ async function readTotalsSection(
   const weekIso = weekStart.toISOString();
   const toIso = todayStart.toISOString();
 
-  const [accountRow] = rowsOf<{ accounts: number }>(
+  const [accountRow] = rowsOf<{
+    total_accounts: number;
+    new_yesterday: number;
+    new_earlier: number;
+    first_day_saved: number;
+    first_day_got_line: number;
+  }>(
     await ask('accounts', sql`
-      WITH eligible AS (${eligible})
-      SELECT count(*)::int AS accounts FROM eligible WHERE created_at < ${toIso}::timestamptz
+      WITH eligible AS (${eligible}),
+      earlier AS (
+        SELECT account_id, profile_id, created_at
+        FROM eligible
+        WHERE created_at >= ${weekStart.toISOString()}::timestamptz
+          AND created_at < ${yesterdayStart.toISOString()}::timestamptz
+      ),
+      first_day_saves AS (
+        SELECT e.account_id,
+          e.profile_id,
+          e.created_at AS account_created_at,
+          i.id AS inspiration_id
+        FROM earlier e
+        JOIN inspirations i ON i.profile_id = e.profile_id
+        WHERE i.source = 'app'
+          AND (i.arrived_via IS NULL OR i.arrived_via NOT IN ('list', 'import'))
+          AND i.created_at >= e.created_at
+          AND i.created_at < e.created_at + interval '24 hours'
+      )
+      SELECT
+        (SELECT count(*)::int FROM eligible WHERE created_at < ${todayStart.toISOString()}::timestamptz) AS total_accounts,
+        (SELECT count(*)::int FROM eligible WHERE created_at >= ${yesterdayStart.toISOString()}::timestamptz AND created_at < ${todayStart.toISOString()}::timestamptz) AS new_yesterday,
+        (SELECT count(*)::int FROM earlier) AS new_earlier,
+        (SELECT count(DISTINCT account_id)::int FROM first_day_saves) AS first_day_saved,
+        (SELECT count(DISTINCT f.account_id)::int
+          FROM first_day_saves f
+          JOIN save_reactions sr ON sr.profile_id = f.profile_id AND sr.inspiration_id = f.inspiration_id
+          WHERE sr.created_at >= f.account_created_at
+            AND sr.created_at < f.account_created_at + interval '24 hours') AS first_day_got_line
     `),
   );
 
-  const [openedRow] = rowsOf<{ yesterday: number; week: number; month: number; since: string | null }>(
+  const [openedRow] = rowsOf<{ yesterday: number; week: number; month: number; returning: number; since: string | null }>(
     await ask('opened', sql`
       WITH eligible AS (${eligible}),
       opened AS (
@@ -555,11 +618,62 @@ async function readTotalsSection(
         (SELECT count(DISTINCT account_id)::int FROM opened WHERE day = ${toDay}::date) AS yesterday,
         (SELECT count(DISTINCT account_id)::int FROM opened WHERE day >= ${fromDay}::date) AS week,
         (SELECT count(DISTINCT account_id)::int FROM opened) AS month,
+        (SELECT count(DISTINCT now.account_id)::int FROM opened now
+          JOIN opened before ON before.account_id = now.account_id AND before.day < ${fromDay}::date
+          WHERE now.day >= ${fromDay}::date) AS returning,
         -- the first day anybody's opening was written down: before it nothing is known
         (SELECT to_char(min(day), 'YYYY-MM-DD') FROM account_activity_days) AS since
     `),
   );
   const since = openedRow?.since ?? null;
+
+  const trendFrom = new Date(todayStart.getTime() - ACTIVITY_WEEKS * 7 * DAY_MS).toISOString();
+  const activityRows = rowsOf<{ span: 'day' | 'week'; from_day: string; to_day: string; opened: number; took: number; joined: number; saved: number }>(
+    await ask('activity', sql`
+      WITH eligible AS (${eligible}),
+      -- seven days, and twelve whole weeks back from the last of them
+      spans AS (
+        SELECT 'day' AS span, ${toDay}::date - back AS from_day, ${toDay}::date - back AS to_day FROM generate_series(0, 6) AS back
+        UNION ALL
+        SELECT 'week', ${toDay}::date - 7 * back - 6, ${toDay}::date - 7 * back FROM generate_series(0, ${ACTIVITY_WEEKS - 1}::int) AS back
+      ),
+      -- what somebody left behind by using WAKA: a save, their words to WAKA, an answer
+      acts AS (${whatTheyDid}),
+      took AS (
+        SELECT DISTINCT e.account_id, (a.at AT TIME ZONE 'Asia/Seoul')::date AS day
+        FROM acts a
+        JOIN eligible e ON e.profile_id = a.profile_id
+        WHERE a.at >= ${trendFrom}::timestamptz AND a.at < ${toIso}::timestamptz
+      ),
+      saved AS (
+        SELECT (i.created_at AT TIME ZONE 'Asia/Seoul')::date AS day, count(*) AS saves
+        FROM inspirations i
+        JOIN eligible e ON e.profile_id = i.profile_id
+        WHERE i.source = 'app' AND (i.arrived_via IS NULL OR i.arrived_via <> 'import')
+          AND i.created_at >= ${trendFrom}::timestamptz AND i.created_at < ${toIso}::timestamptz
+        GROUP BY 1
+      )
+      SELECT w.span, to_char(w.from_day, 'YYYY-MM-DD') AS from_day, to_char(w.to_day, 'YYYY-MM-DD') AS to_day,
+        (SELECT count(DISTINCT aad.account_id)::int FROM account_activity_days aad
+          JOIN eligible e ON e.account_id = aad.account_id WHERE aad.day BETWEEN w.from_day AND w.to_day) AS opened,
+        (SELECT count(DISTINCT account_id)::int FROM took WHERE day BETWEEN w.from_day AND w.to_day) AS took,
+        (SELECT count(*)::int FROM eligible e
+          WHERE (e.created_at AT TIME ZONE 'Asia/Seoul')::date BETWEEN w.from_day AND w.to_day) AS joined,
+        (SELECT coalesce(sum(saves), 0)::int FROM saved WHERE day BETWEEN w.from_day AND w.to_day) AS saved
+      FROM spans w
+      ORDER BY w.span, w.from_day
+    `),
+  );
+  const activity = (span: 'day' | 'week'): AdminActivityPoint[] =>
+    activityRows.filter((row) => row.span === span).map((row) => ({
+      from: row.from_day,
+      to: row.to_day,
+      opened: since !== null && since <= row.to_day ? Number(row.opened ?? 0) : null,
+      tookPart: Number(row.took ?? 0),
+      joined: Number(row.joined ?? 0),
+      saved: Number(row.saved ?? 0),
+    }));
+  const daily = activity('day'), weekly = activity('week');
 
   let guests: AdminTotalsSection['guests'] = null;
   if (firstVisitEnabled()) {
@@ -603,16 +717,96 @@ async function readTotalsSection(
     };
   }
 
-  const [inspirationRow] = rowsOf<{ total: number; week: number }>(
+  const [inspirationRow] = rowsOf<{ total: number; week: number; yesterday: number; own_week: number; from_lists_week: number }>(
     await ask('inspirations', sql`
       WITH eligible AS (${eligible})
       SELECT count(*)::int AS total,
-        count(*) FILTER (WHERE i.created_at >= ${weekIso}::timestamptz)::int AS week
+        count(*) FILTER (WHERE i.created_at >= ${weekIso}::timestamptz)::int AS week,
+        count(*) FILTER (WHERE i.created_at >= ${yesterdayStart.toISOString()}::timestamptz)::int AS yesterday,
+        count(*) FILTER (WHERE i.created_at >= ${weekIso}::timestamptz AND i.arrived_via IS DISTINCT FROM 'list')::int AS own_week,
+        count(*) FILTER (WHERE i.created_at >= ${weekIso}::timestamptz AND i.arrived_via = 'list')::int AS from_lists_week
       FROM inspirations i
       JOIN eligible e ON e.profile_id = i.profile_id
       WHERE i.source = 'app'
         AND (i.arrived_via IS NULL OR i.arrived_via <> 'import')
         AND i.created_at < ${toIso}::timestamptz
+    `),
+  );
+
+  const [saverRow] = rowsOf<{ people: number; middle: number | null }>(
+    await ask('ownSaves', sql`
+      WITH eligible AS (${eligible}),
+      each_person AS (
+        SELECT i.profile_id, count(*) AS saves
+        FROM inspirations i
+        JOIN eligible e ON e.profile_id = i.profile_id
+        WHERE i.source = 'app'
+          AND (i.arrived_via IS NULL OR i.arrived_via NOT IN ('list', 'import'))
+          AND i.created_at >= ${weekIso}::timestamptz AND i.created_at < ${toIso}::timestamptz
+        GROUP BY i.profile_id
+      )
+      SELECT count(*)::int AS people, percentile_cont(0.5) WITHIN GROUP (ORDER BY saves) AS middle FROM each_person
+    `),
+  );
+
+  const [layerRow] = rowsOf<{
+    people_with_inspirations: number;
+    people_with_signals: number;
+    active_signals: number;
+    people_with_top_of_mind: number;
+    people_with_principles: number;
+    held_principles: number;
+  }>(
+    await ask('layers', sql`
+      WITH eligible AS (${eligible})
+      SELECT
+        -- Layer 1 includes any non-excluded save (including Day-1 imports) so Layer 1 is a true superset of Layers 2-4.
+        (SELECT count(DISTINCT i.profile_id)::int
+          FROM inspirations i
+          JOIN eligible e ON e.profile_id = i.profile_id
+          WHERE i.memory_excluded_at IS NULL AND i.created_at < ${toIso}::timestamptz) AS people_with_inspirations,
+        (SELECT count(DISTINCT s.profile_id)::int
+          FROM signals s
+          JOIN eligible e ON e.profile_id = s.profile_id
+          WHERE s.status = 'active' AND s.created_at < ${toIso}::timestamptz) AS people_with_signals,
+        (SELECT count(*)::int
+          FROM signals s
+          JOIN eligible e ON e.profile_id = s.profile_id
+          WHERE s.status = 'active' AND s.created_at < ${toIso}::timestamptz) AS active_signals,
+        -- the last thing written of each person before midnight; one with nothing to say is no thought on anybody's mind
+        (SELECT count(*)::int
+          FROM (
+            SELECT DISTINCT ON (tom.profile_id) tom.id
+            FROM top_of_minds tom
+            JOIN eligible e ON e.profile_id = tom.profile_id
+            WHERE tom.created_at < ${toIso}::timestamptz
+            ORDER BY tom.profile_id, tom.created_at DESC
+          ) newest
+          WHERE EXISTS (SELECT 1 FROM top_of_mind_entries said WHERE said.top_of_mind_id = newest.id)) AS people_with_top_of_mind,
+        (SELECT count(DISTINCT pr.profile_id)::int
+          FROM principles pr
+          JOIN eligible e ON e.profile_id = pr.profile_id
+          WHERE pr.state IN ('held', 'contested')
+            AND pr.created_at < ${toIso}::timestamptz
+            AND NOT (
+              pr.origin = 'minted'
+              AND pr.locked_at IS NULL
+              AND pr.held_since IS NULL
+              AND pr.unsupported_at IS NULL
+              AND pr.created_at >= ${PRINCIPLE_ASK_SINCE}::timestamptz
+            )) AS people_with_principles,
+        (SELECT count(*)::int
+          FROM principles pr
+          JOIN eligible e ON e.profile_id = pr.profile_id
+          WHERE pr.state IN ('held', 'contested')
+            AND pr.created_at < ${toIso}::timestamptz
+            AND NOT (
+              pr.origin = 'minted'
+              AND pr.locked_at IS NULL
+              AND pr.held_since IS NULL
+              AND pr.unsupported_at IS NULL
+              AND pr.created_at >= ${PRINCIPLE_ASK_SINCE}::timestamptz
+            )) AS held_principles
     `),
   );
 
@@ -742,15 +936,40 @@ async function readTotalsSection(
   const workOn = new Map(workRows.map((row) => [row.day, row]));
 
   return {
-    accounts: Number(accountRow?.accounts ?? 0),
+    accounts: Number(accountRow?.total_accounts ?? 0),
+    newAccounts: { yesterday: Number(accountRow?.new_yesterday ?? 0), week: Number(accountRow?.new_yesterday ?? 0) + Number(accountRow?.new_earlier ?? 0) },
+    firstDay: {
+      joined: Number(accountRow?.new_earlier ?? 0),
+      saved: Number(accountRow?.first_day_saved ?? 0),
+      gotLine: Number(accountRow?.first_day_got_line ?? 0),
+    },
     opened: openedCounts(
       { yesterday: Number(openedRow?.yesterday ?? 0), week: Number(openedRow?.week ?? 0), month: Number(openedRow?.month ?? 0) },
       since,
       toDay,
     ),
     openedSince: since,
+    returning: since !== null && since < fromDay ? Number(openedRow?.returning ?? 0) : null,
+    tookPart: weekly.at(-1)?.tookPart ?? 0,
+    daily,
+    weekly,
     guests,
-    inspirations: { total: Number(inspirationRow?.total ?? 0), week: Number(inspirationRow?.week ?? 0) },
+    inspirations: {
+      total: Number(inspirationRow?.total ?? 0),
+      week: Number(inspirationRow?.week ?? 0),
+      yesterday: Number(inspirationRow?.yesterday ?? 0),
+      ownWeek: Number(inspirationRow?.own_week ?? 0),
+      fromListsWeek: Number(inspirationRow?.from_lists_week ?? 0),
+    },
+    savers: { people: Number(saverRow?.people ?? 0), middle: saverRow?.middle == null ? null : Math.round(Number(saverRow.middle) * 10) / 10 },
+    layers: {
+      inspirations: Number(layerRow?.people_with_inspirations ?? 0),
+      signals: Number(layerRow?.people_with_signals ?? 0),
+      activeSignals: Number(layerRow?.active_signals ?? 0),
+      topOfMind: Number(layerRow?.people_with_top_of_mind ?? 0),
+      principles: Number(layerRow?.people_with_principles ?? 0),
+      heldPrinciples: Number(layerRow?.held_principles ?? 0),
+    },
     chats: {
       peopleWeek: Number(chatRow?.people_week ?? 0),
       messagesWeek: Number(chatRow?.messages_week ?? 0),
@@ -959,7 +1178,7 @@ async function readProgramsSection(
 }
 
 /** Moved whenever a number changes its meaning: a day kept under the old one is read again. */
-const SNAPSHOT_SCHEMA_VERSION = 5;
+const SNAPSHOT_SCHEMA_VERSION = 6;
 
 interface FrozenDailySnapshot {
   version: number;

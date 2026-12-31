@@ -570,13 +570,29 @@ describe('/api/admin/analytics seeded metrics, privacy allow-list, Seoul boundar
 
     // Totals (20 eligible: 5 earlier + 5 yesterday + 4 small + 6 veterans; 2 post-midnight & 4 non-eligible excluded;
     // 25 inspirations without bulk imports; 10 live guests, 5 of them with 11 saves; 6 week readings given, 5 answered in time)
-    expect(numbersOf(data.totals)).toEqual({
+    const { weekly, ...totals } = numbersOf(data.totals) as { weekly: Array<Record<string, unknown>> };
+    // Twelve whole weeks; the last is the cards' own week, and nothing was written down before Jan 5
+    expect(weekly).toHaveLength(12);
+    expect(weekly[11]).toEqual({ from: '2027-01-13', to: '2027-01-19', opened: 15, tookPart: 10, joined: 10, saved: 15 });
+    expect(weekly[10]).toMatchObject({ from: '2027-01-06', to: '2027-01-12', opened: 0, tookPart: 5 });
+    expect(weekly[9]).toMatchObject({ from: '2026-12-30', to: '2027-01-05', opened: 5, joined: 10 });
+    expect(weekly[8]).toMatchObject({ to: '2026-12-29', opened: null, joined: 0 });
+    expect(totals).toEqual({
       state: 'ok',
       accounts: 20,
+      newAccounts: { yesterday: 5, week: 10 },
+      firstDay: { joined: 5, saved: 5, gotLine: 5 },
+      // 5 earlier (saves, a chat, verdicts) + 5 yesterday; the 5 veterans only opened WAKA
+      tookPart: 10,
+      returning: 5,
+      daily: ([['13', 0, 0, 0, 0], ['14', 0, 0, 0, 0], ['15', 10, 5, 5, 5], ['16', 0, 0, 0, 0], ['17', 0, 0, 0, 0], ['18', 0, 5, 0, 0], ['19', 10, 5, 5, 10]] as const)
+        .map(([day, opened, tookPart, joined, saved]) => ({ from: `2027-01-${day}`, to: `2027-01-${day}`, opened, tookPart, joined, saved })),
+      savers: { people: 10, middle: 1 },
+      layers: { inspirations: 10, signals: 5, activeSignals: 10, topOfMind: 5, principles: 5, heldPrinciples: 5 },
       opened: { yesterday: 10, week: 15, month: 15 },
       openedSince: '2027-01-05',
       guests: { live: 10, withSaves: 5, saves: 11, startedYesterday: 5 },
-      inspirations: { total: 25, week: 15 },
+      inspirations: { total: 25, week: 15, yesterday: 10, ownWeek: 10, fromListsWeek: 5 },
       chats: { peopleWeek: 5, messagesWeek: 10, medianPerPerson: 2, totalMessages: 10 },
       mcp: { peopleMonth: 5, readsMonth: 15 },
       weekReadings: { given: 6, answered: 5 },
@@ -632,7 +648,7 @@ describe('/api/admin/analytics seeded metrics, privacy allow-list, Seoul boundar
     const byId = new Map(shown.map((query) => [query.id, query.sql]));
     expect(byId.get('opened')).toContain(ADMIN_ADDRESS);
     const [pasted] = await t.sql.unsafe(byId.get('accounts')!);
-    expect(pasted!.accounts).toBe(20);
+    expect(pasted!.total_accounts).toBe(20);
     expect(data.journey.state === 'ok' && data.journey.countedAt).toBe(NOW.toISOString());
 
     // Frozen daily snapshot check: converting a guest, deleting an account, and removing a cohort student
