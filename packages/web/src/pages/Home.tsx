@@ -43,6 +43,7 @@ import { useAllRead } from '../lib/all-read';
 import { keepRead, standingId, stoodToday, useLineRead } from '../lib/lines-read';
 import { useLastPress } from '../lib/last-press';
 import { openingDay, opensAnotherDay } from '../lib/opening-day';
+import { readToday, savedToday } from '../lib/read-today';
 import { orStalled } from '../lib/or-stalled';
 import { sameLanguage } from '../lib/stated-for';
 import { useHomeVisit, useVisitRef } from '../lib/home-visit';
@@ -1609,6 +1610,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const feltOwner = atWall.kind === 'self' ? storageScope?.profileId ?? null : null;
   const felt = useHeldFelt(topOfMind ? topOfMind.felt : feltFirst?.profileId === feltOwner ? feltFirst?.felt : null, feltOwner, { presses: presses.current, saves: savesMade.current, at: promptChoice.kind, visit: homeVisit });
   const feltHere = useFeltHere(storageScope?.profileId ?? null, notes, (body, stands, again) => { if (stands?.kind !== 'no') refuseFelt(body, false); setFeltSays({ body, key: 'feelFailed' }); setFeltGone({ profile: storageScope?.profileId, body, again: () => { setFeltGone(null); again(); } }); }, felt.told, homeVisit, storageScope);
+  const feltHereRef = useRef(feltHere); feltHereRef.current = feltHere;
   /* A no they left with the page is not said again when they are back, as when a page stood over home. */
   const noesNow = useRef(NONE_REFUSED); noesNow.current = feltHere.noes.length ? [...new Set([...refusedWords, ...feltHere.noes])] : refusedWords;
   useEffect(() => () => { const kept = homeVisit.get('refused'); if (kept) kept.current = { profileId: storageScope?.profileId, words: noesNow.current }; }, [homeVisit, storageScope?.profileId]);
@@ -2849,7 +2851,22 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     const id = window.setTimeout(() => setClaimsHeard(true), FIRST_LINE_WAIT_MS);
     return () => window.clearTimeout(id);
   }, [claimsHeld, queueLoaded]);
-  const firstLineHeld = hunchHeld || claimsHeld || before.held && (!hunch || repliedYesterday) || opensOnThought !== null && thoughtOpened.current !== nightOf;
+  /* The thought they read today comes back first, before anything is asked (`lib/read-today`). */
+  const lookedBack = useVisitRef(homeVisit, 'looked back', () => false), [, setLookedBack] = useState(false), todays = useMemo(() => savedToday(inspirations, homeDay), [inspirations, homeDay]);
+  const readsBack = !lookedBack.current && savesMade.current === 0 && todays.length > 0 && hunchProfile !== null && atWall.kind === 'self' && phase === 'ready' && atNowView && !lead && !hunch && hunchAsked && !stillDays && !charSay && !mouthOpen && !keptStands.length && !kept.looking;
+  useEffect(() => {
+    if (!readsBack || !keptOwner || !hunchProfile) return undefined;
+    let live = true;
+    void readToday(todays, hunchProfile, FIRST_LINE_WAIT_MS).then(found => { if (!live) return;
+      lookedBack.current = true; setLookedBack(true);
+      if (!found || keptRef.current.holds() || feltHereRef.current.of(momentSays(found.moment))?.kind === 'no') return;
+      keptRef.current.put({ owner: keptOwner, id: found.id, text: found.text, own: found.text, attachments: [], late: true, moment: found.moment, done: true }); });
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [readsBack, keptOwner, hunchProfile, todays]);
+  /** What may stand before a question is still being asked for. */
+  const askWaits = readsBack || hunchHeld;
+  const firstLineHeld = askWaits || claimsHeld || before.held && (!hunch || repliedYesterday) || opensOnThought !== null && thoughtOpened.current !== nightOf;
   useEffect(() => { firstShown.current = !firstLineHeld && phase === 'ready' && hunchAsked; });
   useEffect(() => {
     if (!hunchHeld) return undefined;
@@ -5947,7 +5964,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /* A SITTING'S GOODBYE IS ONE: after it this visit asks nothing, and does not go on from a yes either. */
   const sittingOver = charSay === say('worldSittingYes') || charSay === say('worldSittingNo');
   useEffect(() => { if (savedNow || sittingOver) { principleVisitDone(askingProfileId); stays.spend('asked'); } }, [savedNow, sittingOver, askingProfileId, stays]);
-  const principleAsks = askedPrinciple !== null && (notQuite === null || rethought !== null) && (ownStands ? bubbleFree && companionPrompt === 'asked' : readingPlaceOpen && oneAsk === 'asked');
+  const principleAsks = askedPrinciple !== null && !askWaits && (notQuite === null || rethought !== null) && (ownStands ? bubbleFree && companionPrompt === 'asked' : readingPlaceOpen && oneAsk === 'asked');
   const readingPlaceFree = readingPlaceOpen && !principleAsks;
   const guessSaid = hunch && !hunch.old && !hunchStep && !linesFirst ? hunch : null;
   /** Nothing to press that could be lost. */
@@ -5964,7 +5981,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
      is not announced (the card leaving is the answer landing), and the one
      thing that must still be said, that a pick could not be saved, is said
      in the card. */
-  const sittingAsks = asking && !(asksHere && offeredShare) && !mouthOpen && !harvestWhy && !turning;
+  const sittingAsks = asking && !(askWaits && asksFirst) && !(asksHere && offeredShare) && !mouthOpen && !harvestWhy && !turning;
   const sittingCard = sittingAsks && Boolean(harvestQueue[0] || claimQueue[0]);
   const introSays = atDoor && (ownStands ? bubbleFree && companionPrompt === 'visit' : readingPlaceFree && !doorWaits);
   /* ═══ IT STAYS UNTIL IT IS SAVED OR PUT AWAY (2026-12-29) ═══ It was taken
@@ -10148,7 +10165,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
      for — and never on an agent's wall, whose patterns are the agent's. */
   const tentativeClaim = !standingAsAgent && !lead && !stillDays && !putOffHere && (oneAsk === null || oneAsk === 'review' || isOffer) ? claimQueue.find(claim => claim.status === 'emerging' && !askHadItsDays(claim.statement)) ?? null : null;
   /* Before paint, so no offer and no "nothing to say" is drawn and then taken away. */
-  const placeNow: FirstPlace = lead ? lead.from !== 'nothing' ? 'says' : restsNow ? 'rests' : 'soon' : hunch || lineBack ? 'says'
+  const placeNow: FirstPlace = askWaits ? 'loading' : lead ? lead.from !== 'nothing' ? 'says' : restsNow ? 'rests' : 'soon' : hunch || lineBack ? 'says'
     : tentativeClaim || importWaits || asksForFirst || oneAsk === 'asked' || oneAsk === 'visit' || savedInAll === 0 ? 'asks' : restsNow ? 'rests' : !hunchAsked ? 'loading' : beingRead ? 'soon' : 'quiet';
   /* While a save is on its way its place stays as it was: an ask that waits for it comes back to its own dot. */
   useLayoutEffect(() => setFirstPlace(was => saveUnderway && was !== 'loading' ? was : placeNow), [placeNow, saveUnderway]);

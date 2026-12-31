@@ -6469,3 +6469,12 @@ seat; closing a link asks for the admin menu and a listed, proven address. The s
 would let in an organizer who was taken off the list. The server now says whether this person may close it, by the
 door's own check, and without a yes there is no button. **Held by** `cohort-console`, `admin-cohort-members`. **Look
 next** at whatever else the console sends to `/api/admin`.
+
+### The first thing is theirs, again: the thought they had just read was gone (2026-12-31)
+
+Somebody new saved once, read what WAKA thought of it, and opened WAKA again within twenty seconds, before a guess was
+written. "내 얘기 같아요?" stood alone, and the thought was at no dot for that whole visit. **The class: what is said once is
+taken to be over once it was read.** The server is right to offer it no second time as news; home was wrong to have
+nothing else. With no reading and no guess, home asks for the newest of today's saves that WAKA has something to say of,
+waits for it before it asks anything (three seconds at the most), and says it first. What is asked is one dot behind.
+**Held by** `thought-read-stands`. **Look next** at a first evening opened again after four in the morning.
