@@ -19,6 +19,7 @@ import { Hono, type MiddlewareHandler } from 'hono';
 
 import {
   AudioTranscriptionError,
+  LIVE_TRANSCRIPTION_TIMEOUT_MS,
   MAX_LIVE_TRANSCRIPTION_BYTES,
   transcribeAudio,
   type ReserveTranscription,
@@ -96,7 +97,7 @@ async function readBoundedAudioBody(
   return { ok: true, bytes: new Uint8Array(buffer) };
 }
 
-function classifyTranscriptionError(code: string): { status: 400 | 413 | 422 | 429 | 502 | 503; error: string } {
+function classifyTranscriptionError(code: string): { status: 400 | 413 | 422 | 429 | 502 | 503 | 504; error: string } {
   switch (code) {
     case 'audio_empty':
       return { status: 400, error: 'Recording is empty' };
@@ -116,6 +117,8 @@ function classifyTranscriptionError(code: string): { status: 400 | 413 | 422 | 4
     case 'transcription_unconfigured':
     case 'transcription_provider_invalid':
       return { status: 503, error: 'Transcription is unavailable right now' };
+    case 'transcription_timeout':
+      return { status: 504, error: 'Transcription timed out. Try again.' };
     default:
       return { status: 502, error: 'Could not transcribe recording' };
   }
@@ -158,6 +161,7 @@ export function createAudioTranscribeRoutes(deps: AudioTranscribeRouteDependenci
         contentType,
         signal: c.req.raw.signal,
         reserve,
+        timeoutMs: LIVE_TRANSCRIPTION_TIMEOUT_MS,
       });
       return c.json({ transcript: result.transcript }, 200);
     } catch (error) {
