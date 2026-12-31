@@ -125,7 +125,7 @@ describe('unconfigured', () => {
     vi.stubEnv('WAKA_APPLE_CLIENT_IDS', undefined);
     const browser = new Browser();
     for (const [method, path] of [['GET', '/api/auth/apple/config'], ['GET', '/api/auth/apple/login'], ['POST', '/api/auth/apple/callback'],
-      ['POST', '/api/auth/apple/finish'], ['POST', '/api/auth/apple/nonce'], ['POST', '/api/auth/apple/native']] as const) {
+      ['POST', '/api/auth/apple/finish'], ['POST', '/api/auth/apple/nonce'], ['POST', '/api/auth/apple/native'], ['POST', '/api/auth/apple/notifications']] as const) {
       expect((await browser.send(method, path, method === 'POST' ? { json: {} } : {})).status, path).toBe(404);
     }
   });
@@ -474,6 +474,55 @@ describe('erasure', () => {
     const [key] = await t.sql`INSERT INTO account_passkeys(account_id,credential_id,public_key)
       VALUES(${row.id},'synthetic-credential-0001',${Buffer.from('k')}) RETURNING id`;
     expect((await browser.send('DELETE', `/api/auth/passkeys/${key.id}`, { json: {} })).status).toBe(200);
+  });
+});
+
+describe('what Apple tells us by itself', () => {
+  const now = () => Math.floor(Date.now() / 1000);
+  const told = (events: unknown, more: Record<string, unknown> = {}, how: Parameters<typeof apple.token>[1] = {}) => app.request('/api/auth/apple/notifications', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ payload: apple.token({ iss: 'https://appleid.apple.com', aud: NATIVE_ID, iat: now(), jti: randomUUID(), events, ...more }, how) }) });
+  async function person(sub: string) {
+    const browser = new Browser(); await webSignIn(browser, { sub, email: `${randomUUID()}@example.test` });
+    const { profile } = await me(browser);
+    await t.sql`INSERT INTO inspirations (profile_id, text) VALUES (${profile.id}, 'rain on the tin roof')`;
+    return { browser, sub, in: async () => (await browser.get('/api/auth/me')).status, saves: async () => (await t.sql`SELECT 1 FROM inspirations WHERE profile_id = ${profile.id}`).length };
+  }
+  it.each(['consent-revoked', 'account-deleted', 'account-delete'])('%s signs every device of theirs out, erases nothing, and leaves everybody else', async (type) => {
+    const her = await person('apple-told'), other = await person('apple-other');
+    const again = new Browser(); await webSignIn(again, { sub: 'apple-told' });
+    expect((await told({ type, sub: her.sub, event_time: now() + 1 })).status).toBe(200);
+    expect([await her.in(), (await again.get('/api/auth/me')).status, await other.in()]).toEqual([401, 401, 200]);
+    expect(await her.saves()).toBe(1); expect(await accountBySub(her.sub)).toBeTruthy();
+    /* and Apple's way back in finds the same account */
+    const back = new Browser(); await webSignIn(back, { sub: her.sub }); expect((await me(back)).account.id).toBe((await accountBySub(her.sub)).id);
+  });
+  it('one that comes late, or twice, leaves whoever has come back since', async () => {
+    const her = await person('apple-late');
+    for (const time of [now() - 60, (now() - 60) * 1000]) expect((await told({ type: 'consent-revoked', sub: her.sub, event_time: time })).status).toBe(200);
+    expect(await her.in()).toBe(200);
+  });
+  it('what it says may come as text, for the web or for the app', async () => {
+    const her = await person('apple-text');
+    expect((await told(JSON.stringify({ type: 'consent-revoked', sub: her.sub, event_time: (now() + 1) * 1000 }), { aud: SERVICES_ID })).status).toBe(200);
+    expect(await her.in()).toBe(401);
+  });
+  it('mail switched on or off, a kind nobody knows and somebody nobody knows are heard, and change nothing', async () => {
+    const her = await person('apple-mail');
+    for (const events of [{ type: 'email-disabled', sub: her.sub, email: 'a@privaterelay.appleid.com', event_time: now() }, { type: 'toString', sub: her.sub }, { type: 'consent-revoked', sub: 'nobody', event_time: now() }]) {
+      const answer = await told(events); expect([answer.status, await answer.json()]).toEqual([200, { ok: true }]);
+    }
+    expect(await her.in()).toBe(200);
+  });
+  it('is refused unless Apple signed it, for us, and still answers for it', async () => {
+    const her = await person('apple-forged'), event = { type: 'consent-revoked', sub: her.sub, event_time: now() + 1 }, stranger = new FakeApple();
+    for (const [events, more, how] of [[event, {}, { signWith: stranger.key }], [event, {}, { alg: 'none' }], [event, { iss: 'https://apple.example' }, {}], [event, { aud: 'com.other.app' }, {}], [event, { exp: now() - 1 }, {}], ['not json', {}, {}], [undefined, {}, {}], [{ type: 'consent-revoked' }, {}, {}]] as const)
+      expect((await told(events, more, how)).status).toBe(400);
+    for (const body of ['', 'null', '{}', '{"payload":4}', '{"payload":"a.b.c"}']) expect((await app.request('/api/auth/apple/notifications', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body })).status).toBe(400);
+    expect(await her.in()).toBe(200);
+  });
+  it('asks Apple to come back when its keys cannot be had', async () => {
+    resetAppleKeyCache(); vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('down'); }));
+    expect((await told({ type: 'consent-revoked', sub: 'anybody', event_time: now() })).status).toBe(503);
   });
 });
 

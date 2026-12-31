@@ -55,6 +55,31 @@ The entitlement `com.apple.developer.applesignin = [Default]` is already in
 Apple refuses `localhost` and plain http return URLs, so the web way cannot be
 tried on a local stack; the tests cover it with a local signing key instead.
 
+### Where Apple tells us things: before the Services ID
+
+A developer in Korea has to give this address to register a Services ID
+([Apple, since January 1, 2026](https://developer.apple.com/news/?id=j9zukcr6)).
+On `im.waka.app` (the primary App ID, for the whole group): Sign in with Apple,
+**Configure**, Server-to-Server Notification Endpoint:
+
+`https://waka.im/api/auth/apple/notifications`
+
+It answers 404 until `WAKA_APPLE_CLIENT_IDS` is set there. There is one address for the
+group, so people of the development stage are not heard about.
+
+| Apple says | WAKA does |
+| --- | --- |
+| consent withdrawn (`consent-revoked`) | signs out every device that was signed in before that moment |
+| Apple Account deleted (`account-deleted`) | the same |
+| relay mail switched off or on | nothing: WAKA sends no mail |
+
+**Nothing saved is erased, and the account stays.** Apple's
+[page on these notices](https://developer.apple.com/documentation/signinwithapple/processing-changes-for-sign-in-with-apple-accounts)
+asks that our records follow the change. [TN3194](https://developer.apple.com/documentation/technotes/tn3194-handling-account-deletions-and-revoking-tokens-for-sign-in-with-apple)
+is about people who ask to be deleted, and there the data goes with the account; that is
+Settings, Delete account. Somebody who deleted their Apple Account and has no other way in
+can then no longer reach WAKA: they write to us, and we erase it by hand.
+
 ## 3. A key: not needed
 
 No Sign in with Apple private key is used. The web reads the identity token

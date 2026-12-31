@@ -8,6 +8,8 @@
  *   POST /finish     the web: the relayed post, read with this browser's cookies
  *   POST /nonce      the installed app: a nonce for one native sign in
  *   POST /native     the installed app: Apple's identity token, for a session
+ *   POST /notifications  Apple itself: somebody withdrew WAKA at Apple, or
+ *                    deleted their Apple Account
  *
  * WHY THE WEB HAS A RELAY. Apple returns a person's name and address only
  * with `response_mode=form_post`: a cross-site POST from appleid.apple.com.
@@ -28,15 +30,15 @@
  * 404 and the web hides the button.
  */
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray, lte } from 'drizzle-orm';
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { z } from 'zod';
 
-import { profiles } from '../db/index.js';
+import { accounts, profiles, sessions } from '../db/index.js';
 import { appleConfiguration, appleAccountEmail, appleDisplayName, appleLinkableEmail, AppleTokenError, APPLE_AUTHORIZE_URL, APPLE_NONCE_SHAPE,
-  appleNonceClaim, issueAppleNonce, readAppleNonce, useAppleNonce, verifyAppleIdentityToken, type AppleIdentity } from '../lib/apple-sign-in.js';
+  appleNonceClaim, issueAppleNonce, readAppleNonce, useAppleNonce, verifyAppleIdentityToken, verifyAppleNotice, type AppleIdentity, type AppleNotice } from '../lib/apple-sign-in.js';
 import { resolveProviderAccount, type ProviderIdentity, type ProviderResolution } from '../lib/provider-account.js';
 import { dropWaiting, PASSWORD_FIRST_PATH, waitInApp, waitInBrowser } from '../lib/password-first.js';
 import type { SignupGrant } from '../lib/signup-admission.js';
@@ -371,4 +373,46 @@ appleAuthRoutes.post('/native', small, async (c) => {
   /* the same session the browser handoff's exchange mints */
   const result = await db.transaction((tx) => mintMobileSession(tx, resolved.profileId, resolved.email, app));
   return c.json(result);
+});
+
+// ---------------------------------------------------------------------------
+// What Apple tells us by itself
+// ---------------------------------------------------------------------------
+
+/**
+ * Registered on the primary App ID (docs/operations/sign-in-with-apple.md): a developer
+ * in Korea cannot register the web's Services ID without it (since 2026-01-01).
+ *
+ * NOTHING THEY SAVED IS EVER ERASED HERE. Apple asks that our records follow its notice
+ * and that the person is no longer signed in; what is done with an account it leaves to
+ * us, and erasing is one press of theirs in Settings. So a withdrawn yes, and a deleted
+ * Apple Account, sign every device out. The link stays: the same person coming back with
+ * Apple finds what was theirs, and somebody who also has a password, Google or a passkey
+ * comes in by that.
+ *
+ * ONLY WHAT BEGAN BEFORE. A notice can come late, twice, or after they came back:
+ * sessions made after the moment it tells of are left alone.
+ *
+ * Mail to a relay address switched on or off changes nothing: WAKA sends no mail.
+ */
+appleAuthRoutes.post('/notifications', small, async (c) => {
+  const config = appleConfiguration();
+  if (!config) return c.json(NOT_HERE, 404);
+  let payload: unknown;
+  try { payload = (await c.req.json() as { payload?: unknown } | null)?.payload; } catch { payload = undefined; }
+  if (typeof payload !== 'string') return c.json({ error: 'Invalid notice' }, 400);
+  let notice: AppleNotice | null;
+  try { notice = await verifyAppleNotice(payload, [...(config.servicesId ? [config.servicesId] : []), ...config.nativeIds]); }
+  catch (error) {
+    if (error instanceof AppleTokenError && error.reason === 'keys_unavailable') { c.header('Retry-After', '60'); return c.json({ error: 'Try again in a minute' }, 503); }
+    return c.json({ error: 'Invalid notice' }, 400);
+  }
+  if (notice?.kind === 'consent-revoked' || notice?.kind === 'account-deleted') {
+    const db = getDb();
+    const theirs = db.select({ id: profiles.id }).from(profiles).innerJoin(accounts, eq(accounts.id, profiles.accountId)).where(eq(accounts.appleSub, notice.sub));
+    const ended = await db.delete(sessions).where(and(inArray(sessions.profileId, theirs), lte(sessions.createdAt, notice.at))).returning({ id: sessions.id });
+    console.info('[apple-notice]', JSON.stringify({ kind: notice.kind, ended: ended.length }));
+  }
+  /* the same answer whether or not anybody here is meant */
+  return c.json({ ok: true });
 });

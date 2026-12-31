@@ -48,6 +48,7 @@ const OPEN: Record<string, string> = {
   'GET /api/auth/apple/config': 'a sign-in door (off unless configured)',
   'GET /api/auth/apple/login': 'a sign-in door (off unless configured)',
   'POST /api/auth/apple/callback': 'a sign-in door (off unless configured)',
+  'POST /api/auth/apple/notifications': 'Apple itself, by its signature (off unless configured)',
   'POST /api/auth/apple/finish': 'a sign-in door (off unless configured)',
   'POST /api/auth/apple/nonce': 'a sign-in door (off unless configured)',
   'POST /api/auth/apple/native': 'a sign-in door (off unless configured)',
