@@ -12,6 +12,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   AUDIO_TRANSCRIPTION_MODEL,
   AudioTranscriptionError,
+  LIVE_TRANSCRIPTION_TIMEOUT_MS,
   MAX_LIVE_TRANSCRIPTION_BYTES,
   type transcribeAudio,
 } from '../lib/audio-transcription.js';
@@ -119,6 +120,7 @@ describe('POST /api/audio/transcribe', () => {
     expect(transcribe).toHaveBeenCalledOnce();
     const call = transcribe.mock.calls[0]![0];
     expect(call.contentType).toBe('audio/webm;codecs=opus');
+    expect(call.timeoutMs).toBe(LIVE_TRANSCRIPTION_TIMEOUT_MS);
     expect(Buffer.from(call.bytes)).toEqual(Buffer.from(audio));
   });
 
@@ -261,6 +263,7 @@ describe('POST /api/audio/transcribe', () => {
       [new AudioTranscriptionError('transcription_blocked', false), 422, 'transcription_blocked'],
       [new AudioTranscriptionError('transcription_http_429', true), 429, 'transcription_http_429'],
       [new AudioTranscriptionError('transcription_unconfigured', false), 503, 'transcription_unconfigured'],
+      [new AudioTranscriptionError('transcription_timeout', true), 504, 'transcription_timeout'],
       [new AudioTranscriptionError('transcription_http_502', true), 502, 'transcription_http_502'],
       [new Error('secret upstream body with private words'), 502, 'transcription_failed'],
     ] as const) {

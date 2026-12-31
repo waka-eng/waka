@@ -657,6 +657,9 @@ function twinsOf<Row extends {
   return ordered;
 }
 
+/** Safety ceiling on items read for a student's feed / program lines view. */
+const BROADCAST_FEED_LIMIT = 400;
+
 /**
  * Flat feed of unconfirmed (`shared`) and passed (`archived`) broadcasted items
  * across all cohorts `profileId` currently sits in. Items already promoted into
@@ -706,7 +709,8 @@ export async function readBroadcastFeedForProfile(
         isNull(broadcastItems.removedAt),
       ),
     )
-    .orderBy(desc(broadcastLists.publishedAt), asc(broadcastLists.id), asc(broadcastItems.position), asc(broadcastItems.id)));
+    .orderBy(desc(broadcastLists.publishedAt), asc(broadcastLists.id), asc(broadcastItems.position), asc(broadcastItems.id))
+    .limit(BROADCAST_FEED_LIMIT));
 
   type FeedRow = (typeof rows)[number];
   const groupsOrdered = twinsOf(rows.filter((row) => row.groupId && row.publishedAt && seatByGroup.has(row.groupId)));
@@ -813,7 +817,8 @@ export async function readProgramLinesForProfile(
         isNull(broadcastItems.removedAt),
       ),
     )
-    .orderBy(desc(broadcastLists.publishedAt), asc(broadcastLists.id), asc(broadcastItems.position), asc(broadcastItems.id));
+    .orderBy(desc(broadcastLists.publishedAt), asc(broadcastLists.id), asc(broadcastItems.position), asc(broadcastItems.id))
+    .limit(BROADCAST_FEED_LIMIT);
   /* Added in one program, a line sent to both is theirs in the other too. */
   const added = new Map<string, string>();
   for (const twins of twinsOf(rows)) {

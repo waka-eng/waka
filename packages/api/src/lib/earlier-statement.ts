@@ -100,8 +100,19 @@ export const groundStands = (profileId: string) => sql`${groundNotTender(profile
           WHERE cited.entry_id = "top_of_mind_entries"."id" AND proof.inspiration_id::text = ground.save_id
             AND (material.personal_revision = 1 OR material.updated_at <= "top_of_mind_entries"."created_at") AND ${evidenceSupportCurrent('proof')}))`;
 
+import type { saidNo } from './said-no.js';
+
 /** `standing`: every line of the reading in front of them, the ones that ask first. */
-export async function earlierStatements(db: Db, profileId: string, standing: readonly string[], said: readonly string[], now = new Date(), stands: readonly string[] = [], older = false): Promise<EarlierStatement[]> {
+export async function earlierStatements(
+  db: Db,
+  profileId: string,
+  standing: readonly string[],
+  said: readonly string[],
+  now = new Date(),
+  stands: readonly string[] = [],
+  older = false,
+  prefetchedRefused?: Awaited<ReturnType<typeof saidNo>>,
+): Promise<EarlierStatement[]> {
   const since = (older ? new Date(0) : new Date(now.getTime() - EARLIER_DAYS * 86_400_000)).toISOString();
   const rows = await db.select({ id: topOfMindEntries.id, body: topOfMindEntries.body, does: topOfMindEntries.does, common: topOfMindEntries.common, groundSaveIds: topOfMindEntries.groundSaveIds, sortOrder: topOfMindEntries.sortOrder,
     lockedAt: topOfMindEntries.lockedAt, pinnedAt: topOfMindEntries.pinnedAt, dismissedAt: topOfMindEntries.dismissedAt,
@@ -133,11 +144,11 @@ export async function earlierStatements(db: Db, profileId: string, standing: rea
   /* A save nobody has judged goes by our own word lists, as it does for every writer. Read beside the
      hidden lines, so the page waits for nothing more. */
   const grounds = (row: { groundSaveIds: unknown }) => Array.isArray(row.groundSaveIds) ? row.groundSaveIds.filter((id): id is string => typeof id === 'string') : [];
-  const [hidden, old, liftable] = fits.length ? await Promise.all([hiddenLineIds(db, profileId, fits, now), notBehindIds(db, profileId, fits), loadLiftable(db, profileId, fits.flatMap(grounds))]) : [new Set<string>(), new Set<string>(), new Map<string, unknown>()];
+  const [hidden, old, liftable] = fits.length ? await Promise.all([hiddenLineIds(db, profileId, fits, now, prefetchedRefused !== undefined ? { refused: prefetchedRefused } : undefined), notBehindIds(db, profileId, fits), loadLiftable(db, profileId, fits.flatMap(grounds))]) : [new Set<string>(), new Set<string>(), new Map<string, unknown>()];
   /* One said the old way that stood behind the first then does not become first now, unless it already stands there. */
   const open = fits.filter(row => !hidden.has(row.id) && !(old.has(row.id) && row.sortOrder > 0 && !held.includes(row.body)) && grounds(row).every(id => liftable.has(id)));
   const offered = eachNew(open, row => row.body, standing, said, EARLIER_OFFERED, held.map(words => open.find(row => row.body === words)));
-  if (!offered.length && !older && !await savedSince(db, profileId, since)) return earlierStatements(db, profileId, standing, said, now, stands, true);
+  if (!offered.length && !older && !await savedSince(db, profileId, since)) return earlierStatements(db, profileId, standing, said, now, stands, true, prefetchedRefused);
   return offered.map(row => ({ id: row.id, body: row.body, signalIds: row.signalIds, groundSaveIds: grounds(row), does: row.does, common: row.common, notBehind: old.has(row.id) }));
 }
 

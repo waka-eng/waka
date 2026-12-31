@@ -12,6 +12,7 @@ import { fetchAdminAnalyticsStatus, type ApiAdminAnalyticsStatus } from "../../l
 import type { ApiAdminCohort } from "../../lib/api/lists";
 import { t, type SupportedLocale } from "../../lib/i18n";
 import { textLang } from "../../lib/text-lang";
+import "../../styles/admin.css";
 
 export type AdminShellNav = "overview" | "people" | "send" | "push" | "programs" | "reports";
 

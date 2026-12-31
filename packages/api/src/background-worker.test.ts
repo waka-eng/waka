@@ -10,7 +10,7 @@ import { handler, isScheduledEvent } from "./background-worker.js";
 import { sweepStaleStagedAttachments } from "./lib/conversation-attachments.js";
 import { sweepDeletedShelf } from "./lib/deleted-shelf.js";
 import { sweepTalkTranscripts } from "./lib/talk-transcript.js";
-import { runBackgroundJobWorker,readBackgroundJobRecoveryState,settleAbandonedExhaustedLeases,sweepBackgroundJobRuns,hasNearTermBackgroundJobRetry,hasNearTermRequestedReading,type BackgroundJobRetryWake } from "./lib/queue.js";
+import { runBackgroundJobWorker,readBackgroundJobRecoveryState,settleAbandonedExhaustedLeases,sweepBackgroundJobRuns,hasNearTermBackgroundJobRetry,hasNearTermRequestedReading,hostedLiveClaimsAtCapacity,type BackgroundJobRetryWake } from "./lib/queue.js";
 
 /** WHAT THIS MOCKS, AND WHY (gate G6): `runBackgroundJobWorker` supplies completed pass
  * counts; `readBackgroundJobRecoveryState` supplies eligibility counts. SQL
@@ -42,6 +42,7 @@ vi.mock("./lib/queue.js", async original => ({
   sweepBackgroundJobRuns:vi.fn(),
   hasNearTermBackgroundJobRetry:vi.fn(),
   hasNearTermRequestedReading:vi.fn(),
+  hostedLiveClaimsAtCapacity:vi.fn(),
 }));
 
 vi.mock("./lib/conversation-attachments.js", async original => ({
@@ -90,6 +91,7 @@ beforeEach(() => {
   vi.mocked(readBackgroundJobRecoveryState).mockReset().mockResolvedValue({overdue:0,oldestOverdueMs:0,exhaustedLeases:0});
   vi.mocked(hasNearTermBackgroundJobRetry).mockReset().mockResolvedValue(false);
   vi.mocked(hasNearTermRequestedReading).mockReset().mockResolvedValue(false);
+  vi.mocked(hostedLiveClaimsAtCapacity).mockReset().mockResolvedValue(false);
 });
 
 afterEach(() => {
@@ -389,5 +391,18 @@ describe('one-time recovery events', () => {
     vi.mocked(jobWakes.armBackgroundJobLease).mockResolvedValue(false);
     await expect(options.onClaimed!(job)).rejects.toMatchObject({ reason: 'support' });
     expect(hasNearTermBackgroundJobRetry).not.toHaveBeenCalled();
+  });
+  it('skips redundant wake repair on idle enqueue wakes when hosted worker slots are already saturated', async () => {
+    vi.stubEnv('WAKA_BACKGROUND_JOB_WAKE_ROLE', 'role');
+    vi.stubEnv('WAKA_BACKGROUND_JOB_WAKE_GROUP', 'group');
+    vi.stubEnv('AWS_LAMBDA_FUNCTION_NAME', 'worker');
+    vi.mocked(hostedLiveClaimsAtCapacity).mockResolvedValue(true);
+    await expect(handler({ mode: 'enqueue' }, { invokedFunctionArn: 'worker' })).resolves.toMatchObject({ claimed: 0, deferred: 0 });
+    expect(jobWakes.recoverBackgroundJobWakes).not.toHaveBeenCalled();
+
+    // When capacity is NOT saturated (e.g. only future-dated jobs exist), wake repair still runs.
+    vi.mocked(hostedLiveClaimsAtCapacity).mockResolvedValue(false);
+    await expect(handler({ mode: 'enqueue' }, { invokedFunctionArn: 'worker' })).resolves.toMatchObject({ claimed: 0, deferred: 0 });
+    expect(jobWakes.recoverBackgroundJobWakes).toHaveBeenCalledExactlyOnceWith('worker');
   });
 });

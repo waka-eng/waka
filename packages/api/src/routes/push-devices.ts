@@ -10,6 +10,7 @@
  * users can receive notifications immediately after store launch.
  */
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import type { z } from 'zod';
 
 import { getDb } from '../lib/db.js';
@@ -59,7 +60,7 @@ export function createPushDeviceRoutes(deps: PushDeviceRouteDependencies = {}): 
     return c.json(availability);
   });
 
-  routes.put('/push', async (c) => {
+  routes.put('/push', bodyLimit({ maxSize: 8 * 1024 }), async (c) => {
     const input = await readBody(c, registerPushDeviceSchema);
     if (!input) return c.json({ error: 'Invalid device registration' }, 400);
     const session = c.get('session');
@@ -76,7 +77,7 @@ export function createPushDeviceRoutes(deps: PushDeviceRouteDependencies = {}): 
     return c.json({ ok: true });
   });
 
-  routes.delete('/push', async (c) => {
+  routes.delete('/push', bodyLimit({ maxSize: 4 * 1024 }), async (c) => {
     const input = await readBody(c, unregisterPushDeviceSchema);
     if (!input) return c.json({ error: 'Invalid device removal' }, 400);
     const session = c.get('session');

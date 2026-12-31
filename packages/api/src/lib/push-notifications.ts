@@ -2,10 +2,12 @@
  * Push notification device management and Admin Push delivery service.
  *
  * Completely independent of `WAKA_PEOPLE` / `people_*` tables (`people-isolation.test.ts`):
- * - Any signed-in human mobile user can register their phone token via `/api/devices/push`.
+ * - Any signed-in human mobile user can register up to 5 active devices per profile
+ *   via `/api/devices/push` with platform-specific token validation.
  * - Allowlisted admins can preview reachable device counts, send a safe test push
  *   to their own registered phone(s), and send contextual notifications to 1+ cohorts
- *   or all registered users with idempotency (`requestId`) and dead-token pruning.
+ *   or all registered users with atomic `requestId` claim-before-send idempotency,
+ *   bounded batch deadline, and token-exact dead-token pruning.
  */
 import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
@@ -15,6 +17,7 @@ import {
   groupMembers,
   groupMoments,
   groups,
+  profiles,
   pushDevices,
   type AdminPushAudience,
   type PushPlatform,
@@ -23,7 +26,7 @@ import type { getDb } from './db.js';
 import { cohortsAvailable } from './cohorts.js';
 import { peopleAvailable } from './people-base.js';
 import {
-  createLivePushSender,
+  defaultPushSender,
   type PushDeliveryStatus,
   type PushMessage,
   type PushSender,
@@ -32,6 +35,9 @@ import {
 type WakaDb = ReturnType<typeof getDb>;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const APNS_TOKEN_RE = /^[0-9a-fA-F]{64,256}$/;
+const FCM_TOKEN_RE = /^[A-Za-z0-9:_-]{80,512}$/;
+
 const ALLOWED_DEEP_LINKS: readonly RegExp[] = [
   /^\/$/,
   /^\/\?open=saves$/,
@@ -47,10 +53,16 @@ const ALLOWED_DEEP_LINKS: readonly RegExp[] = [
 const QUIET_WINDOW_MINUTES = 11 * 60;
 const MAX_RECENT_SENDS = 25;
 const MAX_TARGET_COHORTS = 20;
+export const MAX_DEVICES_PER_PROFILE = 5;
+const ADMIN_PUSH_BATCH_DEADLINE_MS = 45_000;
 
 export function isValidPushDeepLinkPath(raw: string): boolean {
   if (!raw || raw.length > 240 || /[\r\n\0]/.test(raw)) return false;
   return ALLOWED_DEEP_LINKS.some((re) => re.test(raw));
+}
+
+export function isValidPushToken(platform: PushPlatform, token: string): boolean {
+  return platform === 'ios' ? APNS_TOKEN_RE.test(token) : FCM_TOKEN_RE.test(token);
 }
 
 export function isDeviceInQuietHours(nightFrom: number | null, now = new Date()): boolean {
@@ -66,11 +78,20 @@ export const registerPushDeviceSchema = z
   .object({
     installation: z.string().uuid(),
     platform: z.enum(['ios', 'android']),
-    token: z.string().min(8).max(4096),
+    token: z.string().min(64).max(512),
     night: z.number().int().min(0).max(1439).nullable().optional(),
     locale: z.enum(['en-US', 'ko-KR']).optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((data, ctx) => {
+    if (!isValidPushToken(data.platform, data.token)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['token'],
+        message: 'Invalid push token format for platform',
+      });
+    }
+  });
 
 export const unregisterPushDeviceSchema = z
   .object({
@@ -194,6 +215,14 @@ export async function registerPushDevice(
   },
 ): Promise<void> {
   await db.transaction(async (tx) => {
+    // Serialize per-profile device registration so concurrent writes cannot exceed MAX_DEVICES_PER_PROFILE.
+    await tx
+      .select({ id: profiles.id })
+      .from(profiles)
+      .where(eq(profiles.id, input.profileId))
+      .for('update');
+
+    // A provider assigns a token to one installation; evict any stale installation holding it.
     await tx
       .delete(pushDevices)
       .where(
@@ -202,6 +231,7 @@ export async function registerPushDevice(
           sql`${pushDevices.installationId} <> ${input.installationId}::uuid`,
         ),
       );
+
     await tx
       .insert(pushDevices)
       .values({
@@ -225,6 +255,17 @@ export async function registerPushDevice(
           lastSeenAt: sql`now()`,
         },
       });
+
+    // Enforce bounded per-profile device count, keeping the newest MAX_DEVICES_PER_PROFILE devices.
+    const existing = await tx
+      .select({ installationId: pushDevices.installationId })
+      .from(pushDevices)
+      .where(eq(pushDevices.profileId, input.profileId))
+      .orderBy(desc(pushDevices.lastSeenAt), desc(pushDevices.installationId));
+    if (existing.length > MAX_DEVICES_PER_PROFILE) {
+      const staleIds = existing.slice(MAX_DEVICES_PER_PROFILE).map((row) => row.installationId);
+      await tx.delete(pushDevices).where(inArray(pushDevices.installationId, staleIds));
+    }
   });
 }
 
@@ -457,7 +498,7 @@ export async function readAdminPushOverview(
   deps: { cohortsOn?: boolean; sender?: PushSender } = {},
 ): Promise<AdminPushOverview> {
   const cohortsOn = deps.cohortsOn ?? cohortsAvailable();
-  const sender = deps.sender ?? createLivePushSender();
+  const sender = deps.sender ?? defaultPushSender;
 
   const [totalsResult, ownDevices, recentRows] = await Promise.all([
     db.execute(sql`
@@ -639,18 +680,8 @@ export async function sendAdminPush(
   deps: { cohortsOn?: boolean; sender?: PushSender; now?: Date } = {},
 ): Promise<{ duplicate: boolean; send: AdminPushSendRecord }> {
   const cohortsOn = deps.cohortsOn ?? cohortsAvailable();
-  const sender = deps.sender ?? createLivePushSender();
+  const sender = deps.sender ?? defaultPushSender;
   const now = deps.now ?? new Date();
-
-  const [existing] = await db
-    .select()
-    .from(adminPushSends)
-    .where(eq(adminPushSends.requestId, input.requestId))
-    .limit(1);
-  if (existing) {
-    const [hydrated] = await hydrateSendRecords(db, [existing]);
-    return { duplicate: true, send: hydrated! };
-  }
 
   const uniqueGroupIds = input.audience === 'cohorts' ? [...new Set(input.groupIds ?? [])] : [];
   if (input.audience === 'cohorts') {
@@ -714,37 +745,9 @@ export async function sendAdminPush(
     );
   }
 
-  const messages: PushMessage[] = deliverable.map((device) => ({
-    platform: device.platform,
-    token: device.token,
-    title: input.title,
-    body: input.body,
-    path: deepLinkPath,
-  }));
-
-  const results = messages.length ? await sender.sendBatch(messages) : [];
-  const tokenToInstallation = new Map(deliverable.map((d) => [d.token, d.installationId]));
-  const deadInstallations: string[] = [];
-  let deliveredDevices = 0;
-  let failedDevices = 0;
-
-  for (const outcome of results) {
-    if (outcome.outcome === 'sent') {
-      deliveredDevices += 1;
-    } else if (outcome.outcome === 'dead') {
-      const installationId = tokenToInstallation.get(outcome.token);
-      if (installationId) deadInstallations.push(installationId);
-      failedDevices += 1;
-    } else {
-      failedDevices += 1;
-    }
-  }
-
-  if (deadInstallations.length) {
-    await db.delete(pushDevices).where(inArray(pushDevices.installationId, deadInstallations));
-  }
-
-  const [inserted] = await db
+  // Atomic idempotency claim BEFORE calling external push providers so concurrent
+  // clicks or timeout retries can never broadcast duplicates.
+  const [claimed] = await db
     .insert(adminPushSends)
     .values({
       requestId: input.requestId,
@@ -757,26 +760,68 @@ export async function sendAdminPush(
       deepLinkPath,
       targetedProfiles: preview.targetedProfiles,
       targetedDevices: preview.targetedDevices,
-      deliveredDevices,
-      failedDevices,
-      prunedDevices: deadInstallations.length,
+      deliveredDevices: 0,
+      failedDevices: 0,
+      prunedDevices: 0,
       skippedQuiet: preview.quietDevices,
     })
     .onConflictDoNothing({ target: adminPushSends.requestId })
     .returning();
 
-  const finalRow =
-    inserted ??
-    (
-      await db
-        .select()
-        .from(adminPushSends)
-        .where(eq(adminPushSends.requestId, input.requestId))
-        .limit(1)
-    )[0]!;
+  if (!claimed) {
+    const [existing] = await db
+      .select()
+      .from(adminPushSends)
+      .where(eq(adminPushSends.requestId, input.requestId))
+      .limit(1);
+    const [hydrated] = await hydrateSendRecords(db, [existing!]);
+    return { duplicate: true, send: hydrated! };
+  }
 
-  const [hydrated] = await hydrateSendRecords(db, [finalRow]);
-  return { duplicate: !inserted, send: hydrated! };
+  const messages: PushMessage[] = deliverable.map((device) => ({
+    platform: device.platform,
+    token: device.token,
+    title: input.title,
+    body: input.body,
+    path: deepLinkPath,
+  }));
+
+  const results = messages.length
+    ? await sender.sendBatch(messages, { deadlineMs: ADMIN_PUSH_BATCH_DEADLINE_MS })
+    : [];
+  const deadTokens: string[] = [];
+  let deliveredDevices = 0;
+  let failedDevices = 0;
+
+  for (const outcome of results) {
+    if (outcome.outcome === 'sent') {
+      deliveredDevices += 1;
+    } else if (outcome.outcome === 'dead') {
+      deadTokens.push(outcome.token);
+      failedDevices += 1;
+    } else {
+      failedDevices += 1;
+    }
+  }
+
+  // Delete strictly by token (unique index) so a freshly rotated token on the same
+  // installationId is never pruned by an in-flight batch.
+  if (deadTokens.length) {
+    await db.delete(pushDevices).where(inArray(pushDevices.token, deadTokens));
+  }
+
+  const [updated] = await db
+    .update(adminPushSends)
+    .set({
+      deliveredDevices,
+      failedDevices,
+      prunedDevices: deadTokens.length,
+    })
+    .where(eq(adminPushSends.id, claimed.id))
+    .returning();
+
+  const [hydrated] = await hydrateSendRecords(db, [updated ?? claimed]);
+  return { duplicate: false, send: hydrated! };
 }
 
 export async function sendAdminSelfTestPush(
@@ -789,7 +834,7 @@ export async function sendAdminSelfTestPush(
   failedDevices: number;
   prunedDevices: number;
 }> {
-  const sender = deps.sender ?? createLivePushSender();
+  const sender = deps.sender ?? defaultPushSender;
   const ownDevices = await loadOwnActiveDevices(db, input.profileId);
   if (!ownDevices.length) {
     throw new AdminPushError(
@@ -824,30 +869,29 @@ export async function sendAdminSelfTestPush(
       body: input.body ?? defaultBody,
       path: input.deepLinkPath ?? '/',
     })),
+    { deadlineMs: ADMIN_PUSH_BATCH_DEADLINE_MS },
   );
 
-  const tokenToInstallation = new Map(ownDevices.map((d) => [d.token, d.installationId]));
-  const deadInstallations: string[] = [];
+  const deadTokens: string[] = [];
   let deliveredDevices = 0;
   let failedDevices = 0;
   for (const one of results) {
     if (one.outcome === 'sent') deliveredDevices += 1;
     else if (one.outcome === 'dead') {
-      const id = tokenToInstallation.get(one.token);
-      if (id) deadInstallations.push(id);
+      deadTokens.push(one.token);
       failedDevices += 1;
     } else {
       failedDevices += 1;
     }
   }
-  if (deadInstallations.length) {
-    await db.delete(pushDevices).where(inArray(pushDevices.installationId, deadInstallations));
+  if (deadTokens.length) {
+    await db.delete(pushDevices).where(inArray(pushDevices.token, deadTokens));
   }
 
   return {
     targetedDevices: ownDevices.length,
     deliveredDevices,
     failedDevices,
-    prunedDevices: deadInstallations.length,
+    prunedDevices: deadTokens.length,
   };
 }

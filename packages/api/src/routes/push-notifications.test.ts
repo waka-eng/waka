@@ -3,8 +3,9 @@
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): the auth middleware (hand-crafted session),
  * the database handle (in-memory query stub for route-contract verification), and
- * the push transport (`PushSender` fake). Every Zod validator, quiet-hours calculation,
- * deep-link allowlist, middleware gate, and dead-token pruning path is real code.
+ * the push transport (`PushSender` fake). Every Zod validator, token format guard,
+ * quiet-hours calculation, deep-link allowlist, middleware gate, atomic claim, and
+ * token-exact pruning path is real code.
  */
 import type { MiddlewareHandler } from 'hono';
 import { describe, expect, it, vi } from 'vitest';
@@ -12,6 +13,8 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   isDeviceInQuietHours,
   isValidPushDeepLinkPath,
+  isValidPushToken,
+  MAX_DEVICES_PER_PROFILE,
 } from '../lib/push-notifications.js';
 import type { PushSender } from '../lib/push-sender.js';
 import type { AuthEnv } from '../lib/middleware.js';
@@ -26,6 +29,8 @@ const MOMENT_ID = '44444444-4444-4444-8444-444444444444';
 const INSTALL_ID = '55555555-5555-4555-8555-555555555555';
 const INSTALL_ID_2 = '66666666-6666-4666-8666-666666666666';
 const REQUEST_ID = '77777777-7777-4777-8777-777777777777';
+const VALID_IOS_TOKEN = 'a'.repeat(64);
+const VALID_FCM_TOKEN = 'fcmToken_0123456789:APA91b' + 'X'.repeat(100);
 
 function makeSession(overrides: Partial<AuthenticatedSession> = {}): AuthenticatedSession {
   return {
@@ -43,7 +48,7 @@ function authWith(session: AuthenticatedSession): MiddlewareHandler<AuthEnv> {
   };
 }
 
-describe('deep-link allowlist & quiet hours', () => {
+describe('deep-link allowlist, token formats, and quiet hours', () => {
   it('allows only verified internal WAKA app paths and rejects external/admin/injection URLs', () => {
     for (const ok of [
       '/',
@@ -76,16 +81,22 @@ describe('deep-link allowlist & quiet hours', () => {
     }
   });
 
+  it('validates push token syntax strictly per platform', () => {
+    expect(isValidPushToken('ios', VALID_IOS_TOKEN)).toBe(true);
+    expect(isValidPushToken('ios', 'not-hex-token-'.repeat(8))).toBe(false);
+    expect(isValidPushToken('ios', 'a'.repeat(32))).toBe(false);
+    expect(isValidPushToken('android', VALID_FCM_TOKEN)).toBe(true);
+    expect(isValidPushToken('android', 'short_fcm')).toBe(false);
+    expect(isValidPushToken('android', 'has spaces ' + 'a'.repeat(90))).toBe(false);
+  });
+
   it('detects 22:00-09:00 local quiet hours across UTC midnight wraparound', () => {
-    // Seoul (UTC+9): 22:00 KST = 13:00 UTC (minute 780). Quiet window is 13:00..23:59 UTC.
-    expect(isDeviceInQuietHours(780, new Date('2027-01-05T13:00:00Z'))).toBe(true); // 22:00 KST
-    expect(isDeviceInQuietHours(780, new Date('2027-01-05T23:59:00Z'))).toBe(true); // 08:59 KST
-    expect(isDeviceInQuietHours(780, new Date('2027-01-06T00:00:00Z'))).toBe(false); // 09:00 KST
-    expect(isDeviceInQuietHours(780, new Date('2027-01-05T05:00:00Z'))).toBe(false); // 14:00 KST
-    // San Francisco (UTC-8): 22:00 PST = 06:00 UTC (minute 360). Quiet window is 06:00..16:59 UTC.
+    expect(isDeviceInQuietHours(780, new Date('2027-01-05T13:00:00Z'))).toBe(true);
+    expect(isDeviceInQuietHours(780, new Date('2027-01-05T23:59:00Z'))).toBe(true);
+    expect(isDeviceInQuietHours(780, new Date('2027-01-06T00:00:00Z'))).toBe(false);
+    expect(isDeviceInQuietHours(780, new Date('2027-01-05T05:00:00Z'))).toBe(false);
     expect(isDeviceInQuietHours(360, new Date('2027-01-05T06:30:00Z'))).toBe(true);
     expect(isDeviceInQuietHours(360, new Date('2027-01-05T17:00:00Z'))).toBe(false);
-    // Null nightFrom: never silenced.
     expect(isDeviceInQuietHours(null, new Date('2027-01-05T15:00:00Z'))).toBe(false);
   });
 });
@@ -106,13 +117,31 @@ describe('/api/devices/push routes', () => {
     expect(getDb).not.toHaveBeenCalled();
   });
 
-  it('validates PUT and DELETE payloads and persists registration cleanly', async () => {
+  it('validates platform token formats, enforces bodyLimit, and caps per-profile devices', async () => {
     const txDeleteWhere = vi.fn().mockResolvedValue(undefined);
     const txInsertOnConflict = vi.fn().mockResolvedValue(undefined);
     const dbDeleteWhere = vi.fn().mockResolvedValue(undefined);
+    let txSelectCall = 0;
     const fakeDb = {
       transaction: vi.fn(async (fn: (tx: unknown) => Promise<void>) =>
         fn({
+          select: () => ({
+            from: () => ({
+              where: () => {
+                txSelectCall += 1;
+                if (txSelectCall === 1) return { for: () => Promise.resolve([{ id: PROFILE_ID }]) };
+                // Return MAX_DEVICES_PER_PROFILE + 1 rows to verify oldest device eviction!
+                return {
+                  orderBy: () =>
+                    Promise.resolve(
+                      Array.from({ length: MAX_DEVICES_PER_PROFILE + 1 }, (_, i) => ({
+                        installationId: `00000000-0000-4000-8000-00000000000${i}`,
+                      })),
+                    ),
+                };
+              },
+            }),
+          }),
           delete: () => ({ where: txDeleteWhere }),
           insert: () => ({ values: () => ({ onConflictDoUpdate: txInsertOnConflict }) }),
         }),
@@ -125,26 +154,37 @@ describe('/api/devices/push routes', () => {
       authMiddleware: authWith(makeSession()),
     });
 
+    // Rejects non-hex iOS token
     const badRes = await app.request('/push', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ installation: 'not-uuid', platform: 'ios', token: 'short' }),
+      body: JSON.stringify({ installation: INSTALL_ID, platform: 'ios', token: 'z'.repeat(64) }),
     });
     expect(badRes.status).toBe(400);
 
+    // Rejects oversized body > 8 KiB
+    const hugeRes = await app.request('/push', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'Content-Length': '9000' },
+      body: JSON.stringify({ installation: INSTALL_ID, platform: 'ios', token: 'a'.repeat(9000) }),
+    });
+    expect(hugeRes.status).toBe(413);
+
+    // Valid iOS token locks profile, evicts duplicate token, upserts, and trims excess devices
     const putRes = await app.request('/push', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         installation: INSTALL_ID,
         platform: 'ios',
-        token: 'a'.repeat(64),
+        token: VALID_IOS_TOKEN,
         night: 780,
       }),
     });
     expect(putRes.status).toBe(200);
-    expect(txDeleteWhere).toHaveBeenCalledTimes(1);
     expect(txInsertOnConflict).toHaveBeenCalledTimes(1);
+    // 1 delete for duplicate token + 1 delete for excess device beyond MAX_DEVICES_PER_PROFILE
+    expect(txDeleteWhere).toHaveBeenCalledTimes(2);
 
     const delRes = await app.request('/push', {
       method: 'DELETE',
@@ -210,9 +250,12 @@ describe('/api/admin/push routes', () => {
     expect(getDb).not.toHaveBeenCalled();
   });
 
-  it('sends push, prunes dead tokens, skips quiet devices, and records audit row', async () => {
-    const deletedWhere = vi.fn().mockResolvedValue(undefined);
-    let insertedValues: Record<string, unknown> | null = null;
+  it('claims requestId atomically BEFORE sendBatch, skips quiet devices, prunes dead tokens, and updates counts', async () => {
+    const events: string[] = [];
+    const deletedWhere = vi.fn().mockImplementation(async () => {
+      events.push('prune');
+    });
+    let updatedCounts: Record<string, unknown> | null = null;
     let selectCall = 0;
 
     const fakeDb = {
@@ -220,37 +263,58 @@ describe('/api/admin/push routes', () => {
         from: () => ({
           where: () => {
             selectCall += 1;
-            // 1: idempotency check (adminPushSends) -> none
-            if (selectCall === 1) return { limit: () => Promise.resolve([]) };
-            // 2: cohort verification (groups) -> found
-            if (selectCall === 2) return Promise.resolve([{ id: GROUP_ID }]);
-            // 3: hydrateSendRecords -> group names
+            if (selectCall === 1) return Promise.resolve([{ id: GROUP_ID }]);
             return Promise.resolve([{ id: GROUP_ID, name: 'SNUTI 2027' }]);
           },
         }),
       }),
       execute: vi.fn().mockResolvedValue([
-        // Active awake iOS device -> delivered
-        { installationId: INSTALL_ID, profileId: PROFILE_ID, platform: 'ios', token: 'ios-ok-token-1234', nightFrom: 360 },
-        // Active awake Android device -> dead token (should be pruned!)
-        { installationId: INSTALL_ID_2, profileId: '88888888-8888-4888-8888-888888888888', platform: 'android', token: 'fcm-dead-token-1234', nightFrom: 360 },
-        // Quiet-hours iOS device (Seoul 23:00 KST at 14:00 UTC) -> skipped!
-        { installationId: '99999999-9999-4999-8999-999999999999', profileId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', platform: 'ios', token: 'ios-quiet-token-1234', nightFrom: 780 },
+        { installationId: INSTALL_ID, profileId: PROFILE_ID, platform: 'ios', token: VALID_IOS_TOKEN, nightFrom: 360 },
+        { installationId: INSTALL_ID_2, profileId: '88888888-8888-4888-8888-888888888888', platform: 'android', token: VALID_FCM_TOKEN, nightFrom: 360 },
+        { installationId: '99999999-9999-4999-8999-999999999999', profileId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', platform: 'ios', token: 'b'.repeat(64), nightFrom: 780 },
       ]),
       delete: () => ({ where: deletedWhere }),
       insert: () => ({
-        values: (vals: Record<string, unknown>) => {
-          insertedValues = vals;
+        values: (vals: Record<string, unknown>) => ({
+          onConflictDoNothing: () => ({
+            returning: async () => {
+              events.push('claim');
+              return [
+                {
+                  id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+                  ...vals,
+                  createdAt: new Date('2027-01-05T18:00:00Z'),
+                },
+              ];
+            },
+          }),
+        }),
+      }),
+      update: () => ({
+        set: (vals: Record<string, unknown>) => {
+          updatedCounts = vals;
           return {
-            onConflictDoNothing: () => ({
-              returning: () =>
-                Promise.resolve([
+            where: () => ({
+              returning: async () => {
+                events.push('update');
+                return [
                   {
                     id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+                    requestId: REQUEST_ID,
+                    audience: 'cohorts',
+                    groupIds: [GROUP_ID],
+                    groupMomentId: null,
+                    title: 'Google visit',
+                    body: 'Heading in at 10 AM.',
+                    deepLinkPath: `/together/c/${GROUP_ID}`,
+                    targetedProfiles: 3,
+                    targetedDevices: 3,
+                    skippedQuiet: 1,
                     ...vals,
-                    createdAt: new Date('2027-01-05T14:00:00Z'),
+                    createdAt: new Date('2027-01-05T18:00:00Z'),
                   },
-                ]),
+                ];
+              },
             }),
           };
         },
@@ -262,13 +326,14 @@ describe('/api/admin/push routes', () => {
         ios: { configured: true, sandbox: false, bundleId: 'im.waka.app' },
         android: { configured: true },
       }),
-      sendBatch: vi.fn<PushSender['sendBatch']>(async (messages) =>
-        messages.map((m) => ({
+      sendBatch: vi.fn<PushSender['sendBatch']>(async (messages) => {
+        events.push('sendBatch');
+        return messages.map((m) => ({
           token: m.token,
           platform: m.platform,
-          outcome: m.token.includes('dead') ? ('dead' as const) : ('sent' as const),
-        })),
-      ),
+          outcome: m.platform === 'android' ? ('dead' as const) : ('sent' as const),
+        }));
+      }),
     };
 
     const app = createAdminPushRoutes({
@@ -280,8 +345,6 @@ describe('/api/admin/push routes', () => {
         await next();
       },
       sender,
-      // 14:00 UTC -> 06:00 PST (quiet for nightFrom=360? Wait: 360 is 06:00 UTC, 14:00 UTC is 8h after 06:00 = quiet!)
-      // Use 18:00 UTC -> 10:00 PST (awake for nightFrom=360) and 03:00 KST (quiet for nightFrom=780)!
       now: () => new Date('2027-01-05T18:00:00Z'),
     });
 
@@ -302,37 +365,82 @@ describe('/api/admin/push routes', () => {
     expect(res.status).toBe(201);
     const json = (await res.json()) as { duplicate: boolean; send: Record<string, unknown> };
     expect(json.duplicate).toBe(false);
-    expect(sender.sendBatch).toHaveBeenCalledTimes(1);
-    // Quiet device was skipped, so only 2 messages were dispatched.
+    // Strict ordering: atomic claim happens BEFORE external sendBatch!
+    expect(events).toEqual(['claim', 'sendBatch', 'prune', 'update']);
     expect((sender.sendBatch as ReturnType<typeof vi.fn>).mock.calls[0]![0]).toHaveLength(2);
-    // Dead Android token was pruned.
-    expect(deletedWhere).toHaveBeenCalledTimes(1);
-    expect(insertedValues).toMatchObject({
-      targetedProfiles: 3,
-      targetedDevices: 3,
+    expect(updatedCounts).toEqual({
       deliveredDevices: 1,
       failedDevices: 1,
       prunedDevices: 1,
-      skippedQuiet: 1,
     });
     expect(json.send.cohortNames).toEqual(['SNUTI 2027']);
   });
 
-  it('returns 503 without inserting an audit row when delivery credentials are unconfigured', async () => {
-    const insertSpy = vi.fn();
-    let selectCall = 0;
+  it('never calls sendBatch when atomic requestId claim detects a duplicate request', async () => {
+    const existingRow = {
+      id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      requestId: REQUEST_ID,
+      audience: 'all' as const,
+      groupIds: [],
+      groupMomentId: null,
+      title: 'Already sent',
+      body: 'Body',
+      deepLinkPath: '/',
+      targetedProfiles: 1,
+      targetedDevices: 1,
+      deliveredDevices: 1,
+      failedDevices: 0,
+      prunedDevices: 0,
+      skippedQuiet: 0,
+      createdAt: new Date('2027-01-05T18:00:00Z'),
+    };
     const fakeDb = {
       select: () => ({
         from: () => ({
-          where: () => {
-            selectCall += 1;
-            if (selectCall === 1) return { limit: () => Promise.resolve([]) };
-            return Promise.resolve([{ id: GROUP_ID }]);
-          },
+          where: () => ({ limit: () => Promise.resolve([existingRow]) }),
         }),
       }),
       execute: vi.fn().mockResolvedValue([
-        { installationId: INSTALL_ID, profileId: PROFILE_ID, platform: 'ios', token: 'ios-ok-token-1234', nightFrom: null },
+        { installationId: INSTALL_ID, profileId: PROFILE_ID, platform: 'ios', token: VALID_IOS_TOKEN, nightFrom: null },
+      ]),
+      insert: () => ({
+        values: () => ({
+          onConflictDoNothing: () => ({ returning: async () => [] }),
+        }),
+      }),
+    };
+    const sender: PushSender = {
+      status: () => ({
+        ios: { configured: true, sandbox: false, bundleId: 'im.waka.app' },
+        android: { configured: true },
+      }),
+      sendBatch: vi.fn<PushSender['sendBatch']>(),
+    };
+    const app = createAdminPushRoutes({
+      getDatabase: (() => fakeDb) as never,
+      authMiddleware: authWith(makeSession()),
+      hubAvailable: () => true,
+      adminAuthorization: async (_c, next) => {
+        await next();
+      },
+      sender,
+    });
+    const res = await app.request('/send', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ requestId: REQUEST_ID, audience: 'all', title: 'Already sent', body: 'Body' }),
+    });
+    expect(res.status).toBe(200);
+    const json = (await res.json()) as { duplicate: boolean };
+    expect(json.duplicate).toBe(true);
+    expect(sender.sendBatch).not.toHaveBeenCalled();
+  });
+
+  it('returns 503 without inserting an audit row when delivery credentials are unconfigured', async () => {
+    const insertSpy = vi.fn();
+    const fakeDb = {
+      execute: vi.fn().mockResolvedValue([
+        { installationId: INSTALL_ID, profileId: PROFILE_ID, platform: 'ios', token: VALID_IOS_TOKEN, nightFrom: null },
       ]),
       insert: insertSpy,
     };
@@ -379,7 +487,7 @@ describe('/api/admin/push routes', () => {
     const insertSpy = vi.fn();
     const fakeDb = {
       execute: vi.fn().mockResolvedValue([
-        { installationId: INSTALL_ID, profileId: PROFILE_ID, platform: 'ios', token: 'my-iphone-token-1234', nightFrom: null },
+        { installationId: INSTALL_ID, profileId: PROFILE_ID, platform: 'ios', token: VALID_IOS_TOKEN, nightFrom: null },
       ]),
       insert: insertSpy,
     };

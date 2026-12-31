@@ -238,12 +238,27 @@ describe('createLivePushSender batch execution', () => {
       { token: 'android-live-token-1', platform: 'android', outcome: 'sent' },
     ]);
 
-    // Second batch reuses cached FCM OAuth token (no second token exchange call).
+    // Second batch reuses cached FCM OAuth token (no second token exchange call)
+    // and enforces redirect: 'error' on every outbound fetch.
     await sender.sendBatch([
       { platform: 'android', token: 'android-live-token-2', title: 'Again', body: 'Fast', path: '/' },
     ]);
     const oauthCalls = fetchMock.mock.calls.filter(([u]) => String(u) === 'https://oauth2.googleapis.com/token');
     expect(oauthCalls).toHaveLength(1);
+    for (const [, init] of fetchMock.mock.calls) {
+      expect(init?.redirect).toBe('error');
+    }
+
+    // Expired batch deadline fails cleanly without calling fetch.
+    const beforeCalls = fetchMock.mock.calls.length;
+    const expired = await sender.sendBatch(
+      [{ platform: 'android', token: 'android-late-token', title: 'Late', body: 'Body', path: '/' }],
+      { deadlineMs: 0 },
+    );
+    expect(expired).toEqual([
+      { token: 'android-late-token', platform: 'android', outcome: 'failed', reason: 'batch_deadline' },
+    ]);
+    expect(fetchMock.mock.calls.length).toBe(beforeCalls);
   });
 
   it('returns unconfigured cleanly when credentials are absent', async () => {
