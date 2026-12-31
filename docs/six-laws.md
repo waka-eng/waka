@@ -6865,10 +6865,13 @@ meant nor an error. Every test passed; two pictures laid over each other did not
 ### What they made and liked is not ours to take away (founder, 2027-01-01)
 
 "Wait, I really liked my old onboarding experience, like with like the 4 things of like inspirations being fleeting and like
-the 4 things. Why is it gone? Please bring it back." The intro's four steps (saved and forgotten, one tap, WAKA reads it, talk
-it through) had been cut to one page on 2026-12-26 under "every single text and design component must earn its place", and
+the 4 things. Why is it gone? Please bring it back." The intro's four steps (saved and forgotten, one tap, WAKA reads it,
+the people who care about the same things) had been cut to one page on 2026-12-26 under "every single text and design component must earn its place", and
 replaced by an example of two saves on 2026-12-28. Neither was shown to them as a loss. **The class: a general permission to
 simplify used to remove a whole experience they had shaped by hand.** Making a thing plainer is ours to do; ending one they
 made is theirs. REPLACES both rulings: the four steps are back with their own words, props and motions; the buttons stand
 where the next page's do. **Held by** `onboarding-intro-skip`, `first-run`. **Look next**, before any redesign, at what the
 screen was asked to be and by whom, and say what will be gone in the same message as what is new.
+**And bringing it back means THEIR version** (founder, the same night: "4th is supposed to be meet others / i liked the prev
+onboarding version which had less text"): the last copy in the history was ours, a rewrite of 2026-11-25 that had turned the
+people into talking with WAKA. Go back to the version they made, not to the newest one before it was removed.

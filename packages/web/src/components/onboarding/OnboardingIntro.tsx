@@ -2,7 +2,7 @@
  * ═══ WHY WAKA — ONE SCENE IN FOUR STEPS ══════════════════════════════════
  *
  * What is saved and forgotten, saving is one tap, WAKA reads what is kept, and
- * talking it through. Founder: "the transition should be smooth for the 4
+ * the people who care about the same things. Founder: "the transition should be smooth for the 4
  * onboarding pages too. the character should move etc continuously rather
  * than each screen feeling like its own."
  *
@@ -137,7 +137,7 @@ function prop(card: Card, index: number, beat: number): CSSProperties {
 const TEXT: Array<{ top: number; title: MessageKey; body?: MessageKey }> = [
   { top: 540, title: "onboardingPileTitle" },
   { top: 300, title: "onboardingTapTitle", body: "onboardingTapBody" },
-  { top: 470, title: "onboardingReadTitle", body: "onboardingReadBody" },
+  { top: 470, title: "onboardingReadTitle" },
   { top: 470, title: "onboardingPeopleTitle" },
 ];
 const WAYS: Array<{ glyph: Card["glyph"]; word: MessageKey }> = [
