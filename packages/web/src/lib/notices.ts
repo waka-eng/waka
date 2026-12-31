@@ -16,11 +16,16 @@
  * THEIR ANSWER IS THEIR PROFILE'S, not the phone's: the next person to sign in
  * here said nothing yet, though the phone may already allow it (and Android 12
  * and older allow it before anybody was asked).
+ *
+ * OFF MEANS FORGOTTEN. The server deletes this phone's address, and where it could not be
+ * reached that is owed: asked again whenever the app is looked at, until it is done. The
+ * phone's own switch counts the same, the next time WAKA is open to see it.
  */
 import { useSyncExternalStore } from 'react';
 
 import { anybodyToHearFrom, forgetThisPhone, tellThisPhone } from './api/people-device';
 import { fetchPushAvailability, registerPushDevice, unregisterPushDevice } from './api/push-devices';
+import { ApiError } from './api/http';
 import { readStoredLocale, t } from './locales';
 import { isMobileBuild, platformServices } from './platform';
 import type { NoticePermission, PhoneNotices } from './platform/contracts';
@@ -96,6 +101,42 @@ export const nightHere = (at = new Date()): number =>
 const phoneNotices = async (): Promise<PhoneNotices | null> =>
   isMobileBuild ? (await platformServices().catch(() => null))?.notices ?? null : null;
 
+const OWED = 'waka:notices-owed';
+const owes = (): string | null => {
+  try {
+    return localStorage.getItem(OWED);
+  } catch {
+    return null;
+  }
+};
+const settled = () => {
+  try {
+    localStorage.removeItem(OWED);
+  } catch {
+    /* nothing was kept */
+  }
+};
+/** Both places it can be in, whichever this opening has heard of: an address left in one
+    is an address kept. A server without that place (404) has none. Only whose phone it was
+    may take it away, so another person's turn leaves it owed; their own yes moves the row. */
+async function forget(profileId: string): Promise<void> {
+  try {
+    localStorage.setItem(OWED, profileId);
+  } catch {
+    /* tried once, then */
+  }
+  const id = thisInstallation();
+  const gone = await Promise.all(
+    [unregisterPushDevice(id), forgetThisPhone(id)].map((one) =>
+      one.then(
+        () => true,
+        (error: unknown) => error instanceof ApiError && error.status === 404,
+      ),
+    ),
+  );
+  if (gone.every(Boolean)) settled();
+}
+
 async function syncTokenToServer(platform: 'ios' | 'android', token: string): Promise<boolean> {
   const id = thisInstallation();
   const night = nightHere();
@@ -118,7 +159,9 @@ async function register(notices: PhoneNotices): Promise<void> {
       if (now.profileId !== profileId || now.answer !== 'yes') return;
       /* Not reached: asked again when they come back to the app. */
       void syncTokenToServer(notices.platform, token).then((ok) => {
-        if (ok) told = true;
+        if (!ok) return;
+        told = true;
+        settled();
       });
     })
     .catch(() => undefined);
@@ -141,6 +184,11 @@ export async function noticesFor(profileId: string | null): Promise<void> {
   const phone = await notices.permission().catch(() => null);
   if (mine !== round) return;
   become({ phone });
+  if (profileId && (owes() === profileId || (now.answer === 'yes' && phone === 'no'))) {
+    told = false;
+    await forget(profileId);
+    if (mine !== round) return;
+  }
 
   if (!off && !devicesOn) {
     const availability = await fetchPushAvailability();
@@ -206,13 +254,9 @@ export function declineNotices(): void {
 export async function endNotices(): Promise<void> {
   answered('no');
   told = false;
+  const profileId = now.profileId;
   const notices = await phoneNotices();
-  const id = thisInstallation();
-  const calls: Array<Promise<unknown>> = [];
-  if (notices) calls.push(notices.unregister());
-  if (devicesOn) calls.push(unregisterPushDevice(id));
-  if (peopleOn || !devicesOn) calls.push(forgetThisPhone(id));
-  await Promise.allSettled(calls);
+  await Promise.allSettled([notices?.unregister(), profileId ? forget(profileId) : undefined]);
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

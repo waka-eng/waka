@@ -118,7 +118,7 @@ beforeEach(async () => {
   await import('./helpers/whole-words');
   const fresh = await import('../src/lib/api/http');
   vi.mocked(fresh.getJson).mockReset().mockImplementation(async (path: string) => {
-    if (path === '/devices/push') return COHORT_PUSH_READY as never;
+    if (path === '/api/devices/push') return COHORT_PUSH_READY as never;
     return WITH_SOMEBODY as never;
   });
   vi.mocked(fresh.requestVoid).mockReset().mockResolvedValue(undefined);
@@ -136,7 +136,7 @@ afterEach(() => {
 
 it('says nothing on home while there is no program or people chat, yet keeps Settings available when server supports push', async () => {
   await open('p1', async (path) =>
-    path === '/devices/push' ? { available: true, offer: false, peopleEnabled: false, registeredDevices: 0 } : { chats: [] },
+    path === '/api/devices/push' ? { available: true, offer: false, peopleEnabled: false, registeredDevices: 0 } : { chats: [] },
   );
   expect(line().textContent).toBe('');
   expect(row()!.dataset.settingsNotices).toBe('off');
@@ -149,7 +149,7 @@ it('says nothing on home while there is no program or people chat, yet keeps Set
 });
 
 it('says what will be told, asks inside the press, and hands the server this phone via /devices/push', async () => {
-  await open('p1', async (path) => (path === '/devices/push' ? COHORT_PUSH_READY : WITH_SOMEBODY));
+  await open('p1', async (path) => (path === '/api/devices/push' ? COHORT_PUSH_READY : WITH_SOMEBODY));
   expect(line().textContent).toContain('밤에는 조용히');
   expect(PHONE.ask).not.toHaveBeenCalled();
   await press('[data-notices="yes"]');
@@ -159,7 +159,7 @@ it('says what will be told, asks inside the press, and hands the server this pho
   await act(async () => PHONE.token!(TOKEN));
   const [[path, method, body]] = wire() as [[string, string, Record<string, unknown>]];
   expect([path, method, Object.keys(body).sort()]).toEqual([
-    '/devices/push',
+    '/api/devices/push',
     'PUT',
     ['installation', 'locale', 'night', 'platform', 'token'],
   ]);
@@ -169,7 +169,7 @@ it('says what will be told, asks inside the press, and hands the server this pho
 
   /* the next opening: nothing asked, the same installation told again */
   vi.clearAllMocks();
-  await open('p1', async (path) => (path === '/devices/push' ? COHORT_PUSH_READY : WITH_SOMEBODY));
+  await open('p1', async (path) => (path === '/api/devices/push' ? COHORT_PUSH_READY : WITH_SOMEBODY));
   expect(line().textContent).toBe('');
   expect(PHONE.ask).not.toHaveBeenCalled();
   expect(PHONE.register).toHaveBeenCalled();
@@ -179,44 +179,71 @@ it('says what will be told, asks inside the press, and hands the server this pho
 
 it('mirrors device registration to /people/device when peopleEnabled is true', async () => {
   await open('p1', async (path) =>
-    path === '/devices/push' ? { available: true, offer: true, peopleEnabled: true, registeredDevices: 0 } : WITH_SOMEBODY,
+    path === '/api/devices/push' ? { available: true, offer: true, peopleEnabled: true, registeredDevices: 0 } : WITH_SOMEBODY,
   );
   await press('[data-notices="yes"]');
   await act(async () => PHONE.token!(TOKEN));
   expect(wire().map(([p, m]) => [p, m])).toEqual([
-    ['/devices/push', 'PUT'],
-    ['/people/device', 'PUT'],
+    ['/api/devices/push', 'PUT'],
+    ['/api/people/device', 'PUT'],
   ]);
 });
 
 it('any no is the last, on either sheet, and Settings keeps the way', async () => {
-  await open('p1', async (path) => (path === '/devices/push' ? COHORT_PUSH_READY : WITH_SOMEBODY));
+  await open('p1', async (path) => (path === '/api/devices/push' ? COHORT_PUSH_READY : WITH_SOMEBODY));
   await press('[data-notices="no"]');
   expect(line().textContent).toBe('');
   expect(PHONE.ask).not.toHaveBeenCalled();
-  await open('p1', async (path) => (path === '/devices/push' ? COHORT_PUSH_READY : WITH_SOMEBODY));
+  await open('p1', async (path) => (path === '/api/devices/push' ? COHORT_PUSH_READY : WITH_SOMEBODY));
   expect(line().textContent, 'asked again').toBe('');
   expect(row()!.dataset.settingsNotices).toBe('off');
   await press('[data-settings-notices]');
   expect(row()!.dataset.settingsNotices).toBe('on');
   await press('[data-settings-notices]');
   expect(PHONE.unregister).toHaveBeenCalled();
-  expect(wire().at(-1)).toMatchObject(['/devices/push', 'DELETE', {}]);
+  /* both places, whichever this opening had heard of */
+  expect(wire().slice(-2).map(([where, how]) => [where, how])).toEqual([['/api/devices/push', 'DELETE'], ['/api/people/device', 'DELETE']]);
   expect(row()!.dataset.settingsNotices).toBe('off');
   await act(async () => PHONE.token!(TOKEN));
   expect(wire().at(-1)![1], 'a late token turned it on again').toBe('DELETE');
   localStorage.clear();
   PHONE.permission = 'ask';
   PHONE.says = 'no';
-  await open('p1', async (path) => (path === '/devices/push' ? COHORT_PUSH_READY : WITH_SOMEBODY));
+  await open('p1', async (path) => (path === '/api/devices/push' ? COHORT_PUSH_READY : WITH_SOMEBODY));
   await press('[data-notices="yes"]');
   expect(PHONE.register).toHaveBeenCalledTimes(1);
   expect(row()!.dataset.settingsNotices).toBe('phone');
   expect(row()!.tagName).toBe('DIV');
 });
 
+it('off is forgotten by the server, or owed until it is; the phone\'s own switch counts the same', async () => {
+  await open();
+  await press('[data-notices="yes"]');
+  await act(async () => PHONE.token!(TOKEN));
+  const asked = () => wire().filter(([where, how]) => where === '/api/devices/push' && how === 'DELETE').length;
+  const look = () => act(async () => lib.noticesFor('p1'));
+  vi.mocked(http.requestVoid).mockRejectedValueOnce(new TypeError('no way through'));
+  await press('[data-settings-notices]');
+  expect(asked()).toBe(1);
+  await look();
+  expect(asked(), 'what was not reached was not asked again').toBe(2);
+  await look();
+  expect(asked(), 'asked for ever').toBe(2);
+  /* a server without people has no address there */
+  await press('[data-settings-notices]');
+  await act(async () => PHONE.token!(TOKEN));
+  vi.mocked(http.requestVoid).mockImplementation(async (where) => {
+    if (where === '/api/people/device') throw new http.ApiError({ status: 404, message: 'Not found' });
+  });
+  /* turned off in the phone itself, seen when they are back */
+  PHONE.permission = 'no';
+  await look();
+  expect(asked()).toBe(3);
+  expect(localStorage.getItem('waka:notices-owed')).toBeNull();
+});
+
 it('the next person on this phone is asked for themselves, though the phone allows it', async () => {
-  await open('p1', async (path) => (path === '/devices/push' ? COHORT_PUSH_READY : WITH_SOMEBODY));
+  await open('p1', async (path) => (path === '/api/devices/push' ? COHORT_PUSH_READY : WITH_SOMEBODY));
   await press('[data-notices="yes"]');
   vi.clearAllMocks();
   await act(async () => {
@@ -231,7 +258,7 @@ it('the next person on this phone is asked for themselves, though the phone allo
 
 it('a build or a server that cannot tell anybody asks nobody', async () => {
   PHONE.configured = false;
-  await open('p1', async (path) => (path === '/devices/push' ? COHORT_PUSH_READY : WITH_SOMEBODY));
+  await open('p1', async (path) => (path === '/api/devices/push' ? COHORT_PUSH_READY : WITH_SOMEBODY));
   expect(host.textContent).toBe('');
   expect(http.getJson).not.toHaveBeenCalled();
 
@@ -250,7 +277,7 @@ it('a build or a server that cannot tell anybody asks nobody', async () => {
 });
 
 it('a pressed notice opens its talk or verified internal path, and rejects external or admin URLs', async () => {
-  await open('p1', async (path) => (path === '/devices/push' ? COHORT_PUSH_READY : WITH_SOMEBODY));
+  await open('p1', async (path) => (path === '/api/devices/push' ? COHORT_PUSH_READY : WITH_SOMEBODY));
   const went: string[] = [];
   const end = await lib.listenForNotices((path) => went.push(path));
   for (const data of [
@@ -288,7 +315,7 @@ it('a pressed notice opens its talk or verified internal path, and rejects exter
 });
 
 it('tells the server 22:00 where they are as a minute of the UTC day, and no more', async () => {
-  await open('p1', async (path) => (path === '/devices/push' ? COHORT_PUSH_READY : WITH_SOMEBODY));
+  await open('p1', async (path) => (path === '/api/devices/push' ? COHORT_PUSH_READY : WITH_SOMEBODY));
   const at = (minutes: number) => lib.nightHere({ getTimezoneOffset: () => minutes } as Date);
   expect([at(-540), at(0), at(480), at(-330), at(-840)]).toEqual([780, 1320, 360, 990, 480]);
 });
