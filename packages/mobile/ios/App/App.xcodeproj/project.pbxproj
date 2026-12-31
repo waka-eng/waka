@@ -11,6 +11,7 @@
         E10000000000000000000002 /* SharedStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1000000000000000000000C /* SharedStore.swift */; };
         E10000000000000000000003 /* SharedStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1000000000000000000000C /* SharedStore.swift */; };
         E10000000000000000000004 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1000000000000000000000D /* ShareViewController.swift */; };
+        E10000000000000000000030 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = E10000000000000000000031 /* PrivacyInfo.xcprivacy */; };
         E10000000000000000000005 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = E1000000000000000000000E /* Localizable.strings */; };
         E10000000000000000000006 /* ShareToWaka.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = E1000000000000000000000F /* ShareToWaka.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		D36558CF2FA8000000000021 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = D36558CF2FA8000000000022 /* PrivacyInfo.xcprivacy */; };
@@ -33,6 +34,7 @@
 /* Begin PBXFileReference section */
         E1000000000000000000000B /* SharedInPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedInPlugin.swift; sourceTree = "<group>"; };
         E1000000000000000000000C /* SharedStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedStore.swift; sourceTree = "<group>"; };
+        E10000000000000000000031 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
         E1000000000000000000000D /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
         E1000000000000000000000F /* ShareToWaka.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ShareToWaka.appex; sourceTree = BUILT_PRODUCTS_DIR; };
         E10000000000000000000010 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
@@ -81,7 +83,7 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
-        E10000000000000000000016 /* ShareToWaka */ = {isa = PBXGroup; children = (E1000000000000000000000D /* ShareViewController.swift */, E10000000000000000000012 /* Info.plist */, E10000000000000000000013 /* ShareToWaka.entitlements */, E1000000000000000000000E /* Localizable.strings */,); path = ShareToWaka; sourceTree = "<group>"; };
+        E10000000000000000000016 /* ShareToWaka */ = {isa = PBXGroup; children = (E1000000000000000000000D /* ShareViewController.swift */, E10000000000000000000031 /* PrivacyInfo.xcprivacy */, E10000000000000000000012 /* Info.plist */, E10000000000000000000013 /* ShareToWaka.entitlements */, E1000000000000000000000E /* Localizable.strings */,); path = ShareToWaka; sourceTree = "<group>"; };
         B10000000000000000000011 /* FoundationTests */ = {isa = PBXGroup; children = (B10000000000000000000009,); path = FoundationTests; sourceTree = "<group>"; };
 		504EC2FB1FED79650016851F = {
 			isa = PBXGroup;
@@ -206,7 +208,7 @@
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
-        E10000000000000000000020 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (E10000000000000000000005 /* Localizable.strings in Resources */,); runOnlyForDeploymentPostprocessing = 0; };
+        E10000000000000000000020 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (E10000000000000000000005 /* Localizable.strings in Resources */, E10000000000000000000030 /* PrivacyInfo.xcprivacy in Resources */,); runOnlyForDeploymentPostprocessing = 0; };
         B10000000000000000000005 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		504EC3021FED79650016851F /* Resources */ = {
 			isa = PBXResourcesBuildPhase;

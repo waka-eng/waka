@@ -20,6 +20,9 @@ test('the privacy file Apple asks for is in the app and in its build', () => {
   assert.match(read('../ios/App/App/PrivacyInfo.xcprivacy'), /NSPrivacyAccessedAPICategoryFileTimestamp[\s\S]*C617\.1/);
   const project = read('../ios/App/App.xcodeproj/project.pbxproj');
   assert.match(project, /isa = PBXResourcesBuildPhase;[\s\S]*?PrivacyInfo\.xcprivacy in Resources \*\/,/);
+  /* the share menu's part is a bundle of its own, and compiles `SharedStore` too */
+  assert.match(read('../ios/App/ShareToWaka/PrivacyInfo.xcprivacy'), /NSPrivacyAccessedAPICategoryFileTimestamp[\s\S]*C617\.1/);
+  assert.match(project, /E10000000000000000000020 \/\* Resources \*\/[^\n]*PrivacyInfo\.xcprivacy in Resources/);
 });
 test('an iPhone and Android are given the same addresses', () => {
   const android = [...manifest.matchAll(/android:host="\$\{wakaLinkHost\}" android:(path|pathPrefix)="([^"]+)"/g)].map(([, kind, path]) => kind === 'path' ? path : `${path}*`);
