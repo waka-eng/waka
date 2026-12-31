@@ -82,7 +82,8 @@ export const whatTheyAnswered = sql`
         SELECT w.profile_id, w.answered_at, CASE w.verdict WHEN 'true' THEN 'me' WHEN 'partly' THEN 'partly' ELSE 'no' END, 'week'
         FROM week_readings w WHERE w.verdict IS NOT NULL`;
 
-/** What somebody leaves behind by using WAKA: whose, and when. Opening it is not here. */
+/** What somebody leaves behind by using WAKA: whose, and when. Opening it is not here, and neither is what they
+ *  said of an old save of theirs that came back: only the files `brought-back.db.test.ts` names read those answers. */
 export const whatTheyDid = sql`
         SELECT i.profile_id, i.created_at AS at FROM inspirations i
         WHERE i.source = 'app' AND (i.arrived_via IS NULL OR i.arrived_via <> 'import')
@@ -92,8 +93,6 @@ export const whatTheyDid = sql`
         SELECT r.profile_id, r.created_at FROM reflections r WHERE NOT r.skipped AND btrim(coalesce(r.answer, '')) <> ''
         UNION ALL
         SELECT l.profile_id, l.created_at FROM line_reactions l WHERE l.save_id IS NOT NULL
-        UNION ALL
-        SELECT b.profile_id, b.answered_at FROM brought_back b WHERE b.answered_at IS NOT NULL
         UNION ALL
         SELECT answered.profile_id, answered.at FROM (${whatTheyAnswered}
         ) AS answered`;

@@ -111,14 +111,13 @@ describe('weeks', () => {
       async (id) => guess(id, 'affirmed', 1, await saved(id, 30)),
       async (id) => guess(id, 'declined', 1, await saved(id, 30)),
       async (id) => t.sql`UPDATE save_reactions SET question = 'Which?', options = ARRAY['a','b'], answered_at = ${ago(1)} WHERE inspiration_id = ${await saved(id, 30, { line: 'seen' })}`,
-      async (id) => t.sql`INSERT INTO brought_back (profile_id, inspiration_id, kind, answer, shown_at, answered_at) VALUES (${id}, ${await saved(id, 30)}, 'alone', 'still', ${ago(1)}, ${ago(1)})`,
     ];
     for (const way of ways) await way(await person(40));
     // none of these is taking part
     await t.sql`INSERT INTO account_activity_days (account_id, day) SELECT account_id, '2027-01-18' FROM profiles WHERE id = ${old}`;
     await saved(old, 1, { via: 'import' });
     await guess(old, 'pending', 1, save);
-    await t.sql`INSERT INTO brought_back (profile_id, inspiration_id, kind, shown_at) VALUES (${old}, ${memo}, 'alone', ${ago(1)})`;
+    await t.sql`INSERT INTO brought_back (profile_id, inspiration_id, kind, answer, shown_at, answered_at) VALUES (${old}, ${memo}, 'alone', 'still', ${ago(1)}, ${ago(1)})`; // theirs only
     expect((await read()).other.weeks[0]!.took).toBe(ways.length);
   });
 
