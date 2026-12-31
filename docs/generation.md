@@ -2442,7 +2442,8 @@ knows, which nobody has judged, can still be named in a line written about anoth
 a save and a reading can take longer, or fail, so one that spoke of pain in words no list knows was written from and
 shown until its yes came. One not judged for the words it has now is handed to no writer, and each asks again at
 its commit: while a `react_to_save`, `derive_signals` or `enrich_attachment` job of its own is pending or running, and
-after a `derive_signals` that failed, which the daily sweep has read again. That is the guess, the line of another save,
+after a `derive_signals` that failed. The daily sweep has that one read again when nobody read it, for 14 days, or
+when its tries were spent, once; one whose words may have been refused stays out until they are edited. That is the guess, the line of another save,
 the related ones beside an extraction, a reading and its far pairs, a principle, the week, the evening, a pod's step,
 an old question's answer (which waits), a follow-up question, what a chat opens with, a reply, and what comes back at home.
 `writers-of-saves.test.ts` names every file that looks saves up, and a new one fails it. **Their choice is another

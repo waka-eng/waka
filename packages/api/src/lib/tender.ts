@@ -63,8 +63,8 @@ export const JUDGED_SINCE = new Date('2026-12-30T03:00:00Z');
  * NOBODY HAS JUDGED IT FOR THE WORDS IT HAS, AND THAT IS STILL TO COME (2026-12-30). A guess is written fifteen seconds
  * after a save, and a reading can take longer or fail: an earlier one that spoke of pain, in words no list knows, was
  * written from and shown until its yes came. So no writer is handed such a one, and each asks again at its commit:
- * while a reader has it or is waiting to, and after a reading that failed (the daily sweep asks for it again,
- * `unread-sweep.ts`). One whose reading ended with an answer that did not say, and everything from before anybody was
+ * while a reader has it or is waiting to, and after a reading that failed. The daily sweep asks again for one
+ * nobody read, or once when its tries were spent (`unread-sweep.ts`); one whose words may have been refused stays out until they change. One whose reading ended with an answer that did not say, and everything from before anybody was
  * asked, goes by the lists as it did. `writers-of-saves.test.ts` names every place that looks saves up.
  */
 export const beingRead = (as = 'inspirations'): SQL<boolean> => sql<boolean>`(${notTender(as)} AND NOT ${clearOfTender(as)} AND EXISTS (SELECT 1 FROM background_jobs AS reader
