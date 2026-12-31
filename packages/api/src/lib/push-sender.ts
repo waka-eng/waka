@@ -5,11 +5,16 @@
  * Security & operational invariants:
  * - Credentials are read from environment (bound only to the API Lambda via SST
  *   Secrets `ApnsKeyP8` and `FcmServiceAccountJson`).
+ * - A shared module-level singleton (`defaultPushSender`) caches APNs ES256 JWTs
+ *   (45 min TTL, satisfying Apple's 20-min minimum reuse window) and FCM OAuth2
+ *   access tokens across requests on a warm Lambda container.
+ * - All outbound fetches set `redirect: 'error'` so credentials are never
+ *   forwarded across HTTP redirects.
+ * - APNs HTTP/2 sessions handle `GOAWAY`, stream `close`, and synchronous
+ *   `client.request()` failures cleanly, and enforce a bounded overall batch
+ *   deadline so the API Lambda can record delivery counts before its 60s timeout.
  * - Neither raw device tokens, notification contents, nor private keys are ever
  *   written to logs (`log-content-gate.test.ts`).
- * - Provider responses indicating an expired/uninstalled token (`410 Unregistered`,
- *   `BadDeviceToken`, `DeviceTokenNotForTopic`, FCM `UNREGISTERED`) return
- *   `"dead"` so the caller prunes stale rows from `push_devices`.
  */
 import crypto from 'node:crypto';
 import http2 from 'node:http2';
@@ -48,9 +53,14 @@ export interface PushDeliveryStatus {
   };
 }
 
+export interface PushSendOptions {
+  /** Overall batch deadline in ms so callers finish before Lambda's 60s timeout. */
+  deadlineMs?: number;
+}
+
 export interface PushSender {
   status(): PushDeliveryStatus;
-  sendBatch(messages: readonly PushMessage[]): Promise<PushBatchItemResult[]>;
+  sendBatch(messages: readonly PushMessage[], options?: PushSendOptions): Promise<PushBatchItemResult[]>;
 }
 
 export interface ApnsConfig {
@@ -73,6 +83,7 @@ const DEFAULT_FCM_TOKEN_URI = 'https://oauth2.googleapis.com/token';
 const APNS_JWT_TTL_MS = 45 * 60 * 1000; // Apple allows 60m; refresh at 45m.
 const APNS_REQUEST_TIMEOUT_MS = 10_000;
 const FCM_REQUEST_TIMEOUT_MS = 10_000;
+const DEFAULT_BATCH_DEADLINE_MS = 45_000;
 const BATCH_CONCURRENCY = 16;
 
 const APNS_DEAD_REASONS = new Set([
@@ -337,25 +348,40 @@ function sendOneApnsRequest(
       resolve({ token: message.token, platform: 'ios', outcome, ...(reason ? { reason } : {}) });
     };
 
+    if (timeoutMs <= 0) {
+      finish('failed', 'batch_deadline');
+      return;
+    }
+
     if (client.closed || client.destroyed) {
       finish('failed', 'session_closed');
       return;
     }
 
+    let req: http2.ClientHttp2Stream;
+    try {
+      req = client.request({
+        ':method': 'POST',
+        ':path': `/3/device/${encodeURIComponent(message.token)}`,
+        authorization: `bearer ${jwt}`,
+        'apns-topic': config.bundleId,
+        'apns-push-type': 'alert',
+        'apns-priority': '10',
+        'content-type': 'application/json',
+      });
+    } catch {
+      finish('failed', 'session_unavailable');
+      return;
+    }
+
     let status = 0;
     const chunks: Buffer[] = [];
-    const req = client.request({
-      ':method': 'POST',
-      ':path': `/3/device/${encodeURIComponent(message.token)}`,
-      authorization: `bearer ${jwt}`,
-      'apns-topic': config.bundleId,
-      'apns-push-type': 'alert',
-      'apns-priority': '10',
-      'content-type': 'application/json',
-    });
-
     req.setTimeout(timeoutMs, () => {
-      req.close(http2.constants.NGHTTP2_CANCEL);
+      try {
+        req.close(http2.constants.NGHTTP2_CANCEL);
+      } catch {
+        // Ignore stream close errors on timeout.
+      }
       finish('failed', 'timeout');
     });
     req.on('response', (headers) => {
@@ -374,8 +400,33 @@ function sendOneApnsRequest(
     req.on('error', () => {
       finish('failed', 'stream_error');
     });
-    req.end(buildApnsPayload(message));
+    req.on('close', () => {
+      finish('failed', 'stream_closed');
+    });
+    try {
+      req.end(buildApnsPayload(message));
+    } catch {
+      finish('failed', 'stream_write_error');
+    }
   });
+}
+
+function closeHttp2Gracefully(session: http2.ClientHttp2Session): void {
+  try {
+    session.close();
+  } catch {
+    // Ignore close errors.
+  }
+  const timer = setTimeout(() => {
+    if (!session.destroyed) {
+      try {
+        session.destroy();
+      } catch {
+        // Ignore destroy errors.
+      }
+    }
+  }, 1000);
+  timer.unref?.();
 }
 
 export interface LivePushSenderDeps {
@@ -408,18 +459,20 @@ export function createLivePushSender(deps: LivePushSenderDeps = {}): PushSender 
     return jwt;
   }
 
-  async function getFcmAccessToken(config: FcmConfig): Promise<string | null> {
+  async function getFcmAccessToken(config: FcmConfig, remainingMs: number): Promise<string | null> {
     const fingerprint = `${config.projectId}:${config.clientEmail}:${crypto.createHash('sha256').update(config.privateKey).digest('hex').slice(0, 12)}`;
     const nowMs = now();
     if (cachedFcmToken && cachedFcmToken.fingerprint === fingerprint && cachedFcmToken.expiresAt > nowMs) {
       return cachedFcmToken.accessToken;
     }
+    if (remainingMs <= 0) return null;
     const assertion = signFcmOAuthAssertion(config, nowMs);
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), FCM_REQUEST_TIMEOUT_MS);
+    const timer = setTimeout(() => controller.abort(), Math.min(FCM_REQUEST_TIMEOUT_MS, remainingMs));
     try {
       const response = await fetchImpl(config.tokenUri, {
         method: 'POST',
+        redirect: 'error',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams({
           grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
@@ -444,27 +497,69 @@ export function createLivePushSender(deps: LivePushSenderDeps = {}): PushSender 
     }
   }
 
-  async function sendApnsBatch(config: ApnsConfig, messages: readonly PushMessage[]): Promise<PushBatchItemResult[]> {
+  async function sendApnsBatch(
+    config: ApnsConfig,
+    messages: readonly PushMessage[],
+    deadlineAt: number,
+  ): Promise<PushBatchItemResult[]> {
     const jwt = getApnsJwt(config);
     if (deps.apnsBatchExecutor) {
       return deps.apnsBatchExecutor(config, jwt, messages);
     }
     const authority = config.sandbox ? 'https://api.sandbox.push.apple.com' : 'https://api.push.apple.com';
-    const client = http2.connect(authority);
-    client.on('error', () => {
-      // Handled per-stream and on close.
-    });
+    const openedSessions: http2.ClientHttp2Session[] = [];
+    const openSession = (): { session: http2.ClientHttp2Session; isDraining: () => boolean } => {
+      let draining = false;
+      const session = http2.connect(authority);
+      session.on('error', () => {
+        draining = true;
+      });
+      session.on('goaway', () => {
+        draining = true;
+      });
+      session.on('close', () => {
+        draining = true;
+      });
+      openedSessions.push(session);
+      return { session, isDraining: () => draining || session.closed || session.destroyed };
+    };
+
+    let active = openSession();
+    const currentSession = () => {
+      if (active.isDraining()) active = openSession();
+      return active.session;
+    };
+
     try {
-      return await runBounded(messages, BATCH_CONCURRENCY, (message) =>
-        sendOneApnsRequest(client, config, jwt, message, APNS_REQUEST_TIMEOUT_MS),
-      );
+      return await runBounded(messages, BATCH_CONCURRENCY, (message) => {
+        const remaining = deadlineAt - now();
+        if (remaining <= 0) {
+          return Promise.resolve({
+            token: message.token,
+            platform: 'ios' as const,
+            outcome: 'failed' as const,
+            reason: 'batch_deadline',
+          });
+        }
+        return sendOneApnsRequest(
+          currentSession(),
+          config,
+          jwt,
+          message,
+          Math.min(APNS_REQUEST_TIMEOUT_MS, remaining),
+        );
+      });
     } finally {
-      client.close();
+      for (const session of openedSessions) closeHttp2Gracefully(session);
     }
   }
 
-  async function sendFcmBatch(config: FcmConfig, messages: readonly PushMessage[]): Promise<PushBatchItemResult[]> {
-    const accessToken = await getFcmAccessToken(config);
+  async function sendFcmBatch(
+    config: FcmConfig,
+    messages: readonly PushMessage[],
+    deadlineAt: number,
+  ): Promise<PushBatchItemResult[]> {
+    const accessToken = await getFcmAccessToken(config, deadlineAt - now());
     if (!accessToken) {
       return messages.map((message) => ({
         token: message.token,
@@ -475,11 +570,21 @@ export function createLivePushSender(deps: LivePushSenderDeps = {}): PushSender 
     }
     const endpoint = `https://fcm.googleapis.com/v1/projects/${encodeURIComponent(config.projectId)}/messages:send`;
     return runBounded(messages, BATCH_CONCURRENCY, async (message) => {
+      const remaining = deadlineAt - now();
+      if (remaining <= 0) {
+        return {
+          token: message.token,
+          platform: 'android' as const,
+          outcome: 'failed' as const,
+          reason: 'batch_deadline',
+        };
+      }
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), FCM_REQUEST_TIMEOUT_MS);
+      const timer = setTimeout(() => controller.abort(), Math.min(FCM_REQUEST_TIMEOUT_MS, remaining));
       try {
         const response = await fetchImpl(endpoint, {
           method: 'POST',
+          redirect: 'error',
           headers: {
             Authorization: `Bearer ${accessToken}`,
             'Content-Type': 'application/json',
@@ -512,18 +617,19 @@ export function createLivePushSender(deps: LivePushSenderDeps = {}): PushSender 
     status() {
       return readPushDeliveryStatus(getEnv());
     },
-    async sendBatch(messages) {
+    async sendBatch(messages, options = {}) {
       if (!messages.length) return [];
       const env = getEnv();
       const apns = parseApnsConfig(env);
       const fcm = parseFcmConfig(env);
+      const deadlineAt = now() + (options.deadlineMs ?? DEFAULT_BATCH_DEADLINE_MS);
       const iosMessages = messages.filter((m) => m.platform === 'ios');
       const androidMessages = messages.filter((m) => m.platform === 'android');
 
       const [iosResults, androidResults] = await Promise.all([
         iosMessages.length
           ? apns
-            ? sendApnsBatch(apns, iosMessages)
+            ? sendApnsBatch(apns, iosMessages, deadlineAt)
             : Promise.resolve(
                 iosMessages.map((m) => ({
                   token: m.token,
@@ -535,7 +641,7 @@ export function createLivePushSender(deps: LivePushSenderDeps = {}): PushSender 
           : Promise.resolve([]),
         androidMessages.length
           ? fcm
-            ? sendFcmBatch(fcm, androidMessages)
+            ? sendFcmBatch(fcm, androidMessages, deadlineAt)
             : Promise.resolve(
                 androidMessages.map((m) => ({
                   token: m.token,
@@ -551,3 +657,6 @@ export function createLivePushSender(deps: LivePushSenderDeps = {}): PushSender 
     },
   };
 }
+
+/** Module-level singleton preserving APNs JWT & FCM OAuth token caches across warm Lambda invocations. */
+export const defaultPushSender: PushSender = createLivePushSender();
