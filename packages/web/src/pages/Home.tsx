@@ -1623,6 +1623,8 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const calmPassed = useVisitRef<number | null>(homeVisit, 'calm passed', () => null), [, setCalmPassed] = useState(0);
   const calmNow = opensCalm && !saysHere && calmPassed.current !== savesMade.current;
   const stillDays = saysHere || stillHeld || calmNow;
+  /* A picture is of home as it stands: heard while one is made, it is put away. */
+  useEffect(() => { if (stillDays) setPicturing(false); }, [stillDays]);
   /* A question or a suggestion is never the first thing it says (`lib/home-lines`). */
   /* WHAT WAS TAKEN BACK ON ANOTHER DEVICE GOES FROM THIS ONE (2026-12-30). A newer reading that merely lacks a
      line says nothing of it. The line's own reading does: read again, it leaves out what they said no to, what
@@ -9905,8 +9907,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
      from it comes back to it. */
   const inOrder = (saves: GroundSaveCard[]) => [...saves].sort((a, b) => Date.parse(a.savedAt ?? '') - Date.parse(b.savedAt ?? '') || 0);
   const backHomeTo = (then: () => void) => () => { closePage(); then(); };
-  /** Home as a picture, from the page of what it says. */
-  const sendHome = backHomeTo(() => setPicturing(true));
+  /** Home as a picture, from the page of what it says. None while home says none of it (`stillDays`): it would show whoever
+      it is sent to that WAKA only says it is here. */
+  const sendHome = stillDays ? undefined : backHomeTo(() => setPicturing(true));
   const goOn = (chat: string) => ({ label: say('worldKeepTalking'), run: () => { chatSwap.current = false; openTalk(chat); } });
   /** The page's one question: the first of theirs that is not the line said
       again (`askBeyond`), else the plain offer, which says nothing for them: they
@@ -11394,11 +11397,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
                                 rows asking the person something on one page;
                                 this row asks nothing. It is home, taken as a
                                 picture, with the line in WAKA's bubble. */}
-                            {storageScope && !offline ? (
+                            {storageScope && !offline && sendHome ? (
                               <button
                                 type="button"
                                 className="jar-board-act"
-                                onClick={backHomeTo(() => setPicturing(true))}
+                                onClick={sendHome}
                               >
                                 {say("worldShare")}
                               </button>

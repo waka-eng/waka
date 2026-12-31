@@ -162,3 +162,8 @@ describe.each([['a thought', { phase: 'ready', outcome: null, link: null, though
 it('on an ordinary day the thought comes, as ever', async () => {
   STATE.tender = false; STATE.said = { phase: 'ready', outcome: null, link: null, thought: THOUGHT, ask: null }; await open(); await save('A chair by the window.'); await settle(40); expect(words()).toContain(THOUGHT);
 });
+/* A picture of home taken then showed whoever it was sent to that WAKA only says it is here. */
+it.each([['danger was said', DANGER, 0], ['it was hard', HARD, 0], ['an ordinary day', NO, 1]] as const)('the page of a line shares a picture of home only while home says it: %s', async (_, answer, shares) => {
+  STATE.answer = NO; await open(); const share = () => document.querySelectorAll('.waka-over--line .waka-line-share'); await press(all('.jar-char-bubble-door')[0]!); expect(share(), 'the page').toHaveLength(1);
+  STATE.answer = answer; await act(async () => { wordsChanged(); }); await settle(4); expect(document.querySelector('.waka-over--line')).not.toBeNull(); expect(share()).toHaveLength(shares);
+});
