@@ -3,8 +3,12 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { fetchTopOfMind, updateTopOfMindEntry, type ApiTopOfMindEntry } from '../lib/api/top-of-mind';
 import { useOptionalAuth } from '../lib/auth-context';
+import { orStalled } from '../lib/or-stalled';
 import { t, type SupportedLocale } from '../lib/locales';
-import { keepTyped, readTyped } from '../lib/typed-answers';
+import { keepTyped, lineKey, readTyped, wordsDidNotGo, wordsSeen, wordsWent } from '../lib/typed-answers';
+
+/** What a line says now: their own words where they put it right. */
+const says = (line: ApiTopOfMindEntry) => line.closer?.trim() || line.body;
 
 export interface ReadingDetailActions {
   profileId: string;
@@ -25,16 +29,16 @@ export default function ReadingDetails({ text, locale, actions, foot, onClose, o
 }) {
   const [entry, setEntry] = useState<ApiTopOfMindEntry | null>(null);
   const [loading, setLoading] = useState(true), [failed, setFailed] = useState(false), [notSaved, setNotSaved] = useState(false), [retry, setRetry] = useState(0);
-  const [words, setWords] = useState(text);
   const accountId = useOptionalAuth()?.account?.id, scope = accountId ? { accountId, profileId: actions.profileId } : null;
-  const about = entry ? `reword:${entry.id}` : null;
-  const type = (next: string) => { setWords(next); setNotSaved(false); if (about) keepTyped(scope, about, next !== text ? { text: next } : null); };
-  /* A phone closing the app takes nothing off the page first, so what is put
-     away here (saved, cancelled, let go) goes and what was cut off stays. */
-  useEffect(() => { if (!about || !scope) return; const left = readTyped(scope, about); if (left) setWords(left.text);
-    return () => keepTyped(scope, about, null); }, [about, scope?.accountId, scope?.profileId]); // eslint-disable-line react-hooks/exhaustive-deps
+  /* What they typed is here until the server has it or they put it away; leaving the page is neither (2026-12-31). */
+  const about = `reword:${lineKey(text)}`;
+  const [words, setWords] = useState(() => readTyped(scope, about)?.text ?? text), written = useRef(words); written.current = words;
+  const type = (next: string) => { setWords(next); setNotSaved(false); keepTyped(scope, about, next !== text ? { text: next } : null); };
+  /* Said on the bar no more: they are in front of them. */
+  useEffect(() => wordsSeen(scope, about), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const letGo = () => { keepTyped(scope, about, null); onClose(); };
   const [busy, setBusy] = useState(false), [asks, setAsks] = useState(false);
-  const leave = () => { if (busy) return; if (words !== text) setAsks(true); else onClose(); };
+  const leave = () => { if (busy) return; if (!entry && !loading) onClose(); else if (words !== text) setAsks(true); else letGo(); };
   const field = useRef<HTMLTextAreaElement>(null);
   /* Written at the end of the sentence, not before it. */
   useEffect(() => { const at = field.current; if (at) { at.focus({ preventScroll: true }); at.setSelectionRange(at.value.length, at.value.length); } }, []);
@@ -44,7 +48,7 @@ export default function ReadingDetails({ text, locale, actions, foot, onClose, o
     const abort = new AbortController(); setLoading(true); setFailed(false);
     fetchTopOfMind({ profile: actions.profileId }, abort.signal).then(next => {
       if (abort.signal.aborted) return;
-      setEntry(next?.entries.find(item => !item.dismissed && (item.closer?.trim() || item.body) === text) ?? null);
+      setEntry(next?.entries.find(item => !item.dismissed && says(item) === text) ?? null);
     }).catch(() => { if (!abort.signal.aborted) setFailed(true); })
       .finally(() => { if (!abort.signal.aborted) setLoading(false); });
     return () => abort.abort();
@@ -54,16 +58,22 @@ export default function ReadingDetails({ text, locale, actions, foot, onClose, o
      already asks for (Law 11: a page gets one ask). */
   const write = async () => {
     if (!entry || busy || !words.trim()) return;
-    setBusy(true); setNotSaved(false); const finish = actions.onMutation?.();
+    const sent = words.trim(), finish = actions.onMutation?.();
+    const stands = () => { wordsWent(scope, about, sent); if (alive.current) { setBusy(false); onSaved?.(sent); } actions.onUpdated(); if (alive.current) onClose(); };
+    setBusy(true); setNotSaved(false);
     try {
-      await updateTopOfMindEntry(entry.id, { body: words.trim() }, { profile: actions.profileId });
+      await orStalled(updateTopOfMindEntry(entry.id, { body: sent }, { profile: actions.profileId }));
+      finish?.(); stands();
+    } catch {
       finish?.();
-      if (!alive.current) return;
-      onSaved?.(words.trim());
-      actions.onUpdated();
-      onClose();
-    } catch { if (alive.current) setNotSaved(true); }
-    finally { finish?.(); if (alive.current) setBusy(false); }
+      if (alive.current) { setNotSaved(true); setBusy(false); }
+      /* The answer can be lost and not the words, and another device can have put it right since: the line is read
+         again before anything is said of it. */
+      const now = await orStalled(fetchTopOfMind({ profile: actions.profileId })).catch(() => null);
+      const there = now?.entries.filter(item => !item.dismissed).map(says);
+      if (there?.includes(sent) && (!alive.current || written.current.trim() === sent)) stands();
+      else if (!alive.current) { if (there && !there.includes(text)) { wordsWent(scope, about, sent); actions.onUpdated(); } else wordsDidNotGo(scope, about, sent); }
+    }
   };
   const lost = !loading && !entry;
   const acts = <>
@@ -73,7 +83,7 @@ export default function ReadingDetails({ text, locale, actions, foot, onClose, o
     {asks ? <button type="button" className="waka-line-ask" autoFocus onClick={() => { setAsks(false); field.current?.focus(); }}>{t(locale, 'worldReadingKeepEditing')}</button>
       : lost ? failed ? <button type="button" className="waka-line-ask" onClick={() => setRetry(n => n + 1)}>{t(locale, 'worldRetry')}</button> : null
       : <button type="button" className="waka-line-ask" disabled={busy || !entry || !words.trim()} onClick={() => void write()}>{t(locale, 'worldSave')}</button>}
-    <button type="button" className="waka-line-aside" disabled={busy} onClick={asks ? onClose : leave}>{t(locale, asks ? 'worldReadingDiscard' : 'worldCancel')}</button>
+    <button type="button" className="waka-line-aside" disabled={busy} onClick={asks ? letGo : leave}>{t(locale, asks ? 'worldReadingDiscard' : 'worldCancel')}</button>
   </>;
   /* The sentence as it is typed is what the bubble is as tall as; the field lies on it. */
   return <>

@@ -9,7 +9,7 @@
  * patterns, the pair, what is said of a save, introductions, the guess, whether a save arrived),
  * `lib/api/principles`, `lib/season-film`, `lib/last-night`, `lib/notices` and
  * `useBroadcastFeed` of `lib/use-together-door`. `lib/api/top-of-mind` records the one
- * request a face makes. `lib/auth-context` is a signed-in owner, through
+ * request a face makes and answers a line rewritten; `lib/api/people` has nobody to show. `lib/auth-context` is a signed-in owner, through
  * `helpers/render-home`, and `helpers/canvas-stub` stands in for drawing. Home, its dots
  * and what holds them are the shipped ones.
  * `helpers/under-waka` replaces nothing: it finds what can be pressed under WAKA.
@@ -20,7 +20,7 @@ import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { apiMockFrom, closeOverlay, dataMockFrom, mountWorld, pressHomeBar, VIEWER_ID, type MountedWorld } from './helpers/render-home';
 import { keptOrder } from '../src/lib/stay-on-line';
 import { wayOn } from './helpers/under-waka';
-import { keepTyped } from '../src/lib/typed-answers';
+import { keepTyped, wordsDidNotGo } from '../src/lib/typed-answers';
 import { forgetStill, heardStill } from '../src/lib/still-days';
 import { reactToLine } from '../src/lib/api/top-of-mind';
 import { ApiError } from '../src/lib/api/http';
@@ -30,7 +30,7 @@ import { useAuthoredSave } from '../src/lib/use-authored-save';
 import { invalidateSourceRequest } from '../src/lib/inspiration-snapshots';
 
 const FACTS = vi.hoisted(() => ({ inspirations: Array.from({ length: 5 }, (_, i) => ({ id: `kept-${i}`, text: `Something ${i}`, daysAgo: i + 1 })) }));
-const HAS = vi.hoisted(() => ({ guess: null as unknown, answered: Promise.resolve() as Promise<unknown>, verdict: null as Promise<unknown> | null, standIns: null as null | Record<string, unknown>, stands: [] as Array<string | undefined>, before: {} as Record<string, unknown[]>, asked: [] as string[], newest: 0, down: false, delay: 0, deleted: [] as string[], sent: Promise.resolve(null) as Promise<unknown>, version: 1, changed: false, rows: [] as unknown[], claims: [] as unknown[], principles: [] as unknown[], pair: null as unknown, late: null as unknown, says: { phase: 'none' } as unknown, intro: null as unknown,
+const HAS = vi.hoisted(() => ({ reworded: Promise.resolve({}) as Promise<unknown>, guess: null as unknown, answered: Promise.resolve() as Promise<unknown>, verdict: null as Promise<unknown> | null, standIns: null as null | Record<string, unknown>, stands: [] as Array<string | undefined>, before: {} as Record<string, unknown[]>, asked: [] as string[], newest: 0, down: false, delay: 0, deleted: [] as string[], sent: Promise.resolve(null) as Promise<unknown>, version: 1, changed: false, rows: [] as unknown[], claims: [] as unknown[], principles: [] as unknown[], pair: null as unknown, late: null as unknown, says: { phase: 'none' } as unknown, intro: null as unknown,
   film: false, night: null as unknown, notices: false, shared: [] as unknown[] }));
 const reading = vi.hoisted(() => () => ({ id: `r${HAS.version}`, version: HAS.version, reason: 'initial', createdMs: Date.now(), supportChanged: HAS.changed, entries: HAS.rows }));
 vi.mock('../src/lib/data', async original => ({ ...await original<typeof import('../src/lib/data')>(), ...dataMockFrom(FACTS),
@@ -45,7 +45,9 @@ vi.mock('../src/lib/api', async original => ({ ...await original<typeof import('
   fetchPairToFind: async () => HAS.pair, fetchIntroductions: async () => HAS.intro, fetchUnsaidReaction: async () => HAS.late, fetchSaveReaction: async () => HAS.says, markReactionSaid: async () => undefined }));
 vi.mock('../src/lib/api/principles', async original => ({ ...await original<typeof import('../src/lib/api/principles')>(),
   fetchPrincipleRead: async () => ({ principles: HAS.principles, status: { phase: 'ready', eligible: false } }) }));
-vi.mock('../src/lib/api/top-of-mind', async original => ({ ...await original<typeof import('../src/lib/api/top-of-mind')>(), reactToLine: vi.fn(async () => { throw Object.assign(new Error('gone'), { status: 404 }); }), reportReactionDay: async () => undefined, reportLineMet: async () => undefined, fetchPastThoughts: async () => ({ thoughts: [], next: null }) }));
+vi.mock('../src/lib/api/top-of-mind', async original => ({ ...await original<typeof import('../src/lib/api/top-of-mind')>(), reactToLine: vi.fn(async () => { throw Object.assign(new Error('gone'), { status: 404 }); }), reportReactionDay: async () => undefined, reportLineMet: async () => undefined, fetchPastThoughts: async () => ({ thoughts: [], next: null }),
+  fetchTopOfMind: async () => reading(), updateTopOfMindEntry: () => HAS.reworded }));
+vi.mock('../src/lib/api/people', async original => ({ ...await original<typeof import('../src/lib/api/people')>(), fetchPeople: async () => ({ chats: [], found: [], thoughts: [] }) }));
 vi.mock('../src/lib/season-film', async original => ({ ...await original<typeof import('../src/lib/season-film')>(), useSeasonFilmOffer: () => ({ offered: HAS.film, answered: () => undefined }) }));
 vi.mock('../src/lib/last-night', async original => ({ ...await original<typeof import('../src/lib/last-night')>(), useLastNight: () => HAS.night }));
 vi.mock('../src/lib/notices', async original => ({ ...await original<typeof import('../src/lib/notices')>(), useNoticesOffer: () => HAS.notices }));
@@ -429,6 +431,29 @@ describe('and not by a late answer to what they did before', () => {
     const notice = button(en.worldConversationNotSent); expect(notice, 'it failed in silence').toBeTruthy(); await act(async () => notice.click()); await settle(4);
     expect(says().words).toContain(GUESS); expect(field()?.value).toBe('I leave when I am full.');
     HAS.answered = Promise.resolve(); await send(); await settle(4); expect(says().words).toContain('I leave when I am full.');
+  });
+  /** A page's own code may still be on its way. */
+  const until = async (there: () => unknown) => { for (let turn = 0; turn < 40 && !there(); turn += 1) { await vi.importActual('../src/lib/typed-since'); await settle(1); } };
+  /* WORDS OUTLIVE THE PRESS (2026-12-31): Edit, Save, home, and only then the server refuses. */
+  it.each(['the line itself', 'another'])('a line rewritten that did not go, left and with %s read: it stays, the bar says so, and one press opens the field with the words', async which => {
+    const pageField = () => document.querySelector<HTMLTextAreaElement>('.waka-line-page textarea, .waka-over--line textarea'), inMenu = (words: string) => [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(one => one.textContent === words)!;
+    await mount(); await settle(12); await act(async () => wayOn(world.container)!.click()); await settle(4);
+    await act(async () => document.querySelector<HTMLButtonElement>('.waka-line-more > button')!.click()); await settle(4); await act(async () => inMenu(en.worldEditWording).click()); await until(pageField);
+    await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(pageField(), 'I am after quiet, not small.'); pageField()!.dispatchEvent(new Event('input', { bubbles: true })); });
+    let fails!: (reason: Error) => void; HAS.reworded = new Promise((_, no) => { fails = no; });
+    await act(async () => [...document.querySelectorAll<HTMLButtonElement>('.waka-over--line button')].find(one => one.textContent === en.worldSave)!.click()); await settle(2);
+    await closeOverlay(world.container); await settle(6); expect(pageField(), 'still on its page').toBeNull();
+    if (which === 'another') await press(1); const was = says(); expect(button(en.worldConversationNotSent)).toBeUndefined();
+    await act(async () => fails(new Error('500'))); expect(await seenIn(12)).toEqual([was.words]);
+    const notice = button(en.worldConversationNotSent); expect(notice, 'it failed in silence').toBeTruthy(); await act(async () => notice.click()); await until(pageField);
+    expect(pageField()?.value).toBe('I am after quiet, not small.'); expect(button(en.worldConversationNotSent)).toBeUndefined();
+  });
+  it.each([['heard:kept-2:a:x', '.waka-note-open, .jar-inspiration-composer, .waka-over'], ['people:c1', '[data-people-talk]'], ['peopleStart', '[data-people-start]'], ['peopleLine:x', '.waka-people, .waka-account']])('%s did not go: a press on the bar leads to where it was typed', async (about, there) => {
+    const ME = { accountId: 'owner', profileId: VIEWER_ID }; HAS.intro = { offerConsent: false, consent: { enabled: true, answered: true }, introduction: null, people: { offer: false, found: null } };
+    await mount(); await settle(12); const was = says(); expect(document.querySelector(there)).toBeNull();
+    keepTyped(ME, about, { text: 'My own words' }); await settle(2); expect(button(en.worldConversationNotSent), 'said of words only half typed').toBeUndefined();
+    await act(async () => wordsDidNotGo(ME, about, 'My own words')); await settle(4); expect(says()).toEqual(was);
+    await act(async () => button(en.worldConversationNotSent).click()); await until(() => document.querySelector(there)); expect(document.querySelector(there)).not.toBeNull();
   });
   it('words half typed under a guess are not lost to a reading that comes', async () => {
     await corrects(); await write('I leave when'); const was = says(); HAS.rows = [row('n', NEW, 0)]; await everythingLooksAgain(); await settle(10);

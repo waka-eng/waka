@@ -8,20 +8,30 @@
  *
  * A recording with no words to show says nothing here; it still plays.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { ApiError } from '../lib/api/http';
 import { correctAttachmentTranscript, fetchAttachmentTranscript, type ApiAttachmentTranscript } from '../lib/api';
 import type { SupportedLocale } from '../lib/locales';
 import type { FixOutcome } from '../lib/use-image-words';
+import { orStalled } from '../lib/or-stalled';
+import { keepTyped, leftUnanswered, lineKey, onlyTyped, readTyped, wordsWent } from '../lib/typed-answers';
+import { useTyper } from '../lib/use-typer';
 import { ReadWordsQuote } from './ImageWords';
+
+/** What their words put over a recording's are kept under: these words of this recording, of this inspiration. */
+export const heardAbout = (row: ApiAttachmentTranscript) => `heard:${row.inspirationId}:${row.attachmentId}:${lineKey(row.effectiveText ?? '')}`;
+/** Words put over some that say something else now answer nothing. */
+export const onlyHeard = (scope: Parameters<typeof onlyTyped>[0], row: ApiAttachmentTranscript) => onlyTyped(scope, `heard:${row.inspirationId}:${row.attachmentId}:`, heardAbout(row));
 
 const AGAIN_MS = 3000, MOST_ASKS = 20;
 
 export function HeardWords({ id, locale, alone }: { id: string; locale: SupportedLocale;
   /** The recording is all of it: its words are the page's words. */
   alone: boolean }): JSX.Element | null {
-  const [row, setRow] = useState<ApiAttachmentTranscript | null>(null);
+  const [row, setRow] = useState<ApiAttachmentTranscript | null>(null), scope = useTyper(), alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  useEffect(() => { if (row?.status === 'ready') onlyHeard(scope, row); }, [row, scope]);
   useEffect(() => {
     const control = new AbortController(); let timer = 0, asks = 0;
     const ask = () => void fetchAttachmentTranscript(id, control.signal).then(value => {
@@ -35,13 +45,20 @@ export function HeardWords({ id, locale, alone }: { id: string; locale: Supporte
   if (!row) return null;
   if (row.status === 'pending') return <ReadWordsQuote words={{ status: 'reading' }} locale={locale} disabled={false} />;
   if (!row.effectiveText?.trim()) return null;
+  const about = heardAbout(row), said = row.effectiveText;
   const fix = async (correction: string): Promise<FixOutcome> => {
-    try { setRow(await correctAttachmentTranscript(id, { revision: row.revision, correction })); return 'saved'; }
+    try { const now = await orStalled(correctAttachmentTranscript(id, { revision: row.revision, correction })); wordsWent(scope, about, correction); setRow(now); return 'saved'; }
     catch (error) {
+      if (!alive.current) { void leftUnanswered(scope, about, correction, async () => (await fetchAttachmentTranscript(id)).effectiveText !== row.effectiveText); return 'failed'; }
       if (!(error instanceof ApiError && error.status === 409)) return 'failed';
-      try { setRow(await fetchAttachmentTranscript(id)); } catch { /* the older words stay */ }
+      try {
+        const now = await fetchAttachmentTranscript(id), landed = now.effectiveText?.trim() === correction;
+        /* Put over what it says now, which is what is under the field from here on. */
+        if (!landed) keepTyped(scope, heardAbout(now), { text: correction });
+        setRow(now); if (landed) return 'saved';
+      } catch { /* the older words stay */ }
       return 'changed';
     }
   };
-  return <ReadWordsQuote startsOpen={alone} words={{ status: 'ready', text: row.effectiveText }} locale={locale} onFix={row.canEdit ? fix : undefined} disabled={false} />;
+  return <ReadWordsQuote startsOpen={alone} words={{ status: 'ready', text: said }} left={() => readTyped(scope, about)} onWords={next => keepTyped(scope, about, next.trim() === said.trim() ? null : { text: next })} locale={locale} onFix={row.canEdit ? fix : undefined} disabled={false} />;
 }

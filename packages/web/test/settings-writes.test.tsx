@@ -187,3 +187,24 @@ it("a language still in the line behind a name goes as the one who chose it", as
   names[0]!.resolve("Alicia"); await flush();
   expect(locales[0]!.args).toEqual(["ko-KR", "alice"]);
 });
+
+/* CLOSED TOO SOON (2026-12-31). The name typed last was forgotten with the page. */
+const ON_DEVICE = { accountId: "a", profileId: "alice" };
+const again = async (accountName: string) => { await act(async () => root.unmount()); names = []; input = { ...input, accountName }; root = createRoot(host); await render(); };
+it.each(["before it is sent", "before it is answered"])("a name typed and the app closed %s is in the field when it is next open, and goes", async (when) => {
+  localStorage.clear(); input = { ...input, scope: ON_DEVICE }; await render();
+  if (when.includes("sent")) await act(async () => hook.onName("Alicia")); else await type("Alicia");
+  await again("Alice"); await flush(); expect(hook.name).toBe("Alicia"); expect(names[0]?.args[0]).toBe("Alicia");
+  await act(async () => names[0]!.resolve("Alicia")); await flush(); await again("Alicia"); await flush(); expect(names).toEqual([]);
+});
+it("it had arrived, or was named elsewhere since: nothing goes", async () => {
+  for (const now of ["Alicia", "Ali"]) {
+    localStorage.clear(); await again("Alice"); input = { ...input, scope: ON_DEVICE }; await render(); await type("Alicia");
+    await again(now); await flush(); expect(names).toEqual([]); expect(hook.name).toBe(now);
+    await again("Alice"); await flush(); expect(names, "an old name came back").toEqual([]);
+  }
+});
+it("somebody else on this device is not given it", async () => {
+  localStorage.clear(); input = { ...input, scope: ON_DEVICE }; await render(); await type("Alicia");
+  input = { ...input, owner: "bora", scope: { accountId: "b", profileId: "bora" } }; await again("Alice"); await flush(); expect(names).toEqual([]);
+});

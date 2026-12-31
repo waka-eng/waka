@@ -104,11 +104,13 @@ const BESIDE = '(min-width: 900px), (min-width: 600px) and (max-height: 500px)';
 /** The letters of one there is room for, by how many stand here: fewer of them, more of each. */
 const CUT = [0, 260, 150, 90];
 
-export function LinePage({ content, arrives, from, locale, asking, gesture = null, onOpen, onBack }: {
+export function LinePage({ content, arrives, writes, from, locale, asking, gesture = null, onOpen, onBack }: {
   /** Null while the line it names is still being read. */
   content: LineContent | null;
   /** Opened just now, not come back to: what it came from comes once. */
   arrives?: boolean;
+  /** Opened from the bar, by what did not go: with its words in the field. */
+  writes?: boolean;
   /** Where home's bubble stood when it was pressed: it comes along from there. */
   from?: DOMRect | null;
   locale: SupportedLocale; asking?: boolean; onOpen: (id: string) => void; onBack: () => void;
@@ -116,7 +118,7 @@ export function LinePage({ content, arrives, from, locale, asking, gesture = nul
   gesture?: string | null;
 }): JSX.Element {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
-  const [editing, setEditing] = useState<{ id: string; text: string; details: ReadingDetailActions } | null>(null), [foot, setFoot] = useState<HTMLDivElement | null>(null);
+  const [editing, setEditing] = useState<{ id: string; text: string; details: ReadingDetailActions } | null>(() => writes && content?.edit ? { id: content.id, text: content.line, details: content.edit } : null), [foot, setFoot] = useState<HTMLDivElement | null>(null);
   /* Their words stand from the press on; the reading is read again behind them. */
   const [put, setPut] = useState<{ id: string; was: string; words: string } | null>(null);
   const [once] = useState(arrives), [start] = useState(from);

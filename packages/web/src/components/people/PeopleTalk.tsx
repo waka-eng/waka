@@ -19,7 +19,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { createPortal } from "react-dom";
 
 import {
-  answerPeopleAsk, blockPerson, closePeopleLink, leavePeopleChat, mutePeopleChat, renewPeopleLink, reportPerson, sayOfPeoplePlan, showMyName, takeAnswerBack, takeMessageBack,
+  answerPeopleAsk, blockPerson, closePeopleLink, fetchPeopleChat, leavePeopleChat, mutePeopleChat, renewPeopleLink, reportPerson, sayOfPeoplePlan, showMyName, takeAnswerBack, takeMessageBack,
   type ApiPeopleAnswer, type ApiPeopleAsk, type ApiPeopleChat, type ApiPeopleMessage, type ApiPeoplePerson, type ApiPeopleReason,
 } from "../../lib/api/people";
 import { dayKey } from "../../lib/archive-days";
@@ -30,6 +30,8 @@ import { wordFor } from "../../lib/people-refused";
 import { peopleSay, type PeopleWord } from "../../lib/people-words";
 import { textLang } from "../../lib/text-lang";
 import { typedSince } from "../../lib/typed-since";
+import { keepTyped, leftUnanswered, readTyped, wordsSeen, wordsWent } from "../../lib/typed-answers";
+import { useTyper } from "../../lib/use-typer";
 import { dateWords, dayWords } from "../../lib/words";
 import { usePageFollowsKeyboard } from "../../lib/use-page-follows-keyboard";
 import { ChatBar } from "../ChatBar";
@@ -47,7 +49,7 @@ import "../../styles/people.css";
 const MESSAGE_MAX = 500, ANSWER_MAX = 200;
 /** How many turns stay at full light while the talk rests at its end. */
 const BRIGHT_TURNS = 5;
-/** Half written, by talk: leaving and coming back loses none of it. Gone with the page. */
+/** Half written, by talk: leaving and coming back loses none of it. On the device too, for a closed app. */
 const half = new Map<string, string>();
 
 type Turn = { key: string; at: string; who: ApiPeoplePerson | null; ask?: ApiPeopleAsk; said: ApiPeopleMessage[] };
@@ -79,14 +81,25 @@ function withLinks(body: string): ReactNode {
 }
 
 export function PeopleTalk({ id, locale, onClose, onTalk }: { id: string; locale: SupportedLocale; onClose: () => void; /** To another talk, from this one. */ onTalk?: (id: string) => void }): JSX.Element {
-  const say = peopleSay(locale), talk = usePeopleTalk(id), { chat } = talk;
-  const [draft, setDraftNow] = useState(() => half.get(id) ?? ""), [says, setSays] = useState<string | null>(null), [aside, setAside] = useState<ReadonlySet<string>>(new Set());
+  const say = peopleSay(locale), talk = usePeopleTalk(id), { chat } = talk, scope = useTyper(), about = `people:${id}`, alive = useRef(true);
+  useEffect(() => { alive.current = true; wordsSeen(scope, about); return () => { alive.current = false; }; }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const [draft, setDraftNow] = useState(() => half.get(id) ?? readTyped(scope, about)?.text ?? ""), [says, setSays] = useState<string | null>(null), [aside, setAside] = useState<ReadonlySet<string>>(new Set());
   const [more, setMore] = useState(false), [telling, setTelling] = useState(false), [asking, setAsking] = useState<null | "new" | PeopleMade>(null), [pick, setPick] = useState<null | { for: "back" } | { for: "report"; person: string; reason: ApiPeopleReason }>(null), [reading, setReading] = useState(false);
   const page = useRef<HTMLDivElement>(null), scroller = useRef<HTMLDivElement>(null), field = useRef<HTMLTextAreaElement>(null), dots = useRef<HTMLButtonElement>(null), atEnd = useRef(true), up = useRef<number | null>(null), stood = useRef(""), stepUp = useRef<() => boolean>(() => false);
-  const setDraft = (text: string) => { setDraftNow(text); if (text) half.set(id, text); else half.delete(id); };
+  const setDraft = (text: string) => { setDraftNow(text); if (text) half.set(id, text); else half.delete(id); keepTyped(scope, about, text ? { text } : null); };
   /* What they typed while the last one was on its way stays. */
   const typed = useRef(draft); typed.current = draft;
-  const went = (sent: string) => setDraft(typedSince(typed.current, sent));
+  const went = (sent: string) => {
+    if (alive.current) setDraft(typedSince(typed.current, sent));
+    else { if (half.get(id)?.trim() === sent) half.delete(id); wordsWent(scope, about, sent); }
+  };
+  /* Left before the answer: the bar says it did not go, unless it is in the talk after all. */
+  const stayed = (sent: string) => { if (!alive.current) void leftUnanswered(scope, about, sent, async () => {
+    const now = (await fetchPeopleChat(id)).chat, before = new Set(chat?.messages.map((one) => one.id));
+    const there = now.messages.some((one) => one.by === now.me.id && one.body === sent && !before.has(one.id)) || now.asks.some((one) => one.mine?.text === sent);
+    if (there && half.get(id)?.trim() === sent) half.delete(id);
+    return there;
+  }); };
   usePageFollowsKeyboard(page);
 
   const turns = useMemo(() => (chat ? turnsOf(chat) : []), [chat]), ask = chat && !pick ? askNow(chat, aside) : null;
@@ -115,13 +128,13 @@ export function PeopleTalk({ id, locale, onClose, onTalk }: { id: string; locale
   const answer = async (value: ApiPeopleAnswer) => {
     if (!ask) return;
     const done = did(await talk.act(() => answerPeopleAsk(id, ask.id, value)), value.yes ? "saidOnce" : value.slots ? "timesOnce" : ask.kind === "after" ? "afterOnce" : undefined);
-    if (done && value.text) went(value.text);
+    if (value.text) { if (done) went(value.text); else stayed(value.text); }
   };
   const send = async () => {
     const body = draft.trim();
     if (!body || talk.busy) return;
     atEnd.current = true;
-    if (answering) await answer({ text: body }); else if (did(await talk.send(body))) went(body);
+    if (answering) await answer({ text: body }); else if (did(await talk.send(body))) went(body); else stayed(body);
     field.current?.focus({ preventScroll: true });
   };
   const chosen = async (message: string | null) => {

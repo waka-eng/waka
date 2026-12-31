@@ -18,11 +18,13 @@ import type { FixOutcome } from '../lib/use-image-words';
 
 export interface ReadWords { status: ImageWordsStatus; text?: string }
 
-export function ReadWordsQuote({ words, locale, onFix, disabled, startsOpen = false }: {
+export function ReadWordsQuote({ words, locale, onFix, left, onWords, disabled, startsOpen = false }: {
   startsOpen?: boolean;
   words: ReadWords; locale: SupportedLocale;
   /** Absent: Fix is not offered (another account's view, a read-only session). */
   onFix?: (text: string) => Promise<FixOutcome>;
+  /** What they had typed over them and the server does not have, and each change of it. */
+  left?: () => { text: string; unsent?: true } | null; onWords?: (text: string) => void;
   disabled: boolean;
 }) {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
@@ -35,6 +37,9 @@ export function ReadWordsQuote({ words, locale, onFix, disabled, startsOpen = fa
   /* Opened at the foot of a phone, the words were under the bar. */
   const shown = useRef<HTMLDivElement>(null), pressed = useRef(false);
   useEffect(() => { if (open && pressed.current) shown.current?.scrollIntoView?.({ block: 'nearest', behavior: 'auto' }); }, [open]);
+  /* What did not go is in the field, where the bar led to it. */
+  const waits = onFix && fixing === null ? left?.() : null, didNotGo = waits?.unsent ? waits.text : null;
+  useEffect(() => { if (didNotGo === null) return; setOpen(true); setFixing(didNotGo); onWords?.(didNotGo); }, [didNotGo]); // eslint-disable-line react-hooks/exhaustive-deps
   /* Nothing heard: nothing drawn. The recording stands on its own. */
   if (words.status === 'unknown' || words.status === 'unreadable' || words.status === 'retrying' || words.status === 'failed') return null;
   const send = async () => {
@@ -46,9 +51,9 @@ export function ReadWordsQuote({ words, locale, onFix, disabled, startsOpen = fa
     else setNote(say(outcome === 'changed' ? 'worldReadWordsChanged' : 'worldReadWordsFixFailed'));
   };
   const field = fixing !== null ? <textarea className="waka-note-read-fix" aria-label={label} value={fixing} autoFocus
-    disabled={busy} onChange={event => setFixing(event.target.value)} /> : null;
+    disabled={busy} onChange={event => { setFixing(event.target.value); onWords?.(event.target.value); }} /> : null;
   const act = onFix ? (fixing === null
-    ? <button type="button" className="waka-note-read-act" disabled={disabled} onClick={() => { setNote(''); setFixing(words.text ?? ''); }}>{say('worldReadWordsFix')}</button>
+    ? <button type="button" className="waka-note-read-act" disabled={disabled} onClick={() => { setNote(''); setFixing(left?.()?.text ?? words.text ?? ''); }}>{say('worldReadWordsFix')}</button>
     : <button type="button" className="waka-note-read-act" disabled={disabled || busy || !fixing.trim()} onClick={() => { void send(); }}>{say('worldReadWordsFixDone')}</button>) : null;
   if (words.status === 'reading') return <div className="waka-note-read"><p className="waka-note-read-quiet" role="status">{say('worldTranscriptTranscribing')}</p></div>;
   return <div ref={shown} className="waka-note-read">
