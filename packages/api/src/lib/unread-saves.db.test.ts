@@ -221,7 +221,7 @@ it.each(['the reader', 'the index'])('is read once there is credit again, refuse
 }, 30_000);
 
 it('three a day ask whether the provider answers, and the rest come when it does', async () => {
-  const saves = []; for (let n = 0; n < 5; n++) saves.push(await saved());
+  const saves: { jobId: string }[] = []; for (let n = 0; n < 5; n++) saves.push(await saved());
   const all = async (n: number) => { for (const save of saves) await ends(save.jobId, 'provider_credit_refused', 'permanent', n); };
   await all(0); expect(await bringBackUnread(getDb(), day(1))).toBe(3); await all(1);
   await t.sql`UPDATE background_jobs SET status='succeeded', completed_version=request_version, updated_at=${new Date(day(1).getTime() + 3_600_000).toISOString()}::timestamptz WHERE id=${saves[0]!.jobId}`;
