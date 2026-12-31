@@ -87,6 +87,7 @@ import type { ErrorInfo, ReactNode } from "react";
 import { readStoredLocale, t } from "../lib/locales";
 import { SurfaceHeader } from "./SurfaceHeader";
 import { recordBrowserFailure } from '../lib/analytics';
+import { whatFailed } from '../lib/what-failed';
 
 export interface SurfaceBoundaryProps {
   children: ReactNode;
@@ -177,7 +178,7 @@ export class SurfaceBoundary extends Component<SurfaceBoundaryProps, SurfaceBoun
   }
 
   componentDidCatch(error: Error, info: ErrorInfo): void {
-    recordBrowserFailure('render');
+    recordBrowserFailure('render', whatFailed(error, this.props.surface, info.componentStack));
     /* ONCE, AND ONLY FOR A FAILURE A RELOAD CAN CHANGE. Written before the
        reload so the attempt is recorded even though nothing after this line
        survives. */
@@ -199,8 +200,9 @@ export class SurfaceBoundary extends Component<SurfaceBoundaryProps, SurfaceBoun
         return;
       }
     }
-    /* Full diagnostics remain local. Optional central reporting above sends
-       only the fixed render category, never this error or component stack. */
+    /* Full diagnostics remain local. Optional central reporting above says
+       which of our files or which kind of error (`what-failed.ts`), never
+       this error's own words or the component stack. */
     console.error(`[waka] ${this.props.surface} failed to render`, error, info.componentStack);
   }
 

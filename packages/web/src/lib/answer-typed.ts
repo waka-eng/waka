@@ -40,9 +40,9 @@ export function writer(whole: string, still = false): { write(text: string): Str
   return { now, write: text => (still ? sentences(text) : words(text)).map(part => { const at = now(); for (const word of words(part)) done += weight(word) + rests(word); return { text: part, at }; }) };
 }
 
-/** It stands whole at once: help, and anything said to somebody having a hard time. `theirs`: what they said in their own words. */
-export const standsWhole = (answer: { content: string; followUpQuestion?: string | null }, theirs: string, still: boolean): boolean =>
-  still || somebodyToCall([answer.content, answer.followUpQuestion].filter(Boolean).join('\n')) || isHard(theirs);
+/** It stands whole at once: help, and anything said to somebody having a hard time. `sent`: what they said last, typed or pressed. */
+export const standsWhole = (answer: { content: string; followUpQuestion?: string | null }, sent: string, still: boolean): boolean =>
+  still || somebodyToCall([answer.content, answer.followUpQuestion].filter(Boolean).join('\n')) || isHard(sent);
 
 /** The chats somebody is waiting in, on the page they asked from. `left`: when that page went, to be drawn again or for good. */
 interface Asked { left: number | null; writing: { id: string; since: number; heard?: boolean } | null }

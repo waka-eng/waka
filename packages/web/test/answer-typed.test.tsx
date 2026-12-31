@@ -48,8 +48,8 @@ afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi
 const look = async (away: boolean) => { hidden = away; await act(async () => { document.dispatchEvent(new Event('visibilitychange')); }); };
 
 /** The page as home draws it: a new chat is drawn again, under another key, when it gets its address. */
-function Home({ first = null, opener }: { first?: string | null; opener?: object }) {
-  const [id, setId] = useState(first), [row, setRow] = useState<ApiConversation>();
+function Home({ first = null, opener, held }: { first?: string | null; opener?: object; /** home was drawn anew and holds it already */ held?: ApiConversation }) {
+  const [id, setId] = useState(first), [row, setRow] = useState<ApiConversation | undefined>(held);
   return <ConversationPanel key={id ?? 'new'} scope={{ accountId: 'account-1', profileId: ME }} id={id} locale="ko-KR" initialConversation={row && row.id === id ? row : undefined} onCreated={setRow} onChoose={setId} onClose={() => undefined}
     opener={opener as never} />;
 }
@@ -105,10 +105,32 @@ describe('what stands whole', () => {
     makes(ANSWER); await opens({ opener: onLine() }); await presses(host.querySelector('.chat-ask')); await comesIn(); expect(writes()).toBe(true); await wait(heard);
     await act(async () => root.render(null)); await wait(2_000); await opens({ first: at }); await wait(400); expect(answered().textContent).toContain('세 번 다'); expect(writes()).toBe(false); expect(host.querySelector('.chat-piece')).toBeNull();
   });
-  it('an answer to hard words of their own; not to a question WAKA offered with such a word in it', async () => {
-    const HARD = '실패한 날에도 적었어?'; makes(ANSWER); await opens({ opener: onLine({ asks: [HARD] }) }); await presses(host.querySelector('.chat-ask')); await comesIn(); expect(writes(), 'WAKA’s own word was taken for theirs').toBe(true);
-    await act(async () => root.render(null)); await wait(2_000); makes(ANSWER); await opens({ opener: onLine({ asks: [NEXT], say: HARD, }) }); await comesIn(); expect(writes()).toBe(true);
-    await act(async () => root.unmount()); root = createRoot(host); await wait(2_000); turns = [{ role: 'user', content: '요즘 너무 힘들어서 아무것도 못 하겠어' }]; at = CHAT; phase = 'running'; await opens({ first: CHAT }); await wait(1_500); answers(); await comesIn(); expect(writes()).toBe(false);
+  /* 2026-12-31: a pressed question was not counted as theirs, and one that holds a loss was answered a word at a time. */
+  describe('what answers hard words, whoever wrote them', () => {
+    const HARD = '실패한 날에도 적었어?';
+    it('their own', async () => { turns = [{ role: 'user', content: '요즘 너무 힘들어서 아무것도 못 하겠어' }]; phase = 'running'; await opens({ first: CHAT }); await wait(1_500); answers(); await comesIn(); expect(writes()).toBe(false); });
+    it.each([['written ahead', ANSWER], ['written now', null]] as const)('a question under a line, pressed, %s', async (_, ahead) => {
+      makes(ahead); await opens({ opener: onLine({ asks: [HARD, NEXT] }) }); await presses(host.querySelector('.chat-ask')); if (!ahead) { await wait(3_000); answers(); } await comesIn(); expect(writes()).toBe(false); expect(host.querySelector('.chat-piece')).toBeNull();
+    });
+    it('one pressed on home', async () => { makes(ANSWER); await opens({ opener: onLine({ asks: [NEXT], say: HARD }) }); await comesIn(); expect(writes()).toBe(false); expect(host.querySelector('.chat-piece')).toBeNull(); });
+    it('one under an answer, in a chat that stands', async () => {
+      turns = [{ role: 'user', content: '책방 얘기' }, { role: 'assistant', content: '좋아요.', nextAsks: [HARD] }]; await opens({ first: CHAT }); await wait(400);
+      vi.mocked(saveConversationMessage).mockImplementation(async (_profile, _id, input) => { turns.push({ role: 'user', id: input.id, content: input.content }); answers(); return chat(); });
+      await presses(host.querySelector('.chat-ask')); for (let turn = 0; turn < 80 && !answered().textContent!.includes('세 번 다'); turn += 1) await wait(100);
+      expect(answered().textContent).toContain('세 번 다'); expect(turns.at(-2)!.content).toBe(HARD); expect(writes()).toBe(false); expect(host.querySelector('.chat-piece')).toBeNull();
+    });
+  });
+  it('help, on a page drawn again twice in a row, is still said aloud', async () => {
+    const help = `${ANSWER} 혼자 있지 말고 109에 지금 연락해요.`; makes(help); await opens({ opener: onLine() }); await types('책방 얘기'); await act(async () => host.querySelector<HTMLButtonElement>('.chat-send')!.click()); await comesIn(); expect(host.querySelector('[data-aloud]')!.textContent).toBe('');
+    await act(async () => root.render(<Home key="anew" first={at} held={chat()} />)); expect(answered()).toBeTruthy(); await wait(300); expect(host.querySelector('[data-aloud]')!.textContent).toBe(help); await wait(4_000); expect(host.querySelector('[data-aloud]')!.textContent).toBe(''); expect(askedHere.waits(at)).toBe(false);
+  });
+  /* 2026-12-31: a page drawn again with help in it told a screen reader nothing, and what they had said jumped. */
+  it.each([['help', '책방 얘기', `${ANSWER} 혼자 있지 말고 109에 지금 연락해요.`], ['what answers hard words', '요즘 너무 힘들어서 아무것도 못 하겠어', ANSWER]] as const)('%s, on the page drawn again with it: said aloud once, and what they said stays where it was', async (_, mine, content) => {
+    const goesOn = vi.spyOn(TheirWordsStay.prototype, 'resumes'); makes(content); await opens({ opener: onLine() }); await types(mine); await act(async () => host.querySelector<HTMLButtonElement>('.chat-send')!.click()); await comesIn();
+    const aloud = () => host.querySelector('[data-aloud]')!.textContent; let said = 0, before = aloud(); if (before) said += 1;
+    for (let turn = 0; turn < 60; turn += 1) { await wait(100); const now = aloud(); if (now && now !== before) { said += 1; expect(now).toBe(content); } before = now; }
+    expect(said, 'how often it was said').toBe(1); expect(aloud()).toBe(''); expect(goesOn.mock.calls, 'their words were not held').toContainEqual([mine]); expect(askedHere.waits(at), 'still waited for').toBe(false);
+    goesOn.mockClear(); await act(async () => root.render(null)); await opens({ first: at }); for (let turn = 0; turn < 10; turn += 1) { await wait(100); expect(aloud()).toBe(''); } expect(answered()).toBeTruthy(); expect(goesOn).not.toHaveBeenCalled(); goesOn.mockRestore();
   });
 });
 describe('while it is written', () => {

@@ -31,7 +31,7 @@ SaaS operations subscription, SNS hop or recurring database inspection.
 | [CloudWatch metrics](https://us-west-2.console.aws.amazon.com/cloudwatch/home?region=us-west-2#metricsV2:) | `WAKA/Operations`, `WAKA/ModelUsage`, `WAKA/QueueRecovery`; production dimensions only. | Fault codes are structured log fields. Compare failures, unpriced requests and reported cost. |
 | [SQS queues](https://us-west-2.console.aws.amazon.com/sqs/v3/home?region=us-west-2#/queues) | Attachment completion DLQ and monitoring delivery-failure queue. | Inspect bounded metadata; preserve failed events until resolved. |
 | [Log groups](https://us-west-2.console.aws.amazon.com/cloudwatch/home?region=us-west-2#logsV2:log-groups) | Relay/probe retain 14 days; existing app groups keep their existing retention. | Query fixed operational event/code fields; never copy raw app logs to Discord. |
-| PostHog project | Owner-supplied public project and US/EU ingestion host, once configured. | Anonymous screen counts and coarse render/unhandled/rejection failures; no replay or memory inspection. |
+| PostHog project | Owner-supplied public project and US/EU ingestion host, once configured. | Anonymous screen counts and coarse render/unhandled/rejection failures; for a page that could not be shown, also the kind of error, the name of our own built file with its line and column, and which page (`what-failed.ts`). No error message, address, replay or memory inspection. |
 
 Refresh on demand; the cost estimate allows 20 operator hours/month at a
 five-minute refresh over 20 metrics. Do not leave a large metrics/logs dashboard

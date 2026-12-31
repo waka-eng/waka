@@ -159,7 +159,7 @@ A second bucket, "Vault", is retired but still exists.
 | Apple (sign-in) | US | same shape | sign-in | no tokens kept |
 | Cloudflare Turnstile | US/global | browser signals and IP during the human check at sign-up | abuse prevention | only when `WAKA_SIGNUP_ADMISSION=turnstile`; **not in the policy** |
 | Tiro (`api.tiro.ooo`) | Korea | read-only admin fetch of workspace/recording lists, non-locked transcript paragraphs, and optional summary hints; no student saves are ever sent to Tiro | admin talk-to-cards extraction | only when `TIRO_API_KEY` is configured (`lib/tiro-client.ts`); speaker consent in writing (G13) still applies before forwarding talk text to the model |
-| PostHog | US or EU host | screen name and error category with a random in-memory id; no person profile, no IP, no recording | product health | production web only (`packages/web/src/lib/analytics.ts`) |
+| PostHog | US or EU host | screen name and error category (with the name and place of our own built file) with a random in-memory id; no person profile, no IP, no recording | product health | production web only (`packages/web/src/lib/analytics.ts`) |
 | Discord | US | alert codes and counts | operations | no personal content by design (`docs/operations/the-week-runbook.md`) |
 | Sites a student links | anywhere | a request from WAKA's server for the page | link preview | guarded fetch (5.6) |
 | Cohort members and the organizer | Korea | saves a student placed, with the student's name; organizer: roster and pod proposals | the cohort | read ledger in front of every door |

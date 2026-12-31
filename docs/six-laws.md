@@ -6674,3 +6674,15 @@ rest is at its dots, or home is still, with nothing between. It is one place now
 thing that waits. A save that waits for the network, and pictures coming in, can be pressed past. **Held by**
 `save-answers-first` (everything that waits against every way a save comes in, and every frame looked at).
 **Look next** at a page loaded again while a save is being read: home does not know then that it was saved just now.
+
+### Nobody waits for what answers a loss: whose words they were had been asked (walked, 2026-12-31)
+
+An answer is written a word at a time, and stands whole at once where somebody has said something hard. A question WAKA
+had offered did not count, since the word in it was WAKA's: pressed, one about a funeral was answered at the pace of small
+talk. Whoever wrote it, they sent it. **The class: asking who made the words, where only what they are about matters.**
+In the same place, an answer that stood whole ended the wait the moment it came, and the page drawn again with it did not
+know that it had been asked for: a screen reader was told nothing of a number to call. The wait ends now on the page that
+has the address, after it was said. About one time in four that page had also come up empty for a
+moment, with three lights: home, drawn once more before it was shown, had let go of the new chat (`committed-talk`). And with less motion asked for, the page goes to the end of a long answer in one step
+once it is written, where the next question had been left behind the bar. **Held by** `answer-typed` and `answer-comes`.
+**Look next** at the questions themselves: the server offers one with such a word in it under a line that has none.
