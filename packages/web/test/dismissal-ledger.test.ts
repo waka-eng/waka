@@ -85,6 +85,7 @@ const SHEETS: ReadonlyArray<{ file: string; what: string }> = [
   { file: "components/ReadingChanges.tsx", what: "what changed in the reading — never opted in" },
   { file: "components/ShareSheet.tsx", what: "sharing a save — never opted in, like the principle share" },
   { file: "components/HomePicture.tsx", what: "home as a picture: nothing floats, home itself is what is looked at, so there is no beside to press; its < or Escape puts the controls back" },
+  { file: "components/ThenNowShare.tsx", what: "two of their thoughts as a picture — never opted in, like the other shares; its < or Escape goes back to the thought" },
   { file: "components/PairShare.tsx", what: "asking a friend about two inspirations — never opted in, like the other shares; its < or Escape leaves it" },
   { file: "components/SavesOverlay.tsx", what: "the inspirations days card: its own dim, \"Back to now\" and Escape close it; a note opened from it is a page; and Trash over the list, the whole window, left by its < or Escape" },
   { file: "components/IntroductionVisit.tsx", what: "an introduction's preview — its own scrim closes it, back to the visit, never answering for the person" },

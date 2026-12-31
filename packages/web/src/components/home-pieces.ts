@@ -22,6 +22,7 @@ export const SettingsPanel = latePiece(() => import('./SettingsPanel').then(m =>
 export const InspirationAttachments = latePiece(() => import('./InspirationAttachments').then(m => m.InspirationAttachments), { name: 'the attachments', place: 'inside' });
 export const ShareSheet = latePiece(() => import('./ShareSheet').then(m => m.ShareSheet), { name: 'the share card', leave: p => p.onClose });
 export const HomePicture = latePiece(() => import('./HomePicture').then(m => m.HomePicture), { name: 'the picture of home', leave: p => p.onClose });
+export const ThenNowShare = latePiece(() => import('./ThenNowShare').then(m => m.ThenNowShare), { name: 'then and now', leave: p => p.onClose });
 export const PairShare = latePiece(() => import('./PairShare').then(m => m.PairShare), { name: 'the pair card', leave: p => p.onClose });
 export const PrincipleShare = latePiece(() => import('./PrincipleShare').then(m => m.PrincipleShare), { name: 'the principle card', leave: p => p.onClose });
 
@@ -47,7 +48,7 @@ export const wakaHands: { current: typeof import('../lib/give-to-waka') | null }
 export const bringHands = () => import('../lib/give-to-waka').then(hands => wakaHands.current = hands);
 
 /** In the order they are asked for: what is pressed most, first. */
-const PIECES = [SomebodyThere, InspirationComposer, ConversationPanel, SavesOverlay, LinePage, PrinciplesOverlay, SettingsPanel, ConversationsOverlay, InspirationAttachments, HomePicture, ShareSheet, PairShare, PrincipleShare, PastThoughts];
+const PIECES = [SomebodyThere, InspirationComposer, ConversationPanel, SavesOverlay, LinePage, PrinciplesOverlay, SettingsPanel, ConversationsOverlay, InspirationAttachments, HomePicture, ShareSheet, PairShare, ThenNowShare, PrincipleShare, PastThoughts];
 
 /** Bring every one, quietly. A failure is nobody's news until a page is pressed, except that a phone
     whose network was gone asks again when it is back. Resolves when all have settled. */

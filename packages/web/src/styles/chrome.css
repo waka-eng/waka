@@ -1913,6 +1913,26 @@ body:has(.jar-seek:is(.jar-thing-share, .jar-principle-share)) .waka-surface-foo
 @media (hover:hover) { .jar-share-look:hover:not(:disabled) { color:var(--w-ink); } }
 .jar-principle-share .jar-share-look[aria-pressed="true"] { color:var(--w-ink); font-weight:500; }
 @media (prefers-reduced-motion: reduce) { .jar-share-look { transition:none; } }
+/* ═══ ME THEN, ME NOW (`ThenNowShare`, 2026-12-31) ═══ the same sheet: a story keeps its own shape, as tall as there is height for. */
+.waka-then-now .jar-share-card[data-format="portrait"] { aspect-ratio:9 / 16; width:min(100%, max(11rem, (100dvh - 18.5rem) * .5625)); }
+.waka-then-now .jar-share-card[data-format="square"] { width:min(100%, max(11rem, 100dvh - 18.5rem)); }
+.waka-then-ways { display:grid; justify-items:center; padding-top:var(--sp-12); text-align:center; }
+.waka-then-ways > p { margin:0; font-size:var(--t-ui); }
+.waka-then-row { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:0 var(--sp-28); }
+.waka-then-now .jar-share-look[aria-pressed="true"], .waka-then-now .jar-share-look[aria-expanded="true"] { color:var(--w-ink); font-weight:500; }
+.waka-then-now .jar-share-look[aria-disabled="true"] { opacity:.4; cursor:default; }
+/* On the corner of each line, over the picture and never in it: a small mark in a full press. */
+.waka-then-now .waka-then-out { position:absolute; display:grid; place-items:center; width:var(--sp-44); height:var(--sp-44); min-height:0; padding:0; border:0; background:none; translate:-50% -50%; }
+.waka-then-row .jar-share-look-pair { align-items:center; }
+.waka-then-out > svg { box-sizing:border-box; width:var(--sp-20); height:var(--sp-20); padding:var(--sp-2); border-radius:50%; background:var(--w-ground); color:var(--w-ink); box-shadow:0 0 0 1px var(--w-edge); }
+.waka-then-out:focus-visible > svg { box-shadow:0 0 0 2px var(--w-ink); }
+.waka-then-saves { list-style:none; display:flex; flex-wrap:wrap; justify-content:center; gap:var(--sp-8); margin:var(--sp-8) 0 0; padding:0; }
+.waka-then-now .waka-then-saves button { width:7.5rem; height:5.5rem; padding:var(--sp-10); overflow:hidden; border:0; border-radius:var(--sp-12); background:var(--jar-panel); font-size:var(--t-meta); line-height:1.4; text-align:start; }
+.waka-then-now .waka-then-saves button[data-photo] { padding:0; }
+.waka-then-said { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden; overflow-wrap:anywhere; }
+.waka-then-now .waka-then-saves .waka-saved-photo { display:block; width:100%; height:100%; margin:0; border-radius:0; }
+.waka-then-saves img { display:block; width:100%; height:100%; object-fit:cover; }
+.waka-then-now .waka-then-saves button[aria-pressed="true"] { box-shadow:0 0 0 2px var(--w-ink); }
 /* (The phone's 42dvh cap on the card, audit 2026-12-06, went 2026-12-27:
    the column itself is never taller than 56dvh now, and what is under the
    card scrolls with a fade above the bar's line.) */
