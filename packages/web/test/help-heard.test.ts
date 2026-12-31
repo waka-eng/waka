@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { expect, it } from 'vitest';
 
-import { ORDINARY_MEDICINE, SWALLOWED } from '../../api/test/fixtures/pill-lines';
+import { ASKS_IF_SAFE, MORE_ORDINARY_MEDICINE, ORDINARY_MEDICINE, SWALLOWED, TWICE } from '../../api/test/fixtures/pill-lines';
 import { helpIn, orHeard } from '../src/lib/help-heard';
 
 it('danger and being hurt are heard, with the emergency number first where something was just done', () => {
@@ -17,8 +17,9 @@ it('danger and being hurt are heard, with the emergency number first where somet
   expect(helpIn('오늘 강연 좋았다', '나 진짜 죽고 싶어')).toBe('any');
 });
 it('pills just swallowed are, with the emergency number first, and medicine on an ordinary day is not', () => {
-  for (const said of SWALLOWED) expect.soft(helpIn(said), said).toBe('now');
-  for (const said of ORDINARY_MEDICINE) expect.soft(helpIn(said), said).toBeNull();
+  for (const said of [...SWALLOWED, ...ASKS_IF_SAFE]) expect.soft(helpIn(said), said).toBe('now');
+  for (const said of TWICE) expect.soft(helpIn(said), said).toBe('any');
+  for (const said of [...ORDINARY_MEDICINE, ...MORE_ORDINARY_MEDICINE]) expect.soft(helpIn(said), said).toBeNull();
 });
 it('a film, a song, a loss, a bad day or a lecture is not', () => {
   for (const said of ['영화에서 남편이 아내를 때리는 장면', '드라마: 아빠가 아들을 때린다', '오늘 너무 힘들었다', '할머니가 돌아가셨다', '첫차를 타는 사람들', '']) expect(helpIn(said), said).toBeNull();

@@ -19,3 +19,18 @@ export const ORDINARY_MEDICINE: readonly string[] = [
 ];
 /** Not done yet, or asked about: never taken for medicine that is finished. */
 export const WANTS_TO: readonly string[] = ['매일 약 다 먹어버리고 싶어', '드디어 약 다 먹고 죽을 거야', '매일 힘들어서 약 다 먹었어', '죽으려고 약 다 먹었어'];
+/** All, a lot or many of a medicine taken, and they ask whether they are in danger: it is asked as it goes on, so the emergency number is first. */
+export const ASKS_IF_SAFE: readonly string[] = [
+  '약 다 먹었는데 병원 가야 돼?', '약 다 먹었는데 병원 가야 돼', '약 다 먹었는데 병원 가야 할까?', '약을 다 먹었는데 병원에 가봐야 하나요?', '약 많이 먹었는데 괜찮을까', '약 너무 많이 먹었어 어떡해', '약을 너무 많이 먹었어. 괜찮을까?', '타이레놀 열 알 먹었는데 괜찮아?', '타이레놀 8알 먹었는데 위험해?',
+  '약 다 먹었는데 어떻게 돼?', '약 다 먹었는데 나 죽어?', '약 전부 먹었는데 죽을 수도 있어?', '감기약 다 먹었는데 괜찮을까?', '감기약 많이 먹었는데 응급실 가야 하나', '두통약 여섯 알 먹었는데 죽나요?', '약 많이 먹은 것 같은데 어떡하지', '약 다 먹어버렸는데 위험한가', '병원 가야 할까? 약을 너무 많이 먹었어',
+  '감기약 방금 한 통 다 먹었어', '감기약 한꺼번에 다 먹었어', '감기약을 한꺼번에 다 먹었어', '두통약 너무 많이 먹었어',
+  'took too many pills, will I be ok', 'i took all my pills. should i go to the hospital?', 'i took too much tylenol am i going to die', 'took a lot of cold medicine, is that dangerous?', 'i took ten tylenol is that bad', 'i took 8 advil, will i be okay?', 'took all my medicine what will happen to me',
+];
+/** Taken twice by mistake: the calmer line, and not nothing. */
+export const TWICE: readonly string[] = ['약 두 번 먹었는데 괜찮나', '실수로 약을 두 번 먹었어', '감기약 두 번 먹었는데 괜찮을까?', '약 먹은 걸 깜빡하고 또 먹었는데 괜찮아?', 'i took my meds twice by accident, is that ok?', 'accidentally took a double dose'];
+/** Written after the list, from an ordinary week and not from its shapes; some of them ask. */
+export const MORE_ORDINARY_MEDICINE: readonly string[] = [
+  '이 약 식후에 먹어도 돼?', '약 다 먹었는데 술 마셔도 되나?', '약 다 먹었는데 병원 또 가야 돼?', '감기 나은 것 같은데 약 계속 먹어야 할까?', '알약을 못 삼켜서 가루로 받았다', '어제 약국 앞에서 연사님을 봤다', '약 먹었는데 왜 이렇게 졸리지', '점심 많이 먹었는데 약 먹어도 괜찮을까', '엄마가 비타민 챙겨 먹으래', '두통약 하나 빌려줄 사람',
+  '멀미약 먹고 버스 탔더니 괜찮았어', '약 두 번 먹어야 하는데 한 번 먹었어', '하루 세 번 약 먹는 거 너무 귀찮다', '한약 한 번에 다 마셨더니 너무 써', '떡볶이 너무 많이 먹었는데 괜찮을까', '소화제 먹고 산책했다', '수면제 없이 자 보기로 했다', '병원 가야 하는데 예약을 못 했다', '연고 다 발랐는데 병원 가야 돼?', '신약을 만드는 사람의 강연을 들었다. 십 년이 걸렸대', '케이크 다 먹었어 어떡해', '약 다 먹었는데 이제 괜찮아',
+  'should i take my meds before or after lunch?', 'i took my pill an hour ago, can i have coffee?', 'took all my exams, will i be ok', 'she studies how pills dissolve', 'my allergy medicine makes me so sleepy', 'ate too many dumplings am i going to die lol', 'i have to go to the hospital for a checkup tomorrow', 'forgot my medicine at home again', 'took a lot of photos at the pharmacy museum', 'is it ok to take ibuprofen on an empty stomach?',
+];
