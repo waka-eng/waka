@@ -42,3 +42,7 @@ test('Apple hands the app its address, Android registers nothing by itself, and 
 test('Apple is told once that WAKA encrypts nothing of its own', () => {
   assert.match(read('../ios/App/App/Info.plist'), /<key>ITSAppUsesNonExemptEncryption<\/key>\s*<false\/>/);
 });
+test('the first version is an iPhone\'s: nobody has tried WAKA on an iPad, and a store that is told of one asks for its pictures', () => {
+  const families = [...read('../ios/App/App.xcodeproj/project.pbxproj').matchAll(/TARGETED_DEVICE_FAMILY = ([^;]+);/g)].map(([, one]) => one);
+  assert.ok(families.length >= 4); assert.deepEqual([...new Set(families)], ['1']);
+});
