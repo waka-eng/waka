@@ -1,11 +1,14 @@
+/**
+ * WHAT THIS MOCKS, AND WHY (gate G6)
+ * Nothing. It reads the sheets that ship; no layer stands between.
+ */
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, it } from "vitest";
 
 const sheet = (name: string) => readFileSync(resolve(import.meta.dirname, "../src/styles", name), "utf8");
 
-/* WHAT THIS MOCKS, AND WHY (gate G6): nothing. It reads the sheets that ship.
-   Looked at in a browser with the text at 200%, at 320x568 and 390x664 (2026-12-31). jsdom lays nothing out, so what is held here is the rule. */
+/* Looked at in a browser with the text at 200%, at 320x568 and 390x664 (2026-12-31). jsdom lays nothing out, so what is held here is the rule. */
 it("what waits under WAKA's sentence does not stand in the middle of it once the text is much larger", () => {
   const opened = sheet("opened.css");
   const waits = opened.indexOf(".jar-char-bubble-acts { position: sticky;");
