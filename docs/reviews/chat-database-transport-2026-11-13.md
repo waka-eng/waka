@@ -131,6 +131,7 @@ waka.im.
 **Off switch:** the repository variable `WAKA_PRODUCTION_PREPARED_QUERIES` set to
 `0`, then the next production deploy. It has its own name because the deploy
 also runs database scripts, which must not read the runtime's setting.
+`WAKA_PRODUCTION_PREPARED_QUERIES=0` brings back a 0.2 to 0.5 s wait per reply.
 
 **A migration while a server is warm:** a statement that names its columns keeps
 working after one is added. One that reads every column fails once inside a

@@ -28,7 +28,6 @@ import { isOnlyOriginal } from '../lib/api';
 import { t, type SupportedLocale } from '../lib/locales';
 import { downloadOriginal, freshPictureUrl, noteStoreCors, storeAnswersCors } from '../lib/picture-download';
 import { NO_TRIM, readTrim, type Trim } from '../lib/picture-trim';
-import { HomeActionIcon } from './HomeActionIcon';
 import { SurfaceHeader } from './SurfaceHeader';
 
 /** A phone screenshot, which is what most saved pictures are, when the
@@ -221,9 +220,9 @@ function PictureWhole({ id, url: first, cors: firstCors, label, locale, long, on
         controls[next]!.focus();
       }}>
       <SurfaceHeader locale={locale} back={{ kind: 'back', onBack: onClose }} srTitle={label}
-        right={<button type="button" className="waka-picture-whole-download" aria-label={say('worldPictureDownload')}
+        right={<button type="button" className="waka-picture-whole-download" 
           onClick={() => { setDownloadFailed(false); void downloadOriginal(id, label).then(ok => setDownloadFailed(!ok)); }}>
-          <HomeActionIcon kind="download" />
+          {say('worldPictureDownload')}
         </button>} />
       <div ref={stage} className="waka-picture-whole-stage" {...(long ? { 'data-long': '', tabIndex: 0 } : { onPointerDown: down, onPointerMove: move, onPointerUp: up, onPointerCancel: up,
         onDoubleClick: (event: ReactMouseEvent) => { if (Date.now() - touchZoomAt.current > 500) toggleAt(event.clientX, event.clientY); } })}>

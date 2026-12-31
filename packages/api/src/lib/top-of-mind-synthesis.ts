@@ -82,7 +82,7 @@ import { acquireTopOfMindArtifactLock } from "./top-of-mind-family-lock.js";
 import { renderSaveMaterial, saveSourceTexts, type SaveMaterial } from './save-material.js';
 import { keepLeftAlone, numbered, shownInFull, unjudgedOf } from './tender-in-reading.js';
 import { TENDER_RULE } from './tender-words.js';
-import { groundNotTender, loadLiftable, notTender } from './tender.js';
+import { beingRead, groundNotTender, loadLiftableRead, notTender } from './tender.js';
 import { saysTender } from './tender-words.js';
 import { citeDistantGroups, DISTANT_GROUP_LIMIT, loadDistantPool, selectDistantGroups, type CitedDistantGroup } from './distant-pairs.js';
 import { boardDistinctness, countSittings, distinctReadingOrigins, readingFeedback, readingOccasions, readingQualityIssue, readingSourceFingerprint, reviewReadingEntries, type TopOfMindQualityContext } from './top-of-mind-quality.js';
@@ -714,7 +714,7 @@ async function loadReadingQualityContext(db: WakaTx, profileId: string,
   // One read of the saves serves the writer, the judge and the reviewer:
   // the same owned, memory-included rows the checks fingerprint. One WAKA
   // leaves alone (`tender.ts`) is not among them, nor is it an origin here.
-  const materials = await loadLiftable(db, profileId, ids);
+  const materials = await loadLiftableRead(db, profileId, ids);
   for (const [id, origins] of signalOrigins) signalOrigins.set(id, origins.filter(origin => materials.has(origin)));
   for (const [id, material] of materials) sourceTexts.set(id, saveSourceTexts(material));
   return { locale, signalOrigins, sourceTexts, materials };
@@ -1664,7 +1664,7 @@ export async function refreshTopOfMindForProfile(
     const leadBefore = (liveBefore?.entries ?? []).find(entry => entry.dismissedAt === null) ?? null;
     const leadGrounds = leadBefore?.groundSaveIds ?? [];
     const leadSavesStanding = new Set(leadGrounds.length ? (await tx.select({ id: inspirations.id }).from(inspirations)
-      .where(and(eq(inspirations.profileId, input.profileId), inArray(inspirations.id, leadGrounds), isNull(inspirations.memoryExcludedAt), notTender()))).map(row => row.id) : []);
+      .where(and(eq(inspirations.profileId, input.profileId), inArray(inspirations.id, leadGrounds), isNull(inspirations.memoryExcludedAt), notTender(), sql`NOT ${beingRead()}`))).map(row => row.id) : []);
     return { revision, preferredLocale, selection, liveBefore, quality, materialAsOf, liveVisible, maintain, oldRule, distant, collision, answers, leadSavesStanding,
       refusedAnywhere: await saidNo(tx, input.profileId),
       unjudged: await unjudgedOf(tx, input.profileId, quality.materials?.values() ?? []),

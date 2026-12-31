@@ -29,7 +29,6 @@ import { spaceForWords } from "../lib/space-for-words";
 import { SHARE_NOTICE_KEY, useShareImage } from "../lib/use-share-image";
 import { BackChevron } from "./BackChevron";
 import { DialogSurface } from "./DialogSurface";
-import { HomeActionIcon } from "./HomeActionIcon";
 
 const PhrasePicture = lazy(() => import("./PhrasePicture"));
 
@@ -195,7 +194,7 @@ export function HomePicture({ root, sim, locale, rows, profile, onClose }: {
         <div className="waka-home-bar-pill">
           {failed ? <button type="button" className="waka-home-bar-door waka-picture-act" onClick={() => setRound(n => n + 1)}>{say("worldRetry")}</button>
             : <>
-              <button type="button" className="waka-home-bar-door waka-picture-act" disabled={off} aria-disabled={busy || undefined} onClick={() => void share()}><HomeActionIcon kind="share" />{say("worldShare")}</button>
+              <button type="button" className="waka-home-bar-door waka-picture-act" disabled={off} aria-disabled={busy || undefined} onClick={() => void share()}>{say("worldShare")}</button>
               {canDownload ? <button type="button" className="waka-home-bar-door waka-picture-act" disabled={off} aria-disabled={busy || undefined} onClick={download}>{say("worldShareDownload")}</button> : null}
             </>}
         </div>

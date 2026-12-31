@@ -3,7 +3,7 @@ import { useAgainByItself } from "../lib/again-by-itself";
 import { bookmarkletHref } from "../lib/bookmarklet";
 
 import { changePassword, fetchCurrentViewer } from "../lib/api/auth";
-import { ApiError } from "../lib/api/http";
+import { ApiError, neverHeard } from "../lib/api/http";
 import { isMobileBuild, platformServices } from "../lib/platform";
 import { fetchProfiles, type ApiOwnedProfile } from "../lib/api/profiles";
 import { fetchSessions, revokeSession, type ApiSession } from "../lib/api/sessions";
@@ -169,7 +169,7 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
       if (code === "password_required") { setAskedForPassword(true); return; }
       setDeletePassword("");
       setDeleteTrouble(code === "incorrect_current_password" ? "profilePasswordIncorrect"
-        : error instanceof ApiError && error.status === 429 ? "profilePasswordWait" : "worldDeleteFailed");
+        : error instanceof ApiError && error.status === 429 && !neverHeard(error) ? "profilePasswordWait" : "worldDeleteFailed");
     }).finally(() => { if (alive.current) setDeleting(false); });
   };
   const intro = useIntroductions();
@@ -378,6 +378,7 @@ function PasswordChangeForm({ locale }: { locale: SupportedLocale }): JSX.Elemen
       if (error instanceof ApiError && error.code === "incorrect_current_password") setNotice("profilePasswordIncorrect");
       else if (error instanceof ApiError && error.code === "password_not_set") setNotice("profilePasswordNotSet");
       else if (error instanceof ApiError && error.status === 400) setNotice("profilePasswordInvalid");
+      else if (neverHeard(error)) setNotice("worldWhyServerBusy");
       else if (error instanceof ApiError && error.status === 429) setNotice("profilePasswordWait");
       else if (error instanceof ApiError && error.status === 401) setNotice("profilePasswordSignIn");
       else setNotice("profilePasswordUnconfirmed");

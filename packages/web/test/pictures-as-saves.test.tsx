@@ -189,7 +189,8 @@ describe('the picture is the page', () => {
     const image = host.querySelector<HTMLImageElement>('.waka-note-picture img')!;
     await act(async () => { image.dispatchEvent(new Event('load')); });
     await act(async () => host.querySelector<HTMLButtonElement>('.waka-note-picture-open')!.click());
-    const download = document.querySelector<HTMLButtonElement>('.waka-picture-whole [aria-label="Download original"]')!;
+    const download = document.querySelector<HTMLButtonElement>('.waka-picture-whole .waka-picture-whole-download')!;
+    expect(download.textContent, 'the mark for it has no word').toBe('Download original');
     await act(async () => download.click());
     await settle();
     expect(state.downloads).toEqual([['pic-refused', 'IMG_1.PNG']]);

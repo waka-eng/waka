@@ -26,7 +26,7 @@
  * never the reading: the writer is asked what the group reveals that no
  * single save says, and every downstream gate still applies.
  */
-import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { attachments, inspirationEmbeddings, inspirations, reflections } from '../db/index.js';
 import { effectiveAttachmentStatus, effectiveAttachmentText } from './attachment-material.js';
 import type { EmbeddingIndexPolicy } from './embedding-policy.js';
@@ -34,7 +34,7 @@ import { cosineSimilarity } from '../scoring/vector.js';
 import { embeddingInSpace, readableEmbeddingSpace } from './embedding-provider.js';
 import type { getDb } from './db.js';
 import { splitImageReading, type SaveMaterial } from './save-material.js';
-import { listsSayTender, notTender } from './tender.js';
+import { beingRead, listsSayTender, notTender } from './tender.js';
 import type { AttachmentType } from '../db/index.js';
 
 type Db = Pick<ReturnType<typeof getDb>, 'select'>;
@@ -576,7 +576,7 @@ export async function loadDistantPool(db: Db, profileId: string, policy?: Embedd
   known: ReadonlyMap<string, SaveMaterial> = new Map()): Promise<DistantPool> {
   const rows = await db.select({ id: inspirations.id, text: inspirations.text, category: inspirations.category, createdAt: inspirations.createdAt, tender: inspirations.tender })
     .from(inspirations)
-    .where(and(eq(inspirations.profileId, profileId), isNull(inspirations.memoryExcludedAt), notTender()))
+    .where(and(eq(inspirations.profileId, profileId), isNull(inspirations.memoryExcludedAt), notTender(), sql`NOT ${beingRead()}`))
     .orderBy(desc(inspirations.createdAt), desc(inspirations.id)).limit(limit);
   if (!rows.length) return { saves: [] };
   const unread = rows.map(row => row.id).filter(id => !known.has(id));

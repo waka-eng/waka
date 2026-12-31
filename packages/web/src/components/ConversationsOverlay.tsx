@@ -50,7 +50,6 @@ import { dayWords, monthWords, timeOf } from "../lib/words";
 import { dayKey, monthKey } from "../lib/archive-days";
 import { useDockMenu } from "../lib/use-dock-menu";
 import { useMediaQuery } from "../lib/use-media-query";
-import { HomeActionIcon } from "./HomeActionIcon";
 import { textLang } from "../lib/text-lang";
 import { useListFilters, useListScroll, useNothingFound, type ListViewState } from '../lib/list-view-state';
 import { ThreadDay } from "./ArchiveDays";
@@ -453,9 +452,8 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
         {/* ═══ THE FOOT: THE WAY OUT AND THE DOOR, ON THE BAR'S LINE
             (founder, 2026-12-27: "새 대화도 버튼 좀 쓸데없이 큰 듯") ═══ New
             chat was a pill of two words floating at the centre with the
-            "<" 240px to its left. It is home's own round Chat now: the same
-            door, the same 64px circle of the raised
-            material, at the end of the bar's line, which is the column's
+            "<" 240px to its left. It is home's own Chat now: the same
+            raised material, a pill with 10px beside its words, at the end of the bar's line, which is the column's
             right edge; the "<" is at the line's start, the column's left
             edge, where every page keeps it. Its two words stand in it where a
             bare bubble was (2026-12-30, as home's own). */}
@@ -541,8 +539,8 @@ function ChatRow({ locale, lead, rest, clock, going, failed, onOpen, onErase, on
         </span>
       </button>
       <span ref={menu.wrap} className="jar-note-actions waka-row-acts">
-        <button {...menu.buttonProps} type="button" className="jar-note-actions-trigger waka-row-more" aria-label={say("worldMoreActions")} title={say("worldMoreActions")} disabled={going}>
-          <HomeActionIcon kind="more" />
+        <button {...menu.buttonProps} type="button" className="jar-note-actions-trigger waka-row-more" disabled={going}>
+          {say("worldMoreActions")}
         </button>
         {menu.open ? (
           <div {...menu.menuProps} className="waka-add-menu jar-draft-menu" aria-label={say("worldMoreActions")}>

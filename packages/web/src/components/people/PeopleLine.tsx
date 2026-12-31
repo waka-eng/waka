@@ -30,6 +30,8 @@ import { colourLight } from "../../lib/people-colour";
 import { refusedAs } from "../../lib/people-refused";
 import { peopleSay, type PeopleWord } from "../../lib/people-words";
 import { textLang } from "../../lib/text-lang";
+import { keepTyped, leftUnanswered, lineKey, onlyTyped, readTyped, wordsSeen, wordsWent } from "../../lib/typed-answers";
+import { useTyper } from "../../lib/use-typer";
 import { Companion } from "../Companion";
 import { SettingsFrame, SettingsWait } from "../SettingsFrame";
 import { LineEdit, LINE_MAX, type LineDraft } from "./LineEdit";
@@ -51,6 +53,8 @@ export function PeopleLine({ locale, back, onDone, stepBack, titleRef }: {
   const say = peopleSay(locale);
   const [state, setState] = useState<ApiPeopleFinding | ApiPeopleStopped | null>(null);
   const [unread, setUnread] = useState(false);
+  /* The line they type, over the one others see now, until the server has it. */
+  const scope = useTyper(), over = useRef(""), about = () => `peopleLine:${lineKey(over.current)}`;
   const [draft, setDraft] = useState<LineDraft>({ line: "", from: null });
   const [editing, setEditing] = useState(false);
   const [turn, setTurn] = useState(0);
@@ -77,19 +81,23 @@ export function PeopleLine({ locale, back, onDone, stepBack, titleRef }: {
     if ("stopped" in next) return;
     const first = next.finding.lineGone ? undefined : next.thoughts.find((one) => one.line.length <= LINE_MAX);
     const line = next.finding.line ?? first?.line ?? "";
-    setDraft({ line, from: next.finding.line ? null : first?.id ?? null });
-    setEditing(!line);
-  }, []);
+    over.current = next.finding.line ?? ""; onlyTyped(scope, "peopleLine:", about()); wordsSeen(scope, about());
+    const left = readTyped(scope, about())?.text;
+    setDraft(left ? { line: left, from: null } : { line, from: next.finding.line ? null : first?.id ?? null });
+    setEditing(!line || Boolean(left));
+  }, [scope]); // eslint-disable-line react-hooks/exhaustive-deps
+  const type = (next: LineDraft) => { setDraft(next); keepTyped(scope, about(), next.line === over.current ? null : { text: next.line }); };
   const load = useCallback(() => fetchPeople().then((next) => { if (alive.current) land(next); return next; }, () => { if (alive.current) setUnread(true); return null; }), [land]);
   useEffect(() => { void load(); }, [load]);
   useAgainByItself(unread, () => load().then(() => undefined));
 
   const change = async (next: Parameters<typeof setFinding>[0]): Promise<boolean> => {
     if (busy) return false;
+    const was = about(), before = over.current;
     setBusy(true); setTrouble(null);
-    try { const now = await setFinding(next); if (alive.current) { land(now); setHelp(now.help ?? null); } return !now.help; }
+    try { const now = await setFinding(next); if (next.line) wordsWent(scope, was, next.line); if (alive.current) { land(now); setHelp(now.help ?? null); } return !now.help; }
     catch (error) {
-      if (!alive.current) return false;
+      if (!alive.current) { if (next.line) void leftUnanswered(scope, was, next.line, async () => { const now = await fetchPeople(); return !("stopped" in now) && (now.finding.line ?? "") !== before; }); return false; }
       /* Changed on another device, or no longer theirs to use: what is true now is read, never written over. */
       const moved = error instanceof ApiError && (error.status === 409 || error.status === 403);
       const refused = refusedAs(error);
@@ -97,7 +105,7 @@ export function PeopleLine({ locale, back, onDone, stepBack, titleRef }: {
       const now = moved ? await load() : null;
       /* What they typed stays in the field, under what the other device says now; Cancel takes that one. */
       if (alive.current && now && !("stopped" in now) && next.line && next.line !== now.finding.line) {
-        setDraft({ line: draft.line, from: null }); setEditing(true); if (now.finding.line) setTrouble("elsewhereLine");
+        type({ line: draft.line, from: null }); setEditing(true); if (now.finding.line) setTrouble("elsewhereLine");
       }
       return false;
     } finally { if (alive.current) setBusy(false); }
@@ -120,7 +128,7 @@ export function PeopleLine({ locale, back, onDone, stepBack, titleRef }: {
     if (!finding.on) { setEditing(false); requestAnimationFrame(() => act.current?.focus({ preventScroll: true })); return; }
     await change({ on: true, line: written, from: draft.from, revision: finding.revision });
   };
-  const leaveEdit = () => { setTrouble(null); land(state); };
+  const leaveEdit = () => { setTrouble(null); keepTyped(scope, about(), null); land(state); };
   const hasLine = Boolean(finding.line ?? (finding.lineGone ? null : thoughts[0]));
 
   const rules = (list: PeopleWord[], className: string) => <ul className={className}>{list.map((rule) => <li key={rule}>{say(rule)}</li>)}</ul>;
@@ -140,7 +148,7 @@ export function PeopleLine({ locale, back, onDone, stepBack, titleRef }: {
       <span className="waka-people-one"><Companion size={CREATURE_PRESENT} lavender={light} pressable={false} label={colour.name} /></span>
       <p className="waka-people-name">{colour.name}</p>
       {editing ? (
-        <LineEdit locale={locale} draft={draft} thoughts={thoughts} busy={busy} onDraft={setDraft} onDone={() => void settle()} onCancel={hasLine ? leaveEdit : null} />
+        <LineEdit locale={locale} draft={draft} thoughts={thoughts} busy={busy} onDraft={type} onDone={() => void settle()} onCancel={hasLine ? leaveEdit : null} />
       ) : <>
         <p className="waka-people-line" lang={textLang(written)}>{written}</p>
         <div className="waka-people-acts">

@@ -79,7 +79,7 @@ import {
 } from "./model-provider.js";
 import { quoteForEvidence } from "./salience.js";
 import { materialsForLists } from "./save-material.js";
-import { holdSaves, keepTender, listsHear, notTender } from "./tender.js";
+import { beingRead, holdSaves, keepTender, listsHear, notTender } from "./tender.js";
 import { withdrawFromSignals } from "./withdraw-from-signals.js";
 import {
   MATCH_CANDIDATE_SCAN_LIMIT,
@@ -627,7 +627,7 @@ async function stillCurrent(db: WakaDb, input: RelatedSearch, ranked: Awaited<Re
       FROM ${reflections} WHERE ${reflections.profileId}=${input.profileId}::uuid AND ${reflections.inspirationId}=${parentId}),'[]'::jsonb)`,
     media:sql<CanonicalAttachmentInput[]>`coalesce((SELECT jsonb_agg(jsonb_build_object('type',${attachments.type},'enrichmentText',${effectiveAttachmentText}) ORDER BY ${attachments.createdAt},${attachments.id})
       FROM ${attachments} WHERE ${attachments.profileId}=${input.profileId}::uuid AND ${attachments.inspirationId}=${parentId}),'[]'::jsonb)`,
-  }).from(inspirations).where(and(eq(inspirations.profileId,input.profileId),isNull(inspirations.memoryExcludedAt),notTender(),inArray(inspirations.id,ranked.map(item=>item.row.id))));
+  }).from(inspirations).where(and(eq(inspirations.profileId,input.profileId),isNull(inspirations.memoryExcludedAt),notTender(),sql`NOT ${beingRead()}`,inArray(inspirations.id,ranked.map(item=>item.row.id))));
   const byId=new Map(current.map(row=>[row.id,row]));
   return ranked.flatMap(({row})=>{
     const source=byId.get(row.id);if(!source)return [];

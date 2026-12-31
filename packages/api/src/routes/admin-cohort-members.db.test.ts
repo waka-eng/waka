@@ -484,6 +484,9 @@ describe('/api/admin/cohorts/:groupId/members', () => {
     expect(notInC1Ids).toEqual([regular.profileId, alice.profileId, bob.profileId, carol.profileId].sort());
 
     // Cursor pagination (limit=2) returns all 5 users with zero duplicates or gaps
+    // Nobody is passed over where two accounts were made within one thousandth of a second (2026-12-31)
+    const made = new Date(Date.now() - 60_000).toISOString().slice(0, -1);
+    for (const [n, one] of [admin, regular, alice, bob].entries()) await t.sql`UPDATE accounts SET created_at = ${`${made}${900 - n * 200}Z`}::timestamptz WHERE id = ${one.accountId}`;
     const seenIds: string[] = [];
     let cursor: string | null = null;
     for (let guard = 0; guard < 10; guard += 1) {
@@ -596,5 +599,23 @@ describe('PUT /api/admin/cohorts/:groupId/join-link', () => {
 
     expect(await (await link(admin, program.id, true)).json()).toEqual({ joinOpen: true });
     expect((await join(late, program.joinCode)).status).toBe(200);
+  });
+
+  it('the console is told the link can be closed only where this door would do it', async () => {
+    const owner = await seedPerson('Owner', { email: 'owner@waka.im' }), unproven = await seedPerson('Unproven', { email: 'unproven@waka.im', verified: false });
+    try {
+      for (const hub of ['1', '']) for (const admins of ['owner@waka.im,unproven@waka.im', 'admin@waka.im']) for (const person of [owner, unproven]) {
+        process.env.WAKA_ADMIN_HUB = hub;
+        process.env.WAKA_ADMIN_EMAILS = admins;
+        const program = await createCohort(t.db as never, { name: 'SNU', timezone: 'Asia/Seoul', ownerProfileId: person.profileId });
+        const roster = await student(person).request(`/api/groups/${program.id}/roster`);
+        const shut = await appFor(person, { hubOn: hub === '1' }).request(`/api/admin/cohorts/${program.id}/join-link`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ open: false }) });
+        expect(roster.status).toBe(200);
+        expect((await roster.json() as { linkCloses: boolean }).linkCloses, `${hub || 'off'} ${admins} ${person.email}`).toBe(shut.status === 200);
+        expect(shut.status === 200).toBe(hub === '1' && admins !== 'admin@waka.im' && person === owner);
+      }
+    } finally {
+      delete process.env.WAKA_ADMIN_HUB;
+    }
   });
 });

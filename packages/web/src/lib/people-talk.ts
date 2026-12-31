@@ -25,7 +25,8 @@ export interface PeopleTalkNow {
   older(): Promise<void>;
   /** One press. Refused or not, where help is comes with it. True once it went through; otherwise why, as the server's code. */
   act(work: () => Promise<ApiPeopleChatNow | { ok: true }>): Promise<true | string>;
-  send(body: string): Promise<true | string>;
+  /** The same id again is the same press: one sent twice is there once. */
+  send(message: { id: string; body: string }): Promise<true | string>;
 }
 const whyNot = (error: unknown): string => (error instanceof ApiError && error.code) || "not_sent";
 
@@ -34,7 +35,6 @@ export function usePeopleTalk(id: string): PeopleTalkNow {
   const [busy, setBusy] = useState(false), [help, setHelp] = useState<string | null>(null);
   /* A read that began before a press does not undo what the press answered. */
   const turn = useRef(0), alive = useRef(true), told = useRef<string | null>(null), working = useRef(false), late = useRef(false);
-  const press = useRef<{ body: string; id: string } | null>(null);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
   const land = useCallback((next: ApiPeopleChat) => {
@@ -73,11 +73,8 @@ export function usePeopleTalk(id: string): PeopleTalkNow {
     const done = await work();
     if (alive.current && "chat" in done) { land(done.chat); if (done.help) setHelp(done.help); }
   });
-  const send: PeopleTalkNow["send"] = (body) => doing(async () => {
-    /* The same words pressed again are the same press: one sent twice is there once. */
-    if (press.current?.body !== body) press.current = { body, id: crypto.randomUUID() };
-    const { message, help: near } = await sendPeopleMessage(id, press.current);
-    press.current = null;
+  const send: PeopleTalkNow["send"] = (press) => doing(async () => {
+    const { message, help: near } = await sendPeopleMessage(id, press);
     if (!alive.current) return;
     setChat((was) => was && { ...was, messages: [...was.messages.filter((one) => one.id !== message.id), message] });
     setHelp(near ?? null);

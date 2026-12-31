@@ -18,3 +18,11 @@ it('moves WAKA and its bubble in the same windows', () => {
   const media = css.slice(css.lastIndexOf('@media', uses)).split('{')[0]!.trim();
   expect(media).toBe(`@media (max-height: ${high}px) and (min-width: ${wide}px)`);
 });
+
+/* Review, 2026-12-31, MEASURED at 844x390: danger heard late, the faces went, a sentence of six lines took their room,
+   moved, and lay on the button to somebody. */
+it('ends the bubble over whatever stands under it: faces, answers, or the way to somebody', () => {
+  const css = read('../src/styles/claims.css'), rules = css.match(/\.jar-mouth:has\([^{]*\.jar-char-bubble[^{]*\{/g) ?? [];
+  expect(rules.length).toBeGreaterThan(1);
+  for (const rule of rules) expect(rule).toContain('.waka-feel, .waka-under-acts > .jar-char-bubble-acts, .waka-here-way)');
+});

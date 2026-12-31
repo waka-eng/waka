@@ -147,10 +147,38 @@ describe('the first day back', () => {
   });
   it('one they answered already is not said again; with none written they can ask for it, if there is a week to read', async () => {
     const { who, groupId, wish, garage } = await student();
-    now = after(0); expect(await stands(who)).toMatchObject({ kind: 'week', reading: null });
+    now = after(0); expect(await stands(who)).toMatchObject({ kind: 'week', program: '겨울 프로그램', reading: null });
     await read(groupId, who, [wish], 'true'); expect(await stands(who)).toBeNull();
     await t.sql`DELETE FROM week_readings WHERE profile_id = ${who.profileId}`; await t.sql`DELETE FROM inspirations WHERE id = ${garage}`;
     expect(await stands(who)).toBeNull();
+  });
+  /* Each of these leaves three saves and no week in them: what is counted is what there is to read, not the saves. */
+  it('three saves are not a week when one is left alone, says nothing, says another over again or came before the week', async () => {
+    const other = await student();
+    now = after(0); expect(await stands(other.who)).toMatchObject({ kind: 'week', reading: null });
+    const cases: Array<[string, (of: Awaited<ReturnType<typeof student>>) => Promise<unknown>]> = [
+      ['tender', ({ garage }) => t.sql`UPDATE inspirations SET tender = true WHERE id = ${garage}`],
+      ['taken out of WAKA', ({ garage }) => t.sql`UPDATE inspirations SET memory_excluded_at = now() WHERE id = ${garage}`],
+      ['nothing to read', ({ garage }) => t.sql`UPDATE inspirations SET text = '' WHERE id = ${garage}`],
+      ['the same words', ({ garage }) => t.sql`UPDATE inspirations SET text = ${WISH} WHERE id = ${garage}`],
+      ['hard, by its words', ({ garage }) => t.sql`UPDATE inspirations SET text = '할머니 장례식에서 못 한 말이 있었다' WHERE id = ${garage}`],
+      ['before the week', ({ garage }) => t.sql`UPDATE inspirations SET created_at = ${seoul('2027-01-24', '09:59').toISOString()} WHERE id = ${garage}`],
+      ['its talk taken off', ({ groupId }) => t.sql`UPDATE group_moments SET removed_at = now() WHERE group_id = ${groupId} AND starts_at < ${seoul('2027-01-28').toISOString()}`],
+    ];
+    for (const [why, change] of cases) {
+      const one = await student(); await change(one);
+      now = after(0); expect(await stands(one.who), why).toBeNull();
+    }
+    const edge = await student(); await t.sql`UPDATE inspirations SET created_at = ${seoul('2027-01-24', '10:00').toISOString()} WHERE id = ${edge.garage}`;
+    expect(await stands(edge.who)).toMatchObject({ kind: 'week', reading: null });
+  });
+  it('a reading that rests on one left alone is not said, and the week can be asked for again only while there is one', async () => {
+    const { who, groupId, wish, garage } = await student();
+    now = after(0); await read(groupId, who, [wish]);
+    await t.sql`UPDATE inspirations SET tender = true WHERE id = ${wish}`;
+    expect(await stands(who)).toBeNull();
+    await save(who, '골목 끝 빵집은 문 닫기 전에 불을 하나씩 끈다', seoul('2027-01-28')); expect(garage).not.toBe(wish);
+    expect(await stands(who)).toMatchObject({ kind: 'week', reading: null });
   });
 });
 

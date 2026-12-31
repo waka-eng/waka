@@ -25,7 +25,6 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
-import { HomeActionIcon } from "./HomeActionIcon";
 import { noteExportPath, type ApiMomentNote } from "../lib/api/notes";
 import { t, type SupportedLocale } from "../lib/i18n";
 import { linesAt, litLines } from "../lib/note-lines";
@@ -224,7 +223,7 @@ export function MomentNote({ scope, momentId, groupId, locale, focus = false, in
         ) : null}
         {/* the choice is about the line being saved: beside a saved one it would say what that one is, wrongly */}
         {here.length && !done ? beside : null}
-        {note?.text ? <a className="waka-moment-note-act waka-moment-note-export" data-act="export" href={noteExportPath(note.id, scope.profileId)} download aria-label={say("weekExport")} title={say("weekExport")}><HomeActionIcon kind="download" /></a> : null}
+        {note?.text ? <a className="waka-moment-note-act waka-moment-note-export" data-act="export" href={noteExportPath(note.id, scope.profileId)} download aria-label={say("weekExport")} title={say("weekExport")}>{say("weekExportWord")}</a> : null}
       </div>
       </div>
       {lit.size ? (

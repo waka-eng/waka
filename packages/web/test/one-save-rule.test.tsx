@@ -204,7 +204,7 @@ async function openTheSavedNote(): Promise<void> {
 const save = (): HTMLButtonElement => slot.querySelector<HTMLButtonElement>(".waka-dock-tool--keep")!;
 const record = (): HTMLButtonElement | null => slot.querySelector<HTMLButtonElement>('[aria-label="Your voice"]');
 const stopRecording = (): HTMLButtonElement | null =>
-  slot.querySelector<HTMLButtonElement>('[aria-label="Done"]');
+  slot.querySelector<HTMLButtonElement>('.waka-dock-tool--live');
 
 /** Type into the open note the way a person does. */
 async function type(text: string): Promise<void> {

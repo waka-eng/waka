@@ -23,12 +23,17 @@ import { ANSWERED, HELD_OUT_FOR } from '../src/lib/line-does';
 import { bodyAnswers } from '../src/lib/body-answer';
 import { onWakaFeels } from '../src/lib/waka-feels';
 import type { Entry } from '../src/lib/data';
-import { useFeltHere, useReactionDay } from '../src/lib/felt-here';
+import { AGAIN_MS, useFeltHere, useReactionDay } from '../src/lib/felt-here';
 import { useHeldReading } from '../src/lib/held-lead';
+import { ApiError } from '../src/lib/api/http';
 import { homeLines } from '../src/lib/home-lines';
+import type { HomeVisit } from '../src/lib/home-visit';
 import { LINE_REACTIONS, MOVED_DAYS, THINK_DAYS, type LineReaction, type LineReactionKind } from '../src/lib/line-reactions';
 import { useLineRead } from '../src/lib/lines-read';
 import { openingDay } from '../src/lib/opening-day';
+import { keepUnsent, unsentFelt } from '../src/lib/felt-unsent';
+import { clearUnsentDrafts } from '../src/lib/draft-eviction';
+import type { ProfileStorageScope } from '../src/lib/profile-storage';
 
 const API = vi.hoisted(() => ({ react: vi.fn(), day: vi.fn() }));
 vi.mock('../src/lib/api/top-of-mind', async original => ({ ...await original<typeof import('../src/lib/api/top-of-mind')>(), reactToLine: API.react, reportReactionDay: API.day }));
@@ -45,8 +50,8 @@ let host: HTMLDivElement, root: Root, said: { first: string; behind: string[]; f
 function Home({ entries, away = false }: { entries: Entry[]; /** WAKA is closed: what comes after is opened anew. */ away?: boolean }) {
   return away ? null : <Opened entries={entries} />;
 }
-function Opened({ entries }: { entries: Entry[] }) {
-  const here = useFeltHere(ME, entries, body => lost.push(body));
+function Opened({ entries, visit, device, owner = ME }: { entries: Entry[] | null; visit?: HomeVisit; device?: ProfileStorageScope; owner?: string }) {
+  const here = useFeltHere(owner, entries, body => lost.push(body), undefined, visit, device);
   const { first, behind } = useHeldReading(here.entries(entries), { moving: false, scope: ME });
   const now = first && here.of(first.body, first.reaction);
   useLineRead(ME, first?.body ?? null, true, first?.id);
@@ -64,6 +69,7 @@ const open = async (day: number, entries: Entry[], hour?: number) => {
   return said.first;
 };
 const feel = async (kind: LineReactionKind | null) => act(async () => { press(kind); await vi.advanceTimersByTimeAsync(0); });
+const wait = async (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 beforeEach(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; localStorage.clear(); lost = []; vi.useFakeTimers();
   API.react.mockReset().mockImplementation(async (_id: string, _line: string, kind: LineReactionKind | null, days: string[]) => kind && felt(kind, new Date(), days)); API.day.mockReset().mockResolvedValue(undefined);
   host = document.body.appendChild(document.createElement('div')); root = createRoot(host); });
@@ -83,7 +89,119 @@ describe('the press', () => {
     API.react.mockRejectedValue(new Error('offline'));
     await open(1, reading({ ...A, reaction: felt('try', new Date(2026, 4, 30)) }));
     await feel('moved');
-    expect(said.felt, 'what stood before it').toBe('try'); expect(lost).toEqual([A.body]);
+    /* 2026-12-30: it stands while it is sent again by itself, and only then is it said. */
+    expect(said.felt).toBe('moved'); expect(lost).toEqual([]);
+    await wait(AGAIN_MS[0] + AGAIN_MS[1]);
+    expect(API.react).toHaveBeenCalledTimes(3); expect(said.felt, 'what stood before it').toBe('try'); expect(lost).toEqual([A.body]);
+  });
+  it('that did not arrive once arrives by itself, and nothing is said', async () => {
+    API.react.mockRejectedValueOnce(new Error('down')); await open(1, reading(A)); await feel('moved'); await wait(AGAIN_MS[0]);
+    expect(API.react.mock.calls.map(call => call.slice(0, 3))).toEqual([[A.id, A.body, 'moved'], [A.id, A.body, 'moved']]); expect(said.felt).toBe('moved'); expect(lost).toEqual([]);
+    await wait(60_000); expect(API.react).toHaveBeenCalledTimes(2);
+  });
+  it('that the server will not have is not sent again', async () => {
+    API.react.mockRejectedValue(new ApiError({ status: 400, code: 'bad', message: 'no' })); await open(1, reading(A)); await feel('moved');
+    expect(API.react).toHaveBeenCalledTimes(1); expect(lost).toEqual([A.body]);
+  });
+  it('with no network waits for it, and another press does not wait behind it', async () => {
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    API.react.mockRejectedValue(new Error('offline')); await open(1, reading(A)); await feel('moved'); await wait(120_000);
+    expect(API.react).toHaveBeenCalledTimes(1); expect(said.felt).toBe('moved');
+    await feel('no'); expect(API.react.mock.calls.map(call => call[2])).toEqual(['moved', 'no']);
+    online.mockReturnValue(true); API.react.mockImplementation(async (_id: string, _line: string, kind: LineReactionKind) => felt(kind, new Date()));
+    await act(async () => { window.dispatchEvent(new Event('online')); await vi.advanceTimersByTimeAsync(0); });
+    expect(API.react.mock.calls.map(call => call[2])).toEqual(['moved', 'no', 'no']); expect(said.felt).toBe('no'); expect(lost).toEqual([]);
+    online.mockRestore();
+  });
+  it('still on its way when home was left is sent by the home that opens', async () => {
+    const visit: HomeVisit = new Map(); API.react.mockRejectedValue(new Error('down'));
+    await act(async () => root.render(<Opened entries={reading(A)} visit={visit} />)); await feel('moved');
+    await act(async () => root.render(null));
+    API.react.mockClear(); API.react.mockImplementation(async (_id: string, _line: string, kind: LineReactionKind) => felt(kind, new Date()));
+    await act(async () => { root.render(<Opened entries={reading(A)} visit={visit} />); await vi.advanceTimersByTimeAsync(0); }); await wait(60_000);
+    expect(API.react.mock.calls.map(call => call.slice(0, 3))).toEqual([[A.id, A.body, 'moved']]); expect(said.felt).toBe('moved'); expect(lost).toEqual([]);
+  });
+  describe('WAKA closed before it went', () => {
+    const DEVICE = { accountId: 'a1', profileId: ME };
+    /** The page is gone, and nothing of it is heard again: a new one is opened with what the server says now. */
+    const closed = async () => { await act(async () => root.render(null)); API.react.mockReset(); API.react.mockImplementation(async (_id: string, _line: string, kind: LineReactionKind | null) => kind && felt(kind, new Date())); };
+    const reopened = async (entries: Entry[] | null, device: ProfileStorageScope = DEVICE) => { await act(async () => { root.render(<Opened key={Math.random()} entries={entries} device={device} />); await vi.advanceTimersByTimeAsync(0); }); await wait(60_000); };
+    const sent = () => API.react.mock.calls.map(call => call.slice(0, 3));
+    const left = async (kind: LineReactionKind | null, row: Row = A) => { at(1); API.react.mockRejectedValue(new Error('no network')); await act(async () => root.render(<Opened entries={reading(row)} device={DEVICE} />)); await feel(kind); await closed(); at(2); };
+
+    it('is sent when home is opened next, once, and is what they see', async () => {
+      await left('moved'); expect(unsentFelt(DEVICE)).toMatchObject([{ id: A.id, body: A.body, kind: 'moved' }]);
+      await reopened(null); expect(sent(), 'sent before the reading said what they answered since').toEqual([]);
+      await reopened(reading(A)); expect(sent()).toEqual([[A.id, A.body, 'moved']]); expect(said.felt).toBe('moved'); expect(lost).toEqual([]);
+      await reopened(reading(A)); expect(sent()).toHaveLength(1); expect(unsentFelt(DEVICE)).toEqual([]);
+    });
+    it('is one: the last press at that line', async () => {
+      at(1); API.react.mockRejectedValue(new Error('no network')); await act(async () => root.render(<Opened entries={reading(A)} device={DEVICE} />)); await feel('moved'); await feel('no'); await closed(); at(2);
+      await reopened(reading(A)); expect(sent()).toEqual([[A.id, A.body, 'no']]);
+    });
+    it('gives way to what they answered on another device since, and to what they took back there', async () => {
+      await left('moved'); await reopened(reading({ ...A, reaction: felt('no', new Date()) })); expect(sent()).toEqual([]); expect(said.felt).toBe('no'); expect(unsentFelt(DEVICE)).toEqual([]);
+      await left('moved', { ...A, reaction: felt('me', new Date(2026, 4, 1)) }); await reopened(reading(A)); expect(sent()).toEqual([]); expect(said.felt).toBeNull();
+    });
+    it('says nothing of a line that was refused or deleted since, and keeps nothing for it', async () => {
+      await left('moved'); API.react.mockRejectedValue(new ApiError({ status: 404, message: 'gone' })); await reopened(reading(B));
+      expect(API.react).toHaveBeenCalledTimes(1); expect(lost).toEqual([]); expect(unsentFelt(DEVICE)).toEqual([]);
+    });
+    it('that still does not go is said to be lost, as any is', async () => {
+      await left('moved'); API.react.mockRejectedValue(new Error('down')); await reopened(reading(A));
+      expect(lost).toEqual([A.body]); expect(said.felt).toBeNull(); expect(unsentFelt(DEVICE)).toEqual([]);
+    });
+    it('is nobody else\'s, goes with signing out, and not after a week', async () => {
+      await left('moved'); await reopened(reading(A), { accountId: 'a2', profileId: ME }); expect(sent()).toEqual([]);
+      vi.setSystemTime(new Date(2026, 5, 9)); expect(unsentFelt(DEVICE)).toEqual([]); at(2); expect(unsentFelt(DEVICE)).toHaveLength(1);
+      void clearUnsentDrafts(DEVICE); await reopened(reading(A)); expect(sent()).toEqual([]);
+    });
+    it('says how long ago it was pressed, so a no given since, which no reading holds, is not turned over by it', async () => {
+      await left('moved'); await reopened(reading(B)); const { ago } = API.react.mock.calls[0]![5] as { ago: number };
+      expect(ago).toBeGreaterThan(86_000_000); expect(ago).toBeLessThan(87_000_000);
+      API.react.mockClear(); await feel('think'); expect(API.react.mock.calls[0], 'one pressed now says nothing of it').toHaveLength(5);
+    });
+    it('is not given up for the press before it, which arrived late', async () => {
+      at(1); API.react.mockImplementation(() => new Promise(() => undefined)); await act(async () => root.render(<Opened entries={reading(A)} device={DEVICE} />));
+      await feel('moved'); await wait(1_000); await feel('no'); await closed(); /* nothing of the closed page runs on */ vi.clearAllTimers(); const landed = felt('moved', new Date(Date.now() + 3_000)); at(2);
+      await reopened(reading({ ...A, reaction: landed })); expect(sent()).toEqual([[A.id, A.body, 'no']]); expect(API.react.mock.calls[0]![5]).toMatchObject({ over: 'moved' });
+    });
+    it('in another tab, a later press at the same words is still there once the first has gone', async () => {
+      at(1); let answer!: (row: LineReaction) => void; API.react.mockImplementation(() => new Promise(resolve => { answer = resolve; }));
+      await act(async () => root.render(<Opened entries={reading(A)} device={DEVICE} />)); await feel('moved');
+      keepUnsent(DEVICE, A.body, { id: A.id, kind: 'no', at: Date.now() + 5_000 });
+      await act(async () => { answer(felt('moved', new Date())); await vi.advanceTimersByTimeAsync(0); }); expect(unsentFelt(DEVICE)).toMatchObject([{ kind: 'no' }]);
+    });
+    it('pressed just as the session ended, it waits for the same person to sign in, and goes once; nobody is told it was lost', async () => {
+      at(1); API.react.mockRejectedValue(new ApiError({ status: 401, message: 'signed out' })); await act(async () => root.render(<Opened entries={reading(A)} device={DEVICE} />)); await feel('moved'); await wait(60_000);
+      expect(sent(), 'asked again of a session that is over').toHaveLength(1); expect(lost).toEqual([]); expect(said.felt).toBe('moved'); expect(unsentFelt(DEVICE)).toMatchObject([{ body: A.body, kind: 'moved' }]);
+      await closed(); at(2);
+      const other = '00000000-0000-4000-8000-000000000002'; await act(async () => root.render(<Opened key="other" owner={other} entries={reading(A)} device={{ accountId: 'a2', profileId: other }} />)); await wait(60_000);
+      expect(sent(), 'somebody else sent it').toEqual([]); expect(said.felt).toBeNull(); expect(unsentFelt(DEVICE)).toHaveLength(1);
+      await reopened(reading(A)); expect(sent()).toEqual([[A.id, A.body, 'moved']]); expect(API.react.mock.calls[0]![5]).toHaveProperty('ago'); expect(said.felt).toBe('moved');
+      await reopened(reading(A)); expect(sent()).toHaveLength(1); expect(unsentFelt(DEVICE)).toEqual([]);
+    });
+    it('signed in again with home still there, the next reading takes it, once', async () => {
+      at(1); API.react.mockRejectedValueOnce(new ApiError({ status: 401, message: 'signed out' })); const one = reading(A), next = reading(A);
+      const page = (entries: Entry[]) => act(async () => { root.render(<Opened entries={entries} device={DEVICE} />); await vi.advanceTimersByTimeAsync(0); });
+      await page(one); await feel('moved'); await page(one); expect(sent()).toHaveLength(1);
+      await page(next); await page(next); await wait(60_000); expect(sent()).toHaveLength(2); expect(said.felt).toBe('moved'); expect(unsentFelt(DEVICE)).toEqual([]);
+    });
+    it('sent again after a wait with no network, it says how long ago it was pressed', async () => {
+      at(1); API.react.mockRejectedValueOnce(new Error('down')); await act(async () => root.render(<Opened entries={reading(A)} device={DEVICE} />)); await feel('moved'); await wait(AGAIN_MS[0]);
+      expect(API.react.mock.calls[0]).toHaveLength(5); expect(API.react.mock.calls[1]![5]).toMatchObject({ ago: AGAIN_MS[0] });
+    });
+    it('a week later its words are gone from the device too', async () => {
+      await left('moved'); at(9); await reopened(reading(A)); expect(sent()).toEqual([]);
+      expect(Object.values({ ...localStorage }).join(' ')).not.toContain('somebody is late');
+      /* and those of somebody whose session ended here, who never came back */
+      at(1); await left('moved'); at(9); const other = '00000000-0000-4000-8000-000000000002'; await act(async () => root.render(<Opened key="other" owner={other} entries={reading(B)} device={{ accountId: 'a2', profileId: other }} />));
+      expect(Object.values({ ...localStorage }).join(' ')).not.toContain('somebody is late');
+    });
+  });
+  it('a line being written that moment is asked again', async () => {
+    API.react.mockRejectedValueOnce(new ApiError({ status: 409, code: 'line_busy', message: 'busy' })).mockImplementation(async (_id: string, _line: string, kind: LineReactionKind) => felt(kind, new Date()));
+    await open(1, reading(A)); await feel('moved'); await wait(5_000); expect(API.react).toHaveBeenCalledTimes(2); expect(lost).toEqual([]); expect(said.felt).toBe('moved');
   });
   it('pressed again before the answer is back, only the last is sent after it', async () => {
     const answers: Array<() => void> = []; API.react.mockImplementation((_id, _line, kind) => new Promise(resolve => { answers.push(() => resolve(kind && felt(kind, new Date()))); }));

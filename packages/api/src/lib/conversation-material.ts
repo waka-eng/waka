@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {and,asc,desc,eq,inArray,isNull,sql} from 'drizzle-orm';
+import {and,asc,desc,eq,inArray,isNull,notInArray,sql} from 'drizzle-orm';
 import {attachments,inspirations,inspirationRevisions,reflections} from '../db/index.js';
 import type {getDb} from './db.js';
 import {correctedAttachment,effectiveAttachmentStatus,effectiveAttachmentText} from './attachment-material.js';
@@ -53,7 +53,7 @@ const likeValue=(term:string)=>`%${term.replace(/[!%_]/g,char=>`!${char}`)}%`;
  *     what the next reply is given (`whole-pipeline.db.test.ts`, step h).
  *     Only a deleted save's card lets go.
  */
-export async function readConversationMaterial(db:Reader,profileId:string,terms:string[],ids?:string[],options:{inMemoryOnly?:boolean}={}){
+export async function readConversationMaterial(db:Reader,profileId:string,terms:string[],ids?:string[],options:{inMemoryOnly?:boolean;/** Found by words: these take no place. */not?:readonly string[]}={}){
   if(ids?.length===0||!ids&&!terms.length)return [];
   const selection={id:inspirations.id,words:sql<string>`md5(${inspirations.text})`,text:sql<string>`left(${inspirations.text},1601)`,title:linkTitle(),kinds:saveKinds(),photoId:onlyPhoto(),
     recordedAt:sql<string>`${inspirations.createdAt}::text`,revision:sql<string>`${inspirationRevisions.personalRevision}::text`,
@@ -85,6 +85,7 @@ export async function readConversationMaterial(db:Reader,profileId:string,terms:
         /* Never a save its owner took out of machine memory (2026-12-26:
            the word search let one through that the vector search refused). */
         AND ${inspirations.memoryExcludedAt} IS NULL
+        ${options.not?.length?sql`AND ${notInArray(inspirations.id,[...options.not])}`:sql``}
     ),
     source_text AS (
       SELECT id,lower(text) AS folded,CASE WHEN (SELECT utf8 FROM encoding) THEN NULL ELSE text END AS original

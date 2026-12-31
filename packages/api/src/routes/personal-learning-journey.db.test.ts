@@ -186,6 +186,8 @@ describe('personal learning journey', () => {
       expect(await t.sql`SELECT id FROM reflections`).toHaveLength(3);
       expect(await t.sql`SELECT id FROM top_of_minds`).toHaveLength(0);
       expect((await f.post(`${f.path}/processing/retry`, { receiptId: f.saved[2]!.processing!.id })).status).toBe(202);
+      /* The line back runs now: while a reader still has a save, no reading is written from it (`beingRead`). */
+      await t.sql`UPDATE background_jobs SET run_after = now() WHERE type = 'react_to_save'`;
     }
     await drain();
     const before = await getLiveTopOfMind(t.db as never, { profileId: f.profileId });

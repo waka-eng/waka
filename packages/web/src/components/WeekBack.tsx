@@ -11,7 +11,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useAgainByItself, usePressesGo } from '../lib/again-by-itself';
 import { answerWeekReading, askWeekReading, readAskedWeek } from '../lib/api/cohorts';
 import type { Brought } from '../lib/brought-back';
-import { t, type SupportedLocale } from '../lib/locales';
+import { formatMessage, t, type SupportedLocale } from '../lib/locales';
 import { BreathWords } from './BreathWords';
 import { BubbleActs } from './UnderWaka';
 import { WeekLine } from './WeekLine';
@@ -56,7 +56,7 @@ export function WeekBack({ brought, profileId, locale, onOver }: { brought: Brou
         onAnswer={(verdict, novelty) => void answers.go('week', async () => { const next = await answerWeekReading(groupId, reading.id, verdict, novelty, profileId); if (next && live.current) read(next); })} />
         : <>
             {said ? null : <span className="jar-char-bubble-of">{t(locale, 'kindAsks')}</span>}
-            <span className="jar-char-bubble-reading" role="status"><BreathWords key={said ?? 'ask'} text={t(locale, said ?? 'backWeekHomeAsk')} /></span>
+            <span className="jar-char-bubble-reading" role="status"><BreathWords key={said ?? 'ask'} text={said || !back.program ? t(locale, said ?? 'backWeekHomeAsk') : formatMessage(locale, 'backWeekOfAsk', { program: back.program })} /></span>
             {/* The lights stand where the press was: nothing else moves. */}
             {asked === 'waits' ? <BubbleActs className="jar-pick-wait" role="status"><WorkingLights words={t(locale, 'backWeekReading')} /></BubbleActs> : null}
             {asked !== 'no' ? null : <BubbleActs>

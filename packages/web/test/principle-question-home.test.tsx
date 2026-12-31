@@ -82,6 +82,16 @@ const press = async (selector: string) => { await act(async () => { world!.conta
 const onward = () => { const node = world!.container.querySelector('.jar-char-bubble [data-principle-onward]');
   return node && { says: node.querySelector('.jar-char-bubble-reading')!.textContent, rows: underWaka(world!.container).map(actName) }; };
 const elsewhere = async () => { await act(async () => { document.body.dispatchEvent(new Event('pointerdown', { bubbles: true })); }); await settle(); };
+it('keeps its name on the page of what it came from (walked, 2026-12-31)', async () => {
+  server.rows = [strained()];
+  world = await mountWorld(FACTS); await settle();
+  expect(world.container.querySelector('.jar-char-bubble-of')!.textContent).toBe('Is this you?');
+  await press('.jar-char-bubble-door');
+  const page = document.querySelector('.waka-over--line')!;
+  expect(page.querySelector('.waka-line-said')!.textContent).toBe('Sentence eat.');
+  expect(page.querySelector('.jar-char-bubble-of')?.textContent, 'on its own page the question had no name').toBe('Is this you?');
+});
+
 /** Home opened again: back from the background. */
 const reopen = async () => { await act(async () => { document.dispatchEvent(new Event('visibilitychange')); }); await settle(); };
 

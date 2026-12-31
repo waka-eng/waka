@@ -18,7 +18,7 @@ import { readEmbeddingIndexPolicy } from './embedding-index-coordination.js';
 import type { LineWords } from './line-words.js';
 import { FIRST_SAVES_TOGETHER, linkTier, SAME_SITTING_MINUTES } from './save-link.js';
 import { loadSaveMaterials, type SaveMaterial } from './save-material.js';
-import { isTender, loadLiftable } from './tender.js';
+import { isTender, JUDGED_SINCE, loadLiftable } from './tender.js';
 import { onlyLinkTitle, saveExcerptSource, saysNothing, shownExcerpt, SHOWN_SAVE_CHARS } from './save-reaction-material.js';
 import { lineOverEarlier, linkStands, thoughtHolds } from './save-thought.js';
 import { isRefused, saidNo, type SaidNo } from './said-no.js';
@@ -132,7 +132,6 @@ const refusedElsewhere = (db: Db, profileId: string, reaction: StoredLine) => re
 const judgedNo = (...saves: readonly SaveMaterial[]) => saves.every(save => save.tender === false);
 /** From here every save is judged as its line is written (migration 0158, live by this hour). What was made before is
     read again by nobody, so it is never judged no: held to that, every pair people already had lost its light. */
-const JUDGED_SINCE = new Date('2026-12-30T03:00:00Z');
 /** Whether a line may name these together: judged no, or from before anybody was asked. `loadLiftable` has already
     left out a yes, and one our own lists find something in. */
 const maySayTogether = (...saves: readonly SaveMaterial[]) => saves.every(save => save.tender === false || save.tender === undefined && save.createdAt < JUDGED_SINCE);

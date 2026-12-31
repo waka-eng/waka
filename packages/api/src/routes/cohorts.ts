@@ -31,7 +31,7 @@ import { accounts, cohortGroupingKindValues, profiles } from '../db/index.js';
 import { readWhoElse } from '../lib/who-else.js';
 import { countDecline, noteWhoElseShown } from '../lib/cohort-sharing-record.js';
 import { readLedger } from '../lib/read-ledger.js';
-import { getAdminEmailAllowlist } from '../lib/admin-auth.js';
+import { getAdminEmailAllowlist, isAdminUser } from '../lib/admin-auth.js';
 import { readOutcomesReport } from '../lib/outcomes-report.js';
 import { readProgramMonthOn } from '../lib/program-month-on.js';
 import { readCohortAfter, readCohortPeople } from '../lib/cohort-place.js';
@@ -48,6 +48,7 @@ import { noticeCoversGroupings } from '../lib/cohort-notice.js';
 import { listGroupings, readGroupingTotals, replaceGroupings, setOwnGroupings } from '../lib/cohort-groupings.js';
 import { clearPodOptIn, decidePodProposal, listPodProposals, POD_EDIT_MAX, POD_LINE_MAX, proposePods, readPodStanding, setPodMet, setPodOptIn } from '../lib/pods.js';
 import {
+  adminHubAvailable,
   archiveBroadcastList,
   createBroadcastList,
   createBroadcastListSchema,
@@ -539,7 +540,9 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
     const [roster, spent] = await Promise.all([readCohortRoster(getDatabase(), membership.groupId),
       /* the roster is never late or missing for a line about the month */
       cohortSpendStep(getDatabase(), membership.groupId, new Date()).catch(() => null)]);
-    return c.json({ ...roster, spent });
+    /* The link is closed at the admin hub's door (`PUT /api/admin/cohorts/:groupId/join-link`), which asks for more
+       than this seat. Said here, so the console shows no button that door would refuse. */
+    return c.json({ ...roster, spent, linkCloses: adminHubAvailable() && isAdminUser(c.get('session').account) });
   });
 
   /* Cohort shared lists (goal `broadcast-lists`, Phase 2): organizer seat only,
