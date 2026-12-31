@@ -6810,6 +6810,8 @@ over what a recording says was read for this by nobody, whether it was sent or n
 pressed now, beside the field (`HelpHere`) or under WAKA on home, stays while home says that the words did not go, and is heard again as
 home is opened with them still on the device. Sent, it stands until the next press. **Held by** `harvest-card`, `reading-not-quite`,
 `hunch-bubble`, `principle-question-home`, `home-navigation`, `words-outlive-a-press`.
+**What fooled us:** every test had the button on home, and no eye did: "쓴 말이 아직 저장되지 않았어요" lay where it stood, and what stands
+there gives its place. Now the way to somebody steps up, clear of what is said, and never goes. **Held by** `gives-place`.
 **Look next** at any new page with a Save on it, and at many notes brought in at once, which say nothing of any one of them.
 **Seen beside it, and not by any test:** after about one save in three a second WAKA stood behind the first for three
 seconds. The one that stands in until home's own is drawn waited to be told of it, and home's own had never gone (`until-drawn`).
