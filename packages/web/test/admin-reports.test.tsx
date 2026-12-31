@@ -43,7 +43,13 @@ let host: HTMLDivElement, root: Root;
 const q = (selector: string) => host.querySelector(selector);
 const press = async (selector: string) => { const button = q(selector) as HTMLButtonElement; expect(button, selector).toBeTruthy(); await act(async () => button.click()); };
 const acts = () => [...host.querySelectorAll("[data-report] [data-act]")].map((one) => one.getAttribute("data-act"));
-const open = async (view?: "reports") => { await act(async () => root.render(<MemoryRouter><AdminHub view={view} /></MemoryRouter>)); await act(async () => {}); };
+const open = async (view?: "reports") => {
+  await act(async () => root.render(<MemoryRouter><AdminHub view={view} /></MemoryRouter>));
+  for (let wait = 0; wait < 40 && host.querySelector(".waka-companion"); wait++) {
+    await act(async () => { await new Promise((done) => setTimeout(done, 10)); });
+  }
+  await act(async () => {});
+};
 
 beforeEach(() => { host = document.body.appendChild(document.createElement("div")); root = createRoot(host); mocks.locale = "en-US"; for (const one of [mocks.waiting, mocks.list, mocks.deal]) one.mockReset(); });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); });

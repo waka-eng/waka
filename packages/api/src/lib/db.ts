@@ -173,6 +173,7 @@ export function getDb() {
   const sql = postgres(connectionString, {
     prepare: prepared,
     max: poolMax,
+    ...(process.env.AWS_LAMBDA_FUNCTION_NAME ? { idle_timeout: 20, connect_timeout: 15 } : {}),
     // See `requiredTlsMode`: false for a database on this machine, TLS
     // demanded of every other one, and a throw for a URL that asked for
     // cleartext across a network.

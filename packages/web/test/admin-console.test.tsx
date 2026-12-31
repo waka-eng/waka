@@ -256,6 +256,11 @@ function renderAt(path: string) {
 }
 
 async function flush() {
+  for (let wait = 0; wait < 40 && host.querySelector('.waka-companion'); wait++) {
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, 10));
+    });
+  }
   await act(async () => {
     await Promise.resolve();
     await Promise.resolve();

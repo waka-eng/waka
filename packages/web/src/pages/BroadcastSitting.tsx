@@ -153,7 +153,7 @@ export default function BroadcastSitting(): JSX.Element {
           initialItemId={initialItemId}
           endTitle={say("listOneEndTitle")}
           onReach={handleReach}
-          onEmpty={handleEmpty}
+          onEmpty={cards && cards.length > 0 ? handleEmpty : undefined}
           onDone={goBack}
         />
       </div>
