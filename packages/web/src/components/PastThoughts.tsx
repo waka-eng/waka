@@ -93,9 +93,10 @@ export function PastThoughts({ past, now: standing, cards, locale, gesture = nul
   useLayoutEffect(() => {
     const view = scroller.current, page = stage.current;
     if (!view || !page || !one) return;
-    /* Longer than the page: it begins where the new words do, and what they came after is further up. */
+    /* All of what WAKA says where it fits, down to WAKA; longer, it begins where the words do. What they came after is further up. */
     const bubble = page.querySelector<HTMLElement>('[data-part="bubble"]')!;
-    view.scrollTop = Math.min(view.scrollHeight - view.clientHeight, view.scrollTop + bubble.getBoundingClientRect().top - view.getBoundingClientRect().top - 36);
+    const end = view.scrollHeight - view.clientHeight, top = view.scrollTop + bubble.getBoundingClientRect().top - view.getBoundingClientRect().top;
+    view.scrollTop = top - end >= 12 ? end : top - 36;
     below();
     const from = went.current; went.current = null;
     if (!from) return;

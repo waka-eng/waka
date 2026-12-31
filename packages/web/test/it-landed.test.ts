@@ -3,8 +3,8 @@
  * WHAT THEY SAVED IN BETWEEN LANDS ON WAKA (founder, 2026-12-31: "how to make this experience of
  * viewing how my top of mind evolved more prettier"; `lib/it-landed`).
  *
- * WHAT THIS MOCKS, AND WHY (gate G6): the browser's layout and its animations, which jsdom has
- * neither of: where each part stands is given, and every animation asked for is written down. And
+ * WHAT THIS MOCKS, AND WHY (gate G6): nothing of ours. It stands in for the browser's layout and
+ * its animations, which jsdom has neither of: where each part stands is given, and every animation asked for is written down. And
  * whether less motion is asked for. The page is a plain one with the parts the real one names.
  */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -93,4 +93,12 @@ it('a photo falls with its picture on it, though its own place has not opened it
   over.insertAdjacentHTML('beforeend', '<div><span data-ahead="p1"><img src="data:,x"></span></div>');
   landed(stage, over, waka, stood(stage, over), true, vi.fn());
   expect(over.querySelector('[data-falls] .waka-saved-photo img')).toBeTruthy();
+});
+
+it('with WAKA beside its words it comes straight down on WAKA, and not across its face', () => {
+  const { over, stage, was } = page(1), beside = put(document.createElement('div'), box(-300, 200, 120, 92));
+  landed(stage, over, beside, was, true, vi.fn());
+  const down = inAir()[0]!.frames.filter(frame => Number(frame.offset) * 700 <= 320).map(shift);
+  for (const [, y] of down) expect(180 + y + 96, 'over its face').toBeLessThanOrEqual(200 + 30);
+  expect(Math.max(...down.map(([x]) => x)) - Math.min(...down.map(([x]) => x)), 'it came from the side').toBeLessThanOrEqual(40);
 });

@@ -87,6 +87,8 @@ export function landed(stage: HTMLElement, over: HTMLElement, body: HTMLElement 
     const head = { x: waka.left + waka.width / 2 - rest.x, y: waka.top - box.height * 0.36 - rest.y };
     /* From past the edge of a phone, and from no further away on a wide screen. */
     const from = { x: side * Math.min(window.innerWidth / 2 + box.width / 2, 300) + waka.left + waka.width / 2 - rest.x, y: 24 };
+    /* With WAKA beside its words, straight down on it: from the side it went over WAKA's face. */
+    if (Math.abs(head.x) > waka.width * 1.2) Object.assign(from, { x: head.x + side * 40, y: head.y - 150 });
     const all = FALL_MS + LIFT_MS, frames: Keyframe[] = [], STEPS = 28;
     /* Off its head, a little past where it rests and back: not so far that it is over the old words. */
     for (let step = 0; step <= STEPS; step += 1) {
