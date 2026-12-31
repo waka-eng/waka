@@ -6629,3 +6629,14 @@ waits on one dot. Looking away and back is no press. Of two corrections, the one
 words refused as their page is left are told on the bar, and in the days after danger a chat they open offers no question
 to press. **Held by** `stay-on-this-one` (every such question against everything that comes), `words-outlive-a-press`,
 `chat-from-line`, `calm-home`. **Look next** at a resting sentence with nothing to press: a guess may still take its place.
+
+### The world never moves, again: a No taken back took their thought away (walked, 2026-12-31)
+
+They pressed "No", thought about it for more than half a minute, and pressed the face again to take it back. Another thought
+stood in the bubble, and theirs was on no dot until home was loaded again. While the No stood home had looked again, and the
+server, as it was asked to, left the thought out. The press that took the No back also took away the only reason home had for
+keeping it. A thought whose ground was in doubt went sooner, from under the mark. **The class: an answer that was true
+because of a press is read as news once that press is undone.** What was heard while a No stood says nothing of the line it
+was about: the line stands until an answer asked for since has it again. **Held by** `taken-back-stays` (every kind that can
+be told No, while home looks again, then taken back, then looked at again, and what opens home also loaded anew).
+**Look next** at a No taken back on another device while this one is open.

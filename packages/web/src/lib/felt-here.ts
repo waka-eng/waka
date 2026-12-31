@@ -27,7 +27,7 @@ import type { ProfileStorageScope } from './profile-storage';
  */
 interface Here { /** What was pressed, while it is on its way. */ sent?: { id: string; kind: LineReactionKind | null; to?: Answered; /** What stands if it never goes. */ sure: LineReaction | null; /** When it was pressed, and over what still on its way. */ pressed: number; over?: LineReactionKind | null }; reaction: LineReaction | null; /** When it was settled; null while it is on its way. */ at: number | null }
 /** A reading asked for this long before a press can still land after it. */
-const LANDING_MS = 5_000;
+export const LANDING_MS = 5_000;
 const NONE: ReadonlyMap<string, Here> = new Map();
 /** One that did not go is sent again after this long, and after this long once more. */
 export const AGAIN_MS = [2_000, 8_000] as const;

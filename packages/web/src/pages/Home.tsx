@@ -55,7 +55,7 @@ import { useResting } from '../lib/resting';
 import { talkedWhen, useLastTalk } from '../lib/last-talk';
 import { withoutRefused } from '../lib/just-refused';
 import { bodyAnswers } from '../lib/body-answer';
-import { useFeltHere, useReactionDay } from '../lib/felt-here';
+import { LANDING_MS, useFeltHere, useReactionDay } from '../lib/felt-here';
 import type { LineReaction, LineReactionKind } from '../lib/line-reactions';
 import { FeelFaces, FeltSays } from '../components/LineReactions';
 import { answeredBy, saidAs } from '../lib/line-answers';
@@ -1615,8 +1615,9 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   /* WHAT THEY FELT AT THE REST OF WHAT IT SAID, and what of it stands near (`lib/felt-near`): with the reading, or before there is one with the guess. */
   const [feltFirst, setFeltFirst] = useState<{ profileId: string; felt: ApiFelt | null } | null>(null);
   const feltOwner = atWall.kind === 'self' ? storageScope?.profileId ?? null : null;
-  const felt = useHeldFelt(topOfMind ? topOfMind.felt : feltFirst?.profileId === feltOwner ? feltFirst?.felt : null, feltOwner, { presses: presses.current, saves: savesMade.current, at: promptChoice.kind, visit: homeVisit });
-  const feltHere = useFeltHere(storageScope?.profileId ?? null, notes, (body, stands, again) => { if (stands?.kind !== 'no') refuseFelt(body, false); setFeltSays({ body, key: 'feelFailed' }); setFeltGone({ profile: storageScope?.profileId, body, again: () => { setFeltGone(null); setFeltSays(was => was?.body === body ? null : was); again(); } }); }, felt.told, homeVisit, storageScope);
+  const feltHeard = topOfMind ? topOfMind.felt : feltFirst?.profileId === feltOwner ? feltFirst?.felt : null;
+  const felt = useHeldFelt(feltHeard, feltOwner, { presses: presses.current, saves: savesMade.current, at: promptChoice.kind, visit: homeVisit });
+  const feltHere = useFeltHere(storageScope?.profileId ?? null, notes, (body, stands, again) => { if (stands?.kind !== 'no') refuseFelt(body, false); setFeltSays({ body, key: 'feelFailed' }); setFeltGone({ profile: storageScope?.profileId, body, again: () => { setFeltGone(null); setFeltSays(was => was?.body === body ? null : was); again(); } }); }, /* As last heard, not as it stood: a No of before they took it back came up again at their next press. */ feltHeard?.told, homeVisit, storageScope);
   const feltHereRef = useRef(feltHere); feltHereRef.current = feltHere;
   /* A no they left with the page is not said again when they are back, as when a page stood over home. */
   const noesNow = useRef(NONE_REFUSED); noesNow.current = feltHere.noes.length ? [...new Set([...refusedWords, ...feltHere.noes])] : refusedWords;
@@ -1664,11 +1665,17 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const restsOn = (row: Entry) => row.saveIds ?? (row.groundSaves ?? []).map(save => save.inspirationId);
   const answerKnows = (row: Entry) => !row.from || row.from !== 'guess' && !row.old && homeHeard.current.entries.length > 0 && row.id === homeHeard.current.asked && !homeHeard.current.entries.some(one => one.pinned)
     && sameLanguage(row.body, homeHeard.current.entries[0]!.body);
+  /** A no given here and taken back, by its words, and when that had arrived. What home heard while it stood lacks the line because of it:
+      the line stands until an answer asked for since has it again, and from then on it is as any other (2026-12-31). */
+  const noGiven = useRef(new Set<string>()), noTaken = useRef(new Map<string, number | null>());
+  const wasTakenBack = (row: Entry, own: readonly Entry[] | null) => { const at = noTaken.current.get(row.body);
+    if (at && Date.now() - at > LANDING_MS && saidStill(row, own)) noTaken.current.delete(row.body);
+    return noTaken.current.has(row.body); };
   /** They said no to it here or elsewhere, or what it rests on was changed or deleted; on a quiet day, whatever the server says no more. Held never beats these. A no pressed here stands to be taken back until they leave. */
   const lineTaken = (row: Entry, reading: string | null) => { if (row.from === 'nothing') return false;
-    const own = saidOf(row, reading), noHere = feltHere.of(row.body, row.reaction)?.kind === 'no';
+    const own = saidOf(row, reading), noHere = wasTakenBack(row, own) || feltHere.of(row.body, row.reaction)?.kind === 'no';
     /* What is being thought over keeps its place until that is done. */
-    return !thoughtOver(row.body) && (own !== null && answerKnows(row) && !noHere && !saidStill(row, own) && !inTheirWords(row, reading) || (saysHere || topOfMind?.supportChanged === true && !row.from && (reading === null || reading === topOfMind.id)) && !saidStill(row) && !inTheirWords(row, reading)
+    return !thoughtOver(row.body) && (own !== null && answerKnows(row) && !noHere && !saidStill(row, own) && !inTheirWords(row, reading) || (saysHere || topOfMind?.supportChanged === true && !noHere && !row.from && (reading === null || reading === topOfMind.id)) && !saidStill(row) && !inTheirWords(row, reading)
       || putRight.current.has(row.body) && !row.old && !saidStill(row))
       || !row.pinned && !row.locked && !row.old && isTheSameSentence(row.body, refusedWords)
       || (deletedHere.current.size > 0 || goneThere.size > 0) && restsOn(row).some(id => deletedHere.current.has(id) || goneThere.has(id)) && !saidStill(row); };
@@ -2263,8 +2270,8 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const saysLastNight = Boolean(lastNight) && !refusedWords.includes(lastNight!.body) && !(firstSaid && sameWords(lastNight!.body, firstSaid));
   /* What a face keeps near and no reading holds: always behind the first line, each under its own name. */
   /* With the network gone for a moment they stand. One they said no to on another device goes; a no pressed here can be taken back. */
-  const nearStood = useRef(false), noGiven = useRef(new Set<string>());
-  const nearLines = useMemo(() => atWall.kind !== 'self' || offline && !nearStood.current ? [] : felt.near.filter(row => !refusedWords.includes(row.text) && (noGiven.current.has(row.text) || !topOfMind?.felt?.told.some(one => one.text === row.text && one.reaction.kind === 'no')) && !(row.near === 'save' && deletedHere.current.has(row.id)) && !row.saves.some(save => deletedHere.current.has(save.id)) && !(row.near === 'save' && row.id === plainBack?.id) && !(row.near === 'night' && lastNight?.id === row.id)
+  const nearStood = useRef(false);
+  const nearLines = useMemo(() => atWall.kind !== 'self' || offline && !nearStood.current ? [] : felt.near.filter(row => !refusedWords.includes(row.text) && (noGiven.current.has(row.text) || noTaken.current.has(row.text) || !topOfMind?.felt?.told.some(one => one.text === row.text && one.reaction.kind === 'no')) && !(row.near === 'save' && deletedHere.current.has(row.id)) && !row.saves.some(save => deletedHere.current.has(save.id)) && !(row.near === 'save' && row.id === plainBack?.id) && !(row.near === 'night' && lastNight?.id === row.id)
     && ![lead?.body, hunch?.body, ...linesBehind.map(one => one.body), ...keptWordsSaid, monthsAsked?.sentence].some(said => said && (sameWords(said, row.text) || row.near === 'save' && said === row.id))),
   [atWall.kind, offline, felt.near, plainBack?.id, topOfMind?.felt?.told, refusedWords, lastNight?.id, lead?.body, hunch?.body, linesBehind, keptWordsSaid, monthsAsked?.sentence]);
   nearStood.current = nearLines.length > 0;
@@ -7965,7 +7972,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const giveFeeling = (kind: LineReactionKind | null) => {
     /* What is on the screen now, and never while it is on its way out (`FeelFaces`). */
     if (!feelable || dissolveTimer.current !== null) return;
-    setFeltGone(was => was?.body === feelable.body ? null : was); feltHere.give(feelable, kind, kind ? answers : undefined); if (kind === 'no') noGiven.current.add(feelable.body); else noGiven.current.delete(feelable.body);
+    setFeltGone(was => was?.body === feelable.body ? null : was); feltHere.give(feelable, kind, kind ? answers : undefined); const { body } = feelable;
+    if (kind === 'no') { noGiven.current.add(body); noTaken.current.delete(body); }
+    else if (noGiven.current.delete(body)) { noTaken.current.set(body, null);
+      void feltHere.landed(body).then(() => { if (noTaken.current.get(body) === null) noTaken.current.set(body, Date.now());
+        /* A guess that waits for their next press was heard while the No stood, and would come without this one. */
+        if (nextGuess.current) pollHunch(null, 1); }); }
     setFeltSays(kind ? { body: feelable.body, key: saysOf(kind, feelable.of) ?? saidAs(kind, answers).says } : null);
     feel('light');
     if (kind) {
