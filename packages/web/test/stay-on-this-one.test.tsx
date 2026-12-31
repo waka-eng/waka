@@ -176,7 +176,7 @@ describe('held never beats', () => {
     await act(async () => heardStill(VIEWER_ID, true)); await settle(4);
     expect(world.container.textContent).not.toContain(B); expect(world.container.textContent).not.toContain(A);
     expect(says().words, 'no thought stands in those days').not.toContain(NEW); expect(says().words).toContain('I’m here.'); expect(dots()).toHaveLength(0);
-    await act(async () => heardStill(VIEWER_ID, false, null, Date.now())); await settle(4);
+    await act(async () => heardStill(VIEWER_ID, false, Date.now())); await settle(4);
     expect(says().words, 'over, and the newest is first').toContain(NEW); expect(world.container.textContent, 'what was gone came back').not.toContain(B); expect(world.container.textContent).not.toContain(A);
     forgetStill();
   });

@@ -105,6 +105,11 @@ export function useRefusedHere(scope: ProfileStorageScope | null): (about: strin
   useEffect(() => { const those = refused.current; return () => { those.forEach((sent, about) => wordsDidNotGo(whose.current, about, sent)); those.clear(); }; }, []);
   return useCallback((about, sent) => { if (sent === null) refused.current.delete(about); else refused.current.set(about, sent); }, []);
 }
+/** Half typed over something of WAKA's as home goes still: they wait, and once those days are over the bar offers them
+    (`fieldWaits` in `pages/Home`), whatever stands there by then. */
+export function wordsWait(scope: ProfileStorageScope | null): void {
+  for (const about of kept(scope)) { const left = /^(line|guess|save|pair|asked|reword):/.test(about) ? readTyped(scope, about) : null; if (left && !left.unsent) wordsDidNotGo(scope, about, left.text); }
+}
 const kept = (scope: ProfileStorageScope | null): string[] => {
   const start = profileStorageKey(scope, TYPED_ANSWER_PREFIX);
   if (!start) return [];

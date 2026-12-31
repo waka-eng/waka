@@ -163,7 +163,7 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
   returned?: boolean;
   /** What can be done with what WAKA says of an opened inspiration: the chat its next question begins. Only on the person's own. */
   onWaka?: { /** To the page of who answers day and night. `now`: something was just done. */ somebody?: (now: boolean) => void; /** Absent with no connection: nothing that would do nothing is drawn. */ ask?: (of: { id: string; text: string; sentence: string; asks: readonly string[] }) => void;
-    /** "Not quite" about what WAKA says of it (`SaveBecame`): asked on home, as for every other line. */ notQuite: (of: { id: string; line: string }) => void };
+    /** "Not quite" about what WAKA says of it (`SaveBecame`): asked on home, as for every other line. */ notQuite?: (of: { id: string; line: string }) => void };
   canReview?:boolean; onRelevanceChanged?:()=>void;
   /** The server has confirmed a change to the live archive. */
   /** The saves changed on the server; `erased` is the one a delete just took. */
@@ -1985,8 +1985,8 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
             /* Only a note with words has a card to make — its own words, read
                in full, never the list's cut of them. */
             shareLabel={loaded && draft.trim() ? say("worldShareInspirationTitle") : undefined}
-            notQuiteLabel={onWaka && wakaSays && !saving && draft.trim() === (stored?.text ?? "").trim() ? say("worldReadingNotQuite") : undefined}
-            onNotQuite={() => { if (wakaSays) onWaka?.notQuite({ id: open.id, line: wakaSays }); }}
+            notQuiteLabel={onWaka?.notQuite && wakaSays && !saving && draft.trim() === (stored?.text ?? "").trim() ? say("worldReadingNotQuite") : undefined}
+            onNotQuite={() => { if (wakaSays) onWaka?.notQuite?.({ id: open.id, line: wakaSays }); }}
             onShare={() => setShareOf(inspirationShareTarget(locale, { text: draft.trim(), capturedMs: open.capturedMs, attachments: open.attachments }))}
             /* The original of each picture it holds, untrimmed. */
             downloadLabel={openPictures.length === 1 ? say("worldPictureDownload") : undefined}
