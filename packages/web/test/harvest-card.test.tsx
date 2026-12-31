@@ -472,3 +472,12 @@ it("Cancel puts their reason away; leaving the page does not", async () => {
   await act(async () => { document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); }); await world.step(6); expect(field()).toBeNull();
   await act(async () => offers("worldWrittenNotSaved")!.click()); await world.step(6); expect(field()?.value).toBe(WORDS); await act(async () => button("Cancel").click()); expect(typedHere()).toEqual([]);
 });
+it.each([["Something else", "Send", "worldWrittenNotSaved"], ["Cut wrong", "Save", "worldFixedNotSaved"]] as const)("%s, on its way with the page closed: it is not said that it did not go before that is known", async (row, sends, said) => {
+  await withBasket([CANDIDATE]); let fails!: () => void; const slow = () => new Promise<never>((_, no) => { fails = () => no(new Error("no")); });
+  await typing(row, WORDS); vi.mocked(declineHarvest).mockImplementation(slow as never); vi.mocked(createInspiration).mockImplementation(slow as never);
+  await act(async () => button(sends).click()); await answered(); await act(async () => { document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); }); await world.step(6);
+  expect(field()).toBeNull(); expect(offers(said), "said not to have gone while it goes").toBeUndefined(); expect(typedHere()).toHaveLength(1);
+  await act(async () => fails()); await world.step(6); expect(offers(said)).toBeTruthy();
+  /* Put away on the bar, there is no field it waits in: it goes, and the sentence with it. */
+  await act(async () => offers(said)!.closest(".waka-home-bar-notice")!.querySelector<HTMLButtonElement>(".waka-home-bar-notice-dismiss, .waka-home-bar-notice-close")!.click()); await world.step(6); expect(offers(said)).toBeUndefined(); expect(typedHere()).toEqual([]);
+}, 60_000);
