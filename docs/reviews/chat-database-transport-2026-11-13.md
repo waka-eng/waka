@@ -139,6 +139,31 @@ transaction and works on the next try; the only such read of a table that grows
 is an indexing attempt's, which its queue tries again. Held by
 `postgres-transport.db.test.ts`.
 
+**Whose answer it is (2026-12-31).** The driver goes by order: the oldest
+question still waiting gets the next answer. One stale statement among good
+ones, a connection closed half way, or a value left undefined moved that order,
+and one person's page could be given another's rows; more often it hung. Each
+connection now has a driver of its own and is never opened again
+(`lib/postgres-answers.ts`). What surely never ran, and reads, are asked again on
+a new one; a write that had left fails and is never asked again. The driver is
+pinned to the version this was read in. A function that slept while the database
+went away is the usual case, and its page is whole at once.
+
+**A pooler that keeps an old statement** after a column's type changed goes on
+refusing it. The server then asks that one without keeping it; inside a
+transaction it fails once more first. After such a migration, restarting the
+pooler's connections ends it sooner.
+
+**Which switch turns off what:**
+
+| Setting | What it does | What stays |
+| --- | --- | --- |
+| `WAKA_PRODUCTION_PREPARED_QUERIES=0`, then a deploy | No statement is kept, so none goes stale. A reply waits 0.2 to 0.5 s longer | One driver for each connection, the limit, and asking again |
+| `WAKA_DB_SILENT_MS`, on a function | How long a question may stay unanswered: 25 000 for pages, 120 000 for the queue and the night. `0` waits for ever. The deploy does not set it | Everything else |
+
+There is no switch for one driver for each connection: taking it back is a
+reviewed change.
+
 **Proved on production's own endpoint, by the deploy:** before the servers are
 updated, `scripts/check-prepared-transport.mjs` asks that database constants
 from two clients, one of them holding a connection, so a pooler must hand a
