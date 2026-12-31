@@ -153,6 +153,11 @@
   .waka-over-one[data-beside][data-has="late"] > .waka-note-two { align-items: start; }
   .waka-over-one[data-beside] .waka-became-says { margin-top: var(--sp-32); }
 }
+/* MEASURED at 1000x575 with text at 200%: a bubble beside a picture went on down past the end of it. */
+@media (min-width: 600px) {
+  /* What goes under the foot goes out across the page: across the bar's own width it cut a long text down its middle. */
+  .waka-over--note .waka-over-one[data-note] > .waka-note-row::before { inset-inline: auto; left: 50%; width: 100vw; translate: -50% 0; }
+}
 /* ═══ THEIRS ON THE LEFT, WAKA ON THE RIGHT (founder, 2026-12-30), as the page of two stands ═══
    MEASURED at 1728x993: one column of 324 stood in 1,400 of night. The two are one group in the middle of the window.
    WAKA has its own place, level with the middle, and its bubble opens over it: whenever it comes, nothing moves. A few
@@ -180,8 +185,6 @@
   /* The older one is what theirs goes with, and quieter than it. */
   .waka-over-one[data-note] .waka-became-two .waka-list-lead { color: var(--ink-soft); font-size: var(--t-lead); }
   .waka-became-says > .waka-became-near { margin: var(--sp-16) auto 0; }
-  /* What goes under the foot goes out across the page: across the bar's own width it cut a long text down its middle. */
-  .waka-over--note .waka-over-one[data-note] > .waka-note-row::before { inset-inline: auto; left: 50%; width: 100vw; translate: -50% 0; }
   .waka-over-one[data-note] .waka-became-part > .waka-became-what { text-align: start; }
   .waka-over-one[data-note]:not([data-beside]) .waka-became-says { position: fixed; z-index: 1; top: 0; bottom: 0; right: calc((100vw - var(--theirs) - var(--apart) - var(--wakas)) / 2); width: var(--wakas); margin: 0; padding: 0; pointer-events: none; grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr); }
   .waka-over-one[data-note]:not([data-beside]) .waka-became-says > * { pointer-events: auto; }
