@@ -6437,7 +6437,8 @@ REPLACES "a thought may stand, with nothing under it" of the quiet days: none st
 - *A reply in a chat*, in the danger days only: "응" was answered from their newest saves, their principles and 요즘 드는
   생각, with "the next thought is yours". Now a short message, or one about nothing they saved, gets a plain answer from
   none of it. What they ask about is found, and what the chat was opened on stays. It asks nothing, offers no next question,
-  and never says that anything is held back (`lib/only-theirs`). The turns that ask about being hurt or not wanting to
+  opens no chat with one, and never says that anything is held back (`lib/only-theirs`). "생각" in a worried sentence
+  asks for no line of WAKA's, and one found save brings no principle or line but the one about the same thing. The turns that ask about being hurt or not wanting to
   live come first, and are as they were. After something hard with no danger said, a chat is as on any day.
 - *Finding people* is left as it is, and so is the light for a meeting. Decide this before finding people is turned on:
   whether somebody is looked for in those days, without the other person being able to tell.

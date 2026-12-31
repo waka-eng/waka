@@ -24,7 +24,7 @@ const WRITES: Record<string, [looks: number, guards: number]> = {
 const SHOWS: Record<string, string> = {
   'cited-saves': 'shows the saves under a line that stands', 'cohort-affinity': 'counts what they placed', 'earlier-statement': 'shows a line already written',
   'felt-near': 'shows what they felt something at', 'ground-saves': 'shows the saves under a line that stands', 'line-reactions': 'their own press', 'save-beside': 'shows two of their own, with a line already written',
-  'save-close': 'shows a line already written; a joined pair needs a no (`maySayTogether`)', 'save-material': 'the loader itself', 'save-pair': 'a game: it needs a no', 'routes/inspirations-recall': 'their own list, search and page', 'still-days': 'only makes home quieter',
+  'save-close': 'shows a line already written; a joined pair needs a no (`maySayTogether`)', 'save-material': 'the loader itself', 'save-pair': 'a game: it needs a no', 'routes/inspirations-recall': 'their own list, search and page', 'still-days': 'only makes home, the evening and a chat quieter',
   'tender': 'the rule itself', 'who-else': 'what they placed, by words and closeness',
 };
 /** Saves for a model are looked up in one of these ways. */
