@@ -7831,7 +7831,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const savedStands = useRef({ of: '', at: 0, since: 0 }), standsOf = kept.newest ? `${kept.newest.beat}:${kept.newest.done}` : '';
   if (savedStands.current.of !== standsOf) savedStands.current = { of: standsOf, at: Date.now(), since: savedStands.current.of.split(':')[0] === standsOf.split(':')[0] ? savedStands.current.since : Date.now() };
   useEffect(() => { if (mouthOpen) savesAnswered.current = null; }, [mouthOpen]);
-  savedWaits.current = () => savesAnswered.current !== null && !saysLate && charSayRef.current === say('worldBubbleKept') && kept.newest !== null && !kept.newest.quiet && !isHard(kept.newest.own);
+  savedWaits.current = () => savesAnswered.current !== null && !saysLate && charSayRef.current === say('worldBubbleKept') && kept.newest !== null && !kept.newest.quiet && !isHard(kept.newest.own)
+    /* Nor once a top of mind or the save's own line is there: no guess takes the place of either (below). */
+    && !lead && (!kept.newest.moment || kept.newest.moment.kind === 'looking');
   const waitingGuess = nextGuess.current;
   useEffect(() => {
     const saves = savesAnswered.current, line = kept.newest;

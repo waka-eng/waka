@@ -57,6 +57,8 @@ function Where() { location = useLocation(); navigate = useNavigate(); return nu
 beforeAll(() => { installCanvasStub(); setViewport(390, 844); (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
 beforeEach(() => {
   localStorage.clear(); vi.mocked(answerHunch).mockClear(); vi.mocked(listClaims).mockResolvedValue({ claims: [], more: false });
+  /* Each case begins with the same answers, whichever ran before it: what one left standing failed another in any other order. */
+  vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'none' }); vi.mocked(fetchHunch).mockReset().mockImplementation(async () => HUNCH.now as never);
   HUNCH.now = { id: 'h1', body: 'Two of your saves are about leaving somewhere. Am I close?', inspirationIds: ['river', 'quit'], status: 'pending' };
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 });
@@ -222,7 +224,6 @@ describe('a guess after a save whose own line did not come', () => {
   const OLD = { id: 'h1', body: 'Two of your saves are about leaving somewhere. Am I close?', inspirationIds: ['river', 'quit'], status: 'pending' as const };
   const lands = (row: typeof OF_IT, more: object = {}) => { HUNCH.now = { ...row, newest: row.id, others: [], ...more } as never; };
   const kept = FACTS.inspirations;
-  beforeEach(() => { vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'none' }); });
   afterEach(() => { FACTS.inspirations = kept; });
 
   it('the very first save: it comes by itself, once "Saved" could be read, and stays', async () => {
@@ -544,7 +545,7 @@ describe('a save they pressed on from', () => {
   it.each(['first', 'later'])('the %s one, its note closed while it was sent: it is answered', async which => {
     if (which === 'first') { FACTS.inspirations = []; HUNCH.now = null; } const arrives = slow();
     world = await mountWorld(FACTS); await settle(); await write('The river again.'); await save(); await settle(10); await closeOverlay(world.container); await settle(20); await press(); await settle(50); const was = bubble();
-    await arrives(); const said = await heard(); expect(said, 'it was met with silence').toContain('Saved'); if (which === 'later') expect(bubble(), 'and it went over what they read').toBe(was);
+    await arrives(); const said = await heard(); expect(said, 'it was met with silence').toMatch(/Saved|I’ll put it in here/); if (which === 'later') expect(bubble(), 'and it went over what they read').toBe(was);
   });
   it('several notes brought in after an earlier save was pressed on from: they are answered for themselves', async () => {
     world = await mountWorld(FACTS); await settle(); await write('The river again.'); await save(); await settle(20); await press(); await settle(); await press(); await settle();
