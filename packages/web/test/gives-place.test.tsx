@@ -46,6 +46,10 @@ it('looks again while it is said: another thought’s button, and WAKA stepping 
   await act(async () => { document.querySelector('.waka-under-acts')!.append(way); await Promise.resolve(); }); expect(gave(way), 'a dot brought a button under the sentence').toBe(true);
   AT.way = [450, 494]; await passes(); expect(gave(way), 'it has room now, and stayed away').toBe(false);
 });
+it('the way to somebody never goes: it steps up, clear of what is said, and comes back', async () => {
+  way.setAttribute('data-helps', ''); await says({ text: DID_NOT_GO }); expect(gave(way), 'it was hidden').toBe(false); expect(way.style.translate).toBe('0 -43px');
+  AT.way = [457, 501]; await passes(); expect(way.style.translate, 'it went on up').toBe('0 -43px'); await says(); expect(way.style.translate).toBe('');
+});
 it('with larger text the faces give theirs too', async () => { AT.said = [471, 560]; await says({ text: DID_NOT_GO }); expect(gave(faces)).toBe(true); expect(gave(way)).toBe(true); });
 it('a light has no words: it hides nothing', async () => { await says({ text: 'Sending', waiting: 'light' }); await passes(); expect(gave(way)).toBe(false); });
 

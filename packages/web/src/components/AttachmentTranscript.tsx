@@ -25,6 +25,8 @@ import { ApiError, correctAttachmentTranscript, fetchAttachmentTranscript, retry
 import { formatMessage, t, type MessageKey, type SupportedLocale } from '../lib/locales';
 import { timeOf } from '../lib/words';
 import { orStalled } from '../lib/or-stalled';
+import { helpIn, orHeard, type Help } from '../lib/help-heard';
+import { HelpHere } from './HelpHere';
 import { keepTyped, leftUnanswered, readTyped, useRefusedHere, wordsWent } from '../lib/typed-answers';
 import { useTyper } from '../lib/use-typer';
 import { heardAbout, onlyHeard } from './HeardWords';
@@ -58,13 +60,15 @@ export function AttachmentTranscript({ id, locale, readOnly=false }: { id: strin
   const scope = useTyper(), refusedHere = useRefusedHere(scope), alive = useRef(true), over = useRef<ApiAttachmentTranscript | null>(null);
   /* Leaving stops no send: their words are on the way. */
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  /* Beside their words from the press on, whether they go or not, and with what did not go given back. */
+  const [help, setHelp] = useState<Help | null>(null), hear = (typed: string) => { const now = helpIn(typed); if (now) setHelp(was => orHeard(was, now)); };
   const edit = (from: ApiAttachmentTranscript, words: string) => { over.current = from; base.current = from.revision; setDraft(words); setEditing(true); setConflict(null); setError(null); };
   const type = (words: string) => { setDraft(words); if (over.current) keepTyped(scope, heardAbout(over.current), words === over.current.effectiveText ? null : { text: words }); };
   useEffect(() => {
     if (row?.status !== 'ready' || editing) return;
     onlyHeard(scope, row);
     const left = readTyped(scope, heardAbout(row));
-    if (left?.unsent && row.canEdit && !readOnly) { keepTyped(scope, heardAbout(row), { text: left.text }); edit(row, left.text); }
+    if (left?.unsent && row.canEdit && !readOnly) { keepTyped(scope, heardAbout(row), { text: left.text }); edit(row, left.text); hear(left.text); }
   }, [row, scope, editing, readOnly]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (editing || busy) return;
@@ -88,6 +92,7 @@ export function AttachmentTranscript({ id, locale, readOnly=false }: { id: strin
     const controller = new AbortController(); mutation.current?.abort(); mutation.current = controller;
     const from = over.current;
     if (from) refusedHere(heardAbout(from), null);
+    if (correction !== null) hear(correction);
     setBusy(true); setError(null);
     try {
       const saved = await orStalled(correctAttachmentTranscript(id, { revision, correction }, controller.signal));
@@ -142,6 +147,7 @@ export function AttachmentTranscript({ id, locale, readOnly=false }: { id: strin
         <button type="button" disabled={busy} onClick={() => { if (over.current) keepTyped(scope, heardAbout(over.current), null); setEditing(false); setConflict(null); setError(null); }}>{say('worldCancelEdit')}</button></div>
     </> : null}
     {error ? <p role="alert">{say(error)}</p> : null}
+    {help ? <HelpHere help={help} locale={locale} /> : null}
     {loadFailed ? <p role="alert">{say('worldTranscriptLoadFailed')}</p> : null}
     {!editing && (loadFailed || waiting || row?.retryAfter) ? <button type="button" disabled={busy} onClick={() => setRefresh(value => value + 1)}>{say('worldTranscriptCheck')}</button> : null}
   </section>;

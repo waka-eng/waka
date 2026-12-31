@@ -147,3 +147,15 @@ it('a correction that did not go after they went on: what they read stays, and t
   expect(bubble()).toContain('You keep saving ways out.');
   expect(world.container.querySelector<HTMLInputElement>('.waka-home-bar-answer-field')!.value).toBe('Room to grow, not a way out.');
 });
+
+/* HELP NEVER WAITS (2026-12-31): what they typed under "Not quite" was read for this by nobody. */
+it('the way to somebody: from the press, over what they read next once it did not go, and gone when it is put away', async () => {
+  READING.second = 'You keep the early train for yourself.'; readBefore(READING.second); let fail!: () => void;
+  vi.mocked(createFeedback).mockImplementationOnce(() => new Promise((_, no) => { fail = () => no(new Error('down')); }));
+  const ways = () => world!.container.querySelectorAll('.waka-here-way button');
+  world = await mountWorld(FACTS); await settle(); await correct('I want to die'); expect(ways(), 'it waited for the answer').toHaveLength(1);
+  await act(async () => world!.container.querySelectorAll<HTMLButtonElement>('.jar-char-line-go')[1]!.click()); await settle(); expect(ways(), 'it stood past their next press').toHaveLength(0);
+  await act(async () => fail()); await settle(); expect(bubble(), 'what they read was moved').toContain(READING.second); expect(ways()).toHaveLength(1);
+  await act(async () => world!.container.querySelector<HTMLButtonElement>('.waka-home-bar-notice-open')!.click()); await settle(); expect(ways()).toHaveLength(1);
+  await act(async () => world!.container.querySelector<HTMLButtonElement>('.waka-home-bar-answer-back')!.click()); await settle(); expect(ways()).toHaveLength(0);
+});

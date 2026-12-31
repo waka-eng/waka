@@ -12,9 +12,11 @@
  */
 import { useEffect, useRef, useState } from 'react';
 
+import { helpIn, orHeard, type Help } from '../lib/help-heard';
 import { t, type SupportedLocale } from '../lib/locales';
 import type { ImageWordsStatus } from '../lib/api/attachments';
 import type { FixOutcome } from '../lib/use-image-words';
+import { HelpHere } from './HelpHere';
 
 export interface ReadWords { status: ImageWordsStatus; text?: string }
 
@@ -37,14 +39,16 @@ export function ReadWordsQuote({ words, locale, onFix, left, onWords, disabled, 
   /* Opened at the foot of a phone, the words were under the bar. */
   const shown = useRef<HTMLDivElement>(null), pressed = useRef(false);
   useEffect(() => { if (open && pressed.current) shown.current?.scrollIntoView?.({ block: 'nearest', behavior: 'auto' }); }, [open]);
+  /* Beside their words from the press on, whether they go or not. */
+  const [help, setHelp] = useState<Help | null>(null), hear = (typed: string) => { const now = helpIn(typed); if (now) setHelp(was => orHeard(was, now)); };
   /* What did not go is in the field, where the bar led to it. */
   const waits = onFix && fixing === null ? left?.() : null, didNotGo = waits?.unsent ? waits.text : null;
-  useEffect(() => { if (didNotGo === null) return; setOpen(true); setFixing(didNotGo); onWords?.(didNotGo); }, [didNotGo]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (didNotGo === null) return; setOpen(true); setFixing(didNotGo); onWords?.(didNotGo); hear(didNotGo); }, [didNotGo]); // eslint-disable-line react-hooks/exhaustive-deps
   /* Nothing heard: nothing drawn. The recording stands on its own. */
   if (words.status === 'unknown' || words.status === 'unreadable' || words.status === 'retrying' || words.status === 'failed') return null;
   const send = async () => {
     if (!onFix || fixing === null || !fixing.trim()) return;
-    setBusy(true); setNote('');
+    setBusy(true); setNote(''); hear(fixing);
     const outcome = await onFix(fixing.trim());
     setBusy(false);
     if (outcome === 'saved') setFixing(null);
@@ -67,5 +71,6 @@ export function ReadWordsQuote({ words, locale, onFix, left, onWords, disabled, 
       {note ? <p className="waka-note-read-quiet" role="alert">{note}</p> : null}
       {act}
     </> : null}
+    {help ? <HelpHere help={help} locale={locale} /> : null}
   </div>;
 }

@@ -6805,9 +6805,33 @@ two days over them (`rowAlone`); one sign of harm, or anything the list does not
 harmless, and whatever nobody thought of has all the care.
 **And the lists are heavy:** what waits to be sent is in every page's first file, and brought 55 KB of them along. They come with home, from the
 start, and with no page that cannot need them (`outbox-help`, held by `week-outbox`).
+**And what is said back to WAKA** (the same day): "죽고 싶어" typed on "이건 왜 아니에요?", under "조금 달라요", over a principle, over a line or
+over what a recording says was read for this by nobody, whether it was sent or not; only saves and chats were. It is heard as it is
+pressed now, beside the field (`HelpHere`) or under WAKA on home, stays while home says that the words did not go, and is heard again as
+home is opened with them still on the device. Sent, it stands until the next press. **Held by** `harvest-card`, `reading-not-quite`,
+`hunch-bubble`, `principle-question-home`, `home-navigation`, `words-outlive-a-press`.
+**What fooled us:** every test had the button on home, and no eye did: "쓴 말이 아직 저장되지 않았어요" lay where it stood, and what stands
+there gives its place. Now the way to somebody steps up, clear of what is said, and never goes. **Held by** `gives-place`.
 **Look next** at any new page with a Save on it, and at many notes brought in at once, which say nothing of any one of them.
 **Seen beside it, and not by any test:** after about one save in three a second WAKA stood behind the first for three
 seconds. The one that stands in until home's own is drawn waited to be told of it, and home's own had never gone (`until-drawn`).
+
+### Danger ends what stands, however late it is heard (2026-12-31)
+
+No founder words; found on a walk, on an answer six seconds late. REPLACES "Danger heard late leaves the sentence where it is"
+in "Law 1, for the worst days" (2026-12-30). That kept the way to somebody and the thought they were reading both on the
+screen. **Why it goes: a thought of WAKA's beside a phone button makes the button one of two things.** The thought goes at
+once, with its faces and its dots, and "여기 있을게요." stands with the way to somebody. Only what is hard and no danger waits
+until they look away. **Held by** `calm-home`.
+
+The same walk: "조금 달라요", half typed as danger was said, stood in the bar with 보내기 where saving and a chat are. **The class:
+each thing that can stand in the bar's field asked for itself whether it was a day for it, and one did not.** Now one word in
+`Home.tsx` answers for all of them (`fieldWaits`): an answer to something WAKA said, a line in their own words, what they
+typed where they were asked why not. The bar is the ordinary bar, the words stay on the device, and the bar offers them once
+the days are over. A new inspiration they are writing is left alone, and a message to somebody that was not sent is said on
+any day. What they were answering can have given its place by then, and most often has: a line is found among the earlier
+ones, a guess among those that still hold. **Look next** at a guess once a reading stands: nothing says it any more, so its
+words are not offered.
 
 ### Nothing is measured once, again: the save button's own words were cut (2026-12-31)
 

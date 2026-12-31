@@ -6579,12 +6579,13 @@ body:has(> .waka-page > .waka-over--line) :is(.waka-cohort-week, .waka-together-
    moves nothing. This sets aside 2026-12-15's "the pill and Talk centre as
    one group" for the one state it was still true in. */
 .waka-home-bar-saves[data-none][data-held] { display: flex; visibility: hidden; }
+/* MEASURED 2026-12-31 at 360px: "영감 저장" is 69px and had 62. */
+@media (max-width: 374px) { .waka-home-bar .waka-home-bar-pill { padding-inline: var(--sp-6) 0; gap: 0; } }
 /* MEASURED 2026-12-06 at 320px (the smallest phone): the cluster is 313px
    and the bar 288px, so "Save" was cut. Narrower glyphs and pads fit it.
    MEASURED again 2026-12-29, Korean: "저장하기" is 55px and was given 40. The
    two circles give up 8 each here. The room beside the words gives way by itself
    (`.waka-home-bar-field::before`), so no width here names their language. */
-@media (max-width: 374px) { .waka-home-bar .waka-home-bar-pill { padding-inline: var(--sp-6) 0; gap: 0; } }
 @media (max-width: 359px) {
   .waka-home-bar .waka-home-bar-row { gap: var(--sp-4); }
   .waka-home-bar .waka-home-bar-pill { padding-inline: 0; }

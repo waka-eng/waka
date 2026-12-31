@@ -515,3 +515,19 @@ describe('a save they pressed on from', () => {
     await act(async () => world!.container.querySelector<HTMLButtonElement>('.waka-home-bar-notice button')!.click()); expect(closed).toHaveBeenCalledTimes(1);
   });
 });
+
+/* HELP NEVER WAITS (2026-12-31): an answer to WAKA was read for this by nobody, sent or not. */
+it.each([['taken', false], ['not sent', true]] as const)('the way to somebody stands under an answer that needs it, %s, and under no other', async (_, fails) => {
+  const ways = () => [...world!.container.querySelectorAll<HTMLButtonElement>('button')].filter(one => one.textContent?.trim() === 'See who you can call');
+  const answers = async (words: string) => {
+    if (fails) vi.mocked(answerHunch).mockRejectedValueOnce(new Error('down'));
+    const field = () => world!.container.querySelector<HTMLInputElement>('.waka-home-bar-answer-field');
+    await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field(), words); field()!.dispatchEvent(new Event('input', { bubbles: true })); });
+    await act(async () => world!.container.querySelector<HTMLFormElement>('.waka-home-bar-answer')!.requestSubmit()); await settle();
+  };
+  world = await mountWorld(FACTS); await settle(); await more(); await act(async () => row_('Not quite')!.click()); await settle();
+  if (fails) { await answers('Room to grow.'); expect(ways()).toHaveLength(0); }
+  await answers('I want to die'); expect(ways()).toHaveLength(1);
+  if (!fails) return;
+  await act(async () => world!.container.querySelector<HTMLButtonElement>('.waka-home-bar-answer-back')!.click()); await settle(); expect(vi.mocked(answerHunch)).toHaveBeenCalled();
+});

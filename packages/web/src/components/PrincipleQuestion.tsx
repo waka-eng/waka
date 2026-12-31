@@ -55,13 +55,15 @@ import { t, type SupportedLocale } from "../lib/locales";
 import { PRINCIPLE_OVER_MAX, principleGoesOn, principleSaidYes, principleSecondAnswer, principleVisitDone, principleWentOn } from "../lib/principle-question";
 import { textLang } from "../lib/text-lang";
 import { wakaFeels } from "../lib/waka-feels";
+import { helpIn, orHeard, type Help } from "../lib/help-heard";
 import { keepTyped, readTyped } from "../lib/typed-answers";
+import { HelpHere } from "./home-pieces";
 import { AskWords, BubbleFoot, BubbleOf, fromRow, type BubbleRow } from "./ReadingBubbleText";
 
 /** What a yes leads on to: one thing said, and the row that opens it. `of` names it in small text. */
 export interface PrincipleOnward { of?: string; says: string; row: BubbleRow }
 
-export function PrincipleQuestion({ row, locale, profileId, onAnswered, onYes, onFrom, onward }: {
+export function PrincipleQuestion({ row, locale, profileId, onAnswered, onYes, onFrom, onward, onWords }: {
   row: ApiPrinciple;
   locale: SupportedLocale;
   /** Whose question it is; absent for the session's own profile. */
@@ -72,6 +74,8 @@ export function PrincipleQuestion({ row, locale, profileId, onAnswered, onYes, o
   onAnswered: () => void | Promise<void>;
   /** Their yes is saved: it is among their principles now. */
   onYes?: () => void;
+  /** Their own words, as they are pressed: this question may be gone before they are answered. */
+  onWords?: (...words: string[]) => void;
   /** Opens the page of what the sentence came from; absent when nothing can be shown. */
   onFrom?: () => void;
   /** Where a yes to it leads; null when there is nothing to go on to. */
@@ -152,10 +156,14 @@ export function PrincipleQuestion({ row, locale, profileId, onAnswered, onYes, o
   const [over, setOver] = useState(left?.over ?? "");
   const write = (text: string, beside: string) => { clear(); setDraft(text); setOver(beside); keepTyped(scope, about, text !== row.statement || beside.trim() ? { text, over: beside } : null); };
   const putAway = () => { clear(); setDraft(null); setOver(""); keepTyped(scope, about, null); };
+  /* Beside their words from the press on, whether they go or not (`help-heard`). */
+  const [help, setHelp] = useState<Help | null>(() => helpIn(left?.text ?? "", left?.over ?? "")), [stood] = useState(help !== null);
   const save = () => {
     const text = draft?.trim();
     if (!text) return;
-    const theirs = over.trim();
+    const theirs = over.trim(), heard = helpIn(text, theirs);
+    if (heard) setHelp((was) => orHeard(was, heard));
+    onWords?.(text, theirs);
     answer(async () => { await updatePrinciple(row.id, text, profile || theirs
       ? { ...(profile ? { profile, expectedStatementRevision: row.statementRevision } : {}), ...(theirs ? { chosenOver: theirs } : {}) } : undefined); keepTyped(scope, about, null); onYes?.(); });
   };
@@ -204,6 +212,7 @@ export function PrincipleQuestion({ row, locale, profileId, onAnswered, onYes, o
             else if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); save(); }
           }} />
         {goes.said ? <span className="waka-ask-failed" role="alert">{say(why ?? goes.said)}</span> : null}
+        {help ? <HelpHere help={help} stood={stood} locale={locale} /> : null}
         <BubbleActs>
           <button type="button" className={act} data-answer="save" disabled={busy || !draft.trim()} onClick={save}>{say(busy ? "worldSaving" : "worldSave")}</button>
           <button type="button" className={quiet} disabled={busy} onClick={putAway}>{say("worldLeaveIt")}</button>

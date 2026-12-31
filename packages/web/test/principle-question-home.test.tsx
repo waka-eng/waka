@@ -348,3 +348,15 @@ it.each([['on home', '/'], ['on its page', '/?open=principles'], ['on another de
   if (at !== '/') await act(async () => goHome());
   await settle(); expect(linesBehind(), 'the sentence stands on a second dot').toBeLessThanOrEqual(2);
 });
+
+/* HELP NEVER WAITS (2026-12-31). */
+it('the way to somebody stands beside a changed sentence that needs it and did not go, and not beside another', async () => {
+  server.rows = [cited('a', 1)];
+  vi.mocked(updatePrinciple).mockRejectedValueOnce(new Error('offline')).mockRejectedValueOnce(new Error('offline'));
+  world = await mountWorld(FACTS); await settle(); await press('.waka-under [data-answer="not-quite"]');
+  const says = async (words: string) => { const field = world!.container.querySelector<HTMLTextAreaElement>('.jar-char-bubble textarea.waka-ask-edit')!;
+    await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, words); field.dispatchEvent(new Event('input', { bubbles: true })); }); await press('.waka-under [data-answer="save"]'); };
+  await says('I trust what I made.'); expect(world.container.querySelector('[data-help-here], .waka-here-way')).toBeNull();
+  await says('I want to die'); expect(world.container.querySelectorAll('.jar-char-bubble [data-help-here] button')).toHaveLength(1); expect(world.container.querySelector('.waka-here-way')).toBeNull();
+  expect(world.container.querySelector('.waka-under [data-answer="save"]'), 'their Save went').not.toBeNull();
+});
