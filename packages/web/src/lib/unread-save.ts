@@ -42,6 +42,11 @@ export function savedUnread(scope: ProfileStorageScope, id: string, at = Date.no
   now.set(scope.profileId, one); late.delete(scope.profileId); looked.add(scope.profileId);
   writeProfileText(scope, KEPT, `${one.until} ${id}`); tell();
 }
+/** They signed out here. What was still on its way as they did lands all the same, and leaves no mark after them. */
+let leaves = 0;
+export function leftUnread(scope: ProfileStorageScope): void { leaves += 1; for (const map of [now, late, said, looked]) map.delete(scope.profileId); writeProfileText(scope, KEPT, ''); tell(); }
+/** For a save that begins now, away from home: how it is marked once it is made. */
+export function marksUnread(scope: ProfileStorageScope): (id: string) => void { const was = leaves; return id => { if (was === leaves) savedUnread(scope, id); }; }
 /** It has its answer. */
 export function readUnread(scope: ProfileStorageScope, id: string): void {
   if (readProfileText(scope, KEPT).split(' ')[1] === id) writeProfileText(scope, KEPT, '');

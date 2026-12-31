@@ -233,13 +233,14 @@ function installRandom(seed = 0x2f6e2b1) {
   };
 }
 
-function installClock() {
+/** `timers`: the date is left to the test's own fake timers, and goes on over every mount. By frames it begins again at each. */
+function installClock(date: 'frames' | 'timers' = 'frames') {
   let now = 0;
   const frames = new Map<number, FrameRequestCallback>();
   let next = 1;
 
   performance.now = () => now;
-  Date.now = () => 1_786_924_800_000 + now;
+  if (date === 'frames') Date.now = () => 1_786_924_800_000 + now;
 
   globalThis.requestAnimationFrame = ((cb: FrameRequestCallback) => {
     const id = next++;
@@ -335,7 +336,7 @@ export async function openWritingPage(container: HTMLElement): Promise<void> {
   await act(async () => door.click());
 }
 
-export async function mountWorld(facts: WorldFacts, options: { /** Home again, after a page that took its place. */ comesBack?: boolean; still?: boolean | 'later' | null; initialEntries?: string[]; routerTools?: ReactElement } = {}): Promise<MountedWorld> {
+export async function mountWorld(facts: WorldFacts, options: { /** Home again, after a page that took its place. */ comesBack?: boolean; /** What the date goes by: `timers` where a test opens home more than once and minutes count. */ date?: 'frames' | 'timers'; still?: boolean | 'later' | null; initialEntries?: string[]; routerTools?: ReactElement } = {}): Promise<MountedWorld> {
   const { default: HomePage } = await import("../../src/pages/Home");
   const { AuthProvider } = await import("../../src/lib/auth-context");
   /* Every page home opens is in hand before anyone presses, as it is for a
@@ -349,7 +350,7 @@ export async function mountWorld(facts: WorldFacts, options: { /** Home again, a
   if (options.still !== null) (await import("../../src/lib/still-days")).heardStill(VIEWER_ID, options.still ?? false);
 
   installRandom();
-  const step = installClock();
+  const step = installClock(options.date);
 
   const container = document.createElement("div");
   document.body.appendChild(container);

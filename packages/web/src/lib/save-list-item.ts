@@ -14,7 +14,7 @@ import {
   listSaveRequestId,
 } from "./broadcast-lists";
 import type { ProfileStorageScope } from "./profile-storage";
-import { savedUnread } from "./unread-save";
+import { marksUnread } from "./unread-save";
 import { enqueueWeekSaves, mayStillArrive, outboxTryFailed } from "./week-outbox";
 
 const SAVE_HANDOVER_MS = 3_000;
@@ -51,6 +51,7 @@ export async function saveListItem(input: {
   note?: string;
 }): Promise<SaveListItemResult> {
   const { scope, item } = input;
+  const mark = marksUnread(scope);
   const trimmedNote = input.note?.trim() ?? "";
   const times = item.saveTimes + 1;
   const payload = buildListItemSavePayload(item, times);
@@ -73,8 +74,8 @@ export async function saveListItem(input: {
       signal: controller.signal,
     });
     window.clearTimeout(timer);
-    /* A save of theirs, made away from home: home answers it first as they come back. */
-    savedUnread(scope, made.id);
+    /* A save of theirs, made away from home: home answers it first as they come back. Signed out meanwhile, nothing is marked. */
+    mark(made.id);
 
     let thoughtWaiting = false;
     if (thought) {
