@@ -34,10 +34,19 @@ function wakeName(wake: BackgroundJobWake) {
 export function backgroundJobWakesEnabled(targetArn?: string): boolean {
   return Boolean(targetArn && process.env.WAKA_BACKGROUND_JOB_WAKE_ROLE && process.env.WAKA_BACKGROUND_JOB_WAKE_GROUP);
 }
+/** Minimum deferral when re-arming an already-due pending wake (e.g. while
+ * hosted worker claim slots are full). Prevents 1-second EventBridge spin loops
+ * under cohort bursts while keeping future deadlines exact to the second. */
+const PAST_DUE_PENDING_WAKE_FLOOR_MS = 15_000;
+
 export function backgroundJobWakeInput(wake: BackgroundJobWake, targetArn: string, roleArn: string, group: string, now = new Date()): CreateScheduleCommandInput {
   const due = wake.kind === 'pending' ? Date.parse(wake.runAfter) : Date.parse(wake.lockedAt) + STALE_LOCK_SECONDS * 1000;
+  const nowMs = now.getTime();
+  const floorMs = wake.kind === 'pending' && due <= nowMs
+    ? Math.ceil((nowMs + PAST_DUE_PENDING_WAKE_FLOOR_MS) / 1000) * 1000
+    : Math.ceil(nowMs / 1000) * 1000 + 1000;
   // An extra second protects microsecond SQL deadlines and strict lease expiry.
-  const at = new Date(Math.max(Math.ceil(due / 1000) * 1000 + 1000, Math.ceil(now.getTime() / 1000) * 1000 + 1000));
+  const at = new Date(Math.max(Math.ceil(due / 1000) * 1000 + 1000, floorMs));
   return { Name: wakeName(wake), GroupName: group, ScheduleExpression: `at(${at.toISOString().slice(0, 19)})`,
     ScheduleExpressionTimezone: 'UTC', FlexibleTimeWindow: { Mode: 'OFF' }, ActionAfterCompletion: 'DELETE',
     Target: { Arn: targetArn, RoleArn: roleArn, Input: JSON.stringify({ mode: 'job_wake', wake }),
@@ -239,7 +248,9 @@ export async function recoverBackgroundJobWakes(targetArn?: string, profileId?: 
     WHERE (${pendingMissing()} OR ${leaseMissing()}) ${profileId ? sql`AND job.profile_id=${profileId}::uuid` : sql``}) AS present`);
   if (!more?.present) return;
   const { sdk, client } = await scheduler();
-  const at = new Date(Math.ceil((Date.now() + 5000) / 1000) * 1000);
+  // Bucket continuation schedules to 5-second boundaries so concurrent workers
+  // coalesce onto one schedule name via ConflictException instead of multiplying.
+  const at = new Date(Math.ceil((Date.now() + 5000) / 5000) * 5000);
   try { await client.send(new sdk.CreateScheduleCommand({ Name: `waka-job-batch-${at.getTime()}`,
     GroupName: process.env.WAKA_BACKGROUND_JOB_WAKE_GROUP, ScheduleExpression: `at(${at.toISOString().slice(0,19)})`,
     ScheduleExpressionTimezone: 'UTC', FlexibleTimeWindow: { Mode: 'OFF' }, ActionAfterCompletion: 'DELETE',

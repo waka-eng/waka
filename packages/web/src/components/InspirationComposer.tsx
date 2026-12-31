@@ -417,7 +417,7 @@ export function InspirationComposer(props: {
     onDone: () => void;
     onSave?: () => void;
     dictation?: Pick<Dictation, 'held' | 'pause' | 'resume' | 'discard'> &
-      Partial<Pick<Dictation, 'transcribing' | 'seconds' | 'hasAudio' | 'activity'>>;
+      Partial<Pick<Dictation, 'transcribing' | 'seconds' | 'hasAudio' | 'activity' | 'error' | 'canRetry' | 'retry' | 'subscribeMeter' | 'getMeterSnapshot'>>;
   };
 }) {
   const linkInput = useRef<HTMLInputElement>(null);

@@ -22,7 +22,7 @@ import { armBackgroundJobLease, cancelBackgroundJobLease, cancelBackgroundJobWak
  * re-arming itself is a Lambda that runs until its timeout, every time.
  */
 
-import { runBackgroundJobWorker,sweepIntroductionPassesScheduled, sweepPeopleScheduled,readBackgroundJobRecoveryState,settleAbandonedExhaustedLeases,sweepBackgroundJobRuns,hasNearTermBackgroundJobRetry,readBackgroundJobWakeReferences,hasNearTermRequestedReading,collectReadingWakeReferences,type BackgroundJobRetryWake } from "./lib/queue.js";
+import { runBackgroundJobWorker,sweepIntroductionPassesScheduled, sweepPeopleScheduled,readBackgroundJobRecoveryState,settleAbandonedExhaustedLeases,sweepBackgroundJobRuns,hasNearTermBackgroundJobRetry,readBackgroundJobWakeReferences,hasNearTermRequestedReading,collectReadingWakeReferences,hostedLiveClaimsAtCapacity,type BackgroundJobRetryWake } from "./lib/queue.js";
 import {QUEUE_RECOVERY_LIMITS,recordQueueRecovery} from './lib/queue-recovery.js';
 import {sweepDeletedShelf} from './lib/deleted-shelf.js';
 import {sweepMcpReads} from './lib/mcp-reads.js';
@@ -259,7 +259,21 @@ async function runHandler(event?:unknown, context?: WorkerContext) {
   // This scheduled delivery is one-shot even if capacity or time prevents a
   // claim. Retire it so wake repair can re-arm pending or reclaimable work.
   if (deliveredWake && preciseWakes) await retireBackgroundJobWake(deliveredWake);
-  await recoverBackgroundJobWakes(context?.invokedFunctionArn);
+  // During a cohort burst, surplus `enqueue` workers exit with 0 claims because
+  // all hosted slots are already running. Those active workers drain the queue
+  // and run wake repair on exit; skipping redundant repair here prevents dozens
+  // of idle workers from storming EventBridge Scheduler simultaneously.
+  const skipBurstWakeRepair =
+    asyncEnqueue &&
+    preciseWakes &&
+    !deliveredWake &&
+    drained.claimed === 0 &&
+    drained.deferred === 0 &&
+    !drained.deadlineLimited &&
+    await hostedLiveClaimsAtCapacity().catch(() => false);
+  if (!skipBurstWakeRepair) {
+    await recoverBackgroundJobWakes(context?.invokedFunctionArn);
+  }
   await cancelBackgroundJobWakes(settledPayloads);
   console.log("[background-worker] drained background jobs", drained);
   if(!preciseWakes && asyncEnqueue && retries.length && await hasNearTermBackgroundJobRetry(retries)){

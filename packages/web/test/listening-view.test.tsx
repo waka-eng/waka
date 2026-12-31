@@ -189,3 +189,62 @@ it('shows the recording clock, unlocks Save when audio is captured, and shows tr
   expect(host.querySelector<HTMLButtonElement>('.waka-listening-done')!.disabled).toBe(true);
   expect(hearing).toHaveBeenLastCalledWith(undefined);
 });
+
+it('offers 1-tap retry and subscribes cleanly to live meter updates', async () => {
+  const discard = vi.fn(), pause = vi.fn(), resume = vi.fn(), retry = vi.fn();
+  let snapshot = { seconds: 5 as number | null, activity: 1 };
+  const listeners = new Set<() => void>();
+  const subscribeMeter = (fn: () => void) => { listeners.add(fn); return () => listeners.delete(fn); };
+  const getMeterSnapshot = () => snapshot;
+
+  await act(async () => root.render(
+    <ListeningView
+      locale="ko-KR"
+      words=""
+      onDone={() => {}}
+      onSave={() => {}}
+      dictation={{
+        held: false,
+        pause,
+        resume,
+        discard,
+        hasAudio: true,
+        subscribeMeter,
+        getMeterSnapshot,
+      }}
+    />,
+  ));
+  expect(host.querySelector('.waka-listening-clock')?.textContent).toBe('0:05');
+  expect(hearing).toHaveBeenLastCalledWith(1);
+
+  await act(async () => {
+    snapshot = { seconds: 6, activity: 3 };
+    listeners.forEach((fn) => fn());
+  });
+  expect(host.querySelector('.waka-listening-clock')?.textContent).toBe('0:06');
+  expect(hearing).toHaveBeenLastCalledWith(3);
+
+  await act(async () => root.render(
+    <ListeningView
+      locale="ko-KR"
+      words=""
+      onDone={() => {}}
+      onSave={() => {}}
+      dictation={{
+        held: true,
+        pause,
+        resume,
+        discard,
+        retry,
+        canRetry: true,
+        error: 'dictation-failed',
+        hasAudio: true,
+      }}
+    />,
+  ));
+  expect(host.querySelector('.waka-listening-label')?.getAttribute('role')).toBe('alert');
+  const retryBtn = host.querySelectorAll<HTMLButtonElement>('.waka-listening-act')[1]!;
+  expect(retryBtn.textContent).toBe('다시 시도');
+  await act(async () => retryBtn.click());
+  expect(retry).toHaveBeenCalledOnce();
+});

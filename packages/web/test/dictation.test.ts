@@ -504,4 +504,136 @@ describe("Gemini 3.5 Transcribe microphone capture", () => {
     await act(async () => { resolveLate("늦게 도착한 문장"); await Promise.resolve(); });
     expect(d.read()).toBe("Original");
   });
+
+  it("does not drop audio when finish() runs while pause() is still awaiting MediaRecorder onstop", async () => {
+    let releaseStop!: () => void;
+    class DeferredStopRecorder extends FakeRecorder {
+      stop() {
+        if (this.state === "inactive") return;
+        this.state = "inactive";
+        releaseStop = () => {
+          this.ondataavailable?.({ data: new Blob(["delayed-stop-audio"], { type: this.mimeType }) });
+          this.onstop?.();
+        };
+      }
+    }
+    const trackStop = vi.fn();
+    vi.stubGlobal("MediaRecorder", DeferredStopRecorder);
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: {
+        getUserMedia: async () =>
+          ({ getTracks: () => [Object.assign(new EventTarget(), { stop: trackStop })] }) as unknown as MediaStream,
+      },
+    });
+    mockTranscribe.mockResolvedValue("중요한 강연 메모");
+
+    const d = dictate();
+    await act(async () => { d.now.start(); await Promise.resolve(); });
+    // Pause initiates stop(), but MediaRecorder hasn't fired onstop yet.
+    act(() => { d.now.pause(); });
+    // User immediately taps Save (finish) during the async stopAndRead window.
+    let finishPromise!: Promise<boolean>;
+    act(() => { finishPromise = d.now.finish(); });
+    await act(async () => {
+      releaseStop();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(await finishPromise).toBe(true);
+    expect(mockTranscribe).toHaveBeenCalledOnce();
+    expect(d.read()).toBe("중요한 강연 메모");
+    expect(d.now.active).toBe(false);
+  });
+
+  it("retains the recorded audio on transient network errors for 1-tap retry and handles visibilitychange & offline resume", async () => {
+    const { trackStop } = installAudioHardware();
+    mockTranscribe
+      .mockRejectedValueOnce(new ApiError({ status: 0, message: "offline" }))
+      .mockResolvedValueOnce("끊긴 와이파이에서도 살아남은 메모");
+
+    const d = dictate();
+    await act(async () => { d.now.start(); await Promise.resolve(); });
+
+    // Backgrounding the app (screen lock / app switch) pauses & transcribes cleanly.
+    Object.defineProperty(document, "hidden", { configurable: true, value: true });
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    Object.defineProperty(document, "hidden", { configurable: true, value: false });
+    expect(trackStop).toHaveBeenCalled();
+    expect(d.now.error).toBe("dictation-failed");
+    expect(d.now.canRetry).toBe(true);
+    expect(d.now.active).toBe(true);
+    expect(d.now.hasAudio).toBe(true);
+
+    // 1-tap retry succeeds using the retained Blob without re-recording.
+    await act(async () => {
+      d.now.retry();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(d.read()).toBe("끊긴 와이파이에서도 살아남은 메모");
+    expect(d.now.canRetry).toBe(false);
+    expect(d.now.held).toBe(true);
+
+    // Resuming while offline without SpeechRecognition keeps ListeningView open instead of dismissing it.
+    delete (window as unknown as { SpeechRecognition?: unknown }).SpeechRecognition;
+    Object.defineProperty(navigator, "onLine", { configurable: true, value: false });
+    act(() => { d.now.resume(); });
+    expect(d.now.active).toBe(true);
+    expect(d.now.held).toBe(true);
+    expect(d.now.error).toBe("dictation-failed");
+    Object.defineProperty(navigator, "onLine", { configurable: true, value: true });
+  });
+
+  it("starts audio/mp4 MediaRecorder without a timeslice and ticks meter subscribers without re-rendering host", async () => {
+    vi.useFakeTimers();
+    const startCalls: unknown[][] = [];
+    class Mp4Recorder extends FakeRecorder {
+      static isTypeSupported = (type: string) => type === "audio/mp4";
+      start(...args: unknown[]) {
+        startCalls.push(args);
+        super.start();
+      }
+    }
+    vi.stubGlobal("MediaRecorder", Mp4Recorder);
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: {
+        getUserMedia: async () =>
+          ({ getTracks: () => [Object.assign(new EventTarget(), { stop: vi.fn() })] }) as unknown as MediaStream,
+      },
+    });
+
+    let renders = 0;
+    let latest!: ReturnType<typeof useDictation>;
+    function Probe(): ReactNode {
+      renders += 1;
+      latest = useDictation(() => "", () => {}, "ko-KR");
+      return null;
+    }
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    mounted.push(root);
+    act(() => root.render(createElement(Probe)));
+
+    await act(async () => { latest.start(); await Promise.resolve(); });
+    expect(startCalls).toEqual([[]]); // No 1000ms timeslice for audio/mp4!
+
+    const meterEvents: number[] = [];
+    const unsubscribe = latest.subscribeMeter(() => {
+      const s = latest.getMeterSnapshot().seconds;
+      if (s !== null) meterEvents.push(s);
+    });
+    const rendersAfterStart = renders;
+    await act(async () => { await vi.advanceTimersByTimeAsync(3100); });
+    expect(meterEvents).toEqual([1, 2, 3]);
+    expect(renders, "clock ticks re-rendered the host component").toBe(rendersAfterStart);
+    unsubscribe();
+    vi.useRealTimers();
+  });
 });
