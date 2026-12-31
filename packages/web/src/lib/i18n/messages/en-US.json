@@ -153,6 +153,7 @@
   "aiAskChat": "WAKA needs your yes to AI before it can answer.",
   "aiAskOpen": "Read and decide",
   "aiAskStopped": "Nothing new is sent from now on. What was already sent can’t be taken back, and what WAKA has written so far stays.",
+  "aiAskNoWaits": "Your no hasn’t reached WAKA yet, so sending hasn’t stopped. It’s sent again by itself once you’re online.",
   "aiAskNotKept": "Your answer wasn’t saved. Try again.",
   "profileLanguageLabel": "Language",
   "profileRemoving": "Removing…",

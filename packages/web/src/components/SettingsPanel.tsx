@@ -3,7 +3,7 @@ import { useAgainByItself } from "../lib/again-by-itself";
 import { bookmarkletHref } from "../lib/bookmarklet";
 
 import { changePassword, fetchCurrentViewer } from "../lib/api/auth";
-import { askAboutAi, noteAi, sayAi, useAi } from "../lib/ai-yes";
+import { askAboutAi, noteAi, sayAi, useAi, useNoIsOnItsWay } from "../lib/ai-yes";
 import { ApiError, neverHeard } from "../lib/api/http";
 import { isMobileBuild, platformServices } from "../lib/platform";
 import { fetchProfiles, type ApiOwnedProfile } from "../lib/api/profiles";
@@ -145,11 +145,13 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
     return () => props.onBackHandler?.(null);
   }, []);
   const ai = useAi(), aiYes = ai?.answer === "yes";
-  const [aiSaid, setAiSaid] = useState<"aiAskStopped" | "aiAskNotKept" | null>(null), aiGoing = useRef(false);
+  const [aiSaid, setAiSaid] = useState<"aiAskStopped" | "aiAskNotKept" | null>(null), aiGoing = useRef(false), noWaits = useNoIsOnItsWay();
+  /* A no that has not reached the server has stopped nothing yet, where there was a yes: it says so until it has. */
+  const aiLine = aiYes ? noWaits ? "aiAskNoWaits" as const : null : aiSaid;
   const turnAi = async () => {
     if (aiGoing.current) return;
     aiGoing.current = true; setAiSaid(null);
-    try { if (aiYes) { await sayAi("no"); setAiSaid("aiAskStopped"); } else await askAboutAi(); } catch { setAiSaid("aiAskNotKept"); } finally { aiGoing.current = false; }
+    try { if (aiYes) { await sayAi("no"); setAiSaid("aiAskStopped"); } else await askAboutAi(); } catch { setAiSaid(aiYes ? "aiAskStopped" : "aiAskNotKept"); } finally { aiGoing.current = false; }
   };
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -239,7 +241,7 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
           <button type="button" className="waka-settings-row" data-settings-ai aria-pressed={aiYes} onClick={() => { void turnAi(); }}>
             <span>{say("aiAskSetting")}</span><RowState>{say(aiYes ? "settingsOn" : "settingsOff")}</RowState>
           </button>
-          {aiSaid ? <p className="waka-settings-note" role="status">{say(aiSaid)}</p> : null}
+          {aiLine ? <p className="waka-settings-note" role="status">{say(aiLine)}</p> : null}
         </SettingsGroup> : null}
         {props.inProgram ? (
           <SettingsGroup>

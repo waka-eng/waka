@@ -12,6 +12,10 @@
  * every request leaves by). What they pressed goes on beside the question. A no is an answer,
  * and so is "<": nothing asks again by itself. Settings has it, and a chat's one button.
  *
+ * A NO THAT DID NOT GET THERE IS NOT LOST AND NOT ASKED FOR AGAIN (2026-12-31). It is kept here under whose it is,
+ * and goes again by itself: in a while, when the network is back, at the next start. Not over a newer
+ * answer: the server's has another time then than the one this no was said over.
+ *
  * WHAT CANNOT BE DONE WITHOUT waits for the answer, and is not sent after a no: a voice
  * to be written out at once.
  */
@@ -26,13 +30,19 @@ const heard = new Set<() => void>();
 const change = (next: AiStanding | null) => { standing = next; for (const tell of heard) tell(); };
 const listen = (tell: () => void) => { heard.add(tell); return () => { heard.delete(tell); }; };
 
-/** Somebody else is here now, or nobody: what was known was not theirs. */
-export function forgetAi(): void { person += 1; known = openedOnce = false; learning = null; if (standing) change(null); }
+/** Who is here now, or nobody: what was known was not theirs. */
+export function forgetAi(next: { account: string; profile: string } | null = null): void {
+  who = next; person += 1; window.clearTimeout(timer); tries = 0; known = openedOnce = false; learning = null; if (standing) change(null);
+}
 /** What the server said of who is signed in; null when it said nothing of this. */
 export function noteAi(next: AiStanding | null): void {
   /* Read before they answered, and here after it. */
   if (next && standing?.at && (next.at ?? '') < standing.at) return;
-  known = true; learning = null; if (next || standing) change(next);
+  known = true; learning = null;
+  const no = owed();
+  if (no && next && (next.answer === 'no' || next.at !== no.over)) settled();
+  else if (no && next) { sendSoon(0); if (next.answer === null) next = { ...next, answer: 'no' }; }
+  if (next || standing) change(next);
 }
 
 let learning: Promise<void> | null = null;
@@ -52,11 +62,58 @@ export const useAi = (): AiStanding | null => useSyncExternalStore(listen, () =>
 export const needsAiYes = (): boolean => standing !== null && standing.asks && standing.answer !== 'yes';
 export const useNeedsAiYes = (): boolean => { useAi(); return needsAiYes(); };
 
-/** Their answer, once the server has it. Throws when it does not. */
+/** Their no, until the server has it: `over` is the time of the answer it was said over. */
+let who: { account: string; profile: string } | null = null, timer = 0, tries = 0, line: Promise<unknown> = Promise.resolve();
+const PAUSES = [4_000, 15_000, 60_000, 300_000];
+const place = () => (who ? `waka:ai-no:${who.account}` : null);
+const inHand = new Map<string, { over: string | null }>(); // a phone that keeps nothing
+function owed(): { over: string | null } | null {
+  const at = place(); if (!at) return null;
+  try { const kept = localStorage.getItem(at); if (kept) return JSON.parse(kept) as { over: string | null }; } catch { /* held while it is open */ }
+  return inHand.get(at) ?? null;
+}
+function owe(over: string | null): void { const at = place(); if (!at) return; inHand.set(at, { over }); try { localStorage.setItem(at, JSON.stringify({ over })); } catch { /* the same */ } }
+function settled(): void { const at = place(); window.clearTimeout(timer); tries = 0; if (!at) return; inHand.delete(at); try { localStorage.removeItem(at); } catch { /* the same */ } }
+/** The account is gone, and its no with it. */
+export const forgetTheirNo = (): void => settled();
+/** Their no has not reached the server yet, and goes again by itself. */
+export const useNoIsOnItsWay = (): boolean => useSyncExternalStore(listen, () => owed() !== null);
+function sendSoon(wait: number): void {
+  window.clearTimeout(timer);
+  timer = window.setTimeout(() => { if (owed()) void put('no').catch(() => undefined); }, wait);
+}
+if (typeof window !== 'undefined') window.addEventListener('online', () => { if (owed()) { tries = 0; sendSoon(0); } });
+
+/** One answer after another: a no still on its way never lands on the yes that came after it. */
+function put(answer: 'yes' | 'no'): Promise<void> {
+  const whose = person, as = who?.profile;
+  const sent = line.catch(() => undefined).then(async () => {
+    /* Somebody else is here by now, or a yes was said over this no. */
+    if (person !== whose || answer === 'no' && !owed() && who) return;
+    try {
+      const { putAiAnswer } = await import('./api/ai-answer'), { ai } = await putAiAnswer(answer, as);
+      if (person === whose) { settled(); noteAi(ai); }
+    } catch (why) {
+      const status = (why as { status?: number }).status ?? 0;
+      /* A server that says no to it is asked again at the next start; one that did not hear it, in a while. */
+      if (person === whose && answer === 'no' && (status === 0 || status === 408 || status === 429 || status >= 500)) sendSoon(PAUSES[Math.min(tries++, PAUSES.length - 1)]!);
+      throw why;
+    }
+  });
+  line = sent;
+  return sent;
+}
+/** Their answer, once the server has it. Throws when it does not; a no is kept then, and goes again by itself. */
 export async function sayAi(answer: 'yes' | 'no'): Promise<void> {
-  const whose = person, { putAiAnswer } = await import('./api/ai-answer'), { ai } = await putAiAnswer(answer);
-  /* Somebody else is here by now: it was not theirs. */
-  if (person === whose) noteAi(ai);
+  const before = owed();
+  if (answer === 'no') { owe(before?.over ?? standing?.at ?? null); await toldOf(put('no')); return; }
+  settled();
+  try { await put('yes'); } catch (why) { if (before) { owe(before.over); sendSoon(PAUSES[0]!); } throw why; }
+}
+/** And whoever watches hears that it waits. Unanswered until now, it is their answer from this moment. */
+async function toldOf(sent: Promise<void>): Promise<void> {
+  const whose = person;
+  try { await sent; } catch (why) { if (person === whose) change(standing?.answer === null ? { ...standing, answer: 'no' } : standing && { ...standing }); throw why; }
 }
 
 /** Not a refusal of the server's: it never left. */

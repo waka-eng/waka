@@ -153,6 +153,7 @@
   "aiAskChat": "WAKA가 답하려면 AI에 보내도 된다는 동의가 필요해요.",
   "aiAskOpen": "읽어 보고 정하기",
   "aiAskStopped": "이제부터 새로 보내지 않아요. 이미 보낸 것은 되돌릴 수 없고, WAKA가 지금까지 쓴 것은 그대로 있어요.",
+  "aiAskNoWaits": "아직 WAKA에 닿지 않아서 보내기가 멈추지 않았어요. 연결되면 저절로 다시 보내요.",
   "aiAskNotKept": "대답을 저장하지 못했어요. 다시 해 주세요.",
   "profileLanguageLabel": "언어",
   "profileRemoving": "삭제하는 중…",

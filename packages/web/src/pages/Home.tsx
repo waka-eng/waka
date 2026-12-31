@@ -219,7 +219,7 @@ import { bakePalette, FILM_CSS_PX, type Palette } from "../canvas/palette";
 import { inspectAttachmentFile, FileRefused } from "../lib/api/file-accept";
 import { deleteAccount } from "../lib/api/auth";
 import { canKeep, KEEP_FILE_LIMIT, KEEP_WORDS_LIMIT, whyNotKept, type KeepReadiness } from "../lib/keep-ready";
-import { useNeedsAiYes } from "../lib/ai-yes";
+import { forgetTheirNo, useNeedsAiYes } from "../lib/ai-yes";
 import { dictationAvailable, dictationErrorKey, useDictation } from "../lib/use-dictation";
 import { useImageWords } from "../lib/use-image-words";
 import { type SavedMoment, KEPT_STAY_MS, LINE_STAY_MS, readFor, comesToMind, momentSays, momentShown, savedMoment, wroteThen } from "../lib/kept-bubble";
@@ -3598,6 +3598,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
          again, and it does not catch — a failed delete must surface (the
          panel says it) rather than look like a quiet success. */
       await deleteAccount(currentPassword);
+      forgetTheirNo();
       if (storageScope) await forgetWaitingSaves(storageScope).catch(() => undefined);
       await auth.logout().catch(() => undefined);
       forgetSignedInHere();

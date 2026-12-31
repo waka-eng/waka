@@ -25,7 +25,7 @@ async function app(asks: '1' | '', mobile = true) {
   await act(async () => root.render(<MemoryRouter><AiAskWhenAsked /></MemoryRouter>));
   const send = (path: string, method = 'POST') => { let end = 'waiting'; const sent = apiFetch(`https://waka.test/api${path}`, { method, ...(method === 'GET' || method === 'DELETE' ? {} : { body: '{}' }) }).then(() => { end = 'gone'; }, (why: Error) => { end = why.name; }); return { sent, end: () => end }; };
   /** Somebody opens the app, signed in: what `GET /auth/me` says of them. */
-  const opens = async () => { ai.forgetAi(); ai.noteAi(await me.fetchAiStanding(ai.appAsks)); arrived = []; };
+  const opens = async (account = 'a') => { ai.forgetAi({ account, profile: `11111111-1111-4111-8111-11111111111${account}` }); ai.noteAi(await me.fetchAiStanding(ai.appAsks)); arrived = []; };
   return { ai, send, opens };
 }
 const settle = () => act(async () => { await new Promise((done) => setTimeout(done, 40)); });
@@ -70,7 +70,7 @@ it('what the app sends by itself goes and asks nobody', async () => {
 });
 it('a voice to be written out at once waits for the answer, and is not sent after a no', async () => {
   const { send, opens } = await app('1'); await opens(); const said = send('/audio/transcribe'); await settle(); expect([arrived, asking()]).toEqual([[], true]);
-  await answer('no'); expect([said.end(), arrived]).toEqual(['AiNotAgreed', ['PUT /auth/me/ai-answer']]);
+  await answer('no'); expect([said.end(), arrived]).toEqual(['AiNotAgreed', [expect.stringMatching(/^PUT .auth.me.ai-answer/)]]);
   const again = send('/audio/transcribe'); await settle(); expect([again.end(), asking()]).toEqual(['AiNotAgreed', false]);
 });
 it('just signed in, the server hears that this app asks before anything of theirs leaves it', async () => {
@@ -85,6 +85,27 @@ it('the answer of one is not the answer of whoever signs in next', async () => {
 it('what was read before the answer does not undo it', async () => {
   const { ai, opens } = await app('1'); await opens(); const before = { ...server }; const said = ai.sayAi('no'); ai.noteAi({ ...before }); await said; expect(ai.needsAiYes()).toBe(true);
   await ai.sayAi('yes'); ai.noteAi(before); expect(ai.needsAiYes()).toBe(false);
+});
+it('a no that did not get there goes again by itself, and is never asked for again', async () => {
+  let { send, opens } = await app('1'); await opens(); await send('/inspirations').sent; await settle(); down = true; await answer('no');
+  expect([asking(), server.answer]).toEqual([false, null]);
+  await send('/inspirations').sent; await settle(); expect(asking()).toBe(false);
+  down = false; ({ send, opens } = await app('1')); // the app is closed and opened again
+  await opens(); await send('/inspirations').sent; await settle(); expect([asking(), server.answer]).toEqual([false, 'no']);
+  expect(localStorage.length).toBe(0);
+});
+it('it goes when the network is back, too', async () => {
+  const { ai, opens } = await app('1'); await opens(); down = true; await ai.sayAi('no').catch(() => undefined); down = false;
+  window.dispatchEvent(new Event('online')); await settle(); expect(server.answer).toBe('no'); expect(localStorage.length).toBe(0);
+});
+it('a no on its way is not sent for somebody else, nor over a newer answer', async () => {
+  const { ai, opens } = await app('1'); await opens('a'); down = true; await ai.sayAi('no').catch(() => undefined); down = false;
+  await opens('b'); await settle(); expect([server.answer, ai.needsAiYes()]).toEqual([null, true]);
+  server = { asks: true, answer: 'yes', at: '2027-01-01T00:00:00.000Z' }; await opens('a'); await settle(); expect([server.answer, ai.needsAiYes(), localStorage.length]).toEqual(['yes', false, 0]);
+});
+it('a yes after a no that waits is the answer; a no over a yes goes on trying', async () => {
+  const { ai, opens } = await app('1'); await opens(); down = true; await ai.sayAi('no').catch(() => undefined); down = false; await ai.sayAi('yes'); window.dispatchEvent(new Event('online')); await settle(); expect([server.answer, ai.needsAiYes()]).toEqual(['yes', false]);
+  down = true; await ai.sayAi('no').catch(() => undefined); expect(ai.needsAiYes(), 'the server still sends').toBe(false); down = false; await opens(); await settle(); expect([server.answer, ai.needsAiYes()]).toEqual(['no', true]);
 });
 it('a yes that did not get there says so and stands; the next press is heard', async () => {
   const { send, opens } = await app('1'); await opens(); await send('/inspirations').sent; await settle(); down = true; await answer('yes');

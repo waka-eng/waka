@@ -70,12 +70,13 @@ it("has their answer about AI and both ways, for whoever is asked, and says what
     if (down) return Response.json({ error: "down" }, { status: 503 });
     const { answer } = JSON.parse(String(init!.body)); sent.push(answer); return Response.json({ ai: { asks: true, answer, at: null } });
   }));
+  ai.forgetAi({ account: "a", profile: "p" });
   const gone = ai.asksWith(async () => { await ai.sayAi("yes"); return true; });
   const row = () => host.querySelector<HTMLButtonElement>("[data-settings-ai]"), press = async (then: () => void) => { await act(async () => row()!.click()); await vi.waitFor(async () => { await act(async () => {}); then(); }); };
   try {
     await render({}); expect(row(), "nobody is asked while the switch is off").toBeNull();
     await act(async () => ai.noteAi({ asks: true, answer: "yes", at: null })); expect(row()!.textContent).toBe("Send to AI companiesOn");
-    await press(() => expect(host.textContent).toContain("Your answer wasn’t saved.")); expect(row()!.getAttribute("aria-pressed")).toBe("true");
+    await press(() => expect(host.textContent).toContain("Your no hasn’t reached WAKA yet")); expect(row()!.getAttribute("aria-pressed")).toBe("true");
     down = false; await press(() => expect(host.textContent).toContain("What was already sent can’t be taken back")); expect(row()!.textContent).toBe("Send to AI companiesOff");
     await press(() => expect(row()!.textContent).toBe("Send to AI companiesOn")); expect(sent).toEqual(["no", "yes"]); expect(host.textContent).not.toContain("already sent");
   } finally { gone(); ai.forgetAi(); vi.unstubAllGlobals(); }
