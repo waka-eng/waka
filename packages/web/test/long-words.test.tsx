@@ -2,7 +2,7 @@
 /**
  * A LONG MESSAGE HAS THE BAR'S WHOLE WIDTH (walked, 2026-12-31).
  *
- * WHAT THIS MOCKS, AND WHY (gate G6): how tall the words are, which jsdom does not lay
+ * WHAT THIS MOCKS, AND WHY (gate G6): nothing of ours. It says how tall the words are, which jsdom does not lay
  * out: `scrollHeight` says how many lines they take in the place the bar gives them. The
  * hook and the stylesheet are the shipped ones.
  */

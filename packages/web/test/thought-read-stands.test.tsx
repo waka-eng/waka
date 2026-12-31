@@ -8,8 +8,9 @@
  * is behind it.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): what `principle-question-home` mocks, for the same
- * reasons: `lib/data`, `lib/api` and the reads a mounted world makes on boot, the sign-in,
- * `indexedDB` and the canvas. The save's own answer is served here as the server serves one
+ * reasons: `lib/data`, `lib/api`, `lib/api/principles` and `lib/api/conversations` (the reads
+ * a mounted world makes on boot, through `helpers/render-home`), `lib/auth-context` (the
+ * sign-in), `indexedDB` and the canvas (`helpers/canvas-stub`). The save's own answer is served here as the server serves one
  * already said: ready, and offered no second time.
  */
 import { act } from 'react';
