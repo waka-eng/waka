@@ -211,6 +211,18 @@ it('a SELECT of our own is asked again where it may only read, and one that writ
     expect(await beside.unsafe(`DELETE FROM ${table} WHERE id >= 500 RETURNING id`)).toHaveLength(2);
   } finally { await beside.unsafe(`DROP FUNCTION ${table}_puts(int)`); }
 });
+it('a refusal that only sounds like a stale statement is said, and not asked again', async () => {
+  const client = opened(1), said = `SELECT $1::text AS who, pg_backend_pid() AS pid, ${table}_refuses() AS yes`;
+  await beside.unsafe(`CREATE SEQUENCE ${table}_times`);
+  await beside.unsafe(`CREATE FUNCTION ${table}_refuses() RETURNS boolean LANGUAGE plpgsql AS $$ BEGIN
+    IF nextval('${table}_times') = 1 THEN RAISE EXCEPTION 'cached plan must not change result type' USING ERRCODE = '0A000'; END IF; RETURN true; END $$`);
+  try {
+    await client.unsafe('SELECT $1::int', [1]);
+    /* Raised by a function it is somebody's own words, not a stale statement: it is said. */
+    await expect(client.unsafe(said, ['me'])).rejects.toMatchObject({ code: '0A000' });
+    expect((await client.unsafe(said, ['me']))[0]).toMatchObject({ who: 'me', yes: true });
+  } finally { await beside.unsafe(`DROP FUNCTION ${table}_refuses()`); await beside.unsafe(`DROP SEQUENCE ${table}_times`); }
+});
 /* What `postgres-answers.ts` knows of the driver was read in this version. Another one: read it again, then change this. */
 it('the driver is the one this was written against', async () => {
   const { readFile } = await import('node:fs/promises'), { fileURLToPath } = await import('node:url');

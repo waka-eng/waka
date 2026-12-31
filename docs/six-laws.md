@@ -6588,3 +6588,10 @@ smallest phone too**: the picture and the microphone had 36 at 320, in English u
 **What is under a sheet is under it**: a menu of one row was lower than the round buttons behind it. **What was turned
 away for a moment says a moment**: joining a program says it as making an account does. **Held by** `a-thumb-at-320`,
 `principle-question-home`, `top-of-mind-first`, `press-turned-away`. **Look next** at thoughts with no › on their name.
+
+### The world never moves unless the user moved it: what could not be read is not gone (2026-12-31)
+
+When only the signals could not be read, home drew none, as for somebody who has none, and did not ask again. **The class:
+a failed read shown as an empty one.** It asks again by itself until they are there, and no page answers with less than
+there is when its connection fails: whole, or an error. **Held by** `home-load-retry`, `whole-or-failed`. **Look next** at
+any other `catch` on a page that sets an empty list.

@@ -91,6 +91,8 @@ const brokenOff = (reason: unknown): boolean => closedOnly(reason) || /^(|ERR_.*
 /** Drizzle's builder asks for rows as lists, and writes its reads this way. */
 const changesNothing = (query: Question): boolean =>
   query.isRaw === 'values' && /^\(?select /.test(query.strings[0]!) && !/ for (update|no key update|share|key share)\b/.test(query.strings[0]!);
+const refusedAsStale = (error: unknown): boolean =>
+  ['FetchPreparedStatement', 'RevalidateCachedQuery', 'transformAssignedExpr'].includes(String((error as { routine?: unknown } | null)?.routine));
 const looksLikeARead = (query: Question): boolean => /^\s*(select|with)\b/i.test(query.strings[0]!);
 /** A new one for each: the driver writes a question's own values on the error it fails with. */
 const lost = (reason: unknown): Error => Object.assign(
@@ -148,7 +150,12 @@ export function answersToTheirAskers<T extends object = Sql>(make: (options: obj
       const settled = (): boolean => { this.opened ||= query.state !== null; this.answered(); return this.waiting.delete(query); };
       query.resolve = value => { this.opened = true; settled(); resolve(value); };
       query.reject = error => {
-        if (this.waiting.has(query) && !saidByTheDatabase(error)) this.end(error, { of: query });
+        if (!this.waiting.has(query)) { reject(error); return; }
+        if (!saidByTheDatabase(error)) this.end(error, { of: query });
+        else if (refusedAsStale(error)) {
+          /* New on this line and stale already: a pooler in between kept the old one. The order holds, and it never ran. */
+          refusals.set(query.strings[0]!, 2); settled(); if (again) again(); else reject(error);
+        }
         else { settled(); reject(error); }
       };
       /* The driver writes this just before it asks a stale one again, by itself. It does not. */
