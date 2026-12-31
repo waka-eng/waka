@@ -299,6 +299,14 @@ delete it where it was made and make another.
 - A TestFlight build is `im.waka.app` and speaks to Apple's real service, also when it is only
   a test. What Xcode puts on a phone is `im.waka.app.dev` through Apple's sandbox. Crossed,
   Apple answers `BadDeviceToken` and that phone's token is forgotten until the app is opened.
+- **The privacy policy's sentence on notices** ("we delete it when you turn notifications off")
+  is true only once the app also forgets a phone that was offline, or switched off in its own
+  settings. That is the commit "reach the server from the app, and forget a phone for sure",
+  which stands ready beside pull request 1086. Not before it, and the founder decides the words.
+- **Google's key does not fit where 1086 puts it.** All settings of the API function share 4 KB.
+  Counted by names and usual lengths on 2026-12-31 it uses about 2.5 to 3.0 KB; Apple's key
+  adds 0.35 KB and fits, Google's adds 2.4 KB and does not. It has to be linked to the function
+  instead of set in its environment before `FCM_SERVICE_ACCOUNT_JSON_PRODUCTION` is saved.
 - **When talks between people are turned on** (`WAKA_PEOPLE`), WAKA holds messages between
   people. Before the next app goes out, add `NSPrivacyCollectedDataTypeEmailsOrTextMessages`
   to `ios/App/App/PrivacyInfo.xcprivacy` and "Emails or Text Messages" to the privacy
