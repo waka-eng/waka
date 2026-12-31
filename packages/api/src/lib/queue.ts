@@ -204,7 +204,7 @@ import { koreanForQuotes } from './talk-transcript.js';
 import { tonightDue, writeTonightLine } from './tonight-line.js';
 import { weekReadingJobKey, writeWeekReading } from './week-reading.js';
 import { writePodSteps } from './pod-steps.js';
-import { writeSaveReaction } from './save-reactions.js';
+import { lateThoughtIsDue, writeSaveReaction } from './save-reactions.js';
 import { lookForAskedAnswer, writeAskedAnswer } from './asked-before.js';
 import { recordSaveMoment } from './save-moment.js';
 import { embeddingEchoes } from './save-echoes.js';
@@ -1697,11 +1697,14 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
       const keepMoment = () => recordSaveMoment(getDb(), job.profileId, save).then(() => undefined, (error: unknown) => {
         console.warn('[save-reaction] the moment was not kept', { reason: error instanceof Error ? error.name : 'unknown' });
       });
-      /* Nobody waits for a line this late (a backlog after an outage, or a
-         read that never landed): settled without a model call. Measured
-         from when it became due, so a job woken by its read is fresh. */
+      /* Nobody watches for a line this late (a hall that saved in one minute, a
+         backlog after an outage). Only the last thing they saved still gets one,
+         quietly, for their next visit (`lateThoughtIsDue`); the rest are settled
+         without a model call. Measured from when it became due, so a job woken
+         by its read is fresh. */
       if ((job.payload as Record<string, unknown> | null)?.waitingForRead === true) return keepMoment();
-      if (Date.now() - Math.max(coerceDate(job.createdAt).getTime(), coerceDate(job.runAfter).getTime()) > SAVE_REACTION_STALE_MS) return keepMoment();
+      const late = Date.now() - Math.max(coerceDate(job.createdAt).getTime(), coerceDate(job.runAfter).getTime()) > SAVE_REACTION_STALE_MS;
+      if (late && !await lateThoughtIsDue(getDb(), job.profileId, save)) return keepMoment();
       let provider: Awaited<ReturnType<typeof getDefaultModelProvider>>, outcome: Awaited<ReturnType<typeof writeSaveReaction>>;
       try {
         provider = await getDefaultModelProvider();
@@ -1709,7 +1712,7 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
           beforeCommit: (tx) => assertBackgroundJobOwnership(tx, job, true) });
       } finally { await keepMoment(); }
       /* The questions under it, answered while the line is being read. */
-      if (outcome === 'written') await answerSaveAhead(job.profileId, save);
+      if (outcome === 'written' && !late) await answerSaveAhead(job.profileId, save);
       /* After the line is committed, so it never waits on this: the save's
          why is embedded and its hidden twin looked for, in shadow. */
       if (outcome === 'written' && await recordWhyTwin(getDb(), { profileId: job.profileId, inspirationId: save })) {

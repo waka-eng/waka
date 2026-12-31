@@ -437,15 +437,36 @@ describe('a save gets one line back', () => {
     }
   });
 
-  it('settles a reaction job too old for anyone to be waiting, without a model call', async () => {
-    const p = await person();
-    react.mockResolvedValue({ line: 'A one-chair studio. Small on purpose?', connectsTo: [] });
-    const id = await p.saveWords('A studio with one chair in it, rented by the hour.');
-    await t.sql`UPDATE background_jobs SET created_at = now() - interval '11 minutes', run_after = now() - interval '11 minutes' WHERE type='react_to_save'`;
-    const pass = await runReactions();
-    expect(pass.failed).toBe(0);
-    expect(react).not.toHaveBeenCalled();
-    expect(await p.reaction(id)).toEqual({ phase: 'none' });
+  /* NEW RULING (2026-12-31): until then every job this old ended with no thought, and when a
+     hall of 150 saved in one minute that was some of the hall. */
+  const late = (minutes: number) => t.sql`UPDATE background_jobs SET created_at = now() - ${minutes} * interval '1 minute', run_after = now() - ${minutes} * interval '1 minute' WHERE type='react_to_save' AND status='pending'`;
+  it('too late for anyone to be watching, the last thing they saved still gets its thought, once, for their next visit', async () => {
+    const p = await person(), ahead = vi.fn(async () => ({ asks: [], answers: [] }));
+    setDefaultModelProviderForTests({ ...provider, askNextQuestions: ahead } as unknown as ModelProvider);
+    react.mockResolvedValue({ line: 'A one-chair studio. Small on purpose?', connectsTo: [], links: [], next: ['What would fit beside the one chair?', 'Who else would rent it by the hour?'] });
+    const first = await p.saveWords('A studio with one chair in it, rented by the hour.'), last = await p.saveWords('A studio with one chair in it, and a stove.');
+    await late(11);
+    expect((await runReactions()).failed).toBe(0);
+    expect(react, 'one a person: the last one').toHaveBeenCalledTimes(1);
+    expect(ahead, 'nobody is there to press').not.toHaveBeenCalled();
+    expect(await p.reaction(first)).toEqual({ phase: 'none' });
+    expect(await p.reaction(last)).toMatchObject({ phase: 'ready', line: 'A one-chair studio. Small on purpose?' });
+    expect((await readUnsaidReactions(t.db as never, p.profileId)).map(row => row.inspirationId)).toEqual([last]);
+    await late(30); await runReactions();
+    expect(react, 'paid for twice').toHaveBeenCalledTimes(1);
+  });
+
+  it('a failed late thought is not asked for again, and one older than a day is never asked for', async () => {
+    const p = await person(), other = await person();
+    react.mockRejectedValue(new Error('synthetic provider failure'));
+    await p.saveWords('A studio with one chair in it, rented by the hour.');
+    await late(11); await runReactions(); await late(30); await runReactions();
+    expect(react).toHaveBeenCalledTimes(1);
+    const old = await other.saveWords('A studio with a stove in it.');
+    await t.sql`UPDATE inspirations SET created_at = now() - interval '25 hours' WHERE id = ${old}`; await late(25 * 60);
+    expect((await runReactions()).failed).toBe(0);
+    expect(react).toHaveBeenCalledTimes(1);
+    expect(await other.reaction(old)).toEqual({ phase: 'none' });
   });
 
   it('leaves "Saved" when the model fails, without a retry', async () => {
