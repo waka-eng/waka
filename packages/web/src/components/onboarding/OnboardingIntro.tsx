@@ -215,7 +215,8 @@ export function OnboardingIntro({ locale, onDone, welcome, waitsFor = null, trou
               {WAYS.map((way, at) => <span key={way.glyph} className="onb-glyph" style={{ animationDelay: `${at * 0.8}s` }}><Glyph kind={way.glyph} /><span>{say(way.word)}</span></span>)}
             </div> : null}
             {/* read out as it changes: the press that changed it keeps its place */}
-            <div className="onb-words" aria-live="polite" style={{ top: words.top }}>
+            {/* WAKA is never drawn under its smallest size, so on a small screen the first line makes room below it */}
+            <div className="onb-words" aria-live="polite" style={{ top: beat === 0 ? `calc(${words.top}px + max(0, 0.75 - var(--onb-fit, 1)) * 250px)` : words.top }}>
               <div key={`${beat}-${trouble}`} className="onb-beat-words">
                 <h1 className="onb-title">{trouble ? <span role="alert">{say("notReached")}</span> : say(words.title)}</h1>
                 {words.body && !trouble ? <p className="onb-sub">{say(words.body)}</p> : null}
