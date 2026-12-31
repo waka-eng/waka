@@ -37,9 +37,22 @@ Two things, and neither happens by itself.
 variable. 이름은 위 표에 있는 그대로, 값은 받은 그대로 붙여 넣어요. 비밀 값은 채팅이나
 메일로 보내지 마세요. 넣고 나면 GitHub도 다시 보여주지 않아요.
 
+### 한 번 만드는 값
+
+| 저장소가 | 아이폰 (GitHub의 Mac) | 안드로이드 (Linux) |
+| --- | --- | --- |
+| 공개 | 0달러 | 0달러 |
+| 비공개 | 1분에 0.062달러. 15~25분이면 1~1.6달러, 많아야 약 2.8달러(45분에 멈춰요) | 1분에 0.006달러. 많아야 약 0.2달러(30분에 멈춰요) |
+
+아직 돌려 본 적이 없어서 15~25분은 짐작이에요. 비공개면 요금제에 든 한 달 몫을 먼저 써요.
+그 몫을 다 썼는데 결제 수단이나 한도가 없으면 만들기가 시작되지 않으니, 내는 주에는 미리
+Settings → Billing을 봐요. 값은 GitHub의 [요금표](https://docs.github.com/en/billing/reference/actions-runner-pricing)에서
+2026-12-31에 검색으로 본 것이에요. 바뀔 수 있어요. 두 작업은 공개든 비공개든 똑같이 돌아요.
+
 ### 1. 아이폰 앱을 테스터에게
 
-비용은 Apple 개발자 등록이 1년에 99달러예요. 한 번 돌릴 때 Mac을 쓰는 시간만큼 GitHub 요금이 나와요.
+비용은 Apple 개발자 등록이 1년에 99달러예요. GitHub의 Mac을 쓰는 값은 저장소가
+공개인지에 달렸어요 ([한 번 만드는 값](#한-번-만드는-값)).
 
 1. **등록.** developer.apple.com/programs → Enroll. 확인에 며칠 걸릴 수 있어요.
 2. **앱의 이름표.** developer.apple.com/account → Identifiers → + → App IDs → App.
@@ -133,9 +146,23 @@ Actions. A secret goes under **Secrets**, New repository secret; the rest under
 exactly as you were given it. Never send a secret by chat or mail. Once it is in,
 GitHub does not show it again either.
 
+### What one build costs
+
+| The repository is | iPhone (GitHub's Mac) | Android (Linux) |
+| --- | --- | --- |
+| public | $0 | $0 |
+| private | $0.062 a minute: $1 to $1.60 for 15 to 25 minutes, about $2.80 at most (it stops at 45) | $0.006 a minute: about $0.20 at most (it stops at 30) |
+
+Nobody has run it yet, so 15 to 25 minutes is a guess. A private repository uses its plan's
+monthly amount first. When that is gone and there is no way to pay or the limit is reached,
+no build starts, so look at Settings → Billing before the week of handing in. The prices are
+from GitHub's [price list](https://docs.github.com/en/billing/reference/actions-runner-pricing),
+as a search showed it on 2026-12-31, and may change. Both workflows run the same either way.
+
 ### 1. The iPhone app to testers
 
-Apple's developer membership is $99 a year. Each run also costs the minutes a Mac is used.
+Apple's developer membership is $99 a year. What GitHub's Mac costs depends on
+whether the repository is public ([what one build costs](#what-one-build-costs)).
 
 1. **Join.** developer.apple.com/programs → Enroll. Checking can take some days.
 2. **The app's name tag.** developer.apple.com/account → Identifiers → + → App IDs →
