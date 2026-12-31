@@ -204,7 +204,7 @@ import { koreanForQuotes } from './talk-transcript.js';
 import { tonightDue, writeTonightLine } from './tonight-line.js';
 import { weekReadingJobKey, writeWeekReading } from './week-reading.js';
 import { writePodSteps } from './pod-steps.js';
-import { writeSaveReaction } from './save-reactions.js';
+import { LATE_THOUGHT_MS, lateThoughtIsDue, writeSaveReaction } from './save-reactions.js';
 import { lookForAskedAnswer, writeAskedAnswer } from './asked-before.js';
 import { anythingSaid, recordSaveMoment } from './save-moment.js';
 import { homeIsStill } from './still-days.js';
@@ -1585,10 +1585,23 @@ export type ClaimedBackgroundJob = BackgroundJob & {
   terminalRecoveryVersion?: string | null;
 };
 
+/** WHAT IS WRITTEN AHEAD GIVES WAY (2026-12-30, 150 people in one hour). The few
+    places are everybody's. A thought was said in five seconds and its job kept
+    the place for ten more, answering questions nobody had pressed: 150 first
+    saves in ten minutes filled every place, and 4 of the 150 had been read into
+    signals. While somebody else's work is due and has no place, nothing is
+    written ahead: the press asks the writer, as it does for any question that
+    has no answer ready, and home's lines get theirs with the next save. */
+export async function somebodyElseWaits(profileId: string): Promise<boolean> {
+  const rows = await getDb().execute(sql`SELECT 1 FROM background_jobs WHERE status='pending' AND run_after<=clock_timestamp() AND profile_id<>${profileId}::uuid LIMIT 1`);
+  return rows.length > 0;
+}
+
 /* WHAT A CHAT ON HOME'S LINES OPENS WITH, WRITTEN AHEAD (founder, 2026-12-28:
    "체팅 경험 너무 느리고"), so a press waits for nothing (`chat-openings.ts`). */
 async function writeOpeningsAhead(profileId: string): Promise<void> {
   try {
+    if (await somebodyElseWaits(profileId)) return;
     const [{ writeChatOpenings }, { openerSavesFor, openerWork }, { getDefaultModelProvider }] = await Promise.all([
       import('./chat-openings.js'), import('./conversation-replies.js'), import('./model-provider.js')]);
     await writeChatOpenings(getDb(), profileId, { provider: await getDefaultModelProvider(), openerSavesFor, openerWork });
@@ -1606,6 +1619,7 @@ async function lookBackAtQuestions(profileId: string, inspirationId: string): Pr
 /** The same for the questions under a save's reaction, once it is on the screen. */
 async function answerSaveAhead(profileId: string, inspirationId: string): Promise<void> {
   try {
+    if (await somebodyElseWaits(profileId)) return;
     const [{ answerReactionAsks }, { openerWork }, { getDefaultModelProvider }] = await Promise.all([
       import('./chat-openings.js'), import('./conversation-replies.js'), import('./model-provider.js')]);
     await answerReactionAsks(getDb(), profileId, inspirationId, { provider: await getDefaultModelProvider(), openerWork });
@@ -1758,11 +1772,13 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
       const keepMoment = () => recordSaveMoment(getDb(), job.profileId, save).then(() => undefined, (error: unknown) => {
         console.warn('[save-reaction] the moment was not kept', { reason: error instanceof Error ? error.name : 'unknown' });
       });
-      /* Nobody waits for a line this late (a backlog after an outage, or a
-         read that never landed): settled without a model call. Measured
-         from when it became due, so a job woken by its read is fresh. */
+      /* Nobody watches for a line this late (a hall that saved in one minute, a
+         backlog after an outage): it is written for their next visit, and past an
+         hour for their last save alone (`lateThoughtIsDue`). Measured from when it
+         became due, so a job woken by its read is fresh. */
       if ((job.payload as Record<string, unknown> | null)?.waitingForRead === true) return keepMoment();
-      if (Date.now() - Math.max(coerceDate(job.createdAt).getTime(), coerceDate(job.runAfter).getTime()) > SAVE_REACTION_STALE_MS) return keepMoment();
+      const waited = Date.now() - Math.max(coerceDate(job.createdAt).getTime(), coerceDate(job.runAfter).getTime()), late = waited > SAVE_REACTION_STALE_MS;
+      if (late && !await lateThoughtIsDue(getDb(), job.profileId, save, waited)) return keepMoment();
       let provider: Awaited<ReturnType<typeof getDefaultModelProvider>>, outcome: Awaited<ReturnType<typeof writeSaveReaction>>;
       try {
         provider = await getDefaultModelProvider();
@@ -1776,7 +1792,7 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
         console.warn('[save-reaction] the guess keeps its time', { reason: error instanceof Error ? error.name : 'unknown' });
       });
       /* The questions under it, answered while the line is being read. */
-      if (outcome === 'written') await answerSaveAhead(job.profileId, save);
+      if (outcome === 'written' && !late) await answerSaveAhead(job.profileId, save);
       /* After the line is committed, so it never waits on this: the save's
          why is embedded and its hidden twin looked for, in shadow. */
       if (outcome === 'written' && await recordWhyTwin(getDb(), { profileId: job.profileId, inspirationId: save })) {
@@ -2341,13 +2357,13 @@ function rankedRunnableJobs(nowIso: string,overdueBeforeIso?:string) {
         candidate.type,
         (candidate.status = 'running'::background_job_status) AS reclaimed,
         -- 5: a chat reply someone is waiting on; 4: a save's answer, then 3: a new account's first read, while they may be
-        -- looking; 2: the evening's line, and that answer for as long as it would be written; 1: that first read a
-        -- while longer; 0: everything else.
+        -- looking; 2: the evening's line, and that answer for ten minutes; 1: that first read a while longer, and an
+        -- answer nobody watches for any more (behind 450 readings the hour it has was over first); 0: everything else.
         (CASE WHEN ${waitedReply(sql`candidate`, nowIso)} THEN 5
         WHEN ${answersSave(sql`candidate`, nowIso, WATCHED_SECONDS)} THEN 4
         WHEN ${firstRead(sql`candidate`, nowIso, WATCHED_SECONDS)} THEN 3
         WHEN candidate.type = 'write_tonight_line'::background_job_type OR ${answersSave(sql`candidate`, nowIso)} THEN 2
-        WHEN ${firstRead(sql`candidate`, nowIso)} THEN 1
+        WHEN ${firstRead(sql`candidate`, nowIso)} OR ${answersSave(sql`candidate`, nowIso, LATE_THOUGHT_MS / 1000)} THEN 1
         ELSE 0 END) AS waited_on,
         candidate.run_after,
         candidate.created_at,
@@ -2369,7 +2385,7 @@ const WAITED_REPLY_CLAIMS = 2;
 const waitedReply = (job: SQL, nowIso: string) => sql`(${job}.type = 'generate_conversation_reply'::background_job_type
   AND GREATEST(${job}.created_at, ${job}.run_after) > ${nowIso}::timestamptz - (${WAITED_REPLY_FRESH_SECONDS} || ' seconds')::interval)`;
 
-/** Past this, a reaction job is settled without a call: nobody is waiting. */
+/** Past this nobody is waiting: it is written when there is room, for their next visit (`lateThoughtIsDue`). */
 export const SAVE_REACTION_STALE_MS = 10 * 60 * 1000;
 /** The answer to a save, for as long as it would still be written. It had its place for one
     minute only, and ten pictures take longer than that to be read (2026-12-30). */
