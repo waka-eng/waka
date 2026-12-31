@@ -71,7 +71,7 @@ import type { SupportedLocale } from './locales.js';
 import { personalEntryReadable, personalSignalReadable } from './personal-output.js';
 import { fence } from './prompt-fence.js';
 import { answerLineKey, SAME_SENTENCE_MIN_WORDS } from '../../../web/src/lib/same-thought.js';
-import { noneTender, notTender, reactionSayable } from './tender.js';
+import { beingRead, noneTender, notTender, reactionSayable } from './tender.js';
 import { readingWords, sameStem } from './top-of-mind-quality.js';
 
 /* Home asks the same of what it says (`just-refused`), so the rule lives there. */
@@ -293,7 +293,7 @@ export async function loadPersonAnswers(db: Db, profileId: string, now: Date,
       personalEntryReadable(profileId)))).map(row => row.id)) : new Set<string>();
   const groundIds = [...new Set(worded.flatMap(line => line.saveIds))];
   const standingSaves = groundIds.length ? new Set((await db.select({ id: inspirations.id }).from(inspirations)
-    .where(and(eq(inspirations.profileId, profileId), inArray(inspirations.id, groundIds), isNull(inspirations.memoryExcludedAt), notTender()))).map(row => row.id)) : new Set<string>();
+    .where(and(eq(inspirations.profileId, profileId), inArray(inspirations.id, groundIds), isNull(inspirations.memoryExcludedAt), notTender(), sql`NOT ${beingRead()}`))).map(row => row.id)) : new Set<string>();
   const sayable = worded.filter(line => (line.under || readable.has(line.entryId)) && line.saveIds.every(id => standingSaves.has(id)));
 
   const back = sayable.find(line => line.standing === 'corrected');

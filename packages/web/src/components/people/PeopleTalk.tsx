@@ -34,7 +34,6 @@ import { dateWords, dayWords } from "../../lib/words";
 import { usePageFollowsKeyboard } from "../../lib/use-page-follows-keyboard";
 import { ChatBar } from "../ChatBar";
 import { DialogSurface } from "../DialogSurface";
-import { HomeActionIcon } from "../HomeActionIcon";
 import { SettingsWait } from "../SettingsFrame";
 import { SurfaceHeader } from "../SurfaceHeader";
 import { inWords, nameOf, PeopleAnswers, PeopleAsk } from "./PeopleAsk";
@@ -181,7 +180,7 @@ export function PeopleTalk({ id, locale, onClose, onTalk }: { id: string; locale
     inside = <>
       <header className="waka-people-head">
         <div><h2 style={two && them ? { color: `rgb(${colourLight(them.colour).join(" ")})` } : undefined}>{name}</h2><p>{say("wakaHere")}</p></div>
-        <button ref={dots} type="button" className="waka-people-dots" data-people-act="more" aria-label={say("more")} disabled={Boolean(pick)} onClick={() => { setSays(null); setMore(true); }}>⋯</button>
+        <button ref={dots} type="button" className="waka-people-dots" data-people-act="more" disabled={Boolean(pick)} onClick={() => { setSays(null); setMore(true); }}>{say("more")}</button>
       </header>
       {chat.plan?.state === "set" ? <Plan plan={chat.plan} locale={locale} busy={talk.busy} onSay={(what) => void talk.act(() => sayOfPeoplePlan(id, chat.plan!.id, what)).then((done) => did(done))} /> : null}
       <div ref={scroller} className="waka-people-said" data-reading={reading || pick ? "" : undefined} role="log" aria-label={name} tabIndex={0} onScroll={scrolled}>
@@ -202,8 +201,8 @@ export function PeopleTalk({ id, locale, onClose, onTalk }: { id: string; locale
         {says ? <p className="waka-account-failed" role="alert">{says}</p> : null}
         {pick.for === "report" ? <button type="button" className="waka-people-row" data-people-act="report-none" disabled={talk.busy} onClick={() => void chosen(null)}>{say("reportNone")}</button> : null}
         <button type="button" className="waka-people-row" data-people-act="unpick" onClick={() => setPick(null)}>{say("cancel")}</button>
-      </div> : <ChatBar locale={locale} onBack={onClose} action={<button type="button" className="chat-send chat-pebble waka-note-bar-action" data-people-act="send" aria-label={say("send")} title={say("send")}
-          disabled={talk.busy || !draft.trim()} data-ready={draft.trim() ? "1" : undefined} onMouseDown={(event) => event.preventDefault() /* the keyboard stays, and the button under the finger with it */} onClick={() => void send()}><HomeActionIcon kind="send" /></button>}>
+      </div> : <ChatBar locale={locale} onBack={onClose} action={<button type="button" className="chat-send chat-pebble waka-note-bar-action" data-people-act="send"
+          disabled={talk.busy || !draft.trim()} data-ready={draft.trim() ? "1" : undefined} onMouseDown={(event) => event.preventDefault() /* the keyboard stays, and the button under the finger with it */} onClick={() => void send()}>{say("send")}</button>}>
         <label className="chat-input-label"><span>{answering ? ask!.text : say("message")}</span><textarea ref={field} rows={1} dir="auto" lang={textLang(draft)} value={draft} maxLength={answering ? ANSWER_MAX : MESSAGE_MAX} placeholder={say(answering ? "answerHint" : "message")}
           onChange={(event) => { setDraft(event.target.value); setSays(null); }}
           onPaste={(event) => { if (event.clipboardData.files.length && !event.clipboardData.getData("text")) { event.preventDefault(); setSays(say("noPhoto")); } }}

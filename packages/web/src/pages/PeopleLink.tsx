@@ -15,7 +15,6 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 
 import { ChatBar } from "../components/ChatBar";
 import { Door } from "../components/Door";
-import { HomeActionIcon } from "../components/HomeActionIcon";
 import { OpenElsewhere } from "../components/OpenElsewhere";
 import { PeopleAround, PeopleSeenAs } from "../components/people/PeopleAround";
 import { PeopleTalk } from "../components/people/PeopleTalk";
@@ -97,7 +96,7 @@ export default function PeopleLink(): JSX.Element {
     </PeopleAround>
     <footer className="waka-people-foot">
       <PeopleSeenAs as={as} colour={link.as} locale={locale} onChange={setAs} />
-      <ChatBar locale={locale} onBack={() => { hold(null); navigate("/", { replace: true }); }} action={<button type="button" className="chat-send chat-pebble waka-note-bar-action" data-people-act="join" aria-label={say("comeIn")} title={say("comeIn")} disabled={busy || !draft.trim()} data-ready={draft.trim() ? "1" : undefined} onMouseDown={(event) => event.preventDefault()} onClick={() => void join()}><HomeActionIcon kind="send" /></button>}>
+      <ChatBar locale={locale} onBack={() => { hold(null); navigate("/", { replace: true }); }} action={<button type="button" className="chat-send chat-pebble waka-note-bar-action" data-people-act="join" disabled={busy || !draft.trim()} data-ready={draft.trim() ? "1" : undefined} onMouseDown={(event) => event.preventDefault()} onClick={() => void join()}>{say("comeInWord")}</button>}>
         <label className="chat-input-label"><span>{words}</span><textarea rows={1} dir="auto" lang={textLang(draft)} value={draft} maxLength={ANSWER_MAX} placeholder={say("answerIn")} onChange={(event) => { setDraft(event.target.value); setSays(null); }} /></label>
       </ChatBar>
     </footer>

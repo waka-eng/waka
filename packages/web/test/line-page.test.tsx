@@ -289,9 +289,9 @@ describe('what can be done with it is behind the ⋯', () => {
     expect(back, 'it closed the page under it too').not.toHaveBeenCalled();
     await vi.waitFor(() => expect(document.activeElement, 'focus fell to the page body').toBe($('.waka-line-more > button')));
   });
-  it('the marks at its foot say their word (founder: "이모콘만 있으니깐 뭐가 뭔지 모르겠음")', async () => {
+  it('what its foot offers is the word alone (founder: "이모콘만 있으니깐 뭐가 뭔지 모르겠음")', async () => {
     await draw({ edit: details, share: vi.fn() });
-    expect(all('.waka-line-share, .waka-line-more > button').map(b => [b.textContent, Boolean(b.querySelector('svg'))])).toEqual([['Share', true], ['More', true]]);
+    expect(all('.waka-line-share, .waka-line-more > button').map(b => [b.textContent, Boolean(b.querySelector('svg'))])).toEqual([['Share', false], ['More', false]]);
   });
 });
 

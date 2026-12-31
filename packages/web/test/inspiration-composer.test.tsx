@@ -515,7 +515,7 @@ it('starts as a quick paper and opens into the page as it grows, and stays open'
   expect(host.innerHTML, 'something asks for or names a title').not.toMatch(/[Gg]ive it a title|aria-label="Title"/);
 });
 
-it('opens on a second picture, a picture that leads, a quote, or "Open as a page", without touching the words', async () => {
+it('opens on a second picture, a picture that leads or a quote, and a short thought stays a quick paper with nothing to open it by', async () => {
   props.noteBar = { mic: <button type="button" aria-label="Your voice" />, save: <button type="button" className="waka-dock-save">Save</button>, state: null };
   const open = () => host.querySelector('.jar-composer-body')!.hasAttribute('data-open');
   const picture = (id: string) => ({ id, type: 'image' as const, name: `${id}.png`, blob: new Blob([id], { type: 'image/png' }) });
@@ -530,14 +530,9 @@ it('opens on a second picture, a picture that leads, a quote, or "Open as a page
   await act(async () => root.render(<></>));
   props.text = 'A thought'; await mount();
   expect(open()).toBe(false);
-  const opener = host.querySelector<HTMLButtonElement>('[aria-label="Open as a page"]')!;
-  opener.focus();
-  await act(async () => opener.click());
-  expect(open(), '"Open as a page" did not open it').toBe(true);
-  /* Pressed from the keyboard, focus goes back into the words, not to nothing. */
-  expect(document.activeElement?.tagName, 'focus was lost with the opener').toBe('TEXTAREA');
   expect(props.onText, 'opening wrote into the words').not.toHaveBeenCalled();
-  expect(host.querySelector('[aria-label="Open as a page"]'), 'the opener stayed on the open page').toBeNull();
+  /* The press for it went (2026-12-30): two arrows nobody could read, for what writing on does by itself. */
+  expect(host.textContent + [...host.querySelectorAll('[aria-label]')].map(node => node.getAttribute('aria-label')).join(' ')).not.toMatch(/Open as a page|Add a link/);
 });
 
 it('leaves by Back on the bar\'s row, left of the pill that holds Save, which keeps the draft', async () => {
@@ -552,10 +547,9 @@ it('leaves by Back on the bar\'s row, left of the pill that holds Save, which ke
   expect(laters[0]!.closest('.waka-note-bar'), 'Back went back inside the pill').toBeNull();
   expect(row.firstElementChild, 'Back is not first on the row').toBe(laters[0]);
   expect(row.querySelector('.waka-note-bar .waka-dock-save'), 'Save is not in the pill').not.toBeNull();
-  /* Before Save in the pill, only the quick paper's "Open as a page". */
   const acts = [...row.querySelector('.waka-note-bar-row')!.querySelectorAll(':scope > *, :scope > * > button')].filter(node => node.tagName === 'BUTTON');
-  const tail = acts.slice(acts.findIndex(node => node.getAttribute('aria-label') === 'Open as a page'));
-  expect(tail.map(node => node.getAttribute('aria-label') ?? node.textContent)).toEqual(['Open as a page', 'Save']);
+  expect(acts.at(-1)?.textContent).toBe('Save');
+  expect(acts.filter(node => !node.closest('.waka-note-bar-tools')), 'something stands between the tools and Save').toHaveLength(1);
   await act(async () => laters[0]!.click());
   expect(props.onClose).toHaveBeenCalledTimes(1);
   expect(props.onBack, 'Later asked instead of keeping').not.toHaveBeenCalled();
@@ -568,10 +562,10 @@ it('holds Paste, Link, File and Quote in a phone\'s More', async () => {
   /* The owner writes the words in the same turn, as Home does. */
   props.onText = vi.fn((text: string) => { props.text = text; root.render(<InspirationComposer {...props} />); });
   await mount();
-  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="More"]')!.click());
+  await act(async () => host.querySelector<HTMLButtonElement>('.waka-compose-more > button')!.click());
   const items = [...host.querySelectorAll<HTMLButtonElement>('.waka-compose-more-menu [role="menuitem"]')];
-  expect(items.map(node => node.textContent)).toEqual(['Paste', 'Open as a page', 'Link', 'File', 'Quote']);
-  await act(async () => items[4]!.click());
+  expect(items.map(node => node.textContent)).toEqual(['Paste', 'Link', 'File', 'Quote']);
+  await act(async () => items[3]!.click());
   expect(props.onText).toHaveBeenLastCalledWith('A line\n> ', 9);
   /* From a control, the caret goes into the line it made (code review). */
   expect((document.activeElement as HTMLElement | null)?.classList.contains('waka-compose-field--quote'), 'the caret is not in the new quote').toBe(true);
@@ -583,11 +577,11 @@ it('holds Paste, Link, File and Quote in a phone\'s More', async () => {
 it('moves focus into More, and Escape or a press outside closes only the menu', async () => {
   props.noteBar = { mic: <button type="button" aria-label="Your voice" />, save: <button type="button" className="waka-dock-save">Save</button>, state: null };
   props.text = 'A line'; await mount();
-  const more = host.querySelector<HTMLButtonElement>('[aria-label="More"]')!;
+  const more = host.querySelector<HTMLButtonElement>('.waka-compose-more > button')!;
   await act(async () => more.click());
   expect(document.activeElement?.textContent, 'focus did not move into the menu').toBe('Paste');
   await act(async () => document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })));
-  expect(document.activeElement?.textContent).toBe('Open as a page');
+  expect(document.activeElement?.textContent).toBe('Link');
   await act(async () => document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
   expect(host.querySelector('.waka-compose-more-menu'), 'Escape did not close the menu').toBeNull();
   expect(props.onClose, 'Escape on the menu left the page').not.toHaveBeenCalled();
@@ -605,7 +599,7 @@ it('pastes from More at the field and caret written in before the menu opened', 
   vi.stubGlobal('navigator', { ...navigator, clipboard: { read: async () => [{ types: ['text/plain'], getType: async () => ({ text: async () => 'PASTED ' }) }] } });
   const field = host.querySelector<HTMLTextAreaElement>('.waka-compose-field')!;
   await act(async () => { field.focus(); field.setSelectionRange(7, 7); });
-  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="More"]')!.click());
+  await act(async () => host.querySelector<HTMLButtonElement>('.waka-compose-more > button')!.click());
   expect(document.activeElement?.getAttribute('role'), 'the menu did not take focus').toBe('menuitem');
   await act(async () => { [...host.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(node => node.textContent === 'Paste')!.click(); await Promise.resolve(); await Promise.resolve(); });
   expect(props.onText).toHaveBeenLastCalledWith('before PASTEDafter', 13);
@@ -616,7 +610,7 @@ it('pastes from More at the field and caret written in before the menu opened', 
 it('offers Paste in the bar only while the paper is empty, last, so nothing beside it moves', async () => {
   props.noteBar = { mic: <button type="button" aria-label="Your voice" />, save: <button type="button" className="waka-dock-save">Save</button>, state: null };
   const inBar = () => host.querySelector<HTMLButtonElement>('.waka-compose-paste');
-  const tools = () => [...host.querySelectorAll('.waka-note-bar-tools button:not(.waka-compose-desk)')].map(node => node.getAttribute('aria-label'));
+  const tools = () => [...host.querySelectorAll('.waka-note-bar-tools button:not(.waka-compose-desk)')].map(node => node.getAttribute('aria-label') ?? node.textContent);
   props.media = []; await mount();
   expect(tools()).toEqual(['Add photo', 'Take a picture', 'Your voice', 'More', 'Paste']);
   expect(host.querySelector('.waka-compose-paper')?.textContent, 'the empty paper says something about pasting').not.toMatch(/paste/i);
@@ -647,7 +641,7 @@ it('says that Paste was refused, and gives the field back', async () => {
   props.noteBar = { mic: <button type="button" aria-label="Your voice" />, save: <button type="button" className="waka-dock-save">Save</button>, state: null };
   props.media = []; props.text = 'before'; await mount();
   vi.stubGlobal('navigator', { ...navigator, clipboard: { read: async () => { throw new Error('denied'); } } });
-  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="More"]')!.click());
+  await act(async () => host.querySelector<HTMLButtonElement>('.waka-compose-more > button')!.click());
   await act(async () => { [...host.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(node => node.textContent === 'Paste')!.click(); await Promise.resolve(); await Promise.resolve(); });
   expect(onRefusedPaste).toHaveBeenCalledTimes(1);
   expect(document.activeElement).toBe(host.querySelector('.waka-compose-field'));
@@ -670,7 +664,7 @@ it('pastes at the end of the field when its words changed after More opened', as
   vi.stubGlobal('navigator', { ...navigator, clipboard: { read: async () => [{ types: ['text/plain'], getType: async () => ({ text: async () => ' PASTED' }) }] } });
   const field = host.querySelector<HTMLTextAreaElement>('.waka-compose-field')!;
   await act(async () => { field.focus(); field.setSelectionRange(7, 7); });
-  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="More"]')!.click());
+  await act(async () => host.querySelector<HTMLButtonElement>('.waka-compose-more > button')!.click());
   props.text = 'before after, and words said aloud'; await mount();
   await act(async () => { [...host.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(node => node.textContent === 'Paste')!.click(); await Promise.resolve(); await Promise.resolve(); });
   expect(props.onText).toHaveBeenLastCalledWith('before after, and words said aloudPASTED', 40);

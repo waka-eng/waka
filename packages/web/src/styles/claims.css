@@ -2373,7 +2373,6 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
 .waka-public-choice-button, .jar-seek.jar-inspiration-composer .waka-compose-paper .waka-public-choice-button { all: unset; box-sizing: border-box; min-height: var(--sp-44); padding-inline: var(--sp-20); display: inline-flex; align-items: center; border-radius: var(--r-pill); box-shadow: var(--ask-ring); cursor: pointer; color: var(--ink); font-size: var(--t-body); }
 .waka-public-choice-button:focus-visible, .jar-seek.jar-inspiration-composer .waka-compose-paper .waka-public-choice-button:focus-visible { text-shadow: var(--glow-lit); }
 .waka-moment-note-field { box-sizing: border-box; width: 100%; margin: 0; padding: 0; border: 0; background: none; resize: none; outline: none; color: var(--ink); font: inherit; font-size: var(--t-input); line-height: 1.6; }
-.waka-moment-note-export svg { width: var(--sp-22); height: var(--sp-22); }
 /* The talk's note, inside its talk: the field over a copy of its words. The
    copy gives the field its height, and its marked lines give their light
    through the field. */
@@ -2389,7 +2388,7 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
 .waka-moment-note-lit { text-shadow: var(--glow-lit), 0 0 22px color-mix(in srgb, var(--mat-warm) 60%, transparent); animation: jar-bubble-arrive 600ms var(--ease-settle) backwards; }
 .waka-moment-note-row { scroll-margin-bottom: calc(var(--bar-bottom) + var(--bar-height) + var(--sp-24)); display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-20); min-height: var(--sp-44); }
 .waka-moment-note-act { all: unset; min-height: var(--sp-44); display: inline-flex; align-items: center; cursor: pointer; color: var(--ink); font-size: var(--t-body); }
-.waka-moment-note-export { min-width: var(--sp-44); margin-inline: auto calc(-1 * var(--sp-10)); justify-content: center; color: var(--muted); }
+.waka-moment-note-export { min-width: var(--sp-44); margin-inline-start: auto; justify-content: flex-end; color: var(--muted); }
 .waka-moment-note-quiet { margin: 0; color: var(--muted); font-size: var(--t-ui); }
 .waka-back-act { all: unset; min-height: var(--sp-44); display: inline-flex; align-items: center; cursor: pointer; color: var(--ink-soft); font-size: var(--t-body); }
 .waka-back-act:focus-visible { color: var(--ink); text-shadow: var(--glow-quiet); }
@@ -2975,11 +2974,16 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
 }
 .waka-rail-item > .waka-list-row,
 .waka-rail-item > .waka-row-acts { grid-area: 1 / 1; }
-.waka-rail-item > .waka-row-acts { justify-self: end; align-self: center; margin-inline-end: var(--sp-4); }
+/* its word on the line of the hour, at the card's end: beside the words it took a fifth of their width (2026-12-30) */
+.waka-rail-item > .waka-row-acts { justify-self: end; align-self: end; margin-inline-end: var(--sp-8); }
+/* MEASURED at 320 and 390 with the text at 200%: the hour and the word are longer than the card, so the word has its own line. */
+.waka-rail-item > .waka-thread-row { container-type: inline-size; }
+@container (max-width: 6rem) { .waka-thread-row > .waka-list-meta { padding-bottom: var(--sp-32); } }
+.waka-rail-item .waka-row-more.waka-row-more { width: auto; min-width: var(--sp-44); height: var(--sp-44); padding: var(--sp-4) var(--sp-10) 0; font-family: var(--waka-face); font-size: var(--t-meta); white-space: nowrap; }
 .waka-rail-item > .waka-row-acts > .waka-row-more {
-  color: color-mix(in srgb, var(--ink) 38%, transparent);
+  color: color-mix(in srgb, var(--ink) 62%, transparent);
 }
-.waka-rail-item:is(:hover, :focus-within, [data-reached]) > .waka-row-acts > .waka-row-more { color: color-mix(in srgb, var(--ink) 60%, transparent); }
+.waka-rail-item:is(:hover, :focus-within, [data-reached]) > .waka-row-acts > .waka-row-more { color: color-mix(in srgb, var(--ink) 80%, transparent); }
 .waka-rail-item > .waka-row-acts > .waka-row-more:is(:hover, :focus-visible, [aria-expanded="true"]) { color: var(--ink); background: none; filter: var(--glow-glyph); outline: none; }
 /* Above the rows under it, while it is open. */
 .waka-rail-item[data-reached] { z-index: 3; }
@@ -6703,7 +6707,6 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
 .waka-picture-bar .waka-home-bar-row:has(.waka-picture-act + .waka-picture-act)::after { display: var(--picture-third, block); }
 .waka-picture-bar .waka-picture-act { gap: var(--sp-8); padding-inline: var(--sp-16); transition: opacity var(--dur-slow) var(--ease-settle); }
 .waka-picture-bar .waka-picture-act:not(:only-child) { min-width: 0; padding-inline: clamp(6px, 4vw - 7px, var(--sp-16)); line-height: 1.2; white-space: normal; }
-.waka-picture-act > svg { flex: none; }
 /* MEASURED at 390: the way back and the pair are 278px together (English), and at 320 with a third place kept for balance they ran past the edge. Past 480 the pair sits on WAKA's own line. */
 @media (max-width: 480px) { .waka-picture-bar { --picture-third: none; } }
 .jar .waka-under { transition: opacity 200ms var(--ease-settle); }
@@ -6829,7 +6832,6 @@ button.waka-card-line { cursor: pointer; }
 @media (max-width: 359px) { .waka-film-bar > .waka-film-acts { margin-inline-end: 0; } }
 .waka-film-acts { display: flex; gap: var(--sp-8); }
 .waka-film-acts > button { all: unset; box-sizing: border-box; min-height: var(--sp-48); padding-inline: var(--sp-20); display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-8); border-radius: var(--r-pill); box-shadow: var(--ask-ring); cursor: pointer; color: var(--ink); font-size: var(--t-body); transition: opacity var(--dur-slow) var(--ease-settle); }
-.waka-film-acts > button > svg { flex: none; }
 .waka-film-acts > button[aria-disabled] { opacity: var(--act-off); cursor: default; }
 .waka-film :is(.waka-film-acts, .waka-film-asides) > button:focus-visible, .waka-film-line:focus-visible { outline: 2px solid var(--ink-soft); outline-offset: 2px; }
 .waka-film[data-over] :is(.waka-film-acts, .waka-film-asides) { animation: jar-bubble-arrive 240ms var(--ease-settle) backwards; }
@@ -8493,11 +8495,11 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
 .waka-picture-whole:has(> [data-long]) { touch-action: auto; }
 .waka-picture-whole-stage[data-long] { overflow: hidden auto; overscroll-behavior: contain; touch-action: auto; outline: none; }
 .waka-picture-whole-stage[data-long] > img { position: static; width: min(100%, var(--bar-width)); height: auto; margin-inline: auto; }
-/* The whole view's other corner: this picture's original, as an icon in
-   the header's right seat, dim until pressed like every corner control. */
+/* The whole view's other corner: this picture's original, in its
+   word in the header's right seat, dim until pressed like every corner control. */
 .waka-picture-whole .waka-picture-whole-download {
-  display: inline-grid; place-items: center; width: var(--waka-corner); height: var(--waka-corner); margin-inline-end: calc(-1 * var(--sp-10));
-  padding: 0; border: 0; border-radius: var(--r-pill); background: none; color: var(--muted); cursor: pointer;
+  display: inline-flex; align-items: center; min-width: var(--waka-corner); height: var(--waka-corner); margin-inline-end: calc(-1 * var(--sp-10));
+  padding: 0 var(--sp-10); border: 0; border-radius: var(--r-pill); background: none; color: var(--muted); font: inherit; font-size: var(--t-ui); white-space: nowrap; cursor: pointer;
 }
 .waka-picture-whole .waka-picture-whole-download:is(:hover, :focus-visible) { color: var(--ink); }
 /* Could not open, in the view: the page's own line, in the picture's place. */
@@ -9148,10 +9150,13 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   .jar-seek.jar-inspiration-composer .jar-composer-body { --pic-high: min(68dvh, 100dvh - 12.75rem); }
   .jar-seek.jar-inspiration-composer .waka-compose-pictures.waka-compose-pictures--lead[data-count="2"] .jar-tile { height: min(32vh, 16rem); }
 }
-/* MEASURED (2026-12-30, at 320, English): beside a round "<" the row is 216 wide and wants 233, so "Save" stood past its
-   end. The one tool a phone gives of its own (a long press pastes in the field) goes. At 360 all five fit. */
-@media (max-width: 359px) { .jar-seek.jar-inspiration-composer .waka-note-bar .waka-dock-tool.waka-compose-paste { display: none; } }
-/* MEASURED (2026-12-30, at 390, English): with the camera there are five tools, and the row is 274 where it wants 284. */
+/* MEASURED (2026-12-30, at 360, Korean): beside a round "<" the row is 244 wide and wants 256, so "저장" stood past its
+   end. The one tool a phone gives of its own (a long press pastes in the field, and More has it) goes. At 375 all of them fit. */
+@media (max-width: 374px) { .jar-seek.jar-inspiration-composer .waka-note-bar .waka-dock-tool.waka-compose-paste { display: none; } }
+/* MEASURED (2026-12-30) at 390 and 412, Korean: "더 보기" and "붙여 넣기" beside the camera want 312 of 274 and 296. A phone's own
+   chooser under Photos offers its camera too, so the camera is the one behind More; at 430 they want 330 of 314, at 440 all of them stand. */
+@media (max-width: 439px) { .jar-seek.jar-inspiration-composer .waka-dock-tool.waka-compose-camera { display: none; } }
+/* MEASURED (2026-12-31) at 390, Korean, the paper empty: with 16px at each side of Save the row is 280 of 274. */
 @media (max-width: 399px) { .jar-seek.jar-inspiration-composer .waka-note-bar .waka-compose-save.waka-compose-save.waka-dock-tool { padding: 0 var(--sp-10); } }
 .jar-seek.jar-inspiration-composer .jar-composer-body[data-beside] { --beside: calc(100vw - 2 * var(--sp-32) - env(safe-area-inset-left) - env(safe-area-inset-right)); --pic-high: max(calc(var(--dialog-visible-height, 100dvh) - 11rem), 6rem); }
 .jar-seek.jar-inspiration-composer .jar-composer-body[data-beside] > .waka-compose-paper { width: min(var(--wide), var(--beside)); padding-inline: 0; }
@@ -9168,7 +9173,6 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
    375px Camera moves into More, so the row is Photos, Voice, More, Later,
    Save, and every target stays 44px with the pebble inside. */
 @media (max-width: 389px) {
-  .jar-seek.jar-inspiration-composer .waka-dock-tool.waka-compose-camera { display: none; }
   /* MEASURED (2026-12-30) at 320, beside Paste on an empty paper: "Save" was 9px too wide and "저장" 2. Its sides are
      narrow always, so nothing moves when Paste goes; the recording clock had 30 of its 31 for the same reason. */
   .jar-seek.jar-inspiration-composer .waka-note-bar .waka-compose-save.waka-dock-tool { padding: 0 var(--sp-10); }
@@ -9566,9 +9570,21 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 @media (min-width: 900px) and (pointer: fine) {
   .waka-line-more.jar-note-actions > .waka-add-menu.jar-draft-menu { top: calc(100% + var(--sp-8)); bottom: auto; left: auto; right: 0; }
 }
-/* A MARK OF OUR OWN SAYS ITS WORD (founder, 2026-12-29: "이모콘만 있으니깐 뭐가 뭔지 모르겠음"): the round is as wide as it takes. */
-.waka-home-bar-round.waka-says-word { --bar-word: min(var(--t-ui), 18px); flex: none; width: auto; gap: var(--sp-6); padding: 0 var(--sp-16); border-radius: var(--bar-radius); font-family: var(--waka-face); font-size: var(--bar-word); line-height: 1; white-space: nowrap; }
-.waka-says-word > svg { width: var(--sp-16); height: var(--sp-16); }
+/* A MARK OF OUR OWN SAYS ITS WORD (founder, 2026-12-29: "이모콘만 있으니깐 뭐가 뭔지 모르겠음"): the word alone, one way everywhere (2026-12-30), and the round is as wide as it takes. */
+.waka-home-bar-round.waka-says-word { --bar-word: min(var(--t-ui), 18px); flex: none; width: auto; min-width: var(--sp-64); padding: 0 var(--sp-16); border-radius: var(--bar-radius); font-family: var(--waka-face); font-size: var(--bar-word); line-height: 1; white-space: nowrap; }
+/* In a row of tools the word is the press (2026-12-30, from five drawn at 390x664, 320x568 and 1728x993): a mark and its word
+   is 20px more each, and pushed Save off a phone; a word under each mark was 10px type; one "Add" hid Paste behind a press. */
+.waka-note-bar.waka-note-bar.waka-note-bar .waka-note-bar-row .waka-dock-word.waka-dock-word.waka-dock-word {
+  --bar-word: min(var(--t-ui), 15px); width: auto; min-width: var(--sp-44); height: var(--sp-44); min-height: var(--sp-44);
+  /* MEASURED at 390 with the text at 200%: 8px beside each word put Save over the edge; larger letters take it back. */
+  padding: 0 max(var(--sp-4), 34px - 2 * var(--bar-word)); border-radius: 22px; font-family: var(--waka-face); font-size: var(--bar-word); line-height: 1; white-space: nowrap;
+}
+.waka-note-bar .waka-note-bar-row :is(.waka-compose-save, .waka-dock-save).waka-dock-tool.waka-dock-tool.waka-dock-tool.waka-dock-tool.waka-dock-tool { --bar-word: min(var(--t-body), 18px); font-size: var(--bar-word); }
+/* MEASURED at 375, Korean, the paper empty: five presses are 362 of 353. */
+@media (max-width: 389px) {
+  .waka-note-bar.waka-note-bar.waka-note-bar .waka-note-bar-row .waka-dock-word.waka-dock-word.waka-dock-word { padding-inline: max(var(--sp-4), 32px - 2 * var(--bar-word)); }
+  .jar-seek.jar-inspiration-composer .waka-note-bar .waka-compose-save.waka-compose-save.waka-dock-tool { padding: 0 var(--sp-8); }
+}
 /* Sending it stands before the ⋯, from the end of the line back; with none, in its place. */
 .chat-list-bar .waka-note-bar-row > .waka-line-marks.waka-line-marks.waka-line-marks { display: flex; gap: var(--sp-8); position: absolute; right: 0; top: 0; margin: 0; }
 /* MEASURED at 1000x700 (390x664 keeps both at the foot): "<" stands at the top there, so its ⋯ stands across from it. */
@@ -9835,7 +9851,7 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 @media (max-width: 899px) {
   .waka-over:is(.waka-days-card, .waka-over--chats) { --find-foot: var(--bar-bottom); --find-side: var(--sp-16); --find-end: var(--find-side); }
   /* a new chat keeps the line's end, and the line is the bar's own width */
-  .waka-over.waka-over--chats.waka-over--chats { --find-side: calc((100% - var(--bar-width)) / 2); --find-end: calc(var(--find-side) + var(--bar-height) + var(--sp-8)); }
+  .waka-over.waka-over--chats.waka-over--chats { --find-side: calc((100% - var(--bar-width)) / 2); --find-end: calc(var(--find-side) + var(--new-chat) + var(--sp-8)); }
   .waka-over:is(.waka-days-card, .waka-over--chats)[data-keyboard] { --find-foot: calc(100% - var(--dialog-visible-top) - var(--dialog-visible-height) + var(--bar-bottom-keyboard)); }
   /* the list ends at the keys too, or its last rows were under them */
   .waka-over.waka-days-card[data-keyboard] { margin-block: 0 auto; top: var(--dialog-visible-top); height: var(--dialog-visible-height); }
@@ -9863,7 +9879,7 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   .waka-note-bar .waka-dock-tool:hover:not(:disabled) { color: var(--ink); filter: var(--glow-glyph-lit); }
   .waka-back:is(.waka-back, #waka-back):hover:not(:disabled) svg,
   .waka-voice .waka-voice-press:hover svg,
-  .waka-line-more > .waka-home-bar-round:hover svg { filter: var(--glow-glyph-lit); }
+  .waka-says-word:hover { text-shadow: var(--glow-quiet); }
   .waka-line-ask:hover:not(:disabled) { background: var(--save-card-fill); }
   .waka-line-theirs .waka-line-from:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 12%, transparent); }
   /* Two answers side by side, the first already in full ink: the other

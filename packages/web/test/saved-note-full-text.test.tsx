@@ -298,7 +298,7 @@ it("folds Share and Delete into a More menu with the bar's menu keys", async () 
   await openSave(longRow, LONG);
   await answer(true);
   await type(`${LONG} so there is something to share`);
-  const more = document.querySelector<HTMLButtonElement>('[aria-label="More"]')!;
+  const more = document.querySelector<HTMLButtonElement>('.jar-note-actions-trigger')!;
   expect(more.getAttribute("aria-haspopup")).toBe("menu");
   await act(async () => more.click());
   const rows = () => [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];

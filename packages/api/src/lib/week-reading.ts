@@ -22,7 +22,7 @@ import type { getDb } from './db.js';
 import { isSupportedLocale } from './locales.js';
 import type { HunchInput, ModelProvider } from './model-provider.js';
 import { hasSaveMaterial, renderSaveMaterial } from './save-material.js';
-import { loadLiftable, noneTender, notTender } from './tender.js';
+import { loadLiftableRead, noneTender, notTender } from './tender.js';
 import { citedSaves, type CitedSave } from './cited-saves.js';
 import { acrossTalks, saveTalks } from './save-talks.js';
 import { allOrNone, heldBack } from './outcomes-report.js';
@@ -61,7 +61,7 @@ type WeekRow = Awaited<ReturnType<typeof weekRows>>[number];
 /** Those of them that carry anything to read.
     The same words written twice are one thing to read (`eachOnce`): twice,
     they took two of the places and a line could rest on both. The newest. */
-const carrying = (rows: readonly WeekRow[], materials: Awaited<ReturnType<typeof loadLiftable>>) =>
+const carrying = (rows: readonly WeekRow[], materials: Awaited<ReturnType<typeof loadLiftableRead>>) =>
   eachOnce(rows, (row) => materials.get(row.id)?.attachments.length ? null : row.text).flatMap((row) => {
     const material = materials.get(row.id);
     return material && hasSaveMaterial(material) ? [{ row, material }] : [];
@@ -73,7 +73,7 @@ export async function weekSaves(db: Pick<Db, 'select'>, profileId: string, group
   const since = await weekStart(db, groupId);
   if (!since) return [];
   const rows = await weekRows(db, profileId, since);
-  const [materials, talks] = await Promise.all([loadLiftable(db, profileId, rows.map((row) => row.id)), saveTalks(db, profileId, groupId, rows)]);
+  const [materials, talks] = await Promise.all([loadLiftableRead(db, profileId, rows.map((row) => row.id)), saveTalks(db, profileId, groupId, rows)]);
   return acrossTalks(carrying(rows, materials).map(({ row, material }) => ({ ...row, talk: talks.get(row.id) ?? null, material: renderSaveMaterial(material, WEEK_SAVE_CHARS) })), WEEK_READING_SAVES);
 }
 
@@ -87,7 +87,7 @@ export async function readWeekAtHome(db: Pick<Db, 'select'>, profileId: string, 
     .orderBy(desc(weekReadings.writtenAt)).limit(1), () => weekRows(db, profileId, new Date(first.getTime() - WEEK_LEAD_MS)));
   return { reading: reading ?? null, /** Whether there is a week to read: what `weekSaves` would give, counted, and nothing more asked for too few. */
     enough: async (): Promise<boolean> => rows.length >= WEEK_READING_MIN_SAVES
-      && carrying(rows, await loadLiftable(db, profileId, rows.map((row) => row.id))).length >= WEEK_READING_MIN_SAVES };
+      && carrying(rows, await loadLiftableRead(db, profileId, rows.map((row) => row.id))).length >= WEEK_READING_MIN_SAVES };
 }
 
 /**

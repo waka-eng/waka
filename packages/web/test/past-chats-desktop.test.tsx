@@ -81,7 +81,7 @@ it("with a mouse, Delete is never on the card that opens the chat: it is in the 
     expect([...row.querySelectorAll("button")].map((node) => node.className)).toEqual(["waka-list-row waka-thread-row", "jar-note-actions-trigger waka-row-more"]);
     const more = row.querySelector<HTMLButtonElement>(".waka-row-more")!;
     expect(more.getAttribute("aria-haspopup")).toBe("menu");
-    expect(more.getAttribute("aria-label")).toBe("More");
+    expect(more.textContent, "the row's mark has no word").toBe("More");
     expect(more.closest(".waka-thread-row"), "the ⋯ is inside the button that opens the chat").toBeNull();
   }
   /* Holding the mouse down on a card is not a gesture: nothing is reached. */

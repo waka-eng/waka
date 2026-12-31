@@ -1021,7 +1021,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
      them: the bar's lent group when there is one, this footer when not. */
   const vacant=MAX_MESSAGE_ATTACHMENTS-attachedCount;
   /* ON A PHONE, VOICE AND SEND SHARE ONE PLACE, as a phone's chat apps do:
-     the mic while there is nothing to send, the arrow once there is (or
+     the mic while there is nothing to send, "Send" once there is (or
      while a send or a reply is under way). A desk shows both. */
   const mic=<button type="button" data-listen-mic=""
         /* Only ever drawn while not listening: the bar gives way to
@@ -1051,7 +1051,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
       <button type="button" className="waka-dock-tool" data-attach="" aria-label={say('worldAddAnything')} title={attachTitle??say('worldAddAnything')} disabled={attachOff}
         onMouseDown={event=>event.preventDefault()} onClick={()=>anyFile.current?.click()}><HomeActionIcon kind="plus"/></button>
       <input ref={anyFile} type="file" hidden multiple accept={FILE_ACCEPT} onChange={event=>{const files=[...event.currentTarget.files??[]];event.currentTarget.value='';if(files.length)void pick(files,'file');}}/>
-    </>:<NoteBarAttach photoLabel={say('worldAddPhotos')} fileLabel={say('worldAddFile')} multiple
+    </>:<NoteBarAttach photoLabel={say('worldAddPhotos')} fileLabel={say('worldAddFile')} fileWord={say('worldComposeSlashFile')} multiple
       disabled={attachOff} title={attachTitle} between={dictationAvailable()?mic:null}
       onPhotos={files=>{void pick(files,'photo');}} onFiles={files=>{void pick(files,'file');}}/>;
   /* THE CREATURE THINKS WHILE A REPLY IS COMING: once your words have
@@ -1615,7 +1615,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
             action={!canCompose?null:<>
               {micInSendsPlace?mic:replyPending&&!openerPending
                 ?<button type="button" className="chat-send chat-send--stop chat-pebble waka-note-bar-action" aria-label={say('worldConversationStop')} title={say('worldConversationStop')}
-                   disabled={reply.busy||!reply.state?.requestId} onClick={()=>void reply.stop()}><HomeActionIcon kind="stop"/></button>
+                   disabled={reply.busy||!reply.state?.requestId} onClick={()=>void reply.stop()}>{say('worldConversationStopWord')}</button>
                 :<button type="button" className="chat-send chat-pebble waka-note-bar-action"
                    /* THE SAME CONTROL RETRIES AN UNCERTAIN SAVE: a message whose
                       response was lost is sent again by the press that sends.
@@ -1627,10 +1627,10 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
                    aria-label={say(draft?.pending&&!busy?'worldConversationRetry':'worldConversationSendWord')}
                    title={say(whyNoSend??(draft?.pending?'worldConversationRetry':'worldConversationSend'))}
                    disabled={Boolean(whyNoSend)}
-                   /* A SEND ARROW (2026-11-30), lit once there is something to
-                      send; "Send again" stays a word, since that is what it does. */
+                   /* A WORD (2026-12-30; an arrow before): the same "→" sent a message here, let
+                      somebody in on a friend's link and put a question. Lit once there is something. */
                    data-ready={whyNoSend?undefined:'1'}
-                   onClick={()=>void save()}>{draft?.pending&&!busy?say('worldConversationRetry'):<HomeActionIcon kind="send"/>}</button>}
+                   onClick={()=>void save()}>{say(draft?.pending&&!busy?'worldConversationRetry':'worldConversationSendWord')}</button>}
             </>}>
             {/* THE WORDS, INSIDE THE PILL: they grow upward with what is
                   typed (six lines, then they scroll). Only where there is
