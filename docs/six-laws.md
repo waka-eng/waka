@@ -6739,3 +6739,5 @@ is opened again. The one button stands under the words that it waits and is the 
 no of the server's takes it away at their next press and not before. Words like these stand on their page for no more than
 0.6 s where the server is slow, then home has them. An ordinary save waits as it did. **Held by** `save-answers-first`.
 **Look next** at any new page with a Save on it, and at many notes brought in at once, which say nothing of any one of them.
+**Seen beside it, and not by any test:** after about one save in three a second WAKA stood behind the first for three
+seconds. The one that stands in until home's own is drawn waited to be told of it, and home's own had never gone (`until-drawn`).
