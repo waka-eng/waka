@@ -32,7 +32,6 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
-import en from '../src/lib/i18n/messages/en-US.json';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { mountWorld, dataMockFrom, apiMockFrom, VIEWER_ID, type MountedWorld } from './helpers/render-home';
 
@@ -209,15 +208,14 @@ it('what answers a line is behind the page’s ⋯, the menu every row in the pr
   expect([more.getAttribute('aria-haspopup'), more.textContent]).toEqual(['menu', 'More']);
   await act(async () => more.click());
   const items = [...page()!.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
-  expect(items.map(row => row.textContent)).toEqual(['Not quite', 'Edit']);
+  expect(items.map(row => row.textContent)).toEqual(['Edit']);
   expect(page()!.querySelector('.waka-line-share')?.textContent, 'sending it is behind a menu').toBe('Share');
   expect(document.activeElement).toBe(items[0]);
   /* one layer at a time: Escape puts the menu away, and the page stays */
   await act(async () => { items[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); }); await settle(1);
   expect(page()?.querySelector('[role="menu"]')).toBeNull(); expect(page()).not.toBeNull();
-  /* "Not quite" is answered where the thought is */
+  /* 2026-12-31: one way to correct it, in its own bubble, with its saves still beside it */
   await act(async () => more.click());
   await act(async () => page()!.querySelector<HTMLButtonElement>('[role="menuitem"]')!.click()); await settle(3);
-  expect(page()).toBeNull();
-  expect(world.container.querySelector(`[placeholder="${en.worldReadingCloser}"]`), 'nothing asks what is not quite right').not.toBeNull();
+  expect(page()!.hasAttribute('data-writing'), 'it is not corrected where it stands').toBe(true);
 });

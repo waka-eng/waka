@@ -9988,8 +9988,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
            the pattern itself, or that line where it stands, and a new reading is asked for. */
         ...(entry.from ? {} : { edit: { profileId: storageScope.profileId, onMutation: beginReadingMutation, onUpdated: () => verifyReadingRef.current(true) } }),
         acts: [
-          /* The guess is long past being put right: "no" is how it goes. */
-          ...(entry.old || entry.from === 'guess' ? [] : [{ first: true, label: say('worldReadingNotQuite'), run: backHomeTo(() => setNotQuite({ entryId: entry.id, ...(entry.from === 'signal' ? { signal: true as const } : {}), old: entry.body, phase: 'asking' })) }]),
+          /* The guess is long past being put right: "no" is how it goes. A line of this reading has Edit, in its own bubble with
+             its saves beside it: two ways to correct one line were one too many (2026-12-31). */
+          ...(entry.old || !entry.from || entry.from === 'guess' ? [] : [{ first: true, label: say('worldReadingNotQuite'), run: backHomeTo(() => setNotQuite({ entryId: entry.id, ...(entry.from === 'signal' ? { signal: true as const } : {}), old: entry.body, phase: 'asking' })) }]),
           ...(WAKA_CARD_OPEN && atWall.kind === 'self' ? [{ label: say('handCardOpen'), run: () => navigate(WAKA_CARD_PATH) }] : []),
         ] } : {}) };
   };

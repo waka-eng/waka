@@ -6504,3 +6504,11 @@ place of the first, and the first was at no dot until the new reading came. **Th
 can be two of.** Each is thought over where its line stands: struck through, "다시 생각하는 중", at its own dot, and its new
 sentence comes there. A correction that does not go gives the field back at that same dot. **Held by** `top-of-mind-first`,
 `reading-not-quite`. **Look next** at "Saved", which there is also only one of.
+
+### One control, one place: two ways to correct one line (2026-12-31)
+
+The menu of today's line held "조금 달라요" and "수정" side by side, both of which take their own words, one on home and one
+on the page. **The class: the same act offered twice under two names.** A line of this reading keeps 수정, in its own bubble
+with its saves beside it. "조금 달라요" stays only where there is nothing of theirs to edit yet: a guess, a thought after a
+save, and a line of an earlier reading or a pattern said in a question's place. **Held by** `home-line-alone`,
+`home-line-held`, `reading-not-quite`. **Look next** at a principle's question, whose "조금 달라요" opens the sentence itself.
