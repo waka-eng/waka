@@ -7996,7 +7996,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /** The line is over once they leave home for the page, which still puts the emergency number first. */
   const [justDone, setJustDone] = useState(false);
   const toSomebody = () => viewNavigation.write({ ...EMPTY_VIEW, open: 'there' });
-  useEffect(() => { overHere.stays = now => { setJustDone(now); viewNavigationRef.current.write({ ...EMPTY_VIEW, open: 'there' }, { replace: true }); }; return () => { overHere.stays = null; }; }, []);
+  const [thereStays, setThereStays] = useState(false), thereOpen = viewNavigation.view?.open === 'there';
+  useEffect(() => { if (!thereOpen) setThereStays(false); }, [thereOpen]);
+  useEffect(() => { overHere.stays = now => { setJustDone(now); setThereStays(true); viewNavigationRef.current.write({ ...EMPTY_VIEW, open: 'there' }, { replace: true }); }; return () => { overHere.stays = null; }; }, []);
   /** In what they typed; where home says already that it is here, or a save has the row, that is the one. A question they are writing in has it beside the field. */
   const typedWay = typedHelp !== null && !saysHere && !saveHelp && (!principleAsks || notGoneHelp !== null);
   const keptLink = keptMoment?.kind === 'link' ? keptMoment : null;
@@ -14843,7 +14845,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       {storageScope && viewNavigation.view?.open === 'past' ? <PastThoughts key={storageScope.profileId} past={pageWaits ? { ...past, thoughts: [], days: [], more: false, state: 'reading' } : { ...past, check: () => { past.check(); if (storageScope) mayBeStill(storageScope.profileId); } }} now={lead && lead.from !== 'nothing' ? lead.body : null} cards={pageSaves} locale={locale} gesture={viewNavigation.href} feltAt={feltAt} onBack={backPage}
         onOpen={one => { openedEntry.current = null; openedLine.current = pastLine(one); lineArrives.current = true; cameFrom.current = null; viewNavigation.write({ ...EMPTY_VIEW, open: 'line', line: one.id }); }}
         onSave={id => openGroundSave(id)} onShare={stillDays ? undefined : one => setThingShare({ kind: 'then', of: one.id })} /> : null}
-      {viewNavigation.view?.open === 'there' ? <SomebodyThere now={justDone} locale={locale} gesture={viewNavigation.href} onBack={backPage} /> : null}
+      {viewNavigation.view?.open === 'there' ? <SomebodyThere now={justDone} stays={thereStays} locale={locale} gesture={viewNavigation.href} onBack={backPage} /> : null}
       {openPrinciple && !principlesCrossing ? <LinePage key={openPrinciple.id} content={openPrinciple} arrives={lineArrives.current} locale={locale} asking={talking}
         onOpen={id => { lineArrives.current = false; openPrincipleSave(id); }} gesture={viewNavigation.href} onBack={leavePrinciple} /> : null}
       {/* Chats, their drafts, and their memory all belong to the profile in the address. */}

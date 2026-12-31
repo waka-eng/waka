@@ -508,7 +508,7 @@ describe.each([["their own reason", "Something else", "worldWrittenNotSaved", "S
     await act(async () => button(sends).click()); await act(async () => ways()[0]!.click()); await world.step(6); expect(there()).toBe(1);
     const css = (await import("node:fs")).readFileSync(`${process.cwd()}/src/styles/chat.css`, "utf8"), ground = /(\.waka-page:has\(> \[data-way-out="there"\]\[data-over\]\)) \{ background: var\(--bg\); \}/.exec(css)?.[1];
     expect(ground && document.querySelector(ground), "the page beneath shows through the numbers").toBeTruthy();
-    if (heard) await act(async () => { heardStill(VIEWER_ID, true); }); else await act(async () => lands()); await answered(); expect(field()).toBeNull(); expect(there(), "taken from under them").toBe(1);
+    if (heard) await act(async () => { heardStill(VIEWER_ID, true); }); else await act(async () => lands()); await answered(); expect(field()).toBeNull(); expect(there(), "taken from under them").toBe(1); expect(document.querySelector("[data-way-out=\"there\"][data-over][data-stays]"), "it came in again").toBeTruthy();
     await act(async () => document.querySelector<HTMLButtonElement>('[data-way-out="there"] .chat-list-bar button')!.click()); await answered(); expect(there()).toBe(0); expect(ways()).toHaveLength(1); if (heard) lands();
   }, 60_000);
   it("one, where home already knows", async () => {
