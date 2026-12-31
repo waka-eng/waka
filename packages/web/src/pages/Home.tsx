@@ -50,6 +50,7 @@ import { useSpaceUnder } from '../lib/space-under';
 import { usePastThoughts } from '../lib/past-thoughts';
 import { homePlace, readsThere, stillUnheard, turnedLine, useStillDays } from '../lib/still-days';
 import { beginAnew, calmIsPassed, passCalm } from '../lib/calm-passed';
+import { onSlowBeat } from '../lib/slow-looks';
 import { useResting } from '../lib/resting';
 import { talkedWhen, useLastTalk } from '../lib/last-talk';
 import { withoutRefused } from '../lib/just-refused';
@@ -2819,14 +2820,20 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     setHunchStep(null);
   };
   const stillDaysNow = useRef(stillDays); stillDaysNow.current = stillDays;
-  const pollHunch = useCallback((notId: string | null, tries = 12) => {
+  /** Whether "Saved" still stands over what they just saved, with nothing pressed since; set where the guess takes its place. */
+  const savedWaits = useRef((): boolean => false), slowGuess = useRef(() => {});
+  const pollHunch = useCallback((notId: string | null, tries = 12, slowly = false) => {
     if (!hunchProfile) return;
-    const run = ++hunchPolls.current;
+    const run = ++hunchPolls.current, from = Date.now();
+    slowGuess.current();
+    let came = false;
     const ask = (left: number) => {
       if (run !== hunchPolls.current) return;
       /* No other guess came: it is not being rethought any more, and what
          stood behind it can be reached again. */
-      const again = () => { if (left > 1) window.setTimeout(() => ask(left - 1), 2_500); else if (run === hunchPolls.current) heardGuess.current(); };
+      const again = () => { if (left > 1) window.setTimeout(() => ask(left - 1), 2_500); else if (run === hunchPolls.current) { heardGuess.current();
+        /* A guess written later than that is looked for a few more times, further apart (2026-12-31). */
+        if (slowly) { slowly = false; slowGuess.current = onSlowBeat(from, () => !came && run === hunchPolls.current && !stillDaysNow.current && savedWaits.current(), () => ask(1)); } } };
       /* "ASKED" IS SAID WITH THE ANSWER, NOT BEFORE IT (2026-12-26): said a
          tick earlier, the day one ask stood in the bubble for that tick and
          the guess then took its place. */
@@ -2836,14 +2843,14 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
         return more ? fetchAnotherHunch({ profile: hunchProfile }).then(another => another ?? heard, () => heard) : heard;
       }).then(next => {
         if (run !== hunchPolls.current) return;
-        if (next && (notId === null || newestGuess(next) !== null && newestGuess(next) !== notId)) { if (guessRead.current || questionFirst.current && opened.current.done) { nextGuess.current = next; nextGuessCame(next); firstGuess.current = hunchRef.current === null; } else { nextGuess.current = null; setHunch(next); setHunchStep(was => was?.phase === 'asking' ? was : null); } return; }
+        if (next && (notId === null || newestGuess(next) !== null && newestGuess(next) !== notId)) { came = true; if (guessRead.current || questionFirst.current && opened.current.done) { nextGuess.current = next; nextGuessCame(next); firstGuess.current = hunchRef.current === null; } else { nextGuess.current = null; setHunch(next); setHunchStep(was => was?.phase === 'asking' ? was : null); } return; }
         if (!next && notId === null) setHunch(null);
         again();
       }).catch(again).finally(() => setHunchAsked(true));
     };
     ask(tries);
   }, [hunchProfile, opened]);
-  useEffect(() => () => { hunchPolls.current += 1; }, []);
+  useEffect(() => () => { hunchPolls.current += 1; slowGuess.current(); }, []);
   /* On arrival, and after each save while there is no reading yet. */
   const savedCount = inspirations ? inspirations.length + fieldBeyond : null;
   /* One ask on arrival; after a NEW save, keep asking while the job writes
@@ -2913,7 +2920,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     countSeen.current = savedCount;
     /* A minute after a save (2026-12-30): the server waits twenty seconds for the next one before it writes, and at half
        a minute the asking stopped with the guess seconds away. */
-    pollHunch(newestHunch.current, grew ? 24 : hunchRef.current ? 12 : 1);
+    pollHunch(newestHunch.current, grew ? 24 : hunchRef.current ? 12 : 1, grew);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hunchProfile, savedCount, Boolean(lead)]);
   const hunchRef = useRef(hunch); hunchRef.current = hunch;
@@ -7824,6 +7831,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const savedStands = useRef({ of: '', at: 0, since: 0 }), standsOf = kept.newest ? `${kept.newest.beat}:${kept.newest.done}` : '';
   if (savedStands.current.of !== standsOf) savedStands.current = { of: standsOf, at: Date.now(), since: savedStands.current.of.split(':')[0] === standsOf.split(':')[0] ? savedStands.current.since : Date.now() };
   useEffect(() => { if (mouthOpen) savesAnswered.current = null; }, [mouthOpen]);
+  savedWaits.current = () => savesAnswered.current !== null && !saysLate && charSayRef.current === say('worldBubbleKept') && kept.newest !== null && !kept.newest.quiet && !isHard(kept.newest.own);
   const waitingGuess = nextGuess.current;
   useEffect(() => {
     const saves = savesAnswered.current, line = kept.newest;

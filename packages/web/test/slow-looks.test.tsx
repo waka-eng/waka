@@ -15,7 +15,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { fetchSaveReaction, type SaveReaction } from '../src/lib/api';
 import { momentSays } from '../src/lib/kept-bubble';
 import { useKeptLines } from '../src/lib/kept-lines';
-import { SLOW_LOOKS_MS } from '../src/lib/slow-looks';
+import { onSlowBeat, SLOW_LOOKS_MS } from '../src/lib/slow-looks';
 
 vi.mock('../src/lib/api', async original => ({ ...await original<typeof import('../src/lib/api')>(), fetchSaveReaction: vi.fn() }));
 const thinks = (thought: string): SaveReaction => ({ phase: 'ready', outcome: null, link: null, thought, ask: null }), pending: SaveReaction = { phase: 'pending' };
@@ -160,4 +160,15 @@ it('a glance at another page uses up none of the first looks', async () => {
   taking(); await act(async () => kept.put(save('a'))); await slowly(8);
   for (let n = 0; n < 25; n += 1) { await show('hidden'); await show('visible'); await slowly((Date.now() - start) / 1000 + 0.4); }
   expect(kept.looking).not.toBeNull(); expect(times.length).toBeLessThan(20);
+});
+
+/* THE GUESS THAT RESTS ON THE SAVE (`pollHunch` in Home; its page is held in `hunch-bubble`). */
+it('the same beat for the guess: six looks, none once it need not go on, and in a pocket one on coming back', async () => {
+  let on = true, asks: number[] = [];
+  const begin = async (seconds: number) => { on = true; asks = []; start = Date.now(); await at(seconds); return onSlowBeat(start, () => on, () => { asks.push((Date.now() - start) / 1000); }); };
+  await begin(60); await at(1000); expect(asks).toHaveLength(6);
+  asks.forEach((when, n) => { const meant = SLOW_LOOKS_MS[n]! / 1000; expect(when).toBeGreaterThanOrEqual(meant * 0.95 - 0.01); expect(when).toBeLessThanOrEqual(meant * 1.05 + 0.01); });
+  await begin(60); await at(110); expect(asks).toHaveLength(2); on = false; await at(180); await show('hidden'); await show('visible'); await at(1000); expect(asks).toHaveLength(2);
+  const third = await begin(60); await show('hidden'); await at(150); expect(asks).toEqual([]); await show('visible'); expect(asks).toEqual([150]); await show('hidden'); await show('visible'); expect(asks).toHaveLength(1); third();
+  const stop = await begin(60); stop(); await show('hidden'); await show('visible'); await at(1000); expect(asks).toEqual([]);
 });

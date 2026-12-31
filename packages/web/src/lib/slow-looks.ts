@@ -27,6 +27,7 @@ import type { KeptSave } from './kept-lines';
 export const SLOW_LOOKS_MS: readonly number[] = [75_000, 100_000, 130_000, 170_000, 215_000, 270_000];
 /** Each a little sooner or later than that. */
 const SLOW_UNEVEN = 0.05;
+const slowTimes = () => SLOW_LOOKS_MS.map(ms => Math.round(ms * (1 - SLOW_UNEVEN + Math.random() * 2 * SLOW_UNEVEN)));
 const SLOW_LOOKS_END_MS = 300_000;
 /** The newest this many: a look holds one place on the server, for this many answers at most. */
 const SLOW_LOOKS_OF = 3;
@@ -47,8 +48,7 @@ export function useSlowLooks(state: { visit?: HomeVisit; owner: string | null; p
   const saved = useCallback((save: KeptSave) => {
     if (isHard(save.own)) { hush(); return; }
     if (Date.now() - hushed.current < SLOW_LOOKS_END_MS) return;
-    const times = SLOW_LOOKS_MS.map(ms => Math.round(ms * (1 - SLOW_UNEVEN + Math.random() * 2 * SLOW_UNEVEN)));
-    set([...owed.current.filter(one => one.save.id !== save.id && one.save.owner === save.owner), { save, at: Date.now(), times }].slice(-SLOW_LOOKS_OF));
+    set([...owed.current.filter(one => one.save.id !== save.id && one.save.owner === save.owner), { save, at: Date.now(), times: slowTimes() }].slice(-SLOW_LOOKS_OF));
   }, [hush, hushed, owed, set]);
   /** What the server said of one, by whichever look. */
   const heard = useCallback((id: string, answer: SaveReaction) => {
@@ -91,4 +91,26 @@ export function useSlowLooks(state: { visit?: HomeVisit; owner: string | null; p
      second answer it had just heard, and after the last time nothing asked for it. */
   useEffect(() => { replan.current(); }, [turn]);
   return { saved, heard, over };
+}
+
+/**
+ * THE GUESS THAT RESTS ON THE SAVE COMES BY THE SAME BEAT (2026-12-31, `pollHunch` in Home). It is
+ * written after the save has been read, so behind a slow reader it was ready at about the minute home
+ * stopped asking. Looked for only while `goesOn`: "Saved" still stands and they have not pressed on.
+ * Out of sight nothing is asked; coming back is. `from`: when the save was made.
+ */
+export function onSlowBeat(from: number, goesOn: () => boolean, look: () => void): () => void {
+  const times = slowTimes();
+  let timer = 0, last = Date.now(), turn = 0;
+  const stop = () => { window.clearTimeout(timer); document.removeEventListener('visibilitychange', back); };
+  const ask = () => { if (document.visibilityState === 'hidden') return; last = Date.now(); look(); };
+  const plan = () => {
+    window.clearTimeout(timer);
+    while (turn < times.length && from + times[turn]! <= Math.max(Date.now(), last + 1_000)) turn += 1;
+    if (turn === times.length || !goesOn()) { stop(); return; }
+    timer = window.setTimeout(() => { turn += 1; if (goesOn()) ask(); plan(); }, from + times[turn]! - Date.now());
+  };
+  const back = () => { if (document.visibilityState === 'hidden' || Date.now() - last <= AGAIN_MS) return; if (goesOn() && Date.now() - from < SLOW_LOOKS_END_MS) ask(); plan(); };
+  document.addEventListener('visibilitychange', back); plan();
+  return stop;
 }
