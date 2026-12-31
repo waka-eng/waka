@@ -49,8 +49,9 @@ const notReadSince = sql`coalesce((${swept('since')})::timestamptz, j.updated_at
  * is new, once for what was already lost when it was a week old. */
 const mayAgain = (now: Date) => sql`CASE WHEN ${notRead} THEN ${notReadSince} >= ${at(now, NOT_READ_DAYS * DAY)}
   ELSE ${triedBefore} < CASE WHEN ${spent} THEN 1 WHEN j.created_at > ${at(now, 7 * DAY)} THEN ${TRIES} ELSE 1 END END`;
-/** It answers again: something of the same kind was read since. */
-const answersAgain = sql`EXISTS (SELECT 1 FROM background_jobs a WHERE a.type = j.type AND a.status = 'succeeded' AND a.updated_at > j.updated_at)`;
+/** It answers again: something of the same kind was read since. The last one of each kind is looked for once, not once for each that failed. */
+const lastRead = (type: string) => sql`WHEN ${type} THEN (SELECT max(a.updated_at) FROM background_jobs a WHERE a.type = ${type}::background_job_type AND a.status = 'succeeded')`;
+const answersAgain = sql`coalesce(CASE j.type::text ${lastRead('derive_signals')} ${lastRead('derive_review_answer')} ${lastRead('index_embedding')} END > j.updated_at, false)`;
 const broughtBackDue = (now: Date) => sql`${endedUnread(now)} AND ${mayAgain(now)} AND ${withoutLegacyGroupDestination(sql`j.payload`)} AND CASE j.type
   WHEN 'derive_signals' THEN EXISTS (SELECT 1 ${ownedCurrentSource})
   WHEN 'derive_review_answer' THEN EXISTS (SELECT 1 FROM review_answers r WHERE r.id::text = j.payload->>'answerId' AND r.profile_id = j.profile_id AND r.deleted_at IS NULL)
@@ -75,7 +76,7 @@ const COST: Record<Kind, number> = { place: PLACE_MICROS, reading: READING_MICRO
 type Db = ReturnType<typeof getDb>;
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 
-/** Once a day, newest first: what a person saved or answered is read again when
+/** Once a day, each person's newest first, and nobody's second before everybody's first (an outage is everybody's): what a person saved or answered is read again when
  * its reading ended in silence or never began, a save or a pattern with no place in the index,
  * which nothing finds by meaning, asks for it again, and a recording that met a
  * voice model that was gone is written out. One reading each a day, at most ten
@@ -91,7 +92,8 @@ export async function bringBackUnread(db: Db, now = new Date(), dayMicros = DAY_
       SELECT *, row_number() OVER (PARTITION BY profile_id ORDER BY created_at DESC, id) AS nth FROM (
         SELECT j.id, j.profile_id, j.created_at, CASE j.type WHEN 'index_embedding' THEN 'place' ELSE 'reading' END AS kind, ${notRead} AND NOT ${answersAgain} AS waits FROM background_jobs j WHERE ${broughtBackDue(now)}
         UNION ALL SELECT a.id, a.profile_id, a.created_at, 'recording', false ${recordingDue(now)}) one) due
-    WHERE nth <= ${A_PERSON_A_DAY + RECORDINGS_A_DAY} ORDER BY created_at DESC, id LIMIT 500`);
+    WHERE nth <= ${A_PERSON_A_DAY + RECORDINGS_A_DAY} ORDER BY nth + (SELECT count(*) FROM background_jobs had WHERE had.profile_id = due.profile_id AND had.payload ? 'sweptAgain'
+      AND had.updated_at > ${at(now, NOT_READ_DAYS * DAY)}), created_at DESC, id LIMIT 500`);
   let today = await takenToday(db, now), back = 0;
   const asking = { place: 0, reading: 0, recording: 0 };
   for (const { id, profile_id: person, kind, waits } of due) {

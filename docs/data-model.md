@@ -2311,7 +2311,7 @@ places and 4 to 6 with eight.
   job's ordinary next try starts clean. So does work that found its inputs moved (`InputsMovedError`),
   for the jobs that only read: `derive_signals`, `derive_review_answer`, `review_signal_support`.
 - The daily sweep (`bringBackUnread`) looks at a save's reading, a review answer's, and a save's or a
-  pattern's place in the index, newest first, and goes by WHY it ended (2026-12-31). **Never read at
+  pattern's place in the index, everybody's newest before anybody's second, and goes by WHY it ended (2026-12-31). **Never read at
   all**, because the provider was out of credit, over its limit, down, or did not take our key or our
   model (`provider_credit_refused`, `provider_http_401/404/408/409/410/429/5xx`, `model_configuration`,
   nobody at the address): each day for 14 days. While it still refuses everybody, three a day ask
