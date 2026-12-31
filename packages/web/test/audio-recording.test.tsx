@@ -131,12 +131,18 @@ it.each([['NotFoundError', 'No microphone'], ['NotReadableError', 'busy or unava
   acquire.mockRejectedValue(new DOMException('fixture', name)); await act(async () => hook.start());
   expect(said(hook.error)).toContain(message); expect(saved).not.toHaveBeenCalled();
 });
-it('does not offer an empty or failed recording as a replacement', async () => {
+it('does not offer an empty recording as a replacement', async () => {
   Recorder.bytes = ''; await act(async () => hook.start()); await act(async () => hook.stop());
   expect(said(hook.error)).toContain('Nothing was recorded'); expect(saved).not.toHaveBeenCalled();
-  Recorder.bytes = 'bytes after a recorder failure'; await act(async () => hook.start());
-  await act(async () => Recorder.instances.at(-1)?.onerror?.());
-  expect(saved).not.toHaveBeenCalled(); expect(hook.phase).toBe('idle'); expect(said(hook.error)).toContain('interrupted');
+  await act(async () => hook.start()); await act(async () => Recorder.instances.at(-1)?.onerror?.());
+  expect(said(hook.error)).toContain('Nothing was recorded'); expect(hook.notice, 'it offers a recording that is not there').toBe(''); expect(saved).not.toHaveBeenCalled();
+});
+it.each([['still recording', false], ['stopped by the browser first', true]])('a recorder that fails (%s) keeps what was said until then, says so, and lets go of the microphone', async (_, stopped) => {
+  await act(async () => hook.start()); const recorder = Recorder.instances.at(-1)!;
+  recorder.ondataavailable?.({ data: new Blob(['said before it, '], { type: recorder.mimeType }) }); Recorder.bytes = 'and its last piece';
+  await act(async () => { if (stopped) recorder.state = 'inactive'; recorder.onerror?.(); if (stopped) recorder.stop(); });
+  expect(saved, 'what they said is gone').toHaveBeenCalledOnce(); expect(await (saved.mock.calls[0]![0] as File).text()).toBe('said before it, and its last piece');
+  expect(said(hook.notice)).toContain('interrupted'); expect(hook.error).toBe(''); expect(hook.phase).toBe('idle'); expect(stopTrack).toHaveBeenCalled();
 });
 it('warns before leaving with an unfinished recording, but not after it is kept', async () => {
   await act(async () => hook.start());

@@ -294,7 +294,7 @@
   "worldRecordingEmpty": "녹음된 소리가 없어요. 다시 시도해 주세요.",
   "worldRecordingFileTooLarge": "25MB보다 작은 녹음을 골라 주세요.",
   "worldRecordingNotAudio": "녹음 파일이 아니에요. 오디오 파일을 골라 주세요.",
-  "worldRecordingInterrupted": "녹음이 중간에 끊겼어요. 다시 시도해 주세요.",
+  "worldRecordingInterrupted": "녹음이 중간에 끊겼어요. 저장하기 전에 녹음된 부분을 들어 보세요.",
   "worldRecordingKeepFailed": "이 녹음을 저장하지 못했어요. 다시 시도해 주세요.",
   "worldRecordingKeepFailedKept": "이 녹음을 저장하지 못했어요. 이전 녹음은 그대로 있어요.",
   "worldRecordingLeftPage": "화면을 벗어나 녹음이 멈췄어요. 저장하기 전에 녹음된 부분을 들어 보세요.",

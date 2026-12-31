@@ -294,7 +294,7 @@
   "worldRecordingEmpty": "Nothing was recorded. Try again.",
   "worldRecordingFileTooLarge": "Choose a recording under 25 MB.",
   "worldRecordingNotAudio": "This file isn’t a recording. Choose an audio file.",
-  "worldRecordingInterrupted": "The recording was interrupted. Try again.",
+  "worldRecordingInterrupted": "The recording was interrupted. Listen to what was recorded before you save it.",
   "worldRecordingKeepFailed": "Couldn’t save this recording. Try again.",
   "worldRecordingKeepFailedKept": "Couldn’t save this recording. Your earlier clip is still here.",
   "worldRecordingLeftPage": "Recording stopped when you left this page. Listen before you save it.",
