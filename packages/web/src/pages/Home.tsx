@@ -10189,7 +10189,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       ...(storageScope && !offline ? { /* A question is to be answered and not shown. */ share: lineKind(entry.body) === 'asks' ? undefined : sendHome,
         /* Neither a pattern nor a line of an earlier reading has wording in this one to rewrite. "Not quite" corrects
            the pattern itself, or that line where it stands, and a new reading is asked for. */
-        ...(entry.from ? {} : { edit: { profileId: storageScope.profileId, onMutation: beginReadingMutation, onUpdated: () => verifyReadingRef.current(true) } }),
+        ...(entry.from ? {} : { edit: { profileId: storageScope.profileId, onWords: hearTyped, onMutation: beginReadingMutation, onUpdated: () => verifyReadingRef.current(true) } }),
         acts: [
           /* The guess is long past being put right: "no" is how it goes. A line of this reading has Edit, in its own bubble with
              its saves beside it: two ways to correct one line were one too many (2026-12-31). */
@@ -12508,7 +12508,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
             <div className="jar-char-bubble" data-jar-chrome="1" data-jar-interactive="1">
               <span className="jar-char-bubble-body"><span className="jar-char-bubble-reading"><BreathWords text={say('stillHere')} /></span></span>
               {/* The way to somebody who answers, for as long as home is still (2026-12-30): an hour after "아빠가 때려" it was gone. */}
-              {saysHere ? <BubbleFoot row={{ label: say('thereRow'), run: toSomebody }} /> : null}
+              {saysHere ? <BubbleFoot row={{ helps: true, label: say('thereRow'), run: toSomebody }} /> : null}
             </div>
           ) : null}
           {!introSays && readingPlaceFree && !hereAlone ? (
@@ -13125,7 +13125,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                       {say(talking ? 'worldTalkOpening' : 'worldAskSomethingElse')}
                     </button> : null}
                   </BubbleActs>
-                ) : saveHelp ? <BubbleFoot row={{ label: say('thereRow'), run: () => { setJustDone(saveHelp.now); viewNavigation.write({ ...EMPTY_VIEW, open: 'there' }); } }} />
+                ) : saveHelp ? <BubbleFoot row={{ helps: true, label: say('thereRow'), run: () => { setJustDone(saveHelp.now); viewNavigation.write({ ...EMPTY_VIEW, open: 'there' }); } }} />
                   : savedUp ? (
                   /* ═══ "SAVED" OFFERS NOTHING (founder, 2026-12-28, of this
                      bubble: "이걸로 대화하기는 너무 내가 추구하는거랑 왜 다른지 너도

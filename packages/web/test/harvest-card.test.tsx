@@ -496,7 +496,7 @@ describe.each([["their own reason", "Something else", "worldWrittenNotSaved", "S
     await act(async () => offers(said)!.click()); await world.step(6); expect(field()?.value).toBe(DANGER); expect(ways()).toHaveLength(1);
   }, 60_000);
   it("ordinary words that did not go have none", async () => {
-    await withBasket([CANDIDATE], [CLAIM]); down(); await typing(row, "Not in these words"); await act(async () => button(sends).click()); await answered(); expect(ways()).toHaveLength(0);
+    await withBasket([CANDIDATE]); down(); await typing(row, "Not in these words"); await act(async () => button(sends).click()); await answered(); expect(ways()).toHaveLength(0);
     await closes(); expect(offers(said)).toBeTruthy(); expect(ways()).toHaveLength(0);
   }, 60_000);
   it("sent and taken, it is on home, until they press on", async () => {

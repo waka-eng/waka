@@ -16,6 +16,8 @@ export interface ReadingDetailActions {
   profileId: string;
   onUpdated: () => void;
   onMutation?: () => () => void;
+  /** Their words as they are pressed: home hears what they say (`help-heard`). */
+  onWords?: (words: string) => void;
 }
 /**
  * PUTTING A LINE RIGHT, WHERE IT STANDS (2026-12-30). The field is the sentence: in WAKA's bubble, the size and
@@ -64,7 +66,7 @@ export default function ReadingDetails({ text, locale, actions, foot, onClose, o
     if (!entry || busy || !words.trim()) return;
     const sent = words.trim(), finish = actions.onMutation?.();
     const stands = () => { wordsWent(scope, about, sent); if (alive.current) { setBusy(false); onSaved?.(sent); } actions.onUpdated(); if (alive.current) onClose(); };
-    const heard = helpIn(sent); if (heard) setHelp(was => orHeard(was, heard));
+    const heard = helpIn(sent); if (heard) setHelp(was => orHeard(was, heard)); actions.onWords?.(sent);
     setBusy(true); setNotSaved(false); refusedHere(about, null);
     try {
       await orStalled(updateTopOfMindEntry(entry.id, { body: sent }, { profile: actions.profileId }));
