@@ -277,6 +277,13 @@
   --adm-violet: #a78bfa;
   --adm-cyan: #22d3ee;
   --adm-rose: #fb7185;
+  /* A chart's marks: told apart by colour-blind eyes on the card, which the brighter ones above are not. */
+  --adm-mark-blue: #3987e5;
+  --adm-mark-green: #199e70;
+  --adm-mark-amber: #c98500;
+  --adm-mark-violet: #9085e9;
+  --adm-mark-rose: #d55181;
+  --adm-mark-grey: #7485a1;
   --adm-toast-bg: #13222a;
   --adm-border: color-mix(in srgb, var(--adm-slate) 14%, transparent);
   --adm-border-strong: color-mix(in srgb, var(--adm-slate) 24%, transparent);

@@ -1,5 +1,6 @@
 /**
- * `/admin` — Desktop-first Visual Admin Dashboard home.
+ * `/admin`, and `/admin/analytics`, which was a page of its own: what needs doing,
+ * then the numbers (`AdminAnalyticsBody`).
  *
  * Fetches `GET /api/admin/analytics` once (no duplicate `/status` round-trip)
  * plus `/people-reports/waiting` for the two who read reports, derives

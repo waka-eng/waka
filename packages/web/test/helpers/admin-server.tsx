@@ -80,7 +80,7 @@ export const program = (n: number, over: Partial<ApiAdminCohort> = {}): ApiAdmin
 /** What the numbers page is given when nothing about the numbers matters. */
 export const quietNumbers = (programs: { state: "ok"; rows: [] } | { state: "off" } = { state: "ok", rows: [] }) => ({
   asOf: "2027-01-20T03:00:00.000Z", days: { from: "2027-01-13", to: "2027-01-19" },
-  running: { state: "failed" }, people: { state: "failed" }, memory: { state: "failed" }, sharedLists: programs.state === "off" ? { state: "off" } : { state: "failed" }, programs,
+  running: { state: "failed" }, journey: { state: "failed" }, totals: { state: "failed" }, sharedLists: programs.state === "off" ? { state: "off" } : { state: "failed" }, programs,
 });
 
 export const flush = () => act(async () => { for (let turn = 0; turn < 12; turn++) await new Promise((done) => setTimeout(done, 0)); });

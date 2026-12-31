@@ -7,7 +7,8 @@
  * WHAT THIS MOCKS, AND WHY (gate G6): `lib/auth-context` (verified admin
  * session), `lib/api/admin-analytics`, `lib/api/lists`, `lib/api/admin-members`,
  * `lib/api/cohorts` (how a program's talks, groupings and meetings stand), and
- * `lib/api/people-reports` (HTTP client layer).
+ * `lib/api/people-reports` (HTTP client layer). The overview's counts are built by
+ * `helpers/admin-journey`.
  * Mocking at the API client boundary lets this jsdom suite drive every UI state
  * — cohorts off, isolated section failures, null/Held back rendering, owner-only
  * `runs` gating, draft reload/key isolation, 409 non-rearming, and unknown-outcome
@@ -111,6 +112,7 @@ vi.mock("../src/lib/api/admin-members", async () => {
   };
 });
 
+import { journey, totals } from "./helpers/admin-journey";
 import { parseBulkEmails } from "../src/lib/api/admin-members";
 import AdminHub from "../src/pages/AdminHub";
 
@@ -169,25 +171,8 @@ const SAMPLE_ANALYTICS: ApiAdminAnalytics = {
   asOf: "2027-01-20T03:00:00.000Z",
   days: { from: "2027-01-13", to: "2027-01-19" },
   running: SAMPLE_STATUS_ON.running,
-  people: {
-    state: "ok",
-    totalAccounts: 48,
-    newAccounts: { yesterday: 3, earlier: 9, week: 12 },
-    firstDay: { saved: 7, gotLine: 4 },
-    active: { yesterday: 10, week: 15, month: 28 },
-    returningWeek: 8,
-    guests: { live: 14, withSaves: 8, saves: 23, startedYesterday: 6 },
-    daily: [
-      { day: "2027-01-13", activeUsers: 6, newAccounts: 0, savedInspirations: 14 },
-      { day: "2027-01-14", activeUsers: 4, newAccounts: 0, savedInspirations: 9 },
-      { day: "2027-01-15", activeUsers: 11, newAccounts: 5, savedInspirations: 22 },
-      { day: "2027-01-16", activeUsers: 9, newAccounts: 0, savedInspirations: 18 },
-      { day: "2027-01-17", activeUsers: 8, newAccounts: 0, savedInspirations: 15 },
-      { day: "2027-01-18", activeUsers: 12, newAccounts: 7, savedInspirations: 29 },
-      { day: "2027-01-19", activeUsers: 10, newAccounts: 0, savedInspirations: 21 },
-    ],
-  },
-  memory: { state: "failed" },
+  journey: { state: "ok", ...journey() },
+  totals: { state: "ok", ...totals() },
   sharedLists: {
     state: "ok",
     lists: [
@@ -307,59 +292,29 @@ afterEach(() => {
 });
 
 describe("how each number is counted", () => {
-  const people = SAMPLE_ANALYTICS.people as Extract<ApiAdminAnalytics["people"], { state: "ok" }>;
-  const activeCard = () => host.querySelector("[data-took-part]")!.closest("article")!;
-
   it("opens the meaning and the SQL that ran from the card's own button, and closes on Escape", async () => {
     mocks.fetchAdminAnalytics.mockResolvedValue({
       ...SAMPLE_ANALYTICS,
-      people: {
-        ...people, activeSince: "2026-12-01", tookPart: { yesterday: 4, week: 9, month: 20 }, countedAt: "2027-01-20T03:00:00.000Z",
-        queries: [{ id: "accounts", sql: "SELECT 'accounts'" }, { id: "active", sql: "SELECT 'active'" }],
-      },
+      programs: { ...SAMPLE_ANALYTICS.programs, countedAt: "2027-01-20T03:00:00.000Z", queries: [{ id: "programs", sql: "SELECT 'programs'" }, { id: "accounts", sql: "SELECT 'accounts'" }] },
     });
-    await renderAt("/admin/analytics");
+    await renderAt("/admin");
     await flush();
-    const button = host.querySelector<HTMLButtonElement>('[data-card-query="adminHowActive"]')!;
+    const button = host.querySelector<HTMLButtonElement>('[data-card-query="adminHowPrograms"]')!;
     act(() => button.click());
     const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
-    expect(dialog.textContent).toContain("A person is active on a day they open WAKA while signed in.");
-    expect(dialog.textContent).toContain("SELECT 'active'");
+    expect(dialog.textContent).toContain("Students who agreed to the program notice.");
+    expect(dialog.textContent).toContain("SELECT 'programs'");
     expect(dialog.textContent).not.toContain("SELECT 'accounts'");
     act(() => { dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 
-  it("gives every card with numbers on it a button", async () => {
-    await renderAt("/admin/analytics");
+  it("gives every card with numbers on it a button: the query, or the details that hold it", async () => {
+    await renderAt("/admin");
     await flush();
     const cards = [...host.querySelectorAll("article.waka-adm-card, [data-number-group='shared-lists'], [data-number-group='programs']")];
-    expect(cards.length).toBeGreaterThan(10);
-    for (const card of cards) expect(card.querySelector("[data-card-query]"), card.querySelector("h3")?.textContent ?? "").not.toBeNull();
-  });
-
-  it("says since when openings were recorded, and gives no share of users for part of a week", async () => {
-    mocks.fetchAdminAnalytics.mockResolvedValue({
-      ...SAMPLE_ANALYTICS,
-      people: { ...people, activeSince: "2027-01-18", returningWeek: null, tookPart: { yesterday: 4, week: 9, month: 20 } },
-    });
-    await renderAt("/admin/analytics");
-    await flush();
-    expect(activeCard().querySelector("[data-active-since]")?.textContent).toBe("Openings have been recorded since 2027-01-18. Earlier days are not known.");
-    expect(activeCard().textContent).not.toContain("% of users");
-    expect(activeCard().textContent).toContain("Returning (prior 3 wks)—");
-    expect(activeCard().textContent).toContain("Saved, chatted or answered9");
-  });
-
-  it("says nothing about it once four whole weeks are recorded", async () => {
-    mocks.fetchAdminAnalytics.mockResolvedValue({
-      ...SAMPLE_ANALYTICS,
-      people: { ...people, activeSince: "2026-12-23", tookPart: { yesterday: 4, week: 9, month: 20 } },
-    });
-    await renderAt("/admin/analytics");
-    await flush();
-    expect(activeCard().querySelector("[data-active-since]")).toBeNull();
-    expect(activeCard().textContent).toContain("31% of users");
+    expect(cards.length).toBeGreaterThan(14);
+    for (const card of cards) expect(card.querySelector("[data-card-query], [data-details]"), card.querySelector("h3")?.textContent ?? "").not.toBeNull();
   });
 
   it("takes a share of those who could: true or partly out of those who answered", async () => {
@@ -445,33 +400,18 @@ describe("unified Admin Console (/admin*)", () => {
     expect(host.querySelector("[data-programs-off]")?.textContent).toContain("Programs are turned off");
   });
 
-  it("renders Analytics with per-section failure isolation, Held back for null (never 0), needsLook reasons, and owner-only program links", async () => {
+  it("shows the same page at its old address, with each section failing alone, what needs a look, and owner-only program links", async () => {
     mocks.fetchAdminAnalytics.mockResolvedValue({
       ...SAMPLE_ANALYTICS,
+      totals: { state: "failed" },
       running: { ...SAMPLE_ANALYTICS.running, needsLook: ["failed"] } as ApiAdminAnalytics["running"],
     });
     await renderAt("/admin/analytics");
     await flush();
 
-    // Failed section shows its own failure message without blanking others, and Core KPI strip shows "—" for failed memory while keeping live people numbers
-    expect(host.querySelector('[data-group-failed="memory"]')).not.toBeNull();
-    const kpiText = host.querySelector("[data-core-kpis]")?.textContent ?? "";
-    expect(kpiText).toContain("Total users");
-    expect(kpiText).toContain("48");
-    expect(kpiText).toContain("31% of users");
-    expect(kpiText).toContain("Last 4 weeks28");
-    expect(kpiText).toContain("Returning (prior 3 wks)8");
-    expect(kpiText).toContain("Active guest trials14");
-    const guestText = host.querySelector("[data-guest-metrics]")?.textContent ?? "";
-    expect(guestText).toContain("Guest inspirations23");
-    expect(guestText).toContain("Guests who saved8 · 57%");
-    expect(guestText).toContain("New guest visits yesterday6");
-    expect(host.querySelector("[data-daily-trend-chart]")).not.toBeNull();
-    expect(host.querySelector('[data-trend-series="activeUsers"]')?.getAttribute("aria-selected")).toBe("true");
-    await act(async () => {
-      host.querySelector<HTMLButtonElement>('[data-trend-series="savedInspirations"]')!.click();
-    });
-    expect(host.querySelector('[data-trend-series="savedInspirations"]')?.getAttribute("aria-selected")).toBe("true");
+    // A section that failed says so and leaves the others.
+    expect(host.querySelector('[data-group-failed="totals"]')).not.toBeNull();
+    expect(host.querySelector("[data-core-kpis]")).not.toBeNull();
     expect(host.querySelector('[data-analytics-window]')?.textContent).toContain("Finished days (Seoul): 2027-01-13 to 2027-01-19");
     expect(host.querySelector('[data-admin-alert]')?.textContent).toContain("Needs a look: Failed work.");
     expect(host.querySelector('[data-number-group="running"]')?.textContent).toContain("Needs a look: Failed work.");
@@ -479,57 +419,12 @@ describe("unified Admin Console (/admin*)", () => {
     expect(host.querySelector('[data-number-group="running"]')?.textContent).toContain("8 s · slowest tenth 41 s");
     expect(host.querySelector('[data-number-group="running"]')?.textContent).toContain("No data yet");
 
-    // Counts under 5 render exact numbers directly (no under-5 floor hiding)
-    expect(kpiText).toContain("New accounts (this week)12");
-    expect(kpiText).toContain("New accounts yesterday3");
-    const peopleText = host.querySelector('[data-number-group="people"]')?.textContent ?? "";
-    expect(peopleText).toContain("Signups 2027-01-13 → 2027-01-18 (full first day)");
-    expect(peopleText).toContain("Got a first line on day one4 · 44%");
-
     // Program links ONLY appear for runs === true; small (<5) cohort renders its exact numbers directly
     expect(host.querySelector(`[data-program-numbers-link="${SAMPLE_COHORTS[0]!.id}"]`)?.getAttribute("href")).toBe(
       `/admin/c/${SAMPLE_COHORTS[0]!.id}/numbers`,
     );
     expect(host.querySelector(`[data-program-numbers-link="${SAMPLE_COHORTS[1]!.id}"]`)).toBeNull();
     expect(host.querySelector(`[data-analytics-program="${SAMPLE_COHORTS[1]!.id}"]`)?.textContent).toContain("Founders Spring32 67%");
-
-    // When memory succeeds, Core KPI strip & Four-layer memory depth render real volumes, chats, principles, and MCP reads
-    mocks.fetchAdminAnalytics.mockResolvedValueOnce({
-      ...SAMPLE_ANALYTICS,
-      memory: {
-        state: "ok",
-        inspirations: { total: 420, week: 86, yesterday: 19, ownWeek: 62, fromListsWeek: 24 },
-        layers: {
-          peopleWithInspirations: 36,
-          peopleWithSignals: 22,
-          activeSignals: 95,
-          peopleWithTopOfMind: 18,
-          peopleWithPrinciples: 9,
-          heldPrinciples: 14,
-        },
-        chats: { peopleWeek: 12, messagesWeek: 74, totalMessages: 310 },
-        mcp: { peopleMonth: 6, readsMonth: 45 },
-        savers: 14,
-        medianPerSaver: 3,
-        waysToSave: { words: 12, link: 6, photo: 8, voice: null, file: 0, chat: 5 },
-        fromSharedLists: 7,
-        answers: { true: 15, partly: 6, notTrue: 0 },
-        weekReadings: { given: 12, answered: 8 },
-        putRight: 6,
-      },
-    });
-    await renderAt("/admin/analytics");
-    await flush();
-    const okKpi = host.querySelector("[data-core-kpis]")?.textContent ?? "";
-    expect(okKpi).toContain("420");
-    expect(okKpi).toContain("This week: Own 62 · Lists 24");
-    expect(okKpi).toContain("74Messages");
-    expect(okKpi).toContain("Avg per chatter6.2");
-    const layersText = host.querySelector("[data-memory-layers]")?.textContent ?? "";
-    expect(layersText).toContain("36 (75%)");
-    expect(layersText).toContain("95 patterns");
-    expect(layersText).toContain("14 principles");
-    expect(layersText).toContain("45 MCP reads");
   });
 
   it("runs a program from /admin/c/:groupId itself: its doors ONLY when runs === true, and owner-only note when seated as member", async () => {
