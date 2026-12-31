@@ -35,7 +35,7 @@
     "jpeg-js": "0.4.4",
     "libheif-js": "1.23.5",
     "music-metadata": "11.16.1",
-    "postgres": "^3.4.5",
+    "postgres": "3.4.9",
     "undici": "6.29.1",
     "zod": "4.6.7"
   },

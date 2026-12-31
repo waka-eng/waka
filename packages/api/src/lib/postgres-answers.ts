@@ -1,0 +1,304 @@
+/**
+ * AN ANSWER BELONGS TO WHOEVER ASKED FOR IT (2026-12-31).
+ *
+ * The database does not say which question it is answering. The driver
+ * (`postgres` 3.4.9) goes by order: the oldest question still waiting gets the
+ * next answer. A function has one connection, so when that order slips, one
+ * person can be given what another asked for. Measured, it slips or stands
+ * still for good in these ways:
+ *
+ *  - a kept statement went stale, and the driver asks it again by itself behind
+ *    the questions that left after it (and a yes, asked again, as a no);
+ *  - a connection closed half way, and the driver opens it again with what was
+ *    left half read, half written and half asked;
+ *  - a question that could not be written (a value left undefined) still takes
+ *    a place in the line;
+ *  - a transaction whose connection closed goes on, on the next connection,
+ *    outside any transaction;
+ *  - no answer ever comes, and nothing ends the wait.
+ *
+ * SO ONE LINE IS ONE CONNECTION, ONCE. Each connection gets a driver of its
+ * own. When anything goes wrong with the connection itself, everything waiting
+ * on it fails, plainly, and the line is gone: the next question opens another.
+ * A failure is better than somebody else's answer, and better than a hang.
+ *
+ * WHAT IS ASKED AGAIN is only what surely never ran: a question (or a BEGIN)
+ * that had not left when its line closed, or one, alone on its line, that the
+ * database refused because its statement was stale. Once. Never inside a
+ * transaction, and never because "it was only a read": from here that cannot
+ * be known.
+ */
+import type net from 'node:net';
+import type { Sql } from 'postgres';
+
+/** How long a question may stay unanswered while nothing else is heard either.
+ * Longer than any limit our own statements set themselves, shorter than a page waits. */
+export const SILENT_MS = 25_000;
+/** For the queue and the night, which have fourteen minutes and nobody waiting at a page. */
+export const JOB_SILENT_MS = 120_000;
+/** The driver retires a connection after 30 to 60 minutes, and by a timer that can go off under a question. Ours is looked at between questions. */
+const LINE_AGE_MS = 45 * 60_000;
+
+type Handler = (query: Question) => unknown;
+/** The driver's own Query, as far as this file reads it. */
+interface Question extends Promise<unknown> {
+  args: unknown[]; strings: string[]; tagged: boolean; options: Record<string, unknown>; isRaw?: unknown;
+  forEachFn?: unknown; cursorFn?: unknown; onlyDescribe?: unknown; streaming?: unknown;
+  /** Set once the question is on a connection. */ state: object | null; cancelled: unknown; executed: boolean;
+  handler: Handler; canceller: ((query: Question) => unknown) | null;
+  resolve: (value: unknown) => void; reject: (reason: unknown) => void;
+}
+interface Connection { terminate(): void }
+interface Client {
+  (...args: unknown[]): unknown;
+  options: { parsers: object; serializers: object; debug?: unknown };
+  unsafe(text: string, args?: unknown[], options?: object): Question;
+  begin(...args: unknown[]): Promise<unknown>;
+  savepoint(...args: unknown[]): Promise<unknown>;
+  reserve(): Promise<Client & { release(): void }>;
+  end(options?: { timeout?: number }): Promise<void>;
+}
+type Socketed = { socket?: (options: never) => net.Socket };
+interface Waiting { since: number; again?: () => void }
+
+const isQuestion = (value: unknown): value is Question =>
+  value instanceof Promise && typeof (value as Question).handler === 'function' && 'canceller' in value;
+const codeOf = (error: unknown): string => String((error as { code?: unknown } | null)?.code ?? '');
+/** The database said no to one question. Anything else is about the connection. */
+const saidByTheDatabase = (error: unknown): boolean => (error as Error | null)?.name === 'PostgresError' || codeOf(error) === '57014';
+const closedOnly = (reason: unknown): boolean => ['CONNECTION_CLOSED', 'ECONNRESET', 'EPIPE'].includes(codeOf(reason));
+/** A new one for each: the driver writes a question's own values on the error it fails with. */
+const lost = (reason: unknown): Error => Object.assign(
+  new Error('The database connection was lost before this was answered'),
+  { code: /^(E[A-Z]{3,}|CONN[A-Z_]+)$/.test(codeOf(reason)) ? codeOf(reason) : 'CONNECTION_CLOSED' },
+);
+const unset = (): Error => Object.assign(new Error('UNDEFINED_VALUE: Undefined values are not allowed'), { code: 'UNDEFINED_VALUE' });
+
+export interface AnswersOptions { max: number; silentMs?: number }
+
+/** `make` opens the driver with the options given here added to its own. */
+export function answersToTheirAskers<T extends object = Sql>(make: (options: object) => object, { max, silentMs = SILENT_MS }: AnswersOptions, transport: Socketed = {}): T {
+  /* Never connects. It makes the questions, and holds the settings `drizzle` changes. */
+  const maker = make({ max: 1, max_lifetime: null }) as Client;
+  const lines: Line[] = [], queued: Array<() => void> = [];
+  let ended = false;
+
+  class Line {
+    gone = false; opened = false; held = 0; reason: unknown; born = Date.now();
+    waiting = new Map<object, Waiting>(); sockets: net.Socket[] = [];
+    client: Client; root: Handler; private cancelRoot: (query: Question) => unknown;
+    /** The last BEGIN given to this line. */ begin?: Question;
+    private connection?: Connection; private heard = 0; private timer?: NodeJS.Timeout; private late = false;
+
+    constructor() {
+      const socket = transport.socket && ((options: never) => {
+        /* A line that closed is not opened again, whoever asks: the driver, which would, is left waiting for a socket for good.
+           Said no to, it would fail its own question about types, which nobody listens to, and that ends the process. */
+        if (this.gone || this.sockets[0]?.destroyed) { this.end(lost(null)); return new Promise<net.Socket>(() => undefined); }
+        const one = transport.socket!(options); this.sockets.push(one); return one;
+      });
+      const client = make({ max: 1, max_lifetime: null, onclose: () => this.end(lost(null)), ...(socket ? { socket } : {}) }) as Client;
+      Object.assign(client.options.parsers, maker.options.parsers); Object.assign(client.options.serializers, maker.options.serializers);
+      Object.defineProperty(client.options, 'debug', { get: () => maker.options.debug, configurable: true });
+      const sample = client.unsafe(''); this.root = sample.handler; this.cancelRoot = sample.canceller!;
+      /* A transaction's BEGIN is asked by the driver itself, and is the only place it names its connection. */
+      const plain = client.unsafe;
+      client.unsafe = (text, args, options) => {
+        const opening = options as { onexecute?: (connection: Connection) => unknown } | undefined, onexecute = opening?.onexecute;
+        if (!onexecute) return plain(text, args, options);
+        const query = plain(text, args, { ...options, onexecute: (connection: Connection) => { this.connection = connection; return onexecute(connection); } });
+        const run = query.handler; query.handler = one => this.ask(one, run);
+        this.begin = query; return query;
+      };
+      this.client = client;
+    }
+
+    /** One question, on this line. `again` says how to ask it on another. */
+    ask(query: Question, run: Handler, again?: () => void): void {
+      if (this.gone) { query.reject(lost(this.reason)); return; }
+      const { resolve, reject } = query;
+      const settled = (): boolean => { this.opened ||= query.state !== null; this.heard = Date.now(); return this.waiting.delete(query); };
+      query.resolve = value => { this.opened = true; settled(); resolve(value); };
+      query.reject = error => {
+        const ours = settled(); reject(error);
+        if (ours && !saidByTheDatabase(error)) this.end(error);
+      };
+      /* The driver writes this just before it asks a stale one again, by itself. It does not. */
+      Object.defineProperty(query, 'retried', { configurable: true, get: () => undefined, set: (error: unknown) => {
+        query.cancelled = true;
+        if (this.waiting.size === 1 && again) { settled(); again(); return; }
+        const others = this.waiting.size > 1;
+        settled(); reject(error);
+        if (others) this.end(lost(null));
+      } });
+      this.wait(query, again);
+      run(query);
+    }
+    cancel(query: Question): unknown { return this.cancelRoot(query); }
+
+    /** Something this line owes an answer to. */
+    wait(key: object, again?: () => void): void {
+      if (this.gone) return;
+      this.waiting.set(key, { since: Date.now(), ...(again ? { again } : {}) }); this.watch(silentMs);
+    }
+    done(key: object): void { if (this.waiting.delete(key)) this.heard = Date.now(); }
+    private watch(after: number): void {
+      if (this.timer || this.gone || !(silentMs > 0)) return;
+      this.timer = setTimeout(() => { this.timer = undefined; this.look(); }, after); this.timer.unref();
+    }
+    private look(): void {
+      if (this.waiting.size === 0) { this.late = false; return; }
+      /* One still in the driver's queue waits for a transaction, not for an answer; before the line opened, for the line. */
+      const asked = [...this.waiting].filter(([query]) => !this.opened || (query as Question).state !== null);
+      const left = asked.length ? Math.max(this.heard, asked[0]![1].since) + silentMs - Date.now() : silentMs;
+      if (left > 0) { this.late = false; this.watch(left); return; }
+      /* A function that was asleep wakes with its clock run out and the answer unread at the door. One more look. */
+      if (!this.late) { this.late = true; this.watch(Math.min(1000, silentMs)); return; }
+      this.end(Object.assign(new Error('The database did not answer'), { code: 'ETIMEDOUT' }));
+    }
+
+    /** Never used again. Everything waiting on it is told. */
+    end(reason: unknown): void {
+      if (this.gone) return;
+      this.gone = true; this.reason = reason; clearTimeout(this.timer);
+      const at = lines.indexOf(this); if (at >= 0) lines.splice(at, 1);
+      const left = [...this.waiting]; this.waiting.clear();
+      const opened = this.opened || left.some(([key]) => isQuestion(key) && key.state !== null);
+      for (const [key, { again }] of left) {
+        if (!isQuestion(key)) continue;
+        const { reject } = key, unsent = key.state === null;
+        key.resolve = key.reject = () => undefined;
+        if (unsent) void Promise.resolve(this.cancelRoot(key)).catch(() => undefined);
+        if (unsent && again && closedOnly(reason)) again(); else reject(lost(reason));
+      }
+      /* First the driver's own state, so that a transaction still speaking is refused and not carried over. */
+      this.connection?.terminate();
+      if (opened) void this.client.end({ timeout: 0 }).catch(() => undefined);
+      for (const socket of this.sockets) socket.destroy();
+      next();
+    }
+  }
+
+  const next = (): void => { for (const start of queued.splice(0)) start(); };
+  const fit = (line: Line): Line => {
+    if (line.waiting.size || line.held || Date.now() - line.born < LINE_AGE_MS) return line;
+    line.end(lost(null)); return open();
+  };
+  const open = (): Line => { const line = new Line(); lines.push(line); return line; };
+  /** As the driver chooses: one at rest, a new one, one that is busy; one in a transaction only when there is a single line. */
+  const choose = (): Line | undefined => {
+    if (max === 1) return lines[0] ? fit(lines[0]) : open();
+    const free = lines.filter(line => !line.held), rest = free.find(line => line.waiting.size === 0);
+    if (rest) return fit(rest);
+    if (lines.length < max) return open();
+    return free.sort((a, b) => a.waiting.size - b.waiting.size)[0];
+  };
+  const withLine = (use: (line: Line) => void, refuse: (error: Error) => void): void => {
+    if (ended) { refuse(Object.assign(new Error('The database client has ended'), { code: 'CONNECTION_ENDED' })); return; }
+    const line = choose();
+    if (line) use(line); else queued.push(() => withLine(use, refuse));
+  };
+
+  /** A question asked of whichever line is free, when it is asked for. */
+  function anywhere(query: Question, repeated = false): Question {
+    if (!isQuestion(query)) return query;
+    let at: Line | undefined, dropped = false;
+    query.handler = one => {
+      if (one.args.includes(undefined)) { one.reject(unset()); return; }
+      const { resolve, reject } = one;
+      const plain = !repeated && !one.tagged && !one.forEachFn && !one.cursorFn && !one.onlyDescribe && !one.streaming;
+      const again = plain ? () => {
+        const second = maker.unsafe(one.strings[0]!, one.args, one.options);
+        second.isRaw = one.isRaw; anywhere(second, true).then(resolve, reject);
+      } : undefined;
+      withLine(line => { if (dropped) return; at = line; line.ask(one, line.root, again); }, one.reject);
+    };
+    query.canceller = one => {
+      if (at) return at.cancel(one);
+      dropped = true; one.cancelled = true; one.reject(Object.assign(new Error('canceling statement due to user request'), { code: '57014' }));
+      return Promise.resolve();
+    };
+    return query;
+  }
+
+  /** The same client, inside a transaction or held: it stays on its line, and is refused once the line is gone. */
+  function onLine<C extends Client>(line: Line, inner: C, refused: (error: Error) => void): C {
+    const bind = (value: unknown): unknown => {
+      if (!isQuestion(value)) return value;
+      const run = value.handler;
+      value.handler = one => {
+        const error = one.args.includes(undefined) ? unset() : line.gone ? lost(line.reason) : undefined;
+        if (error) { refused(error); one.reject(error); } else line.ask(one, run);
+      };
+      return value;
+    };
+    return new Proxy(inner, {
+      apply: (target, self, args) => bind(Reflect.apply(target, self, args)),
+      get(target, key, receiver) {
+        const value = Reflect.get(target, key, receiver) as unknown;
+        if (key === 'unsafe') return (...args: unknown[]) => bind((value as (...a: unknown[]) => unknown).apply(target, args));
+        if (key === 'savepoint') return (...args: unknown[]) => scoped(line, all => (value as Client['savepoint']).apply(target, all), args, true);
+        return value;
+      },
+    });
+  }
+
+  /** BEGIN or SAVEPOINT, the work, and what closes it. What the driver asks for itself there is `closing`: it is waited for like any question. */
+  async function scoped(line: Line, start: (args: unknown[]) => Promise<unknown>, args: unknown[], nested: boolean): Promise<unknown> {
+    const work = args.at(-1) as (inner: Client) => unknown, closing = {};
+    let own: { error: unknown } | undefined, refusal: Error | undefined;
+    if (nested) line.wait(closing);
+    try {
+      return await start([...args.slice(0, -1), async (inner: Client) => {
+        line.done(closing);
+        try {
+          const value = work(onLine(line, inner, error => { refusal ??= error; }));
+          const answer: unknown = Array.isArray(value) ? await Promise.all(value) : await value;
+          if (refusal) throw refusal;
+          return answer;
+        } catch (error) { own = { error }; throw error; } finally { line.wait(closing); }
+      }]);
+    } catch (error) {
+      /* Its connection went: nothing of it was kept, unless it was COMMIT that went unanswered. What the work itself failed with says more. */
+      if (line.gone) throw own ? own.error : lost(line.reason);
+      throw error;
+    } finally { line.done(closing); }
+  }
+
+  /** One that had not said BEGIN when its line closed has asked nothing yet. */
+  const begin = (args: unknown[], repeated = false): Promise<unknown> => {
+    let unsaid = false;
+    return hold(line => scoped(line, all => {
+      const work = line.client.begin(...all), said = line.begin;
+      work.catch(() => { unsaid = said?.state === null && line.gone && closedOnly(line.reason); });
+      return work;
+    }, args, false)).catch(error => { if (unsaid && !repeated) return begin(args, true); throw error; });
+  };
+  const hold = <R>(use: (line: Line) => Promise<R>): Promise<R> => new Promise<R>((resolve, reject) => {
+    withLine(line => {
+      line.held += 1;
+      void use(line).then(resolve, reject).finally(() => { line.held -= 1; if (!line.held) next(); });
+    }, reject);
+  });
+  const api: Record<PropertyKey, unknown> = {
+    unsafe: (...args: Parameters<Client['unsafe']>) => anywhere(maker.unsafe(...args)),
+    begin: (...args: unknown[]) => begin(args),
+    reserve: () => new Promise((resolve, reject) => {
+      void hold(line => new Promise<void>(released => {
+        line.client.reserve().then(inner => {
+          const held = onLine(line, inner, () => undefined);
+          resolve(new Proxy(held, { get: (target, key, receiver) => key === 'release'
+            ? () => { if (!line.gone) inner.release(); released(); } : Reflect.get(target, key, receiver) as unknown }));
+        }, error => { released(); reject(error as Error); });
+      })).catch(reject);
+    }),
+    end: async (options?: { timeout?: number }) => {
+      ended = true;
+      await Promise.all([maker, ...lines.map(line => line.client)].map(client => client.end(options)));
+    },
+  };
+  return new Proxy(maker, {
+    apply: (target, self, args) => anywhere(Reflect.apply(target, self, args) as Question),
+    get: (target, key, receiver) => key in api && typeof key === 'string' ? api[key] : Reflect.get(target, key, receiver) as unknown,
+  }) as unknown as T;
+}

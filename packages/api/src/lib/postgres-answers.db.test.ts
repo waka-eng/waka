@@ -1,0 +1,156 @@
+/**
+ * WHAT THIS MOCKS, AND WHY (gate G6): nothing of the database. The real driver
+ * asks a real local database, through a small proxy that can cut the line
+ * after some bytes of an answer, or stop passing answers on.
+ *
+ * On the transport as it was before 2026-12-31 every test here fails: by
+ * somebody else's answer, a yes that comes back a no, half a transaction, or a
+ * wait without end.
+ */
+import net from 'node:net';
+import postgres from 'postgres';
+import { drizzle } from 'drizzle-orm/postgres-js';
+import { sql as text } from 'drizzle-orm';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { answersToTheirAskers } from './postgres-answers.js';
+import { promptly } from './postgres-socket.js';
+import { preparedPostgresClient } from './postgres-transport.js';
+import { together } from './together.js';
+
+const direct = process.env.DB_CONNECTION_URL!, table = `asked_${process.pid}`, SILENT = 250;
+const beside = postgres(direct, { max: 1, onnotice: () => undefined });
+const line = { cutAfter: Infinity, silent: false }, sockets = new Set<net.Socket>();
+let server: net.Server, url = '';
+const close: Array<() => Promise<unknown>> = [];
+
+beforeAll(async () => {
+  await beside.unsafe(`CREATE TABLE ${table}(id int PRIMARY KEY, said text)`);
+  for (let id = 0; id < 12; id += 1) await beside.unsafe(`INSERT INTO ${table} VALUES(${id}, 'said ${id}')`);
+  const base = new URL(direct);
+  server = net.createServer(near => {
+    const far = net.connect(Number(base.port || 5432), base.hostname);
+    near.on('data', d => far.write(d));
+    far.on('data', d => {
+      if (line.silent) return;
+      if (d.length < line.cutAfter) { line.cutAfter -= d.length; near.write(d); return; }
+      near.write(d.subarray(0, line.cutAfter), () => { near.destroy(); far.destroy(); }); line.cutAfter = Infinity;
+    });
+    for (const [one, other] of [[near, far], [far, near]] as const) { sockets.add(one); one.on('error', () => undefined); one.on('close', () => { sockets.delete(one); other.destroy(); }); }
+  });
+  await new Promise<void>(done => server.listen(0, '127.0.0.1', done));
+  const through = new URL(direct); through.hostname = '127.0.0.1'; through.port = String((server.address() as net.AddressInfo).port); url = through.toString();
+});
+beforeEach(() => { line.cutAfter = Infinity; line.silent = false; });
+afterEach(async () => { for (const end of close.splice(0)) await end(); });
+afterAll(async () => { await beside.unsafe(`DROP TABLE ${table}`); await beside.end(); for (const s of sockets) s.destroy(); server.close(); });
+
+const opened = (max: number) => {
+  const client = preparedPostgresClient(answersToTheirAskers(one => postgres(url, { prepare: true, ssl: false, onnotice: () => undefined, ...one }), { max, silentMs: SILENT }, promptly(url)));
+  close.push(() => client.end({ timeout: 0 })); return client;
+};
+type Client = ReturnType<typeof opened>;
+/** One of ten questions, each with its own words, so that each keeps a statement of its own. */
+const ask = (client: Pick<Client, 'unsafe'>, who: string, id: number) => () => client.unsafe(`SELECT $1::text AS who, said FROM ${table} WHERE id = $2 /*${id}*/`, [who, id]);
+const page = async (client: Client, who: string) => {
+  const rows = await together(...Array.from({ length: 10 }, (_, id) => ask(client, who, id)));
+  return rows.map(([row], id) => row?.who === who && row.said === `said ${id}`);
+};
+const right = Array<boolean>(10).fill(true);
+/** Right, or said to have failed. Never wrong, and never without an end. */
+const outcome = (client: Client, who: string) => Promise.race([
+  page(client, who).then(rows => (rows.every(Boolean) ? 'right' : 'SOMEBODY ELSE\'S'), (error: { code?: string }) => `failed ${error.code}`),
+  new Promise<string>(done => { setTimeout(done, 3000, 'NO END'); }),
+]);
+const forget = async (client: Client, id: number) => {
+  const [kept] = await client.unsafe(`SELECT name FROM pg_prepared_statements WHERE statement LIKE '%/*${id}*/'`);
+  await client.unsafe(`DEALLOCATE "${kept!.name}"`);
+};
+
+describe.each([1, 3])('with %i at once', max => {
+  it('a statement gone stale in the middle fails its page, and nobody is given another answer', async () => {
+    const client = opened(max), seen = new Set<string>();
+    for (let turn = 0; turn < 20; turn += 1) {
+      seen.add(await outcome(client, 'warm'));
+      await forget(client, turn % 10).catch(() => undefined);
+      for (const one of await Promise.all([outcome(client, 'one'), outcome(client, 'two')])) seen.add(one);
+      /* With several lines the stale one may not have been asked yet. */
+      if (max === 1) expect(await outcome(client, 'after')).toBe('right');
+    }
+    expect([...seen].filter(one => !/^(right|failed (26000|CONNECTION_CLOSED))$/.test(one))).toEqual([]);
+  });
+  it('a line cut anywhere in an answer fails what waits on it, and the next is whole', async () => {
+    const client = opened(max), seen = new Set<string>();
+    for (let cut = 1; cut < 1200; cut += 23) {
+      expect(await page(client, 'warm')).toEqual(right);
+      line.cutAfter = cut;
+      for (const one of await Promise.all([outcome(client, 'one'), outcome(client, 'two')])) seen.add(one);
+      line.cutAfter = Infinity; expect(await outcome(client, 'after')).toBe('right');
+    }
+    expect([...seen].filter(one => !/^(right|failed (CONNECTION_CLOSED|ECONNRESET|EPIPE))$/.test(one))).toEqual([]);
+  });
+  it('an answer that never comes is a failure, and the next question is asked elsewhere', async () => {
+    const client = opened(max); await page(client, 'warm');
+    line.silent = true; expect(await outcome(client, 'one')).toBe('failed ETIMEDOUT');
+    line.silent = false; expect(await outcome(client, 'after')).toBe('right');
+  });
+  it('a value left undefined is refused alone, and those beside it get their own', async () => {
+    const client = opened(max); await page(client, 'warm');
+    const beside = outcome(client, 'one');
+    await new Promise(done => { setImmediate(done); });
+    await expect(client.unsafe(`SELECT $1::text AS who, said FROM ${table} WHERE id = $2 /*3*/`, [undefined as never, 3])).rejects.toMatchObject({ code: 'UNDEFINED_VALUE' });
+    expect(await beside).toBe('right'); expect(await outcome(client, 'after')).toBe('right');
+  });
+});
+
+it('a yes asked alone of a stale statement comes back a yes, on the same line', async () => {
+  const client = opened(1), yes = async () => (await client.unsafe('SELECT $1::text AS who, $2::boolean AS yes, pg_backend_pid() AS pid', ['me', true]))[0]!;
+  const first = await yes(); await client.unsafe('DEALLOCATE ALL');
+  expect(await yes()).toEqual(first);
+});
+it('and through drizzle, whose rows come another way', async () => {
+  const client = opened(1), db = drizzle(client), yes = () => db.select({ yes: text<boolean>`${true}::boolean`, said: text<string>`said` }).from(text.raw(table)).where(text`id = ${2}`);
+  expect(await yes()).toEqual([{ yes: true, said: 'said 2' }]); await client.unsafe('DEALLOCATE ALL');
+  expect(await yes()).toEqual([{ yes: true, said: 'said 2' }]);
+});
+it('a transaction whose line went is over: what it still asks is refused, and lands on nobody\'s line', async () => {
+  const client = opened(1); let later!: (code: unknown) => void; const said = new Promise(done => { later = done; });
+  await expect(client.begin(async tx => {
+    await tx.unsafe(`INSERT INTO ${table} VALUES($1, $2)`, [100, 'first half']);
+    for (const s of sockets) s.destroy();
+    await tx.unsafe('SELECT $1::int', [1]).catch(() => undefined);
+    /* Somebody else is on the next line by now. */
+    expect(await outcome(client, 'other')).toBe('right');
+    later(await tx.unsafe(`INSERT INTO ${table} VALUES($1, $2)`, [101, 'second half']).catch((error: { code: string }) => error.code));
+  })).rejects.toMatchObject({ code: 'CONNECTION_CLOSED' });
+  expect(await said).toBe('CONNECTION_CLOSED');
+  expect(await beside.unsafe(`SELECT id FROM ${table} WHERE id >= 100`)).toHaveLength(0);
+  expect(await outcome(client, 'after')).toBe('right');
+});
+it('a write that was on its way is never asked again', async () => {
+  const client = opened(1), put = (id: number) => client.unsafe(`INSERT INTO ${table} VALUES($1, $2) RETURNING id`, [id, 'once']);
+  await put(200); line.cutAfter = 1;
+  await expect(put(201)).rejects.toMatchObject({ code: 'CONNECTION_CLOSED' });
+  /* It was kept, and its answer was lost: asked again it would say so with 23505. */
+  expect(await beside.unsafe(`SELECT id FROM ${table} WHERE id >= 200 ORDER BY id`)).toEqual([{ id: 200 }, { id: 201 }]);
+  await beside.unsafe(`DELETE FROM ${table} WHERE id >= 200`);
+});
+it('a COMMIT with no answer ends too', async () => {
+  const client = opened(1); await page(client, 'warm');
+  await expect(client.begin(async tx => { await tx.unsafe('SELECT $1::int', [1]); line.silent = true; })).rejects.toMatchObject({ code: 'ETIMEDOUT' });
+  line.silent = false; expect(await outcome(client, 'after')).toBe('right');
+});
+it('waiting for somebody\'s transaction is not silence', async () => {
+  const client = opened(1); await page(client, 'warm');
+  const long = client.begin(async () => { await new Promise(done => { setTimeout(done, SILENT * 6); }); return 'kept'; });
+  await new Promise(done => { setTimeout(done, 20); });
+  expect(await outcome(client, 'behind it')).toBe('right'); expect(await long).toBe('kept');
+});
+it('two in transactions leave the third line free, and a fourth waits its turn', async () => {
+  const client = opened(3), pid = async (on: Pick<Client, 'unsafe'>) => (await on.unsafe('SELECT pg_backend_pid() AS pid'))[0]!.pid as number;
+  let leave!: () => void; const until = new Promise<void>(done => { leave = done; }), inside: number[] = [];
+  const held = [1, 2, 3].map(() => client.begin(async tx => { inside.push(await pid(tx)); await until; }));
+  while (inside.length < 3) await new Promise(done => { setTimeout(done, 5); });
+  expect(new Set(inside).size).toBe(3);
+  const fourth = pid(client), turn = await Promise.race([fourth, new Promise(done => { setTimeout(done, 60, 'waits'); })]);
+  expect(turn).toBe('waits'); leave(); await Promise.all(held); expect(inside).toContain(await fourth);
+});
