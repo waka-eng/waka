@@ -6466,3 +6466,24 @@ Every page was photographed at 390x664 and 1728x993 and looked at, one by one. N
   thought at the next press: it stays empty for as long as they are here.
 
 `packages/web/test/side-by-side.test.ts` holds the ones that are only style.
+
+### Law 1 and Law 6, again: light that said nothing, an empty moment, and a small thing in the night (2026-12-30)
+
+"못생겼고 헷갈림", and before it "i dont want first sentence to be big title like this".
+
+- **Law 1, light is the only meaning channel, so light that means nothing goes.** On Principles there were arcs of stars
+  round WAKA, brighter than its own light, and a second glow under it: both are gone, and the sky moves only while WAKA
+  walks. WAKA and the principles are one group, all one size, and the first is the one that is lit. Past three, one quiet
+  word opens the rest; until then nothing said that there were more. On every page that lit words of theirs, code chose
+  which, and it lit the plain ones: no word is lit now.
+- **Law 6, nothing appears from nowhere.** After a first save "잘 들었어요. 여기 넣어 둘게요." went, there was no bubble for a quarter
+  of a second, and then a new one came. The bubble stands now and only its words change. MEASURED in a recorder of frames:
+  never no bubble, and a tenth of a second before the first words show, where it was half a second.
+- **Law 5, one voice, one size, at every size of window.** At 1728x993 a phone's bubble stood in the middle of the night.
+  Every bubble is one step larger from 1200 on, and 1000 and a phone are as they were. A memo and a photo stand on the left with WAKA
+  on the right, as the page of two memos does; a photo says there, and only there, that a word with it is optional.
+- **Law 6, measured with their setting.** With the browser's text at 200%, "오늘 할 것 하나 고르기" stood behind the bar, since
+  room was made only for what is there before the press. It stands where the faces stood.
+
+**Held by** `timeless-sky-refits`, `principles-ground`, `hunch-bubble`, `bubble-spec`, `became-beside-words`, `phone-breakpoints`.
+**Look next** at any other bubble that replaces a bubble, and at every place that makes room for what is not there yet.
