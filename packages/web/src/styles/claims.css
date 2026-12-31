@@ -9736,14 +9736,44 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 .waka-past-ways { display: flex; justify-content: center; gap: var(--sp-8); padding-bottom: var(--sp-12); }
 .waka-past-ways > .waka-line-ask { min-width: 88px; transition: opacity 260ms var(--ease-settle); }
 .waka-line-ask[aria-disabled="true"] { opacity: .3; cursor: default; }
+/* BY DATE (`ThoughtMonth`, 2026-12-31): a month in place of what WAKA says, and WAKA lower, under it. A day with a thought
+   is light, and the one WAKA said the brightest; a day without is its number and nothing more. As high as the longest month,
+   so ‹ and › stay under the finger; 44 to press at 320 too, which is wider than what else is on the page. */
+.waka-month { flex: none; align-self: center; box-sizing: border-box; width: min(100dvw - var(--sp-12), 7 * var(--sp-48)); margin: auto calc(-1 * var(--sp-10)) 0; color: var(--ink); font-family: var(--waka-face); animation: waka-line-comes 260ms var(--ease-settle) both; }
+.waka-month-of { display: flex; align-items: center; justify-content: space-between; }
+.waka-month-of > h3 { margin: 0; text-align: center; font-size: var(--t-ui); font-weight: 500; }
+.waka-month-turn { flex: none; display: grid; place-items: center; width: var(--sp-44); height: var(--sp-44); margin: 0; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; }
+.waka-month-turn[aria-disabled="true"] { opacity: .3; cursor: default; }
+.waka-month-turn > svg { width: var(--sp-20); height: var(--sp-20); }
+.waka-month :is(.waka-month-week, .waka-month-days) { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); justify-items: center; text-align: center; }
+.waka-month-week { padding-bottom: var(--sp-4); color: var(--ink-label); font-size: var(--t-meta); }
+.waka-month-days { grid-auto-rows: var(--sp-44); min-height: calc(6 * var(--sp-44)); align-items: center; font-size: var(--t-ui); font-variant-numeric: tabular-nums; animation: waka-line-comes 200ms var(--ease-settle) both; }
+.waka-month-days > span { color: color-mix(in srgb, var(--ink) 38%, transparent); }
+.waka-month-days > button { display: grid; place-items: center; width: 100%; height: var(--sp-44); margin: 0; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; cursor: pointer; }
+.waka-month-days > button > span { display: grid; place-items: center; width: clamp(var(--sp-32), 1.9em, var(--sp-44)); aspect-ratio: 1; border-radius: 50%; background: color-mix(in srgb, var(--moon-warm) 24%, transparent); transition: background-color 200ms var(--ease-settle); }
+.waka-month-days > button[aria-current] > span { background: var(--moon-warm); color: var(--waka-on-light); box-shadow: 0 0 14px 2px color-mix(in srgb, var(--moon-warm) 42%, transparent); }
+.waka-month-days > button:hover > span { background: color-mix(in srgb, var(--moon-warm) 42%, transparent); }
+.waka-month-days > button[aria-current]:hover > span { background: var(--moon-warm); }
+.waka-month button:focus-visible { outline: 2px solid var(--ink) !important; outline-offset: -2px; border-radius: 50%; }
+.waka-over--past[data-by-date] :is(.waka-past-lights, .waka-past-ways) { display: none; }
+/* The day they pressed is on its way: WAKA thinks, over its head, and the month stays where it is. */
+.waka-over--past[data-by-date] > .waka-past { position: relative; }
+.waka-over--past[data-by-date] .waka-past-says:has(> .chat-thinking-dots) { position: absolute; left: 0; right: 0; bottom: calc(var(--sp-40) + var(--sp-4)); margin: 0; }
+.waka-over--past[data-by-date] .waka-past-waka { animation: waka-past-down 320ms var(--ease-settle); }
+@keyframes waka-past-down { from { translate: 0 -76px; } }
+.waka-over--past[data-from-date] .waka-past-waka { animation: waka-past-up 320ms var(--ease-settle); }
+.waka-over--past[data-from-date] .waka-past-says-it > .waka-past-bubble.waka-past-bubble { animation: waka-line-comes 260ms var(--ease-settle) both; }
+@keyframes waka-past-up { from { translate: 0 76px; } }
 /* On the screen, or it is not opened (`ThumbnailStore`), and not seen. */
 .waka-past-ahead { position: fixed; left: 0; top: 0; width: var(--sp-24); height: var(--sp-24); overflow: hidden; opacity: 0; pointer-events: none; }
 .waka-past-ahead .waka-saved-photo { position: absolute; inset: 0; }
 .waka-past-says { flex: none; display: grid; justify-items: center; margin: var(--sp-12) 0 0; color: var(--ink-label); font-family: var(--waka-face); font-size: var(--t-ui); text-align: center; }
-@media (prefers-reduced-motion: reduce) { .waka-past-lights > span { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .waka-past-lights > span { transition: none; } .waka-month, .waka-month-days, .waka-over--past:is([data-by-date], [data-from-date]) .waka-past-waka, .waka-over--past[data-from-date] .waka-past-says-it > .waka-past-bubble.waka-past-bubble { animation: none; } }
 /* MEASURED at 320x568: the day of the thought before was under the title. */
 @media (max-width: 599px) and (max-height: 600px) {
   .waka-past { padding-top: var(--sp-6); }
+  .waka-past:has(> .waka-month) { padding-top: 0; }
+  .waka-month-week { padding-bottom: 0; }
   .waka-past-stage { gap: var(--sp-6); }
   .waka-past-lights { margin: var(--sp-6) 0 var(--sp-4); }
   .waka-past-ways { padding-bottom: var(--sp-4); }
@@ -9757,11 +9787,15 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   .waka-over--past > .waka-past.waka-past { grid-area: 2 / 2; align-self: stretch; width: calc(100% + var(--sp-48)); margin: 0 calc(var(--sp-24) * -1); padding: var(--sp-12) var(--sp-24) var(--sp-24); mask-image: linear-gradient(to bottom, transparent, var(--ink) var(--sp-12), var(--ink) calc(100% - var(--sp-16)), transparent); }
   .waka-past-stage { margin-block: auto; gap: var(--sp-8); }
   .waka-past-bubble.waka-past-bubble::after { content: none; }
+  /* WAKA's head is not under the month here: the day that is lit says it alone. */
+  .waka-over--past[data-by-date] .waka-past-says:has(> .chat-thinking-dots) { opacity: 0; }
 }
 /* MEASURED at 844x390: Past thoughts and somebody who answers have little height there. */
 @media (max-height: 500px) and (min-width: 600px) {
   .waka-over--line > .waka-line-title { padding-top: var(--sp-10); }
   .waka-past-save > .waka-saved-photo.waka-line-photo { height: 60px; }
+  /* A month is taller than there is: its name and the two ways stay while the days go under them. */
+  .waka-month-of { position: sticky; top: 0; z-index: 1; background: var(--moon-ground); }
   .waka-line-light { width: var(--sp-40); height: var(--sp-40); margin: 0; }
 }
 /* A LIT WORD IS LIGHT (2026-12-28). The page is dark, so light ink is what it

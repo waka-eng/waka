@@ -116,7 +116,9 @@ async function mayBeShown(db: Db, profileId: string, thoughts: readonly Thought[
 }
 
 /** A page of them, newest first, after the thought `before`; none at all when there is only one. */
-export async function pastThoughts(db: Db, profileId: string, before?: string, now = new Date()): Promise<{ thoughts: PastThought[]; next: string | null }> {
+export async function pastThoughts(db: Db, profileId: string, before?: string, now = new Date()): Promise<{ thoughts: PastThought[]; next: string | null;
+  /** With the first page: which day each of them came, in the same order. Only of those that are shown, so nothing tells of another. */
+  days?: Array<{ id: string; at: string }> }> {
   const me = sql`${profileId}::uuid`;
   /* The newest row with these words speaks for them, whatever was answered to it since. */
   const rows = await db.select({ id: topOfMindEntries.id, body: topOfMindEntries.body, common: topOfMindEntries.common, groundSaveIds: topOfMindEntries.groundSaveIds,
@@ -160,7 +162,7 @@ export async function pastThoughts(db: Db, profileId: string, before?: string, n
   const common = await sharedLines(db, profileId, said.filter(row => !row.right && page.some(one => one.thought.id === row.id)), id => grounds.get(id) ?? []);
   const shown = await mayBeShown(db, profileId, page.map(one => one.thought));
   const talkOf = new Map(talks.map(row => [row.id, row.title]));
-  return { next: from + PAST_PAGE < all.length ? page.at(-1)!.thought.id : null, thoughts: page.map(({ thought, follows }) => ({ id: thought.id, text: thought.text, at: thought.at.toISOString(), live: thought.live, follows, ...(shown.has(thought.id) ? { mayShare: true as const } : {}), ...(said.find(row => row.id === thought.id)!.right ? { theirs: true as const } : felt.has(thought.text) ? { reaction: felt.get(thought.text)!.kind, ...(felt.get(thought.text)!.to ? { reactionTo: felt.get(thought.text)!.to } : {}) } : {}),
+  return { next: from + PAST_PAGE < all.length ? page.at(-1)!.thought.id : null, ...(before ? {} : { days: all.map(({ thought }) => ({ id: thought.id, at: thought.at.toISOString() })) }), thoughts: page.map(({ thought, follows }) => ({ id: thought.id, text: thought.text, at: thought.at.toISOString(), live: thought.live, follows, ...(shown.has(thought.id) ? { mayShare: true as const } : {}), ...(said.find(row => row.id === thought.id)!.right ? { theirs: true as const } : felt.has(thought.text) ? { reaction: felt.get(thought.text)!.kind, ...(felt.get(thought.text)!.to ? { reactionTo: felt.get(thought.text)!.to } : {}) } : {}),
     movedBy: (grounds.get(`moved:${thought.id}`) ?? []).sort((a, b) => Date.parse(a.savedAt) - Date.parse(b.savedAt)).map(save => ({ ...save, ...(talkOf.has(save.inspirationId) ? { talk: talkOf.get(save.inspirationId)! } : {}) })),
     inCommon: common.get(thought.id) ?? null, groundSaves: grounds.get(thought.id) ?? [] })) };
 }

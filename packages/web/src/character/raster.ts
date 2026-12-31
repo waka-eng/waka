@@ -594,8 +594,9 @@ export function turnedPose(
     g.ellipse(
       x,
       eyY,
-      er * mag * wide * Math.max(ca * cosLat, 0.2),
-      er * mag * high * Math.max(cosLat, 0.35) * squint * (1 - 0.22 * Math.abs(look)) * (shut ? EYE_SHUT : 1 - (1 - EYE_SHUT) * (move?.lid ?? 0)),
+      /* a canvas throws at a round below zero, and what is eased is what could go there */
+      Math.max(0, er * mag * wide * Math.max(ca * cosLat, 0.2)),
+      Math.max(0, er * mag * high * Math.max(cosLat, 0.35) * squint * (1 - 0.22 * Math.abs(look)) * (shut ? EYE_SHUT : 1 - (1 - EYE_SHUT) * (move?.lid ?? 0))),
       0, 0, Math.PI * 2,
     );
     g.fill();

@@ -21,7 +21,7 @@ import { wayOn } from './helpers/under-waka';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { useLocation, useNavigate, type NavigateFunction } from 'react-router-dom';
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { mountWorld, dataMockFrom, apiMockFrom, VIEWER_ID, type MountedWorld } from './helpers/render-home';
 import en from '../src/lib/i18n/messages/en-US.json';
@@ -363,4 +363,111 @@ it('has nothing to press for it on the days WAKA only says that it is here', asy
   await mount(); await go('/?open=past'); expect(shareWord()).not.toBeNull();
   await act(async () => heardStill(VIEWER_ID, 'calm')); await settle(3);
   expect(past()).not.toBeNull(); expect(shareWord()).toBeNull();
+});
+
+describe('by date, once there are too many to step through', () => {
+  /** Ten of them over three months, none in November; two came on 5 October. The first page holds five. */
+  const MANY = ['2026-12-20', '2026-12-18', '2026-12-09', '2026-10-28', '2026-10-05', '2026-10-05', '2026-09-30', '2026-09-12', '2026-09-03', '2026-09-01']
+    .map((on, at) => one(at ? `t${at}` : 'a1', at ? `Thought number ${at}.` : NOW.text, `${on}T${at === 4 ? '14' : '10'}:00:00.000Z`));
+  const days = MANY.map(({ id, at }) => ({ id, at }));
+  const open = async (list = MANY, held: typeof days | null = days) => {
+    vi.mocked(fetchPastThoughts).mockImplementation(async ({ before } = {}) => { const from = before ? list.findIndex(each => each.id === before) + 1 : 0;
+      return { thoughts: list.slice(from, from + 5), next: from + 5 < list.length ? list[from + 4]!.id : null, ...(before ? {} : { days: held ?? undefined }) }; });
+    await mount(); await go('/?open=past');
+  };
+  const month = () => past()!.querySelector('.waka-month'), title = () => month()!.querySelector('h3')!.textContent;
+  const lit = () => [...month()!.querySelectorAll<HTMLButtonElement>('.waka-month-days > button')], shown = () => lit().map(each => each.textContent);
+  const turn = (word: string) => [...month()!.querySelectorAll<HTMLButtonElement>('.waka-month-turn')].find(each => each.getAttribute('aria-label') === word)!;
+
+  it('is not there for somebody with nine, nor where the server names no days', async () => {
+    await open(MANY.slice(0, 9), days.slice(0, 9)); expect(way(en.pastByDate)).toBeUndefined(); expect(way(en.pastBefore)).toBeTruthy();
+    world!.unmount(); await open(MANY, null); expect(way(en.pastByDate)).toBeUndefined();
+  });
+  it('shows light on the days that had one, and of the others their number alone', async () => {
+    await open(); await click(way(en.pastByDate));
+    expect(shown()).toEqual(['9', '18', '20']); expect(month()!.querySelectorAll('.waka-month-days > *')).toHaveLength(31);
+    expect(lit().filter(each => each.hasAttribute('aria-current')).map(each => each.textContent)).toEqual(['20']);
+    expect(document.activeElement).toBe(lit()[2]);
+    expect(past()!.textContent, 'something is counted').not.toMatch(/\b10\b thoughts|streak/i);
+    expect(past()!.querySelector('.waka-line-share'), 'a month can be shared').toBeNull(); expect(said()).toBeNull();
+  });
+  it('goes by their own midnight, and says which one is chosen without calling it today', async () => {
+    const at = (day: number, hour: number, minute: number) => new Date(2026, 11, day, hour, minute).toISOString();
+    const list = MANY.map((each, index) => index < 3 ? { ...each, at: [at(18, 0, 1), at(17, 23, 59), at(1, 0, 0)][index]! } : each);
+    await open(list, list.map(({ id, at }) => ({ id, at }))); await click(way(en.pastByDate)); expect(shown()).toEqual(['1', '17', '18']);
+    expect(month()!.querySelector('[aria-current]')!.getAttribute('aria-current')).toBe('true');
+    await click(lit()[1]); expect(said().dataset.thought).toBe('t1');
+  });
+  it('passes over a month without one, and stops at the first and the last', async () => {
+    await open(); await click(way(en.pastByDate));
+    expect(turn(en.monthAfter).getAttribute('aria-disabled')).toBe('true');
+    const was = title(); await click(turn(en.monthBefore)); expect(shown()).toEqual(['5', '28']); expect(title()).toBe('October 2026');
+    await click(turn(en.monthBefore)); expect(title()).toBe('September 2026'); expect(turn(en.monthBefore).getAttribute('aria-disabled')).toBe('true');
+    await click(turn(en.monthAfter)); await click(turn(en.monthAfter)); expect(title()).toBe(was);
+  });
+  it('brings that day back, the first of two, also where it was not read yet; and what is pressed next goes on from it', async () => {
+    await open(); await click(way(en.pastByDate)); await click(turn(en.monthBefore)); await click(lit()[0]);
+    expect(month()).toBeNull(); expect(said().dataset.thought).toBe('t5'); expect(document.activeElement).toBe(said());
+    await then(); expect(said().dataset.thought).toBe('t4');
+    await click(way(en.pastByDate)); expect(title(), 'it opens on another month').toBe('October 2026');
+  });
+  it('says the first of two on one day by the time they came, and "Then" is the other, wherever the page has them', async () => {
+    /* The page goes by what came of what: t8 stands further on than t2, and they came on one day, t2 after it. t9 came at the same moment as t2. */
+    const when: Record<string, string> = { t2: '2026-12-09T14:00:00.000Z', t8: '2026-12-09T08:00:00.000Z', t9: '2026-12-09T14:00:00.000Z' };
+    const list = MANY.map(each => when[each.id] ? { ...each, at: when[each.id]! } : each);
+    await open(list, list.map(({ id, at }) => ({ id, at }))); await click(way(en.pastByDate)); await click(lit()[0]);
+    expect(said().dataset.thought).toBe('t8');
+    await then(); expect(said().dataset.thought).toBe('t9'); await then(); expect(said().dataset.thought).toBe('t2');
+    await click(way(en.pastBefore)); expect(said().dataset.thought).toBe('t9');
+    await then(); await then(); expect(said().dataset.thought, 'past that day it goes on as the page does').toBe('t1');
+    await click(way(en.pastBefore)); expect(said().dataset.thought).toBe('t2'); await click(way(en.pastBefore)); expect(said().dataset.thought).toBe('t3');
+  });
+  describe('heard anew while it is open', () => {
+    beforeEach(() => { vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] }); });
+    afterEach(() => { vi.useRealTimers(); });
+    const gone = (...ids: string[]) => { const list = MANY.filter(each => !ids.includes(each.id));
+      vi.mocked(fetchPastThoughts).mockImplementation(async ({ before } = {}) => { const from = before ? list.findIndex(each => each.id === before) + 1 : 0;
+        return { thoughts: list.slice(from, from + 5), next: from + 5 < list.length ? list[from + 4]!.id : null, ...(before ? {} : { days: list.map(({ id, at }) => ({ id, at })) }) }; }); };
+    const later = async () => { await act(async () => { await vi.advanceTimersByTimeAsync(20_000); }); await act(async () => { await Promise.resolve(); }); };
+    const returns = async () => { await act(async () => { document.dispatchEvent(new Event('visibilitychange')); }); await act(async () => { await Promise.resolve(); }); };
+
+    it('at once as it is opened, and not while the month is shut', async () => {
+      await open(); gone('t1'); const asked = vi.mocked(fetchPastThoughts).mock.calls.length; await later(); expect(fetchPastThoughts).toHaveBeenCalledTimes(asked);
+      await click(way(en.pastByDate)); await act(async () => { await Promise.resolve(); }); expect(shown()).toEqual(['9', '20']);
+    });
+    it('puts out the day of one that is gone, read or not read yet, and leaves everything else where it is', async () => {
+      await open(); await click(way(en.pastByDate)); expect(shown()).toEqual(['9', '18', '20']);
+      gone('t1'); await later(); expect(shown()).toEqual(['9', '20']); expect(title()).toBe('December 2026');
+      gone('t1', 't7'); await returns(); await click(turn(en.monthBefore)); await click(turn(en.monthBefore)); expect(title()).toBe('September 2026'); expect(shown()).toEqual(['1', '3', '30']);
+      await click(lit()[0]); expect(said().dataset.thought).toBe('t9');
+    });
+    it('is as it was when it is opened again, further back too', async () => {
+      await open(); await click(way(en.pastByDate)); await click(turn(en.monthBefore)); await click(turn(en.monthBefore)); await click(lit()[0]); expect(said().dataset.thought).toBe('t9');
+      await click(way(en.pastByDate)); expect(title()).toBe('September 2026'); expect(shown()).toEqual(['1', '3', '12', '30']); await later(); expect(shown()).toEqual(['1', '3', '12', '30']);
+      await click(turn(en.monthAfter)); expect(shown()).toEqual(['5', '28']);
+    });
+    it('keeps one of two that day, and lets go of the day with both', async () => {
+      await open(); await click(way(en.pastByDate)); await click(turn(en.monthBefore));
+      gone('t5'); await later(); expect(shown()).toEqual(['5', '28']); gone('t4', 't5'); await later(); expect(shown()).toEqual(['28']);
+      gone('t3', 't4', 't5'); await later(); expect(shown()).toEqual([]); expect(title(), 'it moved under them').toBe('October 2026');
+      await click(turn(en.monthAfter)); expect(title()).toBe('December 2026'); await click(turn(en.monthBefore)); expect(title()).toBe('September 2026');
+    });
+    it('leads on where all that was read is gone and more is here', async () => {
+      await open(); await click(way(en.pastByDate)); const read = vi.mocked(fetchPastThoughts).mock.results.length * 5;
+      gone(...MANY.slice(0, Math.min(read, 8)).map(each => each.id)); await later(); await click(turn(en.monthBefore));
+      expect(title()).toBe('September 2026'); await click(lit()[0]); expect(month()).toBeNull(); expect(said().dataset.thought).toBe('t9');
+    });
+    it('shows no day for one that came since, and closes when none are left', async () => {
+      await open(); await click(way(en.pastByDate));
+      const list = [one('new', 'Something new.', '2026-12-22T10:00:00.000Z'), ...MANY];
+      vi.mocked(fetchPastThoughts).mockImplementation(async () => ({ thoughts: list, next: null, days: list.map(({ id, at }) => ({ id, at })) }));
+      await later(); expect(shown()).toEqual(['9', '18', '20']);
+      vi.mocked(fetchPastThoughts).mockImplementation(async () => ({ thoughts: [], next: null, days: [] })); await later(); expect(past()).toBeNull();
+    });
+  });
+  it('goes back to what WAKA was saying, and then home', async () => {
+    await open(); await back(); await click(way(en.pastByDate));
+    await click(past()!.querySelector('.chat-bar button')); expect(month()).toBeNull(); expect(said().dataset.thought).toBe('t1'); expect(document.activeElement).toBe(way(en.pastByDate));
+    await click(past()!.querySelector('.chat-bar button')); expect(past()).toBeNull();
+  });
 });

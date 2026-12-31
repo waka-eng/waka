@@ -6751,3 +6751,24 @@ So nothing here chooses: it starts with the first, a ‹ and a › beside it cha
 press on the picture, and a day or a thing they saved is there only where they put it. "지금 나" is said only of what WAKA
 says now. No number and no "better" is on it. **Held by** `then-now-card`, `then-now-share`, `past-thoughts`. **Look next** at any other picture that
 carries a sentence of WAKA's.
+
+### By date, and not a record of how often (2026-12-31)
+
+The list of them all was ugly and went; with forty thoughts, one press after another is no way to September either. So a
+month stands where the bubble was, with light on the days that had a thought, and a press on one brings WAKA's words of
+that day back. **The class: a month with lit days is also what a streak looks like.** A day without one is a faint number
+with nothing round it to fill, a month without one is passed over, today is not marked and nothing is counted. The way in
+is there from ten thoughts on, so nobody new sees an almost empty month. Two on one day are said in the order they came.
+An open month is heard anew (at opening, every 20 seconds, as they come back): the day of a thought refused, deleted or
+found painful elsewhere goes out, and danger closes it. **Held by** `past-thoughts`, `past-thoughts.db`, `then-now-home`.
+**Look next** at any other page that shows days.
+
+### Nothing of ours takes their page: WAKA's own eye did (walked, 2026-12-31)
+
+In 3 chats of 16 the page went to "화면을 일부 불러오지 못했어요" in the middle of an answer. WAKA was turning its eyes from
+their words to its own; a frame carries the time it began, which can be before the turn was asked for, and with a hair left
+to go the look shot far past its end. An eye with a radius below zero makes a canvas throw, and the throw came out of an
+effect. **The class: a small thing beside the words that can end the words.** An ease is held between its two ends, no
+eye is drawn with less than nothing, and a frame that cannot be drawn is skipped: WAKA stands as it stood. **Held by**
+`waka-keeps-drawing`, whose canvas refuses what a browser refuses; the usual stub takes any number and saw nothing.
+**Look next** at the crossing between two pages, which draws in frames of its own: a throw there ends the walk early.

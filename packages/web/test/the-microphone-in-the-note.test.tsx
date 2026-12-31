@@ -56,6 +56,7 @@ import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { mountWorld, dataMockFrom, apiMockFrom, openWritingPage, VIEWER_ID, type MountedWorld } from './helpers/render-home';
 import { fetchInspirationSaveRequest, transcribeSpokenAudio } from '../src/lib/api';
+import { liveRoad } from '../src/lib/use-dictation';
 
 const FACTS = vi.hoisted(() => ({
   inspirations: [{ id: 'kept', text: 'an older thought', daysAgo: 3 }],
@@ -121,6 +122,7 @@ beforeEach(() => {
   vi.mocked(transcribeSpokenAudio).mockReset().mockResolvedValue('오늘 스누티 세션에서 들은 product intuition 얘기가 너무 좋았어.');
 });
 afterEach(() => {
+  liveRoad.on = false;
   world?.unmount(); vi.useRealTimers(); vi.unstubAllGlobals();
   Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: undefined });
   delete (window as unknown as { SpeechRecognition?: unknown }).SpeechRecognition;
@@ -352,7 +354,7 @@ it.each(['listening', 'paused'])('pressing the words while %s opens the note on 
   await settle(); expect(engine().started).toBe(false); expect(savesStarted()).toBe(0);
 });
 
-/* GEMINI 3.5 TRANSCRIBE IS THE PRIMARY MIC PATH (2026-12-31): where MediaRecorder
+/* THE SERVER'S ROAD, OFF FOR NOW (`liveRoad`, 2026-12-31): turned on, where MediaRecorder
    and getUserMedia exist (even without browser SpeechRecognition), the mic opens
    ListeningView, records compact audio, transcribes Korean and mixed Korean/English
    automatically, and Save ends, transcribes, and saves in one press. */
@@ -365,7 +367,35 @@ class Recorder {
   start() { this.state = 'recording'; }
   stop() { this.state = 'inactive'; this.ondataavailable?.({ data: new Blob(Recorder.heard ? [Recorder.heard] : [], { type: this.mimeType }) }); this.onstop?.(); }
 }
+/* WHERE THE PHONE CANNOT WRITE WORDS DOWN IT RECORDS, and Save means the same
+   there: it ends the recording and saves it, in one press (2026-12-30). */
+async function openRecording() {
+  delete (window as unknown as { SpeechRecognition?: unknown }).SpeechRecognition;
+  vi.stubGlobal('MediaRecorder', Recorder);
+  Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: async () => ({ getTracks: () => [Object.assign(new EventTarget(), { stop: () => undefined })] }) } });
+  await openNotepad();
+  await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-note-bar [aria-label="Your voice"]')!.click()); await settle();
+  expect(world.container.querySelector('.waka-dock-tool--live'), 'it is not recording').toBeTruthy();
+}
+const keep = () => world.container.querySelector<HTMLButtonElement>('.waka-compose-save');
+it('saves a recording with the press that ends it, and Done only ends it', async () => {
+  await openRecording();
+  expect(keep()!.textContent).toBe('Save'); expect(keep()!.disabled).toBe(false);
+  await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-dock-tool--live')!.click()); await settle();
+  expect(savesStarted(), 'Done saved it').toBe(0); expect(world.container.querySelectorAll('.jar-tile')).toHaveLength(1);
+  world.unmount(); localStorage.clear(); sessionStorage.clear(); (globalThis as { indexedDB?: IDBFactory }).indexedDB = new IDBFactory();
+  await openRecording();
+  await act(async () => keep()!.click()); await settle();
+  expect(savesStarted(), 'it was not saved by the press that ended it').toBe(1);
+});
+it('saves nothing when nothing was recorded, and says so', async () => {
+  Recorder.heard = '';
+  try { await openRecording(); await act(async () => keep()!.click()); await settle(); } finally { Recorder.heard = 'three words said'; }
+  expect(savesStarted()).toBe(0); expect(bar(), 'it did not say why').toContain('Nothing was recorded. Try again.');
+});
+
 async function openGeminiMic() {
+  liveRoad.on = true;
   delete (window as unknown as { SpeechRecognition?: unknown }).SpeechRecognition;
   vi.stubGlobal('MediaRecorder', Recorder);
   Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: async () => ({ getTracks: () => [Object.assign(new EventTarget(), { stop: () => undefined })] }) } });

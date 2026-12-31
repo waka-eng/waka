@@ -1025,6 +1025,9 @@ with thinking. A person who opens home daily and makes no new inspiration gets o
 (written for one morning, read that day, asked for the next), so about 15 a month: about
 $1.50, until their pairs run out. Someone who does not open home costs nothing.
 
+The first page also carries `days`: which day each thought came, in the same order, for the way by date (`ThoughtMonth`).
+It is made after everything that is hidden, refused or gone has been left out, so it tells of no other thought.
+
 ### 3. Synthesis: the reader sees the saves, and a bounded harness writes
 
 **What the writer reads.** `synthesizeTopOfMind` receives the selected
