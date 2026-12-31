@@ -13,7 +13,7 @@ import type { Shape } from '../lib/line-answers';
 
 /** The body's own outline (`bodyPath` at the owner's shape), about its middle, one across. */
 const BODY = 'M-.43 .105C-.43-.464 .378-.494 .43 .06C.447 .269 .258 .404 .017 .404C-.275 .404-.447 .284-.43 .105Z';
-const LIT = 'url(#waka-lit)', LIGHT = '#fbf4e6', INK = '#2b2822';
+const LIT = 'url(#waka-face-light)', LIGHT = '#fbf4e6', INK = '#2b2822';
 type Eyes = 'open' | 'wide' | 'glad' | 'shut';
 /** Where it stands and how it is bent, its eyes with it. `e`: where they look. */
 const waka = (eyes: Eyes, [x, y, turn = 0, lean = 0, wide = 1, tall = 1]: number[], [ex, ey, gap = 5.6]: number[]) =>
@@ -45,4 +45,4 @@ const SHAPES: Record<Shape, JSX.Element> = {
 export const Face = ({ of, label }: { of: Shape; label?: string }) =>
   <svg className="waka-face" data-face={of} viewBox="0 0 40 40" focusable="false"
     role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
-    <linearGradient id="waka-lit" x1=".12" y1="0" x2=".8" y2="1"><stop stopColor="#fffaf0"/><stop offset=".5" stopColor="#ece4d5"/><stop offset="1" stopColor="#b8b0a1"/></linearGradient>{SHAPES[of]}</svg>;
+    <linearGradient id="waka-face-light" x1=".12" y1="0" x2=".8" y2="1"><stop stopColor="#fffaf0"/><stop offset=".5" stopColor="#ece4d5"/><stop offset="1" stopColor="#b8b0a1"/></linearGradient>{SHAPES[of]}</svg>;

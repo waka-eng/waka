@@ -39,6 +39,9 @@ import { Face } from './Face';
 const IN_MS = 260;
 /** When what they pressed comes out of WAKA again, in ms from the press: WAKA has become it by then. */
 const OUT_AT_MS = 360;
+/** Where it goes up, from WAKA's middle. MEASURED at 390: a full line ends 118 out and the star of the principles begins
+    145 out, and 12 each side of this clears both. A short bubble's edge is nearer, and it goes up along that. */
+const ROUND_PX = 132;
 /** From the next thought's first frame until it is there to be answered: its words are in, and the faces nearly out. */
 const READY_MS = DUR.spring;
 
@@ -120,7 +123,7 @@ function Held({ to, feltTo, felt = null, onFeel, locale, unheard, leaving, gone,
   if (!ANSWERS[to].length && !felt) return null;
   return <span ref={setGroup} className="waka-feel" role="group" aria-label={t(locale, 'feelGroup')} data-felt={felt ?? undefined} data-in={felt || leaving ? '' : undefined}>
     {felt && away ? null : ANSWERS[to].map(({ kind, face, word: name }, at, all) => { const word = t(locale, name);
-      return <button key={kind} type="button" className="waka-feel-one" data-feel={kind} data-at={at * 2 - all.length + 1} data-pressed={felt === kind ? '' : undefined} aria-label={word} title={word} disabled={unheard || waits || felt !== null}
+      return <button key={kind} type="button" className="waka-feel-one" data-feel={kind} data-at={at * 2 - all.length + 1} data-becomes={felt === kind ? '' : undefined} aria-label={word} title={word} disabled={unheard || waits || felt !== null}
         onClick={() => { from.current = true; onFeel(kind); }}>
         <Face of={face} /><small aria-hidden="true">{word}</small>
       </button>; })}
@@ -145,10 +148,12 @@ function FeltMark({ kind, to, locale, from, beside, unheard, waits, onTakeBack }
     node.focus({ preventScroll: true });
     const face = node.querySelector('.waka-face')!;
     if (prefersStillness() || typeof node.animate !== 'function') return;
-    /* Out of WAKA's middle, to the side first and then up: round the words and never over them. */
-    const is = face.getBoundingClientRect(), x = waka.x - is.x - is.width / 2, y = waka.y - is.y - is.height / 2, when = { duration: 600, delay: OUT_AT_MS, fill: 'backwards' as const };
-    node.animate([{ translate: `${x}px 0` }, { translate: '0 0' }], { ...when, easing: scriptEasing('float') });
-    face.animate([{ translate: `0 ${y}px`, scale: 1.4, opacity: 0 }, { opacity: 1, offset: 0.25 }, { translate: '0 0', scale: 1, opacity: 1 }], { ...when, easing: scriptEasing('settle') });
+    /* Out of WAKA's middle, to the side, past the end of the words, and then up: round them and never over them. */
+    const is = face.getBoundingClientRect(), bubble = place!.getBoundingClientRect(), out = Math.min(waka.x + ROUND_PX, bubble.right - 5) - is.x - is.width / 2, x = waka.x - is.x - is.width / 2, y = waka.y - is.y - is.height / 2, when = { duration: 600, delay: OUT_AT_MS, fill: 'backwards' as const, easing: scriptEasing('settle') };
+    /* On a phone on its side the words are between WAKA and the corner: there it is only seen to be there. */
+    if (waka.x < bubble.left && bubble.width) return;
+    node.animate([{ translate: `${x}px 0` }, { translate: `${out}px 0`, offset: 0.45 }, { translate: `${out}px 0`, offset: 0.8 }, { translate: '0 0' }], when);
+    face.animate([{ translate: `0 ${y}px`, scale: 1.4, opacity: 0 }, { translate: `0 ${y}px`, opacity: 1, offset: 0.35 }, { translate: '0 0', scale: 1, opacity: 1 }], when);
   }, [place, from, beside]);
   const as = saidAs(kind, to), word = t(locale, as.word), says = formatMessage(locale, unheard ? 'feelYours' : 'feelTakeBack', { word });
   return place ? createPortal(<button ref={at} type="button" className="waka-felt" data-felt={kind} data-flew={flew ? '' : undefined} disabled={unheard || waits} aria-label={says} title={unheard ? word : t(locale, 'feelRemove')} onClick={onTakeBack}>

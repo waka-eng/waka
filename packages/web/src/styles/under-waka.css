@@ -31,9 +31,13 @@
 .waka-feel-one { --ox: calc(var(--x) * var(--smile) * -0.7); --oy: calc((var(--y) - var(--lift)) * -0.7); animation: waka-feel-out 460ms var(--ease-float) calc(260ms + var(--late, 0) * 45ms) backwards; }
 .waka-feel-one:not([data-at="0"]) { --late: 1; }
 .waka-feel[data-in] > .waka-feel-one { animation: waka-feel-in 260ms var(--ease-settle) forwards; }
-/* The one they pressed goes all the way in, and WAKA is it (`character/answers.ts`). Its word stays behind. */
-.waka-feel[data-in] > .waka-feel-one[data-pressed] { z-index: 1; animation-name: waka-feel-becomes; --ox: calc(var(--x) * var(--smile) * -1); --oy: calc((var(--y) - var(--lift)) * -1); }
-.waka-feel[data-in] > .waka-feel-one[data-pressed] > small { opacity: 0; }
+/* The others go out where they stand, so that only the one they pressed is seen to travel. */
+.waka-feel[data-felt] > .waka-feel-one { --ox: 0px; --oy: 0px; }
+/* The one they pressed goes all the way in, and WAKA is it (`character/answers.ts`). Its word stays behind. The face goes
+   and not the button: every button springs back by itself when it is let go (`material.css`), and that won (seen at 390). */
+.waka-feel[data-in] > .waka-feel-one[data-becomes] { z-index: 1; animation: none; opacity: 1; visibility: hidden; transition: visibility 0s 260ms; --ox: calc(var(--x) * var(--smile) * -1); --oy: calc((var(--y) - var(--lift)) * -1); }
+.waka-feel[data-in] > .waka-feel-one[data-becomes] > .waka-face { animation: waka-feel-becomes 260ms var(--ease-settle) forwards; }
+.waka-feel[data-in] > .waka-feel-one[data-becomes] > small { opacity: 0; transition: opacity 160ms var(--ease-settle); }
 
 /* What they felt, on the corner of what is said: WAKA's face and its word on a small piece of the night, so they are
    read both on the bubble and off it. MEASURED: it ends 8px into the bubble, over the line that says its kind. */
@@ -151,10 +155,10 @@
 /* The same face and its word, small, beside a day. */
 .waka-past-thought .waka-line-day > .waka-face { display: inline-block; width: var(--sp-24); height: var(--sp-24); margin-inline: var(--sp-8) var(--sp-4); vertical-align: -0.35em; }
 
-@media (prefers-reduced-motion: reduce) { .waka-feel-one, .waka-feel-one > .waka-face, .waka-feel-says, .jar .waka-under { transition: none; } .waka-feel-one.waka-feel-one, .waka-felt::before, .waka-feel-says > span, .waka-felt > small { animation: none; } .waka-feel[data-in] > .waka-feel-one { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .waka-feel-one, .waka-feel-one > .waka-face, .waka-feel-says, .jar .waka-under { transition: none; } .waka-feel-one.waka-feel-one, .waka-felt::before, .waka-feel-says > span, .waka-felt > small { animation: none; } .waka-feel[data-in] > .waka-feel-one { opacity: 0; } .waka-feel[data-in] > .waka-feel-one[data-becomes] { visibility: hidden; transition: none; } .waka-feel[data-in] > .waka-feel-one[data-becomes] > .waka-face { animation: none; opacity: 0; } .waka-felt[data-flew]::before, .waka-felt[data-flew] > small { animation: none; } }
 }
 @keyframes waka-feel-out { from { opacity: 0; translate: var(--ox) var(--oy); scale: 0.3; } }
 @keyframes waka-feel-in { 55% { opacity: 0.8; } to { opacity: 0; visibility: hidden; translate: var(--ox) var(--oy); scale: 0.3; } }
-@keyframes waka-feel-becomes { 60% { opacity: 1; } to { opacity: 0; visibility: hidden; translate: var(--ox) var(--oy); scale: 1.6; } }
+@keyframes waka-feel-becomes { 60% { opacity: 1; } to { opacity: 0; translate: var(--ox) var(--oy); scale: 1.6; } }
 @keyframes waka-felt-ground { from { scale: 0; } }
 @keyframes waka-feel-said { from { opacity: 0; } }

@@ -51,7 +51,7 @@ describe.each(SEVEN)('%s', (kind) => {
 describe('the pose is the face', () => {
   it('me: one hand is up over its eyes, on an arm, and it beams', () => { const pose = held('me'); expect(pose.ry).toBeLessThan(-0.4); expect(pose.ly).toBe(0); expect(pose.arm).toBe(1); expect(pose.smile).toBe(1); expect(pose.lid).toBe(1); });
   it('moved: it holds a heart with both hands', () => { const pose = held('moved'); expect(pose.heart).toBeGreaterThan(0.9); expect(pose.front).toBe(1); expect(pose.lx).toBeGreaterThan(0.1); expect(pose.rx).toBeLessThan(-0.1); });
-  it('oh: wide eyes, off the ground', () => { const pose = held('oh'); expect(pose.wide).toBeGreaterThan(0.5); expect(pose.lift).toBeLessThan(-0.05); expect(pose.lid).toBe(0); expect(pose.rays).toBeGreaterThan(0.9); });
+  it('oh: wide eyes, off the ground', () => { const pose = held('oh'); expect(pose.wide).toBeGreaterThan(0.5); expect(pose.lift).toBeLessThan(-0.03); expect(pose.lid).toBe(0); expect(pose.rays).toBeGreaterThan(0.9); });
   it('try: it leans the way it is going', () => { const pose = held('try'); expect(pose.skew).toBeGreaterThan(0.1); expect(pose.lookX).toBeGreaterThan(0); expect(pose.dash).toBeGreaterThan(0.9); });
   it('think: tilted, puffed up, looking up, a hand at its chin', () => { const pose = held('think'); expect(pose.rot).toBeLessThan(-0.08); expect(pose.sx).toBeGreaterThan(1.05); expect(pose.lookY).toBeLessThan(-0.6); expect(pose.rx).toBeLessThan(-0.2); expect(pose.dots).toBeGreaterThan(0.9); });
   it('later: down, asleep, under a moon', () => { const pose = held('later'); expect(pose.sy).toBeLessThan(0.9); expect(pose.lid).toBe(1); expect(pose.smile).toBe(-1); expect(pose.moon).toBeGreaterThan(0.9); });
@@ -67,5 +67,9 @@ it('they stand on one line', () => {
   expect(css, 'one of them stands lower than the others').not.toMatch(/\.waka-feel-one:is\(\[data-at[^{]*\{ --y/);
 });
 it('what is pressed goes into WAKA and does not only vanish', () => {
-  expect(css).toMatch(/data-pressed\][^{]*\{[^}]*animation-name: waka-feel-becomes/);
+  /* `data-pressed` and the button's own animation are the pebble's (`material.css`): it took both, and the pressed face stood still while the other two went in. */
+  expect(css).toMatch(/\[data-becomes\] > \.waka-face \{ animation: waka-feel-becomes/);
+  expect(css).not.toContain('waka-feel-one[data-pressed]');
+  /* Standing still, the pressed face lay over what WAKA said until it was taken away (seen at 390). */
+  expect(css).toMatch(/prefers-reduced-motion: reduce\) \{ \.waka-feel-one[^\n]*\[data-becomes\] \{ visibility: hidden; transition: none; \}/);
 });

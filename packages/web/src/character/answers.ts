@@ -74,7 +74,7 @@ learn({
      and goes home by itself. A no is as welcome as a yes: it shakes its head with its eyes shut, and is not hurt. */
   me: for_(1450, 700, (t) => {
     const c = comes(t, 1450), hello = wave(t - 330, 2.3) * during(t, 330, 1130);
-    return { rot: -0.1 * c + hello * 0.02, lift: -0.05 * arc((t - 60) / 300), rx: (0.05 + hello * 0.045) * c, ry: -0.59 * c, arm: smoothstep(c * 2), ...eyes(1, during(t, 90, 1330)) };
+    return { rot: -0.1 * c + hello * 0.02, lift: -0.03 * arc((t - 60) / 300), rx: (0.11 + hello * 0.045) * c, ry: -0.5 * c, arm: smoothstep(c * 2), ...eyes(1, during(t, 90, 1330)) };
   }),
   moved: for_(1600, 700, (t) => {
     const c = comes(t, 1600), rock = wave(t - 300, 1.25) * during(t, 300, 1350);
@@ -82,7 +82,7 @@ learn({
   }),
   oh: for_(1300, 420, (t) => {
     const c = comes(t, 1300), crouch = along(t, [0, 0], [90, 0.13], [200, -0.1], [420, -0.08], [500, 0.12], [640, -0.03], [760, 0]);
-    return { lift: -0.2 * arc((t - 90) / 410), sx: 1 + crouch, sy: 1 - crouch, wide: 0.75 * c, lookY: -0.12 * c, lx: -0.06 * c, rx: 0.06 * c, ly: -0.15 * c, ry: -0.15 * c, rays: during(t, 130, 980) };
+    return { lift: -0.07 * arc((t - 90) / 410), sx: 1 + crouch, sy: 1 - crouch, wide: 0.75 * c, lookY: -0.12 * c, lx: -0.06 * c, rx: 0.06 * c, ly: -0.15 * c, ry: -0.15 * c, rays: during(t, 130, 980) };
   }),
   try: for_(1400, 640, (t) => {
     const c = comes(t, 1400), run = wave(t - 260, 2.6) * during(t, 260, 1150);
@@ -154,17 +154,18 @@ function heartPath(g: Pen): void {
   g.bezierCurveTo(0.27, -1.1, 1, -0.98, 1, -0.4); g.bezierCurveTo(1, 0.03, 0.65, 0.38, 0, 0.82);
   g.closePath();
 }
-/** The small light beside each answer, where it is beside its face. */
+/** The small light beside each answer, where it is beside its face; none is as high as the bubble over it (MEASURED at
+    390x664: that begins 0.6 of a body over its middle, and stands in front). */
 function paintSigns(g: Pen, size: number, p: BodyPose): void {
   const { rays = 0, dash = 0, sways = 0, dots = 0, moon = 0, heart = 0 } = p;
   if (!(rays || dash || sways || dots || moon || heart)) return;
   const was = g.globalAlpha;
   g.save(); g.fillStyle = g.strokeStyle = LIGHT;
-  if (rays > 0.01) { g.globalAlpha = was * rays; const from = 0.5 + 0.03 * rays, to = from + 0.1 * rays; strokes(g, size, 0.05, ...[-0.62, 0, 0.62].map(a => [Math.sin(a) * from, -Math.cos(a) * from, Math.sin(a) * to, -Math.cos(a) * to])); }
+  if (rays > 0.01) { g.globalAlpha = was * rays; const from = 0.42 + 0.03 * rays, to = from + 0.085 * rays; strokes(g, size, 0.05, ...[-0.72, 0, 0.72].map(a => [Math.sin(a) * from, -Math.cos(a) * from, Math.sin(a) * to, -Math.cos(a) * to])); }
   if (dash > 0.01) { g.globalAlpha = was * dash; strokes(g, size, 0.05, ...[[-0.6, -0.24], [-0.68, -0.05], [-0.7, 0.36]].map(([x, y]) => [x! - 0.17 * dash, y!, x!, y!])); }
   if (sways > 0.01) { g.globalAlpha = was * sways; g.lineCap = "round"; g.lineWidth = 0.05 * size; for (const side of [-1, 1]) { g.beginPath(); g.arc(0, -0.06 * size, 0.56 * size, side < 0 ? Math.PI - 0.1 : -0.42, side < 0 ? Math.PI + 0.42 : 0.1); g.stroke(); } }
-  if (dots > 0.01) for (const [x, y, r, late] of [[0.44, -0.44, 0.052, 0], [0.58, -0.62, 0.08, 0.4]] as const) { const u = smoothstep(clamp01((dots - late) / (1 - late))); g.globalAlpha = was * u; g.beginPath(); g.arc(x * size, y * size, r * size * u, 0, Math.PI * 2); g.fill(); }
-  if (moon > 0.01) { const r = 0.17 * size; g.globalAlpha = was * moon; g.translate(0.4 * size, (-0.4 - 0.05 * moon) * size); g.beginPath(); g.arc(0, 0, r, 0.3, 4.63); g.arc(r * 0.62, -r * 0.5, r * 0.86, -2.53, 1.17, true); g.closePath(); g.fill(); }
+  if (dots > 0.01) for (const [x, y, r, late] of [[0.51, -0.25, 0.05, 0], [0.67, -0.35, 0.078, 0.4]] as const) { const u = smoothstep(clamp01((dots - late) / (1 - late))); g.globalAlpha = was * u; g.beginPath(); g.arc(x * size, y * size, r * size * u, 0, Math.PI * 2); g.fill(); }
+  if (moon > 0.01) { const r = 0.17 * size; g.globalAlpha = was * moon; g.translate(0.5 * size, (-0.32 - 0.05 * moon) * size); g.beginPath(); g.arc(0, 0, r, 0.3, 4.63); g.arc(r * 0.62, -r * 0.5, r * 0.86, -2.53, 1.17, true); g.closePath(); g.fill(); }
   if (heart > 0.01) { g.globalAlpha = was * heart; g.translate(0, 0.2 * size); g.scale(0.17 * size * heart, 0.17 * size * heart); g.shadowColor = SOFT; g.shadowBlur = 7; heartPath(g); g.fill(); }
   g.restore();
 }
