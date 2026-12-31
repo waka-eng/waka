@@ -20,10 +20,12 @@ export interface ApiAdminPushCohort {
   id: string;
   name: string;
   timezone: string;
-  people: number;
-  reachablePeople: number;
-  iosDevices: number;
-  androidDevices: number;
+  /** Null, here and below: fewer than five, or it would give away fewer than five. */
+  people: number | null;
+  reachablePeople: number | null;
+  totalDevices: number | null;
+  iosDevices: number | null;
+  androidDevices: number | null;
   talks: Array<{
     id: string;
     title: string;
@@ -44,12 +46,15 @@ export interface ApiAdminPushSendRecord {
   title: string;
   body: string;
   deepLinkPath: string;
-  targetedProfiles: number;
-  targetedDevices: number;
-  deliveredDevices: number;
-  failedDevices: number;
-  prunedDevices: number;
-  skippedQuiet: number;
+  /** "unfinished": begun, and nobody knows how far it went. It is not sent again. */
+  state: 'sent' | 'none' | 'unfinished';
+  targetedProfiles: number | null;
+  targetedDevices: number | null;
+  deliveredDevices: number | null;
+  failedDevices: number | null;
+  prunedDevices: number | null;
+  /** People for whom it was night, or who are let alone for now. Never which. */
+  notSentNow: number | null;
   createdAt: string;
 }
 
@@ -57,10 +62,10 @@ export interface ApiAdminPushOverview {
   delivery: ApiAdminPushDeliveryStatus;
   cohortsOn: boolean;
   totals: {
-    totalDevices: number;
-    iosDevices: number;
-    androidDevices: number;
-    reachablePeople: number;
+    totalDevices: number | null;
+    iosDevices: number | null;
+    androidDevices: number | null;
+    reachablePeople: number | null;
   };
   myDevices: {
     total: number;
@@ -72,12 +77,14 @@ export interface ApiAdminPushOverview {
 }
 
 export interface ApiAdminPushPreview {
-  targetedProfiles: number;
-  targetedDevices: number;
-  iosDevices: number;
-  androidDevices: number;
-  quietDevices: number;
-  deliverableDevices: number;
+  /** Fewer than five people: nothing can be sent. */
+  tooFew: boolean;
+  targetedProfiles: number | null;
+  targetedDevices: number | null;
+  iosDevices: number | null;
+  androidDevices: number | null;
+  notSentNow: number | null;
+  deliverableDevices: number | null;
 }
 
 export interface SendAdminPushPayload {
@@ -88,7 +95,6 @@ export interface SendAdminPushPayload {
   title: string;
   body: string;
   deepLinkPath?: string;
-  respectQuietHours?: boolean;
 }
 
 export interface ApiAdminPushSendResult {
@@ -108,7 +114,7 @@ export async function fetchAdminPushOverview(signal?: AbortSignal): Promise<ApiA
 }
 
 export async function previewAdminPushAudience(
-  payload: { audience: ApiAdminPushAudience; groupIds?: string[]; respectQuietHours?: boolean },
+  payload: { audience: ApiAdminPushAudience; groupIds?: string[] },
   signal?: AbortSignal,
 ): Promise<ApiAdminPushPreview> {
   return postJson<ApiAdminPushPreview>('/admin/push/preview', payload, 'Reach preview was not loaded', signal);

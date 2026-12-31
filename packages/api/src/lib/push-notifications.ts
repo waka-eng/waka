@@ -6,6 +6,16 @@
  * - Allowlisted admins can preview reachable device counts, send a safe test push
  *   to their own registered phone(s), and send contextual notifications to 1+ cohorts
  *   or all registered users with idempotency (`requestId`) and dead-token pruning.
+ *
+ * WHO IS NOT TOLD, without anybody learning why: anybody for whom it is between 22:00 and
+ * 09:00 or whose hour is not known, and anybody who said something of danger or whose newest
+ * save is hard, for the two days home itself is quiet (`still-days.ts`). No admin can turn
+ * that off, and it is not kept for later. They are ONE number, in people.
+ *
+ * WHAT AN ADMIN SEES: no number under five, and nothing goes to fewer than five. For those
+ * not told even "none" is a number under five: "none" on Monday and "too few to say" on
+ * Tuesday, at noon, would say that one of eight people is having such a day. So what was
+ * delivered is held back with it: taken from the whole it would say the same.
  */
 import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
@@ -21,6 +31,7 @@ import {
 } from '../db/index.js';
 import type { getDb } from './db.js';
 import { cohortsAvailable } from './cohorts.js';
+import { heldBack, OUTCOMES_FLOOR, tooFew } from './outcomes-report.js';
 import { peopleAvailable } from './people-base.js';
 import {
   createLivePushSender,
@@ -28,6 +39,7 @@ import {
   type PushMessage,
   type PushSender,
 } from './push-sender.js';
+import { homeIsStill, newestIsHard } from './still-days.js';
 
 type WakaDb = ReturnType<typeof getDb>;
 
@@ -53,14 +65,21 @@ export function isValidPushDeepLinkPath(raw: string): boolean {
   return ALLOWED_DEEP_LINKS.some((re) => re.test(raw));
 }
 
+/** An hour nobody knows is a night. */
 export function isDeviceInQuietHours(nightFrom: number | null, now = new Date()): boolean {
   if (nightFrom === null || !Number.isInteger(nightFrom) || nightFrom < 0 || nightFrom > 1439) {
-    return false;
+    return true;
   }
   const utcMinutes = now.getUTCHours() * 60 + now.getUTCMinutes();
   const elapsed = (((utcMinutes - nightFrom) % 1440) + 1440) % 1440;
   return elapsed < QUIET_WINDOW_MINUTES;
 }
+
+/** When their next night begins: a phone that was off until then is not told at all. */
+const nightBegins = (nightFrom: number, now: Date): Date =>
+  new Date(now.getTime() + ((nightFrom - now.getUTCHours() * 60 - now.getUTCMinutes() + 1440) % 1440) * 60_000);
+/** An admin's try on their own phone: by their own press, so at any hour, and for as long as they look. */
+const TRY_LASTS_MS = 10 * 60_000;
 
 export const registerPushDeviceSchema = z
   .object({
@@ -82,7 +101,6 @@ export const adminPushPreviewSchema = z
   .object({
     audience: z.enum(['cohorts', 'all']),
     groupIds: z.array(z.string().uuid()).max(MAX_TARGET_COHORTS).optional(),
-    respectQuietHours: z.boolean().optional(),
   })
   .strict();
 
@@ -101,7 +119,6 @@ export const adminPushSendSchema = z
       .max(240)
       .refine(isValidPushDeepLinkPath, 'Unsupported notification destination')
       .optional(),
-    respectQuietHours: z.boolean().optional(),
   })
   .strict();
 
@@ -127,6 +144,7 @@ export class AdminPushError extends Error {
       | 'invalid_cohorts'
       | 'invalid_moment'
       | 'no_devices'
+      | 'too_few_people'
       | 'platform_unconfigured',
     message: string,
     readonly unconfiguredPlatforms?: PushPlatform[],
@@ -136,7 +154,8 @@ export class AdminPushError extends Error {
 }
 
 export interface PushAvailability {
-  available: true;
+  /** True only when this server can reach this kind of phone: what makes the app ask. */
+  available: boolean;
   /** True when the user has a cohort seat, so the one-time home offer may appear. */
   offer: boolean;
   /** True when `WAKA_PEOPLE` is enabled so the client can also mirror device state there. */
@@ -147,7 +166,7 @@ export interface PushAvailability {
 export async function getPushAvailability(
   db: WakaDb,
   profileId: string,
-  opts: { cohortsOn?: boolean; peopleOn?: boolean } = {},
+  opts: { platform?: PushPlatform; cohortsOn?: boolean; peopleOn?: boolean; sender?: Pick<PushSender, 'status'> } = {},
 ): Promise<PushAvailability> {
   const cohortsOn = opts.cohortsOn ?? cohortsAvailable();
   const peopleEnabled = opts.peopleOn ?? peopleAvailable();
@@ -174,7 +193,7 @@ export async function getPushAvailability(
   }
 
   return {
-    available: true,
+    available: Boolean(opts.platform && (opts.sender ?? createLivePushSender()).status()[opts.platform].configured),
     offer: hasCohortSeat,
     peopleEnabled,
     registeredDevices: Number(deviceCountRow?.count ?? 0),
@@ -244,6 +263,8 @@ interface ActiveTargetDevice {
   platform: PushPlatform;
   token: string;
   nightFrom: number | null;
+  /** Which of the programs asked for they are in (of all, for everybody), as one string: people with the same one can be told apart from the others by asking twice. */
+  among: string;
 }
 
 const rowsOf = <T>(result: unknown): T[] =>
@@ -261,17 +282,19 @@ async function loadTargetDevices(
       sql`, `,
     );
     const result = await db.execute(sql`
-      SELECT DISTINCT pd.installation_id AS "installationId",
+      SELECT pd.installation_id AS "installationId",
         pd.profile_id AS "profileId",
         pd.platform,
         pd.token,
-        pd.night_from AS "nightFrom"
+        pd.night_from AS "nightFrom",
+        string_agg(gm.group_id::text, ' ' ORDER BY gm.group_id) AS among
       FROM push_devices pd
       JOIN sessions s ON s.id = pd.session_id AND s.expires_at > now()
       JOIN profiles p ON p.id = pd.profile_id AND p.type = 'human'
       JOIN group_members gm ON gm.profile_id = pd.profile_id
       JOIN groups g ON g.id = gm.group_id AND g.kind = 'cohort'
       WHERE gm.group_id IN (${idsSql})
+      GROUP BY pd.installation_id
       ORDER BY pd.installation_id
     `);
     return rowsOf<ActiveTargetDevice>(result);
@@ -281,7 +304,9 @@ async function loadTargetDevices(
       pd.profile_id AS "profileId",
       pd.platform,
       pd.token,
-      pd.night_from AS "nightFrom"
+      pd.night_from AS "nightFrom",
+      coalesce((SELECT string_agg(gm.group_id::text, ' ' ORDER BY gm.group_id) FROM group_members gm
+        JOIN groups g ON g.id = gm.group_id AND g.kind = 'cohort' WHERE gm.profile_id = pd.profile_id), '') AS among
     FROM push_devices pd
     JOIN sessions s ON s.id = pd.session_id AND s.expires_at > now()
     JOIN profiles p ON p.id = pd.profile_id AND p.type = 'human'
@@ -290,7 +315,7 @@ async function loadTargetDevices(
   return rowsOf<ActiveTargetDevice>(result);
 }
 
-async function loadOwnActiveDevices(db: WakaDb, profileId: string): Promise<ActiveTargetDevice[]> {
+async function loadOwnActiveDevices(db: WakaDb, profileId: string): Promise<Array<Omit<ActiveTargetDevice, 'among'>>> {
   const result = await db.execute(sql`
     SELECT pd.installation_id AS "installationId",
       pd.profile_id AS "profileId",
@@ -302,53 +327,73 @@ async function loadOwnActiveDevices(db: WakaDb, profileId: string): Promise<Acti
     WHERE pd.profile_id = ${profileId}::uuid
     ORDER BY pd.last_seen_at DESC
   `);
-  return rowsOf<ActiveTargetDevice>(result);
+  return rowsOf<Omit<ActiveTargetDevice, 'among'>>(result);
 }
 
+/** Null, here and below: too small to say. */
 export interface AdminPushAudiencePreview {
-  targetedProfiles: number;
-  targetedDevices: number;
-  iosDevices: number;
-  androidDevices: number;
-  quietDevices: number;
-  deliverableDevices: number;
+  /** Fewer than five people have a phone here: nothing can be sent, and nothing else is said. */
+  tooFew: boolean;
+  targetedProfiles: number | null;
+  targetedDevices: number | null;
+  iosDevices: number | null;
+  androidDevices: number | null;
+  /** People: asleep, at an hour nobody knows, or let alone for now. Never which. */
+  notSentNow: number | null;
+  deliverableDevices: number | null;
 }
 
-function summarizeTargets(
+/** How many phones, by kind: both kinds or neither, since one is the rest of the other. */
+interface Phones { people: number; devices: number; ios: number; android: number; iosPeople: number; androidPeople: number }
+function shownPhones(n: Phones): { devices: number | null; ios: number | null; android: number | null } {
+  const devices = tooFew(n.people) ? null : n.devices;
+  return devices === null || tooFew(n.iosPeople) || tooFew(n.androidPeople)
+    ? { devices, ios: null, android: null }
+    : { devices, ios: n.ios, android: n.android };
+}
+function phonesOf(devices: ReadonlyArray<Pick<ActiveTargetDevice, 'profileId' | 'platform'>>): Phones {
+  const ios = devices.filter((d) => d.platform === 'ios'), android = devices.filter((d) => d.platform !== 'ios');
+  const people = (some: typeof devices) => new Set(some.map((d) => d.profileId)).size;
+  return { people: people(devices), devices: devices.length, ios: ios.length, android: android.length, iosPeople: people(ios), androidPeople: people(android) };
+}
+
+const ASKED_AT_ONCE = 8;
+/** Danger, or a calm day. When it cannot be read they are let alone. */
+const isLetAlone = async (db: WakaDb, profileId: string, now: Date): Promise<boolean> =>
+  (await homeIsStill(db, profileId, now).catch(() => true)) || newestIsHard(db, profileId, now).catch(() => true);
+
+async function readAudience(
+  db: WakaDb,
   devices: readonly ActiveTargetDevice[],
-  respectQuietHours: boolean,
   now: Date,
-): {
-  preview: AdminPushAudiencePreview;
-  deliverable: ActiveTargetDevice[];
-} {
-  const profilesSet = new Set<string>();
-  let iosDevices = 0;
-  let androidDevices = 0;
-  let quietDevices = 0;
-  const deliverable: ActiveTargetDevice[] = [];
+): Promise<{ preview: AdminPushAudiencePreview; phones: Phones; deliverable: ActiveTargetDevice[] }> {
+  const phones = phonesOf(devices);
+  const awake = devices.filter((d) => !isDeviceInQuietHours(d.nightFrom, now));
+  const waiting = [...new Set(awake.map((d) => d.profileId))], told = new Set<string>();
+  await Promise.all(Array.from({ length: Math.min(ASKED_AT_ONCE, waiting.length) }, async () => {
+    for (let id = waiting.pop(); id; id = waiting.pop()) if (!(await isLetAlone(db, id, now))) told.add(id);
+  }));
 
-  for (const device of devices) {
-    profilesSet.add(device.profileId);
-    if (device.platform === 'ios') iosDevices += 1;
-    else androidDevices += 1;
-    if (respectQuietHours && isDeviceInQuietHours(device.nightFrom, now)) {
-      quietDevices += 1;
-    } else {
-      deliverable.push(device);
-    }
-  }
-
+  const notSent = phones.people - told.size;
+  const together = new Map<string, Set<string>>();
+  for (const d of devices) together.set(d.among, (together.get(d.among) ?? new Set()).add(d.profileId));
+  /* A program asked for alone and again beside a small one: the difference is the small one's. */
+  const apart = [...together.values()].some((some) => tooFew(some.size));
+  const notSentNow = apart || notSent < OUTCOMES_FLOOR ? null : heldBack(notSent, phones.people);
+  const deliverable = devices.filter((d) => told.has(d.profileId) && awake.includes(d));
+  const few = phones.people < OUTCOMES_FLOOR, shown = shownPhones(phones);
   return {
-    preview: {
-      targetedProfiles: profilesSet.size,
-      targetedDevices: devices.length,
-      iosDevices,
-      androidDevices,
-      quietDevices,
-      deliverableDevices: deliverable.length,
-    },
+    phones,
     deliverable,
+    preview: {
+      tooFew: few,
+      targetedProfiles: tooFew(phones.people) ? null : phones.people,
+      targetedDevices: shown.devices,
+      iosDevices: shown.ios,
+      androidDevices: shown.android,
+      notSentNow,
+      deliverableDevices: notSentNow === null ? null : deliverable.length,
+    },
   };
 }
 
@@ -356,10 +401,11 @@ export interface AdminPushCohortSummary {
   id: string;
   name: string;
   timezone: string;
-  people: number;
-  reachablePeople: number;
-  iosDevices: number;
-  androidDevices: number;
+  people: number | null;
+  reachablePeople: number | null;
+  totalDevices: number | null;
+  iosDevices: number | null;
+  androidDevices: number | null;
   talks: Array<{
     id: string;
     title: string;
@@ -380,12 +426,15 @@ export interface AdminPushSendRecord {
   title: string;
   body: string;
   deepLinkPath: string;
-  targetedProfiles: number;
-  targetedDevices: number;
-  deliveredDevices: number;
-  failedDevices: number;
-  prunedDevices: number;
-  skippedQuiet: number;
+  /** "unfinished": it was begun, and how far it went is not known (still going, or broken off). It is never begun again. "none": no phone took it. */
+  state: 'sent' | 'none' | 'unfinished';
+  targetedProfiles: number | null;
+  targetedDevices: number | null;
+  deliveredDevices: number | null;
+  failedDevices: number | null;
+  prunedDevices: number | null;
+  /** People, as in the preview. */
+  notSentNow: number | null;
   createdAt: string;
 }
 
@@ -393,10 +442,10 @@ export interface AdminPushOverview {
   delivery: PushDeliveryStatus;
   cohortsOn: boolean;
   totals: {
-    totalDevices: number;
-    iosDevices: number;
-    androidDevices: number;
-    reachablePeople: number;
+    totalDevices: number | null;
+    iosDevices: number | null;
+    androidDevices: number | null;
+    reachablePeople: number | null;
   };
   myDevices: {
     total: number;
@@ -405,6 +454,26 @@ export interface AdminPushOverview {
   };
   cohorts: AdminPushCohortSummary[];
   recent: AdminPushSendRecord[];
+}
+
+/**
+ * WHAT IS SAID OF ONE SEND. Its row is written before it goes, with the people and no phones:
+ * a row with people and no phones is one that was begun and not finished. `skipped_quiet` holds
+ * people since 2026-12-31, and only where the number may be shown: a small one is not kept.
+ */
+function countsOf(row: typeof adminPushSends.$inferSelect): Pick<AdminPushSendRecord, 'state' | 'targetedProfiles' | 'targetedDevices' | 'deliveredDevices' | 'failedDevices' | 'prunedDevices' | 'notSentNow'> {
+  const targetedProfiles = heldBack(row.targetedProfiles);
+  if (row.targetedDevices === 0) return { state: 'unfinished', targetedProfiles, targetedDevices: null, deliveredDevices: null, failedDevices: null, prunedDevices: null, notSentNow: null };
+  const notSentNow = row.skippedQuiet < OUTCOMES_FLOOR ? null : row.skippedQuiet;
+  return {
+    state: row.deliveredDevices === 0 ? 'none' : 'sent',
+    targetedProfiles,
+    targetedDevices: targetedProfiles === null ? null : heldBack(row.targetedDevices),
+    deliveredDevices: notSentNow === null ? null : heldBack(row.deliveredDevices),
+    failedDevices: heldBack(row.failedDevices),
+    prunedDevices: heldBack(row.prunedDevices),
+    notSentNow,
+  };
 }
 
 async function hydrateSendRecords(
@@ -441,12 +510,7 @@ async function hydrateSendRecords(
     title: row.title,
     body: row.body,
     deepLinkPath: row.deepLinkPath,
-    targetedProfiles: row.targetedProfiles,
-    targetedDevices: row.targetedDevices,
-    deliveredDevices: row.deliveredDevices,
-    failedDevices: row.failedDevices,
-    prunedDevices: row.prunedDevices,
-    skippedQuiet: row.skippedQuiet,
+    ...countsOf(row),
     createdAt: row.createdAt.toISOString(),
   }));
 }
@@ -462,10 +526,12 @@ export async function readAdminPushOverview(
   const [totalsResult, ownDevices, recentRows] = await Promise.all([
     db.execute(sql`
       SELECT
-        count(*)::int AS "totalDevices",
-        count(*) FILTER (WHERE pd.platform = 'ios')::int AS "iosDevices",
-        count(*) FILTER (WHERE pd.platform = 'android')::int AS "androidDevices",
-        count(DISTINCT pd.profile_id)::int AS "reachablePeople"
+        count(DISTINCT pd.profile_id)::int AS people,
+        count(*)::int AS devices,
+        count(*) FILTER (WHERE pd.platform = 'ios')::int AS ios,
+        count(*) FILTER (WHERE pd.platform = 'android')::int AS android,
+        count(DISTINCT pd.profile_id) FILTER (WHERE pd.platform = 'ios')::int AS "iosPeople",
+        count(DISTINCT pd.profile_id) FILTER (WHERE pd.platform = 'android')::int AS "androidPeople"
       FROM push_devices pd
       JOIN sessions s ON s.id = pd.session_id AND s.expires_at > now()
       JOIN profiles p ON p.id = pd.profile_id AND p.type = 'human'
@@ -478,17 +544,8 @@ export async function readAdminPushOverview(
       .limit(MAX_RECENT_SENDS),
   ]);
 
-  const totalsRow = rowsOf<{
-    totalDevices: number;
-    iosDevices: number;
-    androidDevices: number;
-    reachablePeople: number;
-  }>(totalsResult)[0] ?? {
-    totalDevices: 0,
-    iosDevices: 0,
-    androidDevices: 0,
-    reachablePeople: 0,
-  };
+  const nobody: Phones = { people: 0, devices: 0, ios: 0, android: 0, iosPeople: 0, androidPeople: 0 };
+  const everybody = rowsOf<Phones>(totalsResult)[0] ?? nobody, totals = shownPhones(everybody);
 
   let cohorts: AdminPushCohortSummary[] = [];
   if (cohortsOn) {
@@ -517,9 +574,12 @@ export async function readAdminPushOverview(
         `),
         db.execute(sql`
           SELECT gm.group_id AS "groupId",
-            count(DISTINCT pd.profile_id)::int AS "reachablePeople",
-            count(DISTINCT pd.installation_id) FILTER (WHERE pd.platform = 'ios')::int AS "iosDevices",
-            count(DISTINCT pd.installation_id) FILTER (WHERE pd.platform = 'android')::int AS "androidDevices"
+            count(DISTINCT pd.profile_id)::int AS people,
+            count(*)::int AS devices,
+            count(*) FILTER (WHERE pd.platform = 'ios')::int AS ios,
+            count(*) FILTER (WHERE pd.platform = 'android')::int AS android,
+            count(DISTINCT pd.profile_id) FILTER (WHERE pd.platform = 'ios')::int AS "iosPeople",
+            count(DISTINCT pd.profile_id) FILTER (WHERE pd.platform = 'android')::int AS "androidPeople"
           FROM group_members gm
           JOIN push_devices pd ON pd.profile_id = gm.profile_id
           JOIN sessions s ON s.id = pd.session_id AND s.expires_at > now()
@@ -545,9 +605,7 @@ export async function readAdminPushOverview(
         rowsOf<{ groupId: string; people: number }>(memberCountRows).map((r) => [r.groupId, Number(r.people)]),
       );
       const reachMap = new Map(
-        rowsOf<{ groupId: string; reachablePeople: number; iosDevices: number; androidDevices: number }>(
-          reachRows,
-        ).map((r) => [r.groupId, r]),
+        rowsOf<Phones & { groupId: string }>(reachRows).map((r) => [r.groupId, r]),
       );
       const talksByGroup = new Map<string, AdminPushCohortSummary['talks']>();
       for (const talk of talkRows) {
@@ -563,15 +621,16 @@ export async function readAdminPushOverview(
       }
 
       cohorts = cohortRows.map((c) => {
-        const reach = reachMap.get(c.id);
+        const reach = reachMap.get(c.id) ?? nobody, phones = shownPhones(reach);
         return {
           id: c.id,
           name: c.name,
           timezone: c.timezone ?? 'UTC',
-          people: peopleMap.get(c.id) ?? 0,
-          reachablePeople: Number(reach?.reachablePeople ?? 0),
-          iosDevices: Number(reach?.iosDevices ?? 0),
-          androidDevices: Number(reach?.androidDevices ?? 0),
+          people: heldBack(peopleMap.get(c.id) ?? 0),
+          reachablePeople: heldBack(reach.people),
+          totalDevices: phones.devices,
+          iosDevices: phones.ios,
+          androidDevices: phones.android,
           talks: talksByGroup.get(c.id) ?? [],
         };
       });
@@ -584,10 +643,10 @@ export async function readAdminPushOverview(
     delivery: sender.status(),
     cohortsOn,
     totals: {
-      totalDevices: Number(totalsRow.totalDevices ?? 0),
-      iosDevices: Number(totalsRow.iosDevices ?? 0),
-      androidDevices: Number(totalsRow.androidDevices ?? 0),
-      reachablePeople: Number(totalsRow.reachablePeople ?? 0),
+      totalDevices: totals.devices,
+      iosDevices: totals.ios,
+      androidDevices: totals.android,
+      reachablePeople: heldBack(everybody.people),
     },
     myDevices: {
       total: ownDevices.length,
@@ -611,14 +670,7 @@ export async function previewAdminPushAudience(
   if (input.audience === 'cohorts') {
     if (!cohortsOn) throw new AdminPushError('cohorts_off', 'Programs are turned off right now.');
     if (!uniqueGroupIds.length) {
-      return {
-        targetedProfiles: 0,
-        targetedDevices: 0,
-        iosDevices: 0,
-        androidDevices: 0,
-        quietDevices: 0,
-        deliverableDevices: 0,
-      };
+      return (await readAudience(db, [], now)).preview;
     }
     const found = await db
       .select({ id: groups.id })
@@ -630,7 +682,7 @@ export async function previewAdminPushAudience(
   }
 
   const devices = await loadTargetDevices(db, input.audience, uniqueGroupIds);
-  return summarizeTargets(devices, input.respectQuietHours ?? true, now).preview;
+  return (await readAudience(db, devices, now)).preview;
 }
 
 export async function sendAdminPush(
@@ -690,23 +742,19 @@ export async function sendAdminPush(
   }
 
   const deepLinkPath = input.deepLinkPath ?? '/';
-  const respectQuietHours = input.respectQuietHours ?? true;
   const targets = await loadTargetDevices(db, input.audience, uniqueGroupIds);
-  const { preview, deliverable } = summarizeTargets(targets, respectQuietHours, now);
-
-  if (preview.targetedDevices === 0) {
+  if (!targets.length) {
     throw new AdminPushError('no_devices', 'No phones are registered for this audience yet.');
   }
+  const { preview, phones, deliverable } = await readAudience(db, targets, now);
+  if (preview.tooFew) {
+    throw new AdminPushError('too_few_people', 'Fewer than five people can be reached here, so nothing was sent.');
+  }
 
+  /* By all of them, not by who is told now: an answer that changed with that would say something of them. */
   const deliveryStatus = sender.status();
-  const unconfigured: PushPlatform[] = [];
-  if (deliverable.some((d) => d.platform === 'ios') && !deliveryStatus.ios.configured) {
-    unconfigured.push('ios');
-  }
-  if (deliverable.some((d) => d.platform === 'android') && !deliveryStatus.android.configured) {
-    unconfigured.push('android');
-  }
-  if (unconfigured.length && deliverable.every((d) => unconfigured.includes(d.platform))) {
+  const unconfigured = (['ios', 'android'] as const).filter((one) => targets.some((d) => d.platform === one) && !deliveryStatus[one].configured);
+  if (targets.every((d) => (unconfigured as PushPlatform[]).includes(d.platform))) {
     throw new AdminPushError(
       'platform_unconfigured',
       `Push delivery credentials are not configured for ${unconfigured.join(', ')}.`,
@@ -714,37 +762,9 @@ export async function sendAdminPush(
     );
   }
 
-  const messages: PushMessage[] = deliverable.map((device) => ({
-    platform: device.platform,
-    token: device.token,
-    title: input.title,
-    body: input.body,
-    path: deepLinkPath,
-  }));
-
-  const results = messages.length ? await sender.sendBatch(messages) : [];
-  const tokenToInstallation = new Map(deliverable.map((d) => [d.token, d.installationId]));
-  const deadInstallations: string[] = [];
-  let deliveredDevices = 0;
-  let failedDevices = 0;
-
-  for (const outcome of results) {
-    if (outcome.outcome === 'sent') {
-      deliveredDevices += 1;
-    } else if (outcome.outcome === 'dead') {
-      const installationId = tokenToInstallation.get(outcome.token);
-      if (installationId) deadInstallations.push(installationId);
-      failedDevices += 1;
-    } else {
-      failedDevices += 1;
-    }
-  }
-
-  if (deadInstallations.length) {
-    await db.delete(pushDevices).where(inArray(pushDevices.installationId, deadInstallations));
-  }
-
-  const [inserted] = await db
+  /* BEFORE IT GOES. Whoever writes the row sends; the same request again, at the same moment or
+     after a crash, finds it here. Nobody can know then who was told, so nobody is told twice. */
+  const [begun] = await db
     .insert(adminPushSends)
     .values({
       requestId: input.requestId,
@@ -755,34 +775,53 @@ export async function sendAdminPush(
       title: input.title,
       body: input.body,
       deepLinkPath,
-      targetedProfiles: preview.targetedProfiles,
-      targetedDevices: preview.targetedDevices,
-      deliveredDevices,
-      failedDevices,
-      prunedDevices: deadInstallations.length,
-      skippedQuiet: preview.quietDevices,
+      targetedProfiles: phones.people,
     })
     .onConflictDoNothing({ target: adminPushSends.requestId })
     .returning();
+  if (!begun) {
+    const [first] = await db.select().from(adminPushSends).where(eq(adminPushSends.requestId, input.requestId)).limit(1);
+    const [hydrated] = await hydrateSendRecords(db, [first!]);
+    return { duplicate: true, send: hydrated! };
+  }
 
-  const finalRow =
-    inserted ??
-    (
-      await db
-        .select()
-        .from(adminPushSends)
-        .where(eq(adminPushSends.requestId, input.requestId))
-        .limit(1)
-    )[0]!;
+  const messages: PushMessage[] = deliverable.map((device) => ({
+    platform: device.platform,
+    token: device.token,
+    title: input.title,
+    body: input.body,
+    path: deepLinkPath,
+    until: nightBegins(device.nightFrom!, now),
+  }));
+  const results = messages.length ? await sender.sendBatch(messages) : [];
+  const dead = results.filter((one) => one.outcome === 'dead').map((one) => one.token);
+  const deliveredDevices = results.filter((one) => one.outcome === 'sent').length;
+  const [finished] = await db
+    .update(adminPushSends)
+    .set({
+      targetedDevices: phones.devices,
+      deliveredDevices,
+      failedDevices: results.length - deliveredDevices,
+      prunedDevices: dead.length,
+      skippedQuiet: preview.notSentNow ?? 0,
+    })
+    .where(eq(adminPushSends.id, begun.id))
+    .returning();
+  await forgetDead(db, dead);
 
-  const [hydrated] = await hydrateSendRecords(db, [finalRow]);
-  return { duplicate: !inserted, send: hydrated! };
+  const [hydrated] = await hydrateSendRecords(db, [finished ?? begun]);
+  return { duplicate: false, send: hydrated! };
+}
+
+/** By the address itself: a phone that has got a new one since keeps it. */
+async function forgetDead(db: WakaDb, tokens: string[]): Promise<void> {
+  if (tokens.length) await db.delete(pushDevices).where(inArray(pushDevices.token, tokens));
 }
 
 export async function sendAdminSelfTestPush(
   db: WakaDb,
   input: z.infer<typeof adminPushSelfTestSchema> & { profileId: string; locale: 'en-US' | 'ko-KR' },
-  deps: { sender?: PushSender } = {},
+  deps: { sender?: PushSender; now?: Date } = {},
 ): Promise<{
   targetedDevices: number;
   deliveredDevices: number;
@@ -823,31 +862,18 @@ export async function sendAdminSelfTestPush(
       title: input.title ?? defaultTitle,
       body: input.body ?? defaultBody,
       path: input.deepLinkPath ?? '/',
+      until: new Date((deps.now ?? new Date()).getTime() + TRY_LASTS_MS),
     })),
   );
 
-  const tokenToInstallation = new Map(ownDevices.map((d) => [d.token, d.installationId]));
-  const deadInstallations: string[] = [];
-  let deliveredDevices = 0;
-  let failedDevices = 0;
-  for (const one of results) {
-    if (one.outcome === 'sent') deliveredDevices += 1;
-    else if (one.outcome === 'dead') {
-      const id = tokenToInstallation.get(one.token);
-      if (id) deadInstallations.push(id);
-      failedDevices += 1;
-    } else {
-      failedDevices += 1;
-    }
-  }
-  if (deadInstallations.length) {
-    await db.delete(pushDevices).where(inArray(pushDevices.installationId, deadInstallations));
-  }
+  const dead = results.filter((one) => one.outcome === 'dead').map((one) => one.token);
+  const deliveredDevices = results.filter((one) => one.outcome === 'sent').length;
+  await forgetDead(db, dead);
 
   return {
     targetedDevices: ownDevices.length,
     deliveredDevices,
-    failedDevices,
-    prunedDevices: deadInstallations.length,
+    failedDevices: results.length - deliveredDevices,
+    prunedDevices: dead.length,
   };
 }

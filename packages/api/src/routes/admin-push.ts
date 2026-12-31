@@ -57,7 +57,7 @@ function errorResponse(c: Context, error: unknown): Response {
     if (error.code === 'cohorts_required' || error.code === 'invalid_cohorts' || error.code === 'invalid_moment') {
       return c.json({ error: error.message, code: error.code }, 400);
     }
-    if (error.code === 'no_devices') {
+    if (error.code === 'no_devices' || error.code === 'too_few_people') {
       return c.json({ error: error.message, code: error.code }, 409);
     }
     if (error.code === 'platform_unconfigured') {
@@ -148,7 +148,7 @@ export function createAdminPushRoutes(deps: AdminPushRouteDependencies = {}): Ho
           profileId: session.profile.id,
           locale: session.profile.preferredLocale === 'ko-KR' ? 'ko-KR' : 'en-US',
         },
-        { sender: deps.sender },
+        { sender: deps.sender, now: clock() },
       );
       return c.json(result);
     } catch (error) {

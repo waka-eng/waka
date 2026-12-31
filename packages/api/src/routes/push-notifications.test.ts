@@ -4,7 +4,8 @@
  * WHAT THIS MOCKS, AND WHY (gate G6): the auth middleware (hand-crafted session),
  * the database handle (in-memory query stub for route-contract verification), and
  * the push transport (`PushSender` fake). Every Zod validator, quiet-hours calculation,
- * deep-link allowlist, middleware gate, and dead-token pruning path is real code.
+ * deep-link allowlist and middleware gate is real code. Who is told, what is counted and what is
+ * forgotten is held over the real database in `lib/push-hold-back.db.test.ts`.
  */
 import type { MiddlewareHandler } from 'hono';
 import { describe, expect, it, vi } from 'vitest';
@@ -24,7 +25,6 @@ const SESSION_ID = '22222222-2222-4222-8222-222222222222';
 const GROUP_ID = '33333333-3333-4333-8333-333333333333';
 const MOMENT_ID = '44444444-4444-4444-8444-444444444444';
 const INSTALL_ID = '55555555-5555-4555-8555-555555555555';
-const INSTALL_ID_2 = '66666666-6666-4666-8666-666666666666';
 const REQUEST_ID = '77777777-7777-4777-8777-777777777777';
 
 function makeSession(overrides: Partial<AuthenticatedSession> = {}): AuthenticatedSession {
@@ -85,8 +85,8 @@ describe('deep-link allowlist & quiet hours', () => {
     // San Francisco (UTC-8): 22:00 PST = 06:00 UTC (minute 360). Quiet window is 06:00..16:59 UTC.
     expect(isDeviceInQuietHours(360, new Date('2027-01-05T06:30:00Z'))).toBe(true);
     expect(isDeviceInQuietHours(360, new Date('2027-01-05T17:00:00Z'))).toBe(false);
-    // Null nightFrom: never silenced.
-    expect(isDeviceInQuietHours(null, new Date('2027-01-05T15:00:00Z'))).toBe(false);
+    // An hour nobody knows, or that is none: night.
+    for (const unknown of [null, -1, 1440, 7.5]) expect(isDeviceInQuietHours(unknown, new Date('2027-01-05T03:00:00Z'))).toBe(true);
   });
 });
 
@@ -210,112 +210,27 @@ describe('/api/admin/push routes', () => {
     expect(getDb).not.toHaveBeenCalled();
   });
 
-  it('sends push, prunes dead tokens, skips quiet devices, and records audit row', async () => {
-    const deletedWhere = vi.fn().mockResolvedValue(undefined);
-    let insertedValues: Record<string, unknown> | null = null;
-    let selectCall = 0;
-
-    const fakeDb = {
-      select: () => ({
-        from: () => ({
-          where: () => {
-            selectCall += 1;
-            // 1: idempotency check (adminPushSends) -> none
-            if (selectCall === 1) return { limit: () => Promise.resolve([]) };
-            // 2: cohort verification (groups) -> found
-            if (selectCall === 2) return Promise.resolve([{ id: GROUP_ID }]);
-            // 3: hydrateSendRecords -> group names
-            return Promise.resolve([{ id: GROUP_ID, name: 'SNUTI 2027' }]);
-          },
-        }),
-      }),
-      execute: vi.fn().mockResolvedValue([
-        // Active awake iOS device -> delivered
-        { installationId: INSTALL_ID, profileId: PROFILE_ID, platform: 'ios', token: 'ios-ok-token-1234', nightFrom: 360 },
-        // Active awake Android device -> dead token (should be pruned!)
-        { installationId: INSTALL_ID_2, profileId: '88888888-8888-4888-8888-888888888888', platform: 'android', token: 'fcm-dead-token-1234', nightFrom: 360 },
-        // Quiet-hours iOS device (Seoul 23:00 KST at 14:00 UTC) -> skipped!
-        { installationId: '99999999-9999-4999-8999-999999999999', profileId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', platform: 'ios', token: 'ios-quiet-token-1234', nightFrom: 780 },
-      ]),
-      delete: () => ({ where: deletedWhere }),
-      insert: () => ({
-        values: (vals: Record<string, unknown>) => {
-          insertedValues = vals;
-          return {
-            onConflictDoNothing: () => ({
-              returning: () =>
-                Promise.resolve([
-                  {
-                    id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
-                    ...vals,
-                    createdAt: new Date('2027-01-05T14:00:00Z'),
-                  },
-                ]),
-            }),
-          };
-        },
-      }),
-    };
-
-    const sender: PushSender = {
-      status: () => ({
-        ios: { configured: true, sandbox: false, bundleId: 'im.waka.app' },
-        android: { configured: true },
-      }),
-      sendBatch: vi.fn<PushSender['sendBatch']>(async (messages) =>
-        messages.map((m) => ({
-          token: m.token,
-          platform: m.platform,
-          outcome: m.token.includes('dead') ? ('dead' as const) : ('sent' as const),
-        })),
-      ),
-    };
-
+  it('has no way to turn the night off', async () => {
+    const getDb = vi.fn(() => {
+      throw new Error('DB should not be touched');
+    });
     const app = createAdminPushRoutes({
-      getDatabase: (() => fakeDb) as never,
+      getDatabase: getDb as never,
       authMiddleware: authWith(makeSession()),
       hubAvailable: () => true,
       cohortsOn: () => true,
       adminAuthorization: async (_c, next) => {
         await next();
       },
-      sender,
-      // 14:00 UTC -> 06:00 PST (quiet for nightFrom=360? Wait: 360 is 06:00 UTC, 14:00 UTC is 8h after 06:00 = quiet!)
-      // Use 18:00 UTC -> 10:00 PST (awake for nightFrom=360) and 03:00 KST (quiet for nightFrom=780)!
-      now: () => new Date('2027-01-05T18:00:00Z'),
     });
-
-    const res = await app.request('/send', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        requestId: REQUEST_ID,
-        audience: 'cohorts',
-        groupIds: [GROUP_ID],
-        title: 'Google visit',
-        body: 'Heading in at 10 AM.',
-        deepLinkPath: `/together/c/${GROUP_ID}`,
-        respectQuietHours: true,
-      }),
-    });
-
-    expect(res.status).toBe(201);
-    const json = (await res.json()) as { duplicate: boolean; send: Record<string, unknown> };
-    expect(json.duplicate).toBe(false);
-    expect(sender.sendBatch).toHaveBeenCalledTimes(1);
-    // Quiet device was skipped, so only 2 messages were dispatched.
-    expect((sender.sendBatch as ReturnType<typeof vi.fn>).mock.calls[0]![0]).toHaveLength(2);
-    // Dead Android token was pruned.
-    expect(deletedWhere).toHaveBeenCalledTimes(1);
-    expect(insertedValues).toMatchObject({
-      targetedProfiles: 3,
-      targetedDevices: 3,
-      deliveredDevices: 1,
-      failedDevices: 1,
-      prunedDevices: 1,
-      skippedQuiet: 1,
-    });
-    expect(json.send.cohortNames).toEqual(['SNUTI 2027']);
+    for (const [where, body] of [
+      ['/preview', { audience: 'all', respectQuietHours: false }],
+      ['/send', { requestId: REQUEST_ID, audience: 'all', title: 'Hello', body: 'Tap here', respectQuietHours: false }],
+    ] as const) {
+      const res = await app.request(where, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      expect(res.status, where).toBe(400);
+    }
+    expect(getDb).not.toHaveBeenCalled();
   });
 
   it('returns 503 without inserting an audit row when delivery credentials are unconfigured', async () => {
@@ -331,9 +246,9 @@ describe('/api/admin/push routes', () => {
           },
         }),
       }),
-      execute: vi.fn().mockResolvedValue([
-        { installationId: INSTALL_ID, profileId: PROFILE_ID, platform: 'ios', token: 'ios-ok-token-1234', nightFrom: null },
-      ]),
+      execute: vi.fn().mockResolvedValue(
+        ['a', 'b', 'c', 'd', 'e'].map((one) => ({ installationId: one, profileId: one, platform: 'ios', token: `ios-ok-token-${one}`, nightFrom: null, among: GROUP_ID })),
+      ),
       insert: insertSpy,
     };
 

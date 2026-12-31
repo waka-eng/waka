@@ -7,9 +7,12 @@
  *   Secrets `ApnsKeyP8` and `FcmServiceAccountJson`).
  * - Neither raw device tokens, notification contents, nor private keys are ever
  *   written to logs (`log-content-gate.test.ts`).
- * - Provider responses indicating an expired/uninstalled token (`410 Unregistered`,
- *   `BadDeviceToken`, `DeviceTokenNotForTopic`, FCM `UNREGISTERED`) return
- *   `"dead"` so the caller prunes stale rows from `push_devices`.
+ * - ONLY "UNREGISTERED" IS A PHONE'S END (`"dead"`: the caller deletes its row). A key,
+ *   topic, project or sandbox setting of ours that is wrong is answered with
+ *   `BadDeviceToken`, `DeviceTokenNotForTopic` or `SENDER_ID_MISMATCH` for every phone
+ *   there is, and one such send would have forgotten all of them.
+ * - Every notice says until when it is worth telling: a phone that was off gets it by
+ *   then or not at all.
  */
 import crypto from 'node:crypto';
 import http2 from 'node:http2';
@@ -23,6 +26,8 @@ export interface PushMessage {
   body: string;
   /** Validated internal app path opened on tap (e.g. `/together/c/...`). */
   path: string;
+  /** Not a minute later: where the phone is, the night begins. */
+  until: Date;
   /** Android notification channel ID (matches `AndroidManifest.xml` & `native.ts`). */
   channelId?: string;
 }
@@ -74,12 +79,6 @@ const APNS_JWT_TTL_MS = 45 * 60 * 1000; // Apple allows 60m; refresh at 45m.
 const APNS_REQUEST_TIMEOUT_MS = 10_000;
 const FCM_REQUEST_TIMEOUT_MS = 10_000;
 const BATCH_CONCURRENCY = 16;
-
-const APNS_DEAD_REASONS = new Set([
-  'BadDeviceToken',
-  'Unregistered',
-  'DeviceTokenNotForTopic',
-]);
 
 const APNS_ID_RE = /^[A-Z0-9]{10}$/;
 const BUNDLE_ID_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}[A-Za-z0-9])?){1,8}$/;
@@ -229,9 +228,7 @@ export function classifyApnsResponse(status: number, responseBody: string): { ou
   } catch {
     // Non-JSON error body
   }
-  if (status === 410 || (reason !== undefined && APNS_DEAD_REASONS.has(reason))) {
-    return { outcome: 'dead', reason: reason ?? `http_${status}` };
-  }
+  if (reason === 'Unregistered') return { outcome: 'dead', reason };
   return { outcome: 'failed', reason: reason ?? `http_${status}` };
 }
 
@@ -239,17 +236,14 @@ export function classifyFcmResponse(status: number, responseBody: string): { out
   if (status >= 200 && status < 300) return { outcome: 'sent' };
   let errorCode: string | undefined;
   let errorStatus: string | undefined;
-  let errorMessage = '';
   try {
     const parsed = JSON.parse(responseBody) as {
       error?: {
         status?: unknown;
-        message?: unknown;
         details?: Array<{ errorCode?: unknown }>;
       };
     };
     if (typeof parsed?.error?.status === 'string') errorStatus = parsed.error.status;
-    if (typeof parsed?.error?.message === 'string') errorMessage = parsed.error.message;
     for (const detail of parsed?.error?.details ?? []) {
       if (typeof detail?.errorCode === 'string') {
         errorCode = detail.errorCode;
@@ -259,14 +253,7 @@ export function classifyFcmResponse(status: number, responseBody: string): { out
   } catch {
     // Non-JSON error body
   }
-  if (
-    status === 404 ||
-    errorCode === 'UNREGISTERED' ||
-    errorCode === 'SENDER_ID_MISMATCH' ||
-    (errorStatus === 'INVALID_ARGUMENT' && /registration token/i.test(errorMessage))
-  ) {
-    return { outcome: 'dead', reason: errorCode ?? errorStatus ?? `http_${status}` };
-  }
+  if (errorCode === 'UNREGISTERED') return { outcome: 'dead', reason: errorCode };
   return { outcome: 'failed', reason: errorCode ?? errorStatus ?? `http_${status}` };
 }
 
@@ -283,7 +270,7 @@ export function buildApnsPayload(message: PushMessage): string {
   });
 }
 
-export function buildFcmPayload(message: PushMessage): string {
+export function buildFcmPayload(message: PushMessage, now = Date.now()): string {
   return JSON.stringify({
     message: {
       token: message.token,
@@ -296,6 +283,7 @@ export function buildFcmPayload(message: PushMessage): string {
       },
       android: {
         priority: 'high',
+        ttl: `${Math.max(0, Math.floor((message.until.getTime() - now) / 1000))}s`,
         notification: {
           channel_id: message.channelId ?? DEFAULT_ANDROID_CHANNEL,
           sound: 'default',
@@ -304,6 +292,18 @@ export function buildFcmPayload(message: PushMessage): string {
     },
   });
 }
+
+export const apnsHeaders = (config: ApnsConfig, jwt: string, message: PushMessage) => ({
+  ':method': 'POST',
+  ':path': `/3/device/${encodeURIComponent(message.token)}`,
+  authorization: `bearer ${jwt}`,
+  'apns-topic': config.bundleId,
+  'apns-push-type': 'alert',
+  'apns-priority': '10',
+  'apns-expiration': String(Math.floor(message.until.getTime() / 1000)),
+  'content-type': 'application/json',
+});
+const tooLate = (message: PushMessage, now = Date.now()) => message.until.getTime() <= now;
 
 async function runBounded<T, R>(
   items: readonly T[],
@@ -342,17 +342,14 @@ function sendOneApnsRequest(
       return;
     }
 
+    if (tooLate(message)) {
+      finish('failed', 'too_late');
+      return;
+    }
+
     let status = 0;
     const chunks: Buffer[] = [];
-    const req = client.request({
-      ':method': 'POST',
-      ':path': `/3/device/${encodeURIComponent(message.token)}`,
-      authorization: `bearer ${jwt}`,
-      'apns-topic': config.bundleId,
-      'apns-push-type': 'alert',
-      'apns-priority': '10',
-      'content-type': 'application/json',
-    });
+    const req = client.request(apnsHeaders(config, jwt, message));
 
     req.setTimeout(timeoutMs, () => {
       req.close(http2.constants.NGHTTP2_CANCEL);
@@ -475,6 +472,9 @@ export function createLivePushSender(deps: LivePushSenderDeps = {}): PushSender 
     }
     const endpoint = `https://fcm.googleapis.com/v1/projects/${encodeURIComponent(config.projectId)}/messages:send`;
     return runBounded(messages, BATCH_CONCURRENCY, async (message) => {
+      if (tooLate(message, now())) {
+        return { token: message.token, platform: 'android' as const, outcome: 'failed' as const, reason: 'too_late' };
+      }
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), FCM_REQUEST_TIMEOUT_MS);
       try {
@@ -484,7 +484,7 @@ export function createLivePushSender(deps: LivePushSenderDeps = {}): PushSender 
             Authorization: `Bearer ${accessToken}`,
             'Content-Type': 'application/json',
           },
-          body: buildFcmPayload(message),
+          body: buildFcmPayload(message, now()),
           signal: controller.signal,
         });
         const body = await response.text();

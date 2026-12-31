@@ -12113,25 +12113,6 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   min-height: 84px;
   line-height: 1.5;
 }
-.waka-adm-push-quiet-row {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--sp-10);
-  padding: var(--sp-10) var(--sp-12);
-  border-radius: var(--sp-12);
-  border: 1px solid var(--adm-border);
-  background: var(--adm-card-elev);
-  font-size: var(--t-ui);
-  color: var(--adm-ink);
-  cursor: pointer;
-}
-.waka-adm-push-quiet-row > input[type="checkbox"] {
-  flex: none;
-  width: var(--sp-18);
-  height: var(--sp-18);
-  margin-top: var(--sp-2);
-  accent-color: var(--adm-blue);
-}
 .waka-adm-push-confirm {
   display: grid;
   gap: var(--sp-10);
@@ -12140,10 +12121,6 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   border: 1px solid color-mix(in srgb, var(--adm-blue) 42%, transparent);
   background: color-mix(in srgb, var(--adm-blue) 10%, var(--adm-card-elev));
   scroll-margin-top: var(--sp-24);
-}
-.waka-adm-push-quiet-row:has(input:focus-visible) {
-  outline: 2px solid var(--adm-blue);
-  outline-offset: 2px;
 }
 .waka-adm-push-test-ok {
   margin: 0;
@@ -12257,8 +12234,7 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
 }
 .waka-adm-btn,
 .waka-adm-chip,
-.waka-adm-send-cohort,
-.waka-adm-push-quiet-row {
+.waka-adm-send-cohort {
   touch-action: manipulation;
 }
 @media (prefers-reduced-motion: reduce) {

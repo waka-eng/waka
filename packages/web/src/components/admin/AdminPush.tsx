@@ -5,7 +5,7 @@
  * 1. Choose audience (1+ programs with live reachable phone breakdown, or all
  *    registered mobile users) + optional linked schedule talk/visit context.
  * 2. Write the notification (contextual quick templates, title/body with live
- *    character counters, tap destination, and quiet-hours toggle).
+ *    character counters, tap destination, and nothing that turns the night off).
  * 3. Preview on a realistic lock-screen notification card, optionally send a
  *    safe test to your own registered phone, confirm exact reach, and send
  *    idempotently via `POST /api/admin/push/send`.
@@ -59,6 +59,12 @@ export function AdminPush({
   onBack?: () => void;
 }): JSX.Element {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
+  const count = (n: number | null) => (n === null ? say("broadcastHeldBack") : String(n));
+  const notSent = (n: number | null) => ` · ${formatMessage(locale, "adminPushNotSent", { count: count(n) })}`;
+  const wentLine = (one: ApiAdminPushSendRecord, words: "adminPushSentSummary" | "adminPushHistoryDelivered") =>
+    one.state === "unfinished" ? say("adminPushUnfinished")
+      : one.state === "none" ? say("adminPushNone")
+        : formatMessage(locale, words, { delivered: count(one.deliveredDevices), targeted: count(one.targetedDevices) });
 
   const [overview, setOverview] = useState<ApiAdminPushOverview | null>(null);
   const [phase, setPhase] = useState<"loading" | "ready" | "off" | "closed" | "unread">("loading");
@@ -70,8 +76,8 @@ export function AdminPush({
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [destKind, setDestKind] = useState<DestinationKind>("home");
-  const [respectQuietHours, setRespectQuietHours] = useState(true);
-  const [requestId, setRequestId] = useState<string>(() => makeRequestId());
+  /* One request is these words to these people: pressed again after no answer it is the same one, and changed it is another. */
+  const request = useRef({ id: "", of: "" });
 
   const [preview, setPreview] = useState<ApiAdminPushPreview | null>(null);
   const [previewBusy, setPreviewBusy] = useState(false);
@@ -128,18 +134,11 @@ export function AdminPush({
     }
   }, [singleCohort, momentId, destKind]);
 
-  // Live deduplicated reach preview whenever selection or quiet-hours toggle changes.
+  // Live deduplicated reach preview whenever the selection changes.
   useEffect(() => {
     if (phase !== "ready" || !overview) return;
     if (audience === "cohorts" && selectedIds.length === 0) {
-      setPreview({
-        targetedProfiles: 0,
-        targetedDevices: 0,
-        iosDevices: 0,
-        androidDevices: 0,
-        quietDevices: 0,
-        deliverableDevices: 0,
-      });
+      setPreview(null);
       return;
     }
     const controller = new AbortController();
@@ -148,7 +147,6 @@ export function AdminPush({
       {
         audience,
         ...(audience === "cohorts" ? { groupIds: selectedIds } : {}),
-        respectQuietHours,
       },
       controller.signal,
     )
@@ -159,10 +157,12 @@ export function AdminPush({
         }
       })
       .catch(() => {
-        if (!controller.signal.aborted) setPreviewBusy(false);
+        if (controller.signal.aborted) return;
+        setPreview(null);
+        setPreviewBusy(false);
       });
     return () => controller.abort();
-  }, [phase, overview, audience, selectedIds, respectQuietHours]);
+  }, [phase, overview, audience, selectedIds]);
 
   const deepLinkPath = useMemo(() => {
     if (destKind === "talk" && singleCohort && selectedTalk) {
@@ -180,7 +180,7 @@ export function AdminPush({
   const trimmedBody = body.trim();
   const audienceReady = audience === "all" || selectedIds.length > 0;
   const messageReady = trimmedTitle.length > 0 && trimmedTitle.length <= MAX_TITLE && trimmedBody.length > 0 && trimmedBody.length <= MAX_BODY;
-  const canOpenConfirm = audienceReady && messageReady && !sending;
+  const canOpenConfirm = audienceReady && messageReady && !sending && !preview?.tooFew;
 
   function toggleCohort(id: string) {
     setConfirmOpen(false);
@@ -245,19 +245,20 @@ export function AdminPush({
     setSending(true);
     setErrorText("");
     try {
-      const res = await sendAdminPush({
-        requestId,
+      const what = {
         audience,
         ...(audience === "cohorts" ? { groupIds: selectedIds } : {}),
         ...(selectedTalk ? { groupMomentId: selectedTalk.id } : {}),
         title: trimmedTitle,
         body: trimmedBody,
         deepLinkPath,
-        respectQuietHours,
-      });
+      };
+      const of = JSON.stringify(what);
+      if (request.current.of !== of) request.current = { id: makeRequestId(), of };
+      const res = await sendAdminPush({ requestId: request.current.id, ...what });
       setLastSend({ duplicate: res.duplicate, record: res.send });
       setConfirmOpen(false);
-      setRequestId(makeRequestId());
+      request.current = { id: "", of: "" };
       setOverview((prev) =>
         prev
           ? {
@@ -268,7 +269,7 @@ export function AdminPush({
       );
     } catch (error) {
       if (error instanceof ApiError) {
-        setErrorText(error.message || say("adminPushSendError"));
+        setErrorText(error.code === "too_few_people" ? say("adminPushTooFew") : error.message || say("adminPushSendError"));
       } else {
         setErrorText(say("adminPushSendError"));
       }
@@ -311,7 +312,7 @@ export function AdminPush({
     setConfirmOpen(false);
     setErrorText("");
     setTestNotice("");
-    setRequestId(makeRequestId());
+    request.current = { id: "", of: "" };
   }
 
   const iosReady = Boolean(overview?.delivery.ios.configured);
@@ -372,9 +373,9 @@ export function AdminPush({
               </span>
               <span className="waka-adm-fresh-pill" data-push-total-devices>
                 {formatMessage(locale, "adminPushDevicesCount", {
-                  count: overview.totals.totalDevices,
-                  ios: overview.totals.iosDevices,
-                  android: overview.totals.androidDevices,
+                  count: count(overview.totals.totalDevices),
+                  ios: count(overview.totals.iosDevices),
+                  android: count(overview.totals.androidDevices),
                 })}
               </span>
             </div>
@@ -394,17 +395,12 @@ export function AdminPush({
                   <span className="waka-adm-step-badge waka-adm-step-badge--done" aria-hidden="true">✓</span>
                   <div>
                     <p className="waka-adm-step-title">
-                      {formatMessage(locale, "adminPushSentSummary", {
-                        delivered: lastSend.record.deliveredDevices,
-                        targeted: lastSend.record.targetedDevices,
-                      })}
+                      {wentLine(lastSend.record, "adminPushSentSummary")}
                     </p>
                     <p className="waka-adm-card-meta">
                       {lastSend.record.title}
-                      {lastSend.record.skippedQuiet > 0
-                        ? ` · ${formatMessage(locale, "adminPushSkippedQuiet", { count: lastSend.record.skippedQuiet })}`
-                        : ""}
-                      {lastSend.record.prunedDevices > 0
+                      {lastSend.record.state === "unfinished" ? "" : notSent(lastSend.record.notSentNow)}
+                      {lastSend.record.prunedDevices
                         ? ` · ${formatMessage(locale, "adminPushPrunedCount", { count: lastSend.record.prunedDevices })}`
                         : ""}
                     </p>
@@ -471,7 +467,6 @@ export function AdminPush({
                       <ul className="waka-adm-send-cohorts" data-push-cohorts>
                         {overview.cohorts.map((cohort) => {
                           const checked = selectedIds.includes(cohort.id);
-                          const devices = cohort.iosDevices + cohort.androidDevices;
                           return (
                             <li key={cohort.id}>
                               <label
@@ -489,8 +484,8 @@ export function AdminPush({
                                   </span>
                                   <span className="waka-adm-card-meta">
                                     {formatMessage(locale, "adminPushCohortReach", {
-                                      devices,
-                                      people: cohort.people,
+                                      devices: count(cohort.totalDevices),
+                                      people: count(cohort.people),
                                     })}
                                   </span>
                                 </span>
@@ -532,8 +527,8 @@ export function AdminPush({
                 ) : (
                   <p className="waka-adm-card-meta">
                     {formatMessage(locale, "adminPushAudienceAllNote", {
-                      people: overview.totals.reachablePeople,
-                      devices: overview.totals.totalDevices,
+                      people: count(overview.totals.reachablePeople),
+                      devices: count(overview.totals.totalDevices),
                     })}
                   </p>
                 )}
@@ -655,21 +650,6 @@ export function AdminPush({
                       <option value="saves">{say("adminPushDestSaves")}</option>
                     </select>
                   </div>
-
-                  <label className="waka-adm-push-quiet-row">
-                    <input
-                      type="checkbox"
-                      checked={respectQuietHours}
-                      onChange={(e) => {
-                        setRespectQuietHours(e.target.checked);
-                        setConfirmOpen(false);
-                      }}
-                    />
-                    <span>
-                      <strong>{say("adminPushQuietHoursLabel")}</strong>
-                      <span className="waka-adm-card-meta"> {say("adminPushQuietHoursHint")}</span>
-                    </span>
-                  </label>
                 </div>
               </section>
 
@@ -683,18 +663,18 @@ export function AdminPush({
                       <p className="waka-adm-card-meta" data-push-reach-line aria-live="polite">
                         {previewBusy
                           ? say("loading")
-                          : preview
-                            ? formatMessage(locale, "adminPushReachSummary", {
-                                deliverable: preview.deliverableDevices,
-                                people: preview.targetedProfiles,
-                                ios: preview.iosDevices,
-                                android: preview.androidDevices,
-                              })
-                            : ""}
-                        {preview && preview.quietDevices > 0
-                          ? ` · ${formatMessage(locale, "adminPushQuietPreview", { count: preview.quietDevices })}`
-                          : ""}
+                          : preview?.tooFew
+                            ? say("adminPushTooFew")
+                            : preview
+                              ? `${formatMessage(locale, "adminPushReachSummary", {
+                                  people: count(preview.targetedProfiles),
+                                  devices: count(preview.targetedDevices),
+                                  ios: count(preview.iosDevices),
+                                  android: count(preview.androidDevices),
+                                })}${notSent(preview.notSentNow)}`
+                              : ""}
                       </p>
+                      <p className="waka-adm-card-meta">{say("adminPushHeldNote")}</p>
                     </div>
                   </div>
                 </div>
@@ -715,8 +695,7 @@ export function AdminPush({
                   <div ref={confirmRef} className="waka-adm-push-confirm" data-push-confirm>
                     <p className="waka-adm-card-title">
                       {formatMessage(locale, "adminPushConfirmPrompt", {
-                        deliverable: preview?.deliverableDevices ?? 0,
-                        people: preview?.targetedProfiles ?? 0,
+                        people: count(preview?.targetedProfiles ?? null),
                       })}
                     </p>
                     <p className="waka-adm-card-meta">{say("adminPushConfirmHint")}</p>
@@ -831,10 +810,7 @@ export function AdminPush({
                             <span className="waka-adm-badge">{item.momentTitle}</span>
                           ) : null}
                           <span className="waka-adm-card-meta">
-                            {formatMessage(locale, "adminPushHistoryDelivered", {
-                              delivered: item.deliveredDevices,
-                              targeted: item.targetedDevices,
-                            })}
+                            {wentLine(item, "adminPushHistoryDelivered")}{item.state === "unfinished" ? "" : notSent(item.notSentNow)}
                           </span>
                         </div>
                       </li>
