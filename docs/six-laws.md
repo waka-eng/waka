@@ -2209,7 +2209,7 @@ it is compared against (`onlyAttachments`) and must survive a language
 switch; the mistake was drawing the stored name. **A stored name is never a
 drawn one**: every place that draws a preview passes it through
 `shownPreview(locale, …)`, which says it in the reader's language and as
-what it is, never how many (사진, 녹음, 링크, 파일, 빈 메모; states render,
+what it is, never how many (사진, 녹음, 링크, 파일, 저장한 순간; states render,
 numerals never). Applied to the saves list, search, the chat's save cards
 and their reader-only names, the review's pair, the creature's list of
 saves, and the stand-in an opened save shows before its text arrives. A
@@ -6588,3 +6588,11 @@ smallest phone too**: the picture and the microphone had 36 at 320, in English u
 **What is under a sheet is under it**: a menu of one row was lower than the round buttons behind it. **What was turned
 away for a moment says a moment**: joining a program says it as making an account does. **Held by** `a-thumb-at-320`,
 `principle-question-home`, `top-of-mind-first`, `press-turned-away`. **Look next** at thoughts with no › on their name.
+
+### It said "저장했어요", and their words were in no save (walked, 2026-12-31)
+
+A line, Enter, "이 순간 저장": the line under the caret was the empty one, so the save was a moment and stood in 내 영감 as
+"빈 메모". **The class: an act that takes what the caret is on, where their eyes are on what they wrote.** On an empty line
+it takes the last line they wrote and is called "이 줄 저장"; past a line saved already it is the moment. A moment is called
+one thing wherever it stands, "저장한 순간", under its talk and with the time it was pressed. **Held by** `note-lines`,
+`moment-note`, `saves-rows`, `notes.db`. **Look next** at the page such a moment opens on, which is an empty page.

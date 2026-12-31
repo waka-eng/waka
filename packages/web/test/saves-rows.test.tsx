@@ -156,9 +156,12 @@ it("A11Y-01: nothing on a Korean list is named in English, seen or heard", async
 it("a save with nothing in it, and a search over wordless saves, are named in Korean on the rendered list", async () => {
   const { inspirationPreview, shownPreview } = await import("../src/lib/inspiration-preview");
   const { onlyAttachments } = await import("../src/components/SavedPhoto");
-  state.rows = [row("nothing", inspirationPreview("", [])), VOICE, PHOTO, FILE, WORDS];
+  state.rows = [row("nothing", inspirationPreview("", [])), { ...row("pressed", inspirationPreview("", [])), fromProgram: { key: "talk", title: "작은 배로 시작하기", at: new Date(2026, 11, 31, 14, 15).toISOString() } }, VOICE, PHOTO, FILE, WORDS];
   await mount();
-  expect(seen("nothing")).toBe("빈 메모");
+  expect(seen("nothing")).toBe("저장한 순간");
+  /* A moment of a talk: under the talk's name, and when (2026-12-31). It said "빈 메모". */
+  expect(seen("pressed")).toBe("오후 2:15에 저장한 순간");
+  expect(host!.querySelector('[data-save="pressed"]')!.closest("[data-from]")!.querySelector("h5")!.textContent).toBe("작은 배로 시작하기");
   const list = host!.querySelector(".waka-days-months")!.textContent ?? "";
   for (const word of ["Inspiration", "Recording", "Photo", "File", "Saved link", "photos"]) expect(list, `"${word}" is in a Korean list`).not.toContain(word);
   /* The stored name is untouched, so what compares against it still holds. */

@@ -196,7 +196,7 @@ export function CohortTalk({
 
   const others = seen.after?.ended ? seen.after.others : seen.saves.filter((save) => !save.mine);
   const placed = seen.saves.filter((save) => save.mine);
-  const wordless = (kind: ApiCohortSave["kind"]) => say(kind ? KINDS[kind] : "cohortOnlyTheTime");
+  const wordless = (kind: ApiCohortSave["kind"]) => say(kind ? KINDS[kind] : "worldSavePreviewNothing");
   const mine: MineHere[] = [
     ...(seen.after?.mine ?? []).map((mark): MineHere => ({
       id: mark.inspirationId,

@@ -24,7 +24,25 @@ export function litLines(marked: string, marks: ReadonlyArray<{ lineStart: numbe
   const lit = new Set<number>();
   is.forEach((line, at) => {
     if (!line.trim()) return;
-    if ([at, at - moved].some((from) => was[from] === line && isMarked(marks, from))) lit.add(at);
+    const marked = (from: number) => was[from] === line && isMarked(marks, from);
+    /* The same words again further down are another line: the saved one still stands where it was. */
+    if (marked(at) || moved && marked(at - moved) && is[at - moved] !== line) lit.add(at);
   });
   return lit;
+}
+
+/**
+ * WHAT A PRESS SAVES (2026-12-31). A line written and then Enter left the caret on
+ * nothing: the press said "저장했어요" and their words were in no save. On an empty
+ * line it is the last line they wrote: the nearest above it, or, with none above,
+ * the last of the page. One already saved (`had`) is not saved again: past it there
+ * is nothing new, and what is saved is the moment alone (`words: false`).
+ */
+export function linesToSave(text: string, at: { lineStart: number; lineEnd: number }, had: ReadonlySet<number>): { lineStart: number; lineEnd: number; words: boolean } {
+  const lines = text.split("\n"), written = (line: number) => Boolean(lines[line]?.trim());
+  for (let line = at.lineStart; line <= at.lineEnd; line += 1) if (written(line)) return { ...at, words: true };
+  let last = at.lineStart - 1;
+  while (last >= 0 && !written(last)) last -= 1;
+  if (last < 0) { last = lines.length - 1; while (last > at.lineEnd && !written(last)) last -= 1; if (last <= at.lineEnd) last = -1; }
+  return last >= 0 && !had.has(last) ? { lineStart: last, lineEnd: last, words: true } : { ...at, words: false };
 }

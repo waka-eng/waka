@@ -95,7 +95,7 @@ export interface Inspiration {
   /** How a search found it, and the part of a recording it was found in. */
   foundBy?: 'time' | 'words'; heard?: string;
   /** The session of a program it was added from; several of one day stand together under its name. */
-  fromProgram?: { key: string; title: string };
+  fromProgram?: { key: string; title: string; at?: string };
   /**
    * Whether anything beyond this account can see it.
    *
@@ -310,7 +310,7 @@ export function toInspiration(row: {
   attachmentSummary: ApiAttachmentSummary[];
   reflectionCount: number;
   category?: string | null;
-  foundBy?: 'time' | 'words'; heard?: string; fromProgram?: { key: string; title: string };
+  foundBy?: 'time' | 'words'; heard?: string; fromProgram?: { key: string; title: string; at?: string };
 }): Inspiration {
   return {
     id: row.id,
