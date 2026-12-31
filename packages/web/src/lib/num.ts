@@ -23,6 +23,8 @@ export const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 export const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
 
 export const clamp01 = (v: number) => clamp(v, 0, 1);
+/** What a round may be drawn with: a canvas throws at a radius below zero. */
+export const radius = (r: number) => (r > 0 ? r : 0);
 /** The smoothstep, clamped to 0…1: still at both ends. The one copy, for the
     creature's moves (`gesture.ts`), the walk's settle (`walk.ts`) and the
     crossing's glance (`CrossingCompanion`). */

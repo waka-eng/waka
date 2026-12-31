@@ -3,6 +3,7 @@ import { brush, featureScale, type BodyPose } from "./gesture";
 import { type Ramp } from "../lib/appearance";
 import { KEY_X, KEY_Y, ditherAlpha, makeSprite, mix, rgbCss } from "../canvas/sprites";
 import { type Being } from "./body";
+import { radius } from "../lib/num";
 
 
 
@@ -378,7 +379,7 @@ export function drawGlasses(
       for (const lens of lenses) {
         g.globalAlpha = lens.alpha;
         g.beginPath();
-        g.ellipse(lens.x, y, lens.rx, lens.ry, 0, 0, Math.PI * 2);
+        g.ellipse(lens.x, y, radius(lens.rx), radius(lens.ry), 0, 0, Math.PI * 2);
         g.fill();
       }
     }
@@ -412,14 +413,14 @@ export function drawGlasses(
     g.globalAlpha = lens.alpha * GLASS_RIM_ALPHA;
     g.lineWidth = w;
     g.beginPath();
-    g.ellipse(lens.x, y, lens.rx, lens.ry, 0, 0, Math.PI * 2);
+    g.ellipse(lens.x, y, radius(lens.rx), radius(lens.ry), 0, 0, Math.PI * 2);
     g.stroke();
     /* the glint: a short arc inside the upper left of the lens */
     g.strokeStyle = GLASS_GLINT;
     g.globalAlpha = lens.alpha;
     g.lineWidth = w * 0.62;
     g.beginPath();
-    g.ellipse(lens.x, y, lens.rx * 0.66, lens.ry * 0.66, 0, Math.PI * 1.08, Math.PI * 1.42);
+    g.ellipse(lens.x, y, radius(lens.rx * 0.66), radius(lens.ry * 0.66), 0, Math.PI * 1.08, Math.PI * 1.42);
     g.stroke();
     g.strokeStyle = EYE_INK;
   }
@@ -549,7 +550,7 @@ export function turnedPose(
     const x = move?.whole ? Math.min(half - nubR * wide, Math.max(nubR * wide - half, out)) : out;
     const y = size * (NUB_Y + (move ? (side < 0 ? move.ly : move.ry) : 0)) - side * stride * size * 0.05;
     g.beginPath();
-    if (move?.whole) g.ellipse(x, y, nubR * wide, nubR * high, 0, 0, Math.PI * 2); else g.arc(x, y, nubR, 0, Math.PI * 2);
+    if (move?.whole) g.ellipse(x, y, radius(nubR * wide), radius(nubR * high), 0, 0, Math.PI * 2); else g.arc(x, y, radius(nubR), 0, Math.PI * 2);
     g.fill();
     if (move) brush.hand(g, x, y, nubR, size, move);
   };
@@ -594,8 +595,8 @@ export function turnedPose(
     g.ellipse(
       x,
       eyY,
-      er * mag * wide * Math.max(ca * cosLat, 0.2),
-      er * mag * high * Math.max(cosLat, 0.35) * squint * (1 - 0.22 * Math.abs(look)) * (shut ? EYE_SHUT : 1 - (1 - EYE_SHUT) * (move?.lid ?? 0)),
+      radius(er * mag * wide * Math.max(ca * cosLat, 0.2)),
+      radius(er * mag * high * Math.max(cosLat, 0.35) * squint * (1 - 0.22 * Math.abs(look)) * (shut ? EYE_SHUT : 1 - (1 - EYE_SHUT) * (move?.lid ?? 0))),
       0, 0, Math.PI * 2,
     );
     g.fill();

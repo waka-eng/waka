@@ -46,6 +46,7 @@ import { MACHINE_CELLS, pixelate, rampFromCss, rasterGrain } from "../canvas/pal
 import { onStillnessChange, prefersStillness } from "../lib/motion";
 import { BodyPlayer, GLAD, poseTransform, redraws, type BodyPose } from "../character/gesture";
 import { onWakaFeels } from "../lib/waka-feels";
+import { clamp01 } from "../lib/num";
 
 /**
  * ═══ A PRESS ALSO MOVES IT, AS A TAP DOES AT HOME ═══════════════════════
@@ -79,6 +80,22 @@ export interface CompanionHandle {
 
 /** How far an answer reaches past the body: a raised hand, and the light over its head. */
 const ANSWER_BLEED = 0.4;
+
+/** What it is drawn with: glasses, thinking, where it looks, what its body does. */
+interface Stance { wear: number; ponder: number; look: { x: number; y: number }; bent: BodyPose | null }
+const AT_REST: Stance = { wear: 0, ponder: 0, look: { x: 0, y: 0 }, bent: null };
+let skipped = false;
+/** A FRAME THAT CANNOT BE DRAWN IS SKIPPED, and WAKA stands as it stood: a throw in here came out of an effect and
+    took the whole page with it (2026-12-31, 3 chats of 16). Said once, so it can still be found. */
+function drawOrStay(node: HTMLCanvasElement, stood: MutableRefObject<Stance>, now: Stance, draw: (as: Stance) => void): void {
+  for (const as of [now, stood.current, AT_REST]) {
+    try { draw(as); stood.current = as; return; } catch (error) {
+      if (!skipped) { skipped = true; console.error("[waka] a frame of WAKA was skipped", error); }
+      /* half a drawing, and whatever it had clipped, go with the canvas's own reset */
+      const { width } = node; node.width = width;
+    }
+  }
+}
 
 /** A ref whose first value is made once, on the first render, not built
     again (and thrown away) on every render after. */
@@ -121,7 +138,9 @@ function useEased(goal: boolean | number): number {
     const span = GLASS_EASE_MS * Math.min(1, Math.abs(target - from));
     let frame = 0;
     const step = (at: number) => {
-      const t = Math.min(1, (at - began) / span);
+      /* a frame carries the time it STARTED, which can be before `began`; with only a hair left to go that was a
+         look of a hundred bodies the other way, and an eye with a radius below zero (2026-12-31) */
+      const t = clamp01((at - began) / span);
       set(from + (target - from) * (1 - Math.pow(1 - t, 3)));
       if (t < 1) frame = requestAnimationFrame(step);
     };
@@ -349,7 +368,7 @@ export function Companion({ size = 72, being = OWNER_BEING, cool = false, lavend
   const ponder = useEased(thinking);
   const lookX = useEased(look?.x ?? 0), lookY = useEased(look?.y ?? 0);
 
-  const bent = useRef<BodyPose | null>(null), paint = useRef(() => {});
+  const bent = useRef<BodyPose | null>(null), paint = useRef(() => {}), stood = useRef(AT_REST);
   /* BEFORE ITS BOX IS PAINTED, never after: one waiting screen hands over to
      the next as home comes, and a creature drawn a moment late went out and
      came back at every hand-over on a slow phone (2026-12-29). */
@@ -384,31 +403,34 @@ export function Companion({ size = 72, being = OWNER_BEING, cool = false, lavend
        is the same shape in a smoother, whiter material. */
     const tile = rasterGrain(ramp.dorm);
     const grain = tile ? g.createPattern(tile, "repeat") : null;
+    const show = (draw: (as: Stance) => void) => drawOrStay(node, stood, { wear, ponder, look: { x: lookX, y: lookY }, bent: bent.current }, draw);
     if (!pixel) {
-      paint.current = () => {
+      paint.current = () => show((as) => {
         g.setTransform(1, 0, 0, 1, 0, 0);
         g.clearRect(0, 0, node.width, node.height);
         g.scale(dpr, dpr);
         g.translate(pad, pad);
-        restPose(g, size, ramp, being, 1, dpr, grain, eyes, wear, ponder, { x: lookX, y: lookY }, bent.current);
-      };
+        restPose(g, size, ramp, being, 1, dpr, grain, eyes, as.wear, as.ponder, as.look, as.bent);
+      });
       paint.current();
       return;
     }
     /* another agent's coarser body is moved, and not bent */
     paint.current = () => {};
-    /* Drawn whole, then stepped: the world quantises the BODY sprite, so the
-       cells here are counted across the body, not across the padded box. */
-    const sharp = document.createElement("canvas");
-    sharp.width = node.width;
-    sharp.height = node.height;
-    const sg = sharp.getContext("2d");
-    if (!sg) return;
-    sg.scale(dpr, dpr);
-    sg.translate(pad, pad);
-    restPose(sg, size, ramp, being, 1, dpr, grain, eyes, wear, ponder, { x: lookX, y: lookY });
-    g.setTransform(1, 0, 0, 1, 0, 0);
-    g.drawImage(pixelate(sharp, MACHINE_CELLS * (box / size)), 0, 0);
+    show((as) => {
+      /* Drawn whole, then stepped: the world quantises the BODY sprite, so the
+         cells here are counted across the body, not across the padded box. */
+      const sharp = document.createElement("canvas");
+      sharp.width = node.width;
+      sharp.height = node.height;
+      const sg = sharp.getContext("2d");
+      if (!sg) return;
+      sg.scale(dpr, dpr);
+      sg.translate(pad, pad);
+      restPose(sg, size, ramp, being, 1, dpr, grain, eyes, as.wear, as.ponder, as.look);
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.drawImage(pixelate(sharp, MACHINE_CELLS * (box / size)), 0, 0);
+    });
   }, [size, being, cool, lavender, pixel, eyes, wear, ponder, lookX, lookY, zoomed, fine, feels]);
 
   /* The element is the padded box too, so the drawing is not squashed back
