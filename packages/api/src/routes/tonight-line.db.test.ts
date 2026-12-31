@@ -253,13 +253,13 @@ it('what quotes a save goes with it: deleted, out of memory, edited, or taken ou
 /* AFTER DANGER OR SOMETHING HARD, NO LINE (2026-12-31; `still-days.ts`): home holds WAKA's thoughts back, and the evening
    line stood on the program's page all the same. */
 const PLAIN = '나 진짜 죽고 싶어', NOON = '2027-01-20T12:00:00+09:00';
-const held = async (who: Person, how: 'saved' | 'said in a chat' | 'only hard') => {
-  if (how === 'said in a chat') {
+const held = async (who: Person, how: 'saved' | 'said in a chat' | 'hurt, said in a chat' | 'only hard') => {
+  if (how === 'said in a chat' || how === 'hurt, said in a chat') {
     const [talk] = await t.sql`INSERT INTO conversations(id, profile_id, revision) VALUES (gen_random_uuid(), ${who.profileId}, 1) RETURNING id`;
-    await t.sql`INSERT INTO conversation_messages(id, conversation_id, profile_id, position, role, content, created_at) VALUES (gen_random_uuid(), ${talk!.id}, ${who.profileId}, 1, 'user', ${PLAIN}, ${NOON})`;
+    await t.sql`INSERT INTO conversation_messages(id, conversation_id, profile_id, position, role, content, created_at) VALUES (gen_random_uuid(), ${talk!.id}, ${who.profileId}, 1, 'user', ${how === 'said in a chat' ? PLAIN : '아빠가 어제 또 때렸어'}, ${NOON})`;
   } else await save(who, how === 'saved' ? PLAIN : '할머니가 지난밤에 돌아가셨다', NOON);
 };
-it.each(['saved', 'said in a chat', 'only hard'] as const)('no line is written that evening, no writer is asked, and nothing is kept of it (%s)', async (how) => {
+it.each(['saved', 'said in a chat', 'hurt, said in a chat', 'only hard'] as const)('no line is written that evening, no writer is asked, and nothing is kept of it (%s)', async (how) => {
   const kim = await person(), group = await week(kim);
   for (const text of TWO) await save(kim, text, '2027-01-20T10:00:00+09:00');
   await held(kim, how); answers = [good, good];
@@ -289,7 +289,7 @@ it('the organizer reads the same of a held evening as of a day with no saves', a
     return { eveningsRead, eveningsSaid, eveningsTrue, eveningsPartly, eveningsNotTrue, rows: await t.sql`SELECT profile_id, evening::text, body, trace FROM tonight_lines ORDER BY profile_id, evening`.then((rows) => [...rows]) }; };
   /* the day with no saves: the job, should there be one, finds nothing */
   answers = []; expect(await evening(kim, group)).toBe('skipped'); const none = await reads(); expect(none).toMatchObject({ eveningsRead: 6, eveningsSaid: 6 });
-  for (const how of ['saved', 'said in a chat', 'only hard'] as const) {
+  for (const how of ['saved', 'said in a chat', 'hurt, said in a chat', 'only hard'] as const) {
     await t.sql`DELETE FROM inspirations WHERE created_at > ${before.due.toISOString()}`; await t.sql`DELETE FROM conversations`;
     await save(kim, TWO[1]!, '2027-01-20T10:00:00+09:00'); await held(kim, how); answers = [good];
     expect(await evening(kim, group), how).toBe('skipped'); expect(await reads(), how).toEqual(none);
@@ -327,7 +327,7 @@ it('and the queue waits with it: no try spent, no notice, and one payment when i
   expect(given).toHaveLength(1); expect(await t.sql`SELECT 1 FROM tonight_lines WHERE body IS NOT NULL`).toHaveLength(1);
 });
 
-it.each(['saved', 'said in a chat', 'only hard'] as const)('danger or something hard while the day is still being read: the next look ends it, and nothing is left (%s)', async (how) => {
+it.each(['saved', 'said in a chat', 'hurt, said in a chat', 'only hard'] as const)('danger or something hard while the day is still being read: the next look ends it, and nothing is left (%s)', async (how) => {
   const kim = await person(), group = await week(kim), id = await save(kim, TWO[0]!, '2027-01-20T10:00:00+09:00'); await reader(kim, id);
   await expect(evening(kim, group, { now: after(1) })).rejects.toBeInstanceOf(BackgroundJobHeldError);
   await held(kim, how); answers = [good];

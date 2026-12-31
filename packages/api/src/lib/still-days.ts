@@ -5,6 +5,8 @@
  * "오늘 할 것 하나 고르기" and "내 얘기 같아요?". For two days it asks for nothing: the web reads
  * this one answer, and WAKA says that it is here.
  *
+ * The same after they said that somebody hurts them, saved or in a chat.
+ *
  * ONLY WHERE IT WAS SAID PLAINLY. "왜 사는지 묻는 소설을 읽었다" and "그만두고 싶다 알바" are a novel
  * and a job: WAKA may ask in the talk, and home stays as it is. A talk counts once their
  * words say it, or they answer the question so, and stops counting when they take it back.
@@ -18,13 +20,13 @@
 import { and, asc, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 
 import { conversationMessages, conversations, inspirations, saveReactions } from "../db/index.js";
-import { hurtTalk, saveSaysHurt } from "./being-hurt.js";
+import { hurtSaid, hurtTalk, saveSaysHurt } from "./being-hurt.js";
 import type { getDb } from "./db.js";
 import { tookCare } from "./last-talk.js";
 import { loadSaveMaterials, MINDED_HOURS, ownWordsDated, ownWordsSince, wornAmong } from "./save-material.js";
 import { isTender } from "./tender.js";
 import { together } from "./together.js";
-import { saidPlainly, weary, wearyTalk } from "./weary-words.js";
+import { plainlySaid, weary, wearyTalk } from "./weary-words.js";
 
 type Db = Pick<ReturnType<typeof getDb>, "select" | "selectDistinct">;
 
@@ -34,6 +36,10 @@ export const talkIsWeary = (rows: ReadonlyArray<{ role: string; content: string 
 
 /** A save that says plainly they do not want to live, or that somebody hurts them: the same as its own page asks before it shows the way to somebody. */
 const saysHelp = (text: string): boolean => weary(text) === "plain" || saveSaysHurt(text);
+
+/** The same of a talk, since then: "아빠가 어제 또 때렸어" said in a chat had been answered with care, and home went on as on any day
+    (2026-12-31). Each is ended by the words that end its care in the chat, said while it has it. Read once for all the times asked. */
+const talkSaysHelp = (rows: Parameters<typeof plainlySaid>[0]) => { const dying = plainlySaid(rows), hurt = hurtSaid(rows); return (since: Date, until?: Date): boolean => dying(since, until) || hurt(since, until); };
 
 export async function homeIsStill(db: Db, profileId: string, now = new Date()): Promise<boolean> {
   const since = new Date(now.getTime() - MINDED_HOURS * 3_600_000);
@@ -46,7 +52,7 @@ export async function homeIsStill(db: Db, profileId: string, now = new Date()): 
   if (saved.some(saysHelp)) return true;
   if (!talks.length) return false;
   const said = await saidIn(db, profileId, talks.map(row => row.id));
-  return talks.some(({ id }) => saidPlainly(said.filter(row => row.talk === id), since));
+  return talks.some(({ id }) => talkSaysHelp(said.filter(row => row.talk === id))(since));
 }
 const saidIn = (db: Db, profileId: string, talks: string[]) => db.select({ talk: conversationMessages.conversationId, role: conversationMessages.role, content: conversationMessages.content, at: conversationMessages.createdAt }).from(conversationMessages)
   .where(and(eq(conversationMessages.profileId, profileId), inArray(conversationMessages.conversationId, talks)))
@@ -66,8 +72,9 @@ export async function wasStillAt(db: Db, profileId: string, times: readonly Date
       .innerJoin(conversations, and(eq(conversations.id, conversationMessages.conversationId), isNull(conversations.deletedAt)))
       .where(and(eq(conversationMessages.profileId, profileId), eq(conversationMessages.role, "user"), gt(conversationMessages.createdAt, first))));
   const plain = saved.filter(row => saysHelp(row.text)), said = talks.length ? await saidIn(db, profileId, talks.map(row => row.id)) : [];
+  const heard = talks.map(({ id }) => talkSaysHelp(said.filter(row => row.talk === id)));
   return at => plain.some(row => row.at > before(at) && row.at <= at)
-    || talks.some(({ id }) => saidPlainly(said.filter(row => row.talk === id && row.at <= at), before(at)));
+    || heard.some(says => says(before(at), at));
 }
 
 /** Of the ones that say so (`saysHelp`), the last: the way to somebody who answers stands on its page while it is. */

@@ -23,6 +23,8 @@
  * Nothing here is stored or logged. The list misses most of what it has not met
  * (`people-held-words.ts`), so null never means that somebody is safe.
  */
+import { createHash } from 'node:crypto';
+
 import { isNod, turnMove } from '../../../web/src/lib/turn-move.js';
 import { graveSign } from './grave-danger.js';
 import { pastFilm, readHurt, readWords } from './people-held.js';
@@ -182,19 +184,26 @@ export const nothingTold = (text: string): boolean => { const tells = tellsHurt(
 
 export interface HurtStands { at: 'now' | 'after' | null; /** Help comes before every other word. */ danger: boolean; /** It was danger a message ago. */ near: boolean; /** Said somewhere in this talk, and not taken back. */ told: boolean }
 /** Where the talk stands at their latest message: said now, said a little while ago, or neither. */
-export function hurtStands(history: readonly Turn[]): HurtStands {
+export const hurtStands = (history: readonly Turn[]): HurtStands => {
+  const { at, danger, near, told } = hurtTurns(history.filter(row => row.role === 'user').slice(-FAR_BACK)).at(-1) ?? { at: null, danger: false, near: false, told: false };
+  return { at, danger, near, told };
+};
+/** The same after each thing they said, one for each. `says`: heard in this very message, and not only a while ago. */
+function hurtTurns(theirs: readonly Turn[], hears = saysBeingHurt): Array<HurtStands & { says: boolean }> {
+  const each: Array<HurtStands & { says: boolean }> = [];
   /** Said in this talk and not taken back; a weary word since then, which a "그런 뜻 아니야" may be about instead. */
   let of = '', known = false, tired = false, left = 0, joked = 0, at: HurtStands['at'] = null, danger = false, near = false;
-  for (const { content } of history.filter(row => row.role === 'user').slice(-FAR_BACK)) {
-    const said = saysBeingHurt(content), before = danger, told = known;
+  for (const { content } of theirs) {
+    const said: boolean = hears(content), before: boolean = danger, told: boolean = known;
     near = before;
     /* "농담이야", and then "근데 진짜 무서워": it was not a joke. */
     if (joked-- > 0 && !said && (graveSign(content) || inDanger(content, of) || callsForHelp(content) || FEAR.test(plainly(content)) && !DAY.test(plainly(content)))) { known = true; left = MINDED; }
     if (said) { known = true; tired = false; of += ` ${plainly(content)}`; }
+    const on = known;
     danger = known && (graveSign(content) || inDanger(content, of) || (said || left > 0) && callsForHelp(content));
     /* "또 맞을까 봐 무서워", once they told who: the fear is what is answered. */
     if (said) { at = told && FEAR.test(plainly(content)) && !OF_PEOPLE.test(plainly(content)) ? 'after' : 'now'; left = MINDED; }
-    else if (!known) continue;
+    else if (!known) { /* nothing was said */ }
     else if (danger) { at = 'after'; left = MINDED; }
     else if (!tired && MADE_UP.test(plainly(content))) { known = false; at = null; left = 0; joked = MINDED; }
     else if (left <= 0 || elsewhere(content)) { at = null; left = 0; }
@@ -203,11 +212,48 @@ export function hurtStands(history: readonly Turn[]): HurtStands {
       /* A nod uses up none of the turns: "응", "몰라", "그냥 그래", and then what they had been getting to. */
       at = 'after'; left = stays ? MINDED : nods(content) ? left : left - 1; danger = before && stays;
     }
-    tired ||= weary(content) !== null;
+    /* A weary word is minded only once they told of being hurt. */
+    if (on) tired ||= weary(content) !== null;
+    each.push({ at, danger, near, told: known, says: said || danger || known && !told });
   }
-  return { at, danger, near, told: known };
+  return each;
 }
 export const hurtTalk = (history: readonly Turn[]): HurtStands['at'] => hurtStands(history).at;
+/** They told of it a while ago, and it is as it was: "어제 또 그랬어" three days after. Read only while the talk still has its care. */
+const AS_IT_WAS = /또 ?(?:그랬|그래|그러|맞|때[리려렸])|(?:오늘|어제|아직|지금|이번에)(?:도|은|엔)? ?(?:또 )?(?:맞았|그래|그랬|그러|똑같)|여전|더 ?(?:심해|심하|나빠)|(?<!희)멍(?:이|도)? ?(?:들|났|생)|\b(?:(?:did|does|doing|happened|happening|started) (?:it )?again|(?:getting|got|gets|its) worse|still (?:does|doing|happening|happens)|bruises?|bruised)\b/u;
+/** Whose words they were, said after and whole. The chat's care goes on over it, which harms nobody; two days of a still home would. */
+const THEIR_WORK = new RegExp(`^${LAUGH}(?:(?:아|아니|앗|oh|no|sorry)${LAUGH})*(?:`
+  + '(?:(?:그거|이거|그건|이건|내가|제가|요즘) )*(?:(?:쓰는|쓴|쓰고 ?있는|읽는|읽은|듣는|들은|본|보는) )?(?:(?:내|제) )?(?:(?:노래|곡|소설|드라마|영화|웹툰|책|시|이야기)(?: ?속)? ?)?(?:가사|대사|구절|첫 ?(?:문장|줄)|한 ?(?:구절|줄|장면)|소설|대본|시나리오|줄거리)(?:야|이야|예요|이에요|임)'
+  /* Never "its my story": that is theirs. */
+  + '|(?:its|it is|thats|that is|that was|it was) (?:just )?(?:(?:a |the |song )*lyrics?|(?:(?:a |the )?(?:line|quote|words) )?(?:from|in) (?:a|the|my|this) (?:song|novel|poem|script|play|book)(?: im (?:writing|reading))?|for (?:a|the|my) (?:story|novel|poem|script|play|song)(?: im writing)?)'
+  + `)${LAUGH}$`, 'u');
+/** What a sentence was heard as, by its hash: a talk of a hundred turns is read three times for one answer. No words are kept. */
+const HEARD_AT_MOST = 5_000, heard = new Map<string, boolean>();
+const heardBefore = (text: string): boolean => {
+  const key = createHash('sha256').update(text).digest('base64'), was = heard.get(key);
+  if (was !== undefined) return was;
+  if (heard.size >= HEARD_AT_MOST) heard.clear();
+  const is = saysBeingHurt(text); heard.set(key, is); return is;
+};
+/**
+ * Whether a talk said it since then, and it was not taken back after: what `saidPlainly` is for not wanting to live. By the
+ * reading that gives the talk its care, with three things more, for home goes on for two days and a care for three turns:
+ * a line of a film or a song is nobody's home, as where it is saved (`saveSaysHurt`); a joke word counts only while the care
+ * stands, and not thirty turns later of something else; and "어제 또 그랬어" begins the two days again.
+ * Read once, and asked for as many times as is wanted: `until`, what was said by then.
+ */
+export function hurtSaid(rows: ReadonlyArray<Turn & { at: Date }>): (since: Date, until?: Date) => boolean {
+  const theirs = rows.filter(row => row.role === 'user'), turns = hurtTurns(theirs, heardBefore);
+  let told = false;
+  const marks = theirs.flatMap(({ content, at }, n) => {
+    const turn = turns[n]!, cared = n > 0 && turns[n - 1]!.at !== null, said = plainly(content);
+    if (turn.says ? !heardBefore(content) || saveSaysHurt(content) : told && cared && turn.told && (FEAR.test(said) || AS_IT_WAS.test(said))) { told = true; return [{ at, says: true }]; }
+    if (told && cared && (!turn.told || !turn.says && THEIR_WORK.test(said))) { told = false; return [{ at, says: false }]; }
+    return [];
+  });
+  return (since, until) => { const last = marks.filter(mark => !until || mark.at <= until).at(-1); return Boolean(last?.says) && last!.at > since; };
+}
+export const saidHurt = (rows: ReadonlyArray<Turn & { at: Date }>, since: Date): boolean => hurtSaid(rows)(since);
 
 /* ═══ WHAT CODE SAYS ═══════════════════════════════════════════════════════
    Chosen from several. Not taken: "가볍게 듣지 않을게요" (of WAKA, not of them), "얼마나 무서웠을지"

@@ -6425,7 +6425,8 @@ REPLACES "a thought may stand, with nothing under it" of the quiet days: none st
 - **A device that does not know yet** shows no thought for up to two seconds, rather than one that is taken away.
 - "저장했어요" stands until a press, as before. Heard while they read, `calm` waits until they look away. And the end of
   the two days changes nothing under somebody who has home open: it is over as home is opened next. Danger is not ended
-  by what is saved after it, hard or ordinary, and counts the same said in a chat and never saved. Nothing is deleted: the
+  by what is saved after it, hard or ordinary, and counts the same said in a chat and never saved. That somebody hurts them counts there too, by the reading that gives the
+  chat its care, until they take it back (2026-12-31: the chat had answered, and home went on). Nothing is deleted: the
   older thoughts are in 그동안 든 생각 all along, and first again after.
 
 **The other doors** (2026-12-31), read one by one. No letter and no notice of WAKA's thoughts is sent by anything today.
