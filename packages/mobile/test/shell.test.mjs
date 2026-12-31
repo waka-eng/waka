@@ -46,3 +46,8 @@ test('the first version is an iPhone\'s: nobody has tried WAKA on an iPad, and a
   const families = [...read('../ios/App/App.xcodeproj/project.pbxproj').matchAll(/TARGETED_DEVICE_FAMILY = ([^;]+);/g)].map(([, one]) => one);
   assert.ok(families.length >= 4); assert.deepEqual([...new Set(families)], ['1']);
 });
+test('the privacy file says what WAKA keeps, as theirs, and that it follows nobody', () => {
+  const file = read('../ios/App/App/PrivacyInfo.xcprivacy'), kinds = [...file.matchAll(/<string>NSPrivacyCollectedDataType(?!Purpose)(\w+)<\/string>/g)].map(([, one]) => one);
+  assert.deepEqual(kinds.sort(), ['AudioData', 'DeviceID', 'EmailAddress', 'Name', 'OtherUserContent', 'PhotosorVideos', 'ProductInteraction', 'UserID']);
+  assert.equal(file.match(/DataTypeLinked<\/key>\s*<true\/>/g).length, kinds.length); assert.equal(file.match(/DataTypeTracking<\/key>\s*<false\/>/g).length, kinds.length);
+});
