@@ -45,6 +45,13 @@ variable. 이름은 위 표에 있는 그대로, 값은 받은 그대로 붙여 
 2. **앱의 이름표.** developer.apple.com/account → Identifiers → + → App IDs → App.
    Bundle ID는 Explicit으로 `im.waka.app`. **Push Notifications**, **Associated Domains**,
    **Sign in with Apple**을 켜고 저장해요. 이미 있으면 열어서 셋이 켜져 있는지만 봐요.
+   - **공유 메뉴의 WAKA**도 자리가 필요해요. Identifiers → + → **App Groups** → `group.im.waka.app`.
+     `im.waka.app`에서 **App Groups**를 켜고 이 묶음을 골라요. 그다음 App ID를 하나 더:
+     `im.waka.app.share`, App Groups만 켜고 같은 묶음이에요.
+   - **Apple이 우리에게 알려 줄 주소.** `im.waka.app`의 Sign in with Apple → Configure →
+     Server-to-Server Notification에 `https://waka.im/api/auth/apple/notifications`. 한국
+     개발자는 이게 있어야 웹 로그인(Services ID)을 등록할 수 있어요
+     (`sign-in-with-apple.md`).
 3. **`WAKA_APPLE_TEAM_ID`** (Variables). developer.apple.com/account 아래쪽 Membership
    details의 Team ID, 열 글자예요.
 4. **앱 자리.** appstoreconnect.apple.com → Apps → + → New App. iOS를 고르고, 이름을 쓰고,
@@ -57,11 +64,13 @@ variable. 이름은 위 표에 있는 그대로, 값은 받은 그대로 붙여 
    - `APPLE_STORE_KEY`: Download로 받은 `.p8` 파일을 텍스트 편집기로 열어 **BEGIN 줄부터
      END 줄까지 전부** 붙여 넣어요. 파일은 한 번만 받을 수 있으니 안전한 곳에 두세요.
 6. **돌리기.** GitHub → Actions → **iPhone app to TestFlight** → Run workflow → main →
-   버전(예: 1.0) → Run workflow.
+   버전(예: 1.0) → Run workflow. 공유 메뉴 부분(ShareToWaka)에서 멈추면 share를
+   **without**으로 다시 돌려요. 앱은 그대로이고, 다른 앱의 공유 메뉴에만 안 보여요.
 7. **설치.** App Store Connect → 앱 → TestFlight. 처리가 끝나면 앱이 보여요. 암호화를 물으면
    앱이 쓰는 게 https뿐인지 확인하고 답해요. Internal Testing → + 로 묶음을 만들고 사람을
    더하면 메일이 가요. 그 사람은 아이폰에 TestFlight를 깔고 열면 돼요. 90일 뒤엔 새로
-   보내야 해요.
+   보내야 해요. 학생들에게는 External Testing → + 로 묶음을 만들고 Public Link를 켜요. 첫
+   앱은 Apple이 먼저 봐요. 앱스토어에 낼 때도 이 화면에 있는 앱을 골라요.
 
 ### 2. 안드로이드 앱을 테스터에게
 
@@ -132,6 +141,13 @@ Apple's developer membership is $99 a year. Each run also costs the minutes a Ma
 2. **The app's name tag.** developer.apple.com/account → Identifiers → + → App IDs →
    App. Bundle ID: Explicit, `im.waka.app`. Turn on **Push Notifications**, **Associated
    Domains** and **Sign in with Apple**, and save. If it exists, open it and check the three.
+   - **WAKA in the share menu** needs a place too. Identifiers → + → **App Groups** →
+     `group.im.waka.app`. On `im.waka.app` turn on **App Groups** and choose it. Then one
+     more App ID: `im.waka.app.share`, App Groups only, the same group.
+   - **Where Apple tells us things.** On `im.waka.app`, Sign in with Apple → Configure →
+     Server-to-Server Notification: `https://waka.im/api/auth/apple/notifications`. Developers
+     in Korea cannot register the web sign-in (Services ID) without one
+     (`sign-in-with-apple.md`).
 3. **`WAKA_APPLE_TEAM_ID`** (Variables). developer.apple.com/account, Membership
    details, Team ID: ten characters.
 4. **A place for the app.** appstoreconnect.apple.com → Apps → + → New App. iOS, a name,
@@ -145,11 +161,15 @@ Apple's developer membership is $99 a year. Each run also costs the minutes a Ma
      **all of it, from the BEGIN line to the END line**. It can be downloaded once, so keep
      the file somewhere safe.
 6. **Run it.** GitHub → Actions → **iPhone app to TestFlight** → Run workflow → main → a
-   version such as 1.0 → Run workflow.
+   version such as 1.0 → Run workflow. If it stops at the share menu's part (ShareToWaka),
+   run it again with share: **without**. The app is whole; it is only missing from other
+   apps' share menus.
 7. **Install.** App Store Connect → the app → TestFlight. It shows once Apple is done with
    it. If asked about encryption, check that https is all the app uses and answer. Internal
    Testing → + makes a group; add people and each gets a mail. They install TestFlight on
-   their iPhone and open it. After 90 days it has to be sent again.
+   their iPhone and open it. After 90 days it has to be sent again. For students: External
+   Testing → + makes a group, then turn on Public Link. Apple looks at the first one before
+   anybody can open it. The App Store takes the same build, chosen on its own page.
 
 ### 2. The Android app to testers
 

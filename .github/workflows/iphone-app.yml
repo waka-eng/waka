@@ -12,6 +12,12 @@ on:
         required: true
         default: "1.0"
         type: string
+      share:
+        description: "WAKA in other apps' share menu. Take it out if its part does not build or sign: the app is whole without it"
+        required: true
+        default: with
+        type: choice
+        options: [with, without]
 
 concurrency:
   group: iphone-app
@@ -74,6 +80,9 @@ jobs:
         env:
           WAKA_PUSH_READY: ${{ contains(vars.WAKA_PUSH_READY, 'ios') && 'ios' || '' }}
         run: node scripts/sync.mjs production
+      - name: Take the share menu's part out
+        if: ${{ inputs.share == 'without' }}
+        run: node scripts/without-share-extension.mjs
 
       # Not signed for real yet: a machine that is new each time would leave a new
       # certificate in the account at every run. This mark only carries the app's
@@ -95,6 +104,7 @@ jobs:
           KEY_ID: ${{ secrets.APPLE_STORE_KEY_ID }}
           ISSUER: ${{ secrets.APPLE_STORE_ISSUER_ID }}
           TEAM: ${{ vars.WAKA_APPLE_TEAM_ID }}
+          SHARE: ${{ inputs.share }}
         run: |
           set -euo pipefail
           umask 077
@@ -118,4 +128,12 @@ jobs:
           for one in aps-environment com.apple.developer.associated-domains com.apple.developer.applesignin; do
             grep -q "$one" <<< "$has" || { echo "::error::The signed app lost $one. Nothing was sent."; exit 1; }
           done
+          # What is shared from another app is handed over in the group both belong to:
+          # one of them outside it, and a share is taken and never arrives.
+          if [ "$SHARE" = with ]; then
+            for part in App.app App.app/PlugIns/ShareToWaka.appex; do
+              has="$(codesign -d --entitlements - --xml "$RUNNER_TEMP/look/Payload/$part")"
+              grep -q group.im.waka.app <<< "$has" || { echo "::error::$part is not in the shared group. Nothing was sent."; exit 1; }
+            done
+          fi
           xcrun altool --upload-app --type ios --file "$app" --apiKey "$KEY_ID" --apiIssuer "$ISSUER"
