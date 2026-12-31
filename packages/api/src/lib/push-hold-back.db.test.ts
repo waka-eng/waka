@@ -44,7 +44,7 @@ function provider(answer: (one: PushMessage) => PushDeliveryOutcome | Promise<Pu
 }
 const WORDS = { title: "An invented visit", body: "It starts at two." };
 const send = (groupIds: string[], now: Date, sender: PushSender, requestId: string = randomUUID()) =>
-  sendAdminPush(t.db as never, { requestId, audience: "cohorts", groupIds, title: `${WORDS.title} ${requestId.slice(0, 8)}`, body: WORDS.body, sentByProfileId: null as never }, { cohortsOn: true, sender, now });
+  sendAdminPush(t.db as never, { requestId, audience: "cohorts", groupIds, title: `${WORDS.title} ${requestId.slice(0, 8)}`, body: WORDS.body, sentByProfileId: null as never }, { cohortsOn: true, sender, now, atLeastMs: 0 });
 const preview = (groupIds: string[], now: Date) => previewAdminPushAudience(t.db as never, { audience: "cohorts", groupIds }, { cohortsOn: true, now });
 const overview = async (p: Somebody) => readAdminPushOverview(t.db as never, p.profileId, { cohortsOn: true, sender: provider().sender });
 
@@ -81,13 +81,23 @@ it("five of whom one can be awake: that this one was let alone is not said", asy
   await wrote(one!, "나 진짜 죽고 싶어"); const quiet = provider(), let_alone = await send([group], noon, quiet.sender);
   expect(quiet.out).toEqual([]); expect(let_alone.send.state).toBe(told.send.state);
 });
+it("one person whose phone alone can be reached is let alone, and nothing of the answer changes, nor how long it takes", async () => {
+  const [one] = await people(1, { platform: "android" }), group = await program([one!, ...await people(8)]), noon = await seoul(12), ready = provider((it) => (it.platform === "ios" ? "unconfigured" : "sent"));
+  const sender: PushSender = { ...ready.sender, status: () => ({ ios: { configured: false, sandbox: false, bundleId: "im.waka.app" }, android: { configured: true } }) };
+  const press = async () => { const at = Date.now(), { send: { id: _i, requestId: _r, title: _t, createdAt: _c, ...said } } = await sendAdminPush(t.db as never, { requestId: randomUUID(), audience: "cohorts", groupIds: [group], title: randomUUID(), body: "Two.", sentByProfileId: null as never }, { cohortsOn: true, sender, now: noon, atLeastMs: 900 }); return { said, took: Date.now() - at }; };
+  const told = await press(); await wrote(one!, "an invented loss", true); const before = ready.out.length, quiet = await press();
+  expect(ready.out.slice(before).some((it) => it.platform === "android")).toBe(false); expect(quiet.said).toEqual(told.said); expect(quiet.took).toBeGreaterThanOrEqual(890);
+});
+it("night for everybody is said", async () => {
+  const group = await program(await people(5)); expect((await send([group], await seoul(23), provider().sender)).send.state).toBe("none");
+});
 it("whether nobody or one person has a phone here is the same refusal", async () => {
   const alone = await program([await person()]), one = await program(await people(1)), noon = await seoul(12), why = (id: string) => send([id], noon, provider().sender).catch((error: Error) => error.message);
   expect(await why(alone)).toBe(await why(one));
 });
 it("the same words from two admins at once, or after the page was loaded again, are one notice", async () => {
   const group = await program(await people(5)), noon = await seoul(12), { out, sender } = provider();
-  const press = () => sendAdminPush(t.db as never, { requestId: randomUUID(), audience: "cohorts", groupIds: [group], ...WORDS, sentByProfileId: null as never }, { cohortsOn: true, sender, now: noon });
+  const press = () => sendAdminPush(t.db as never, { requestId: randomUUID(), audience: "cohorts", groupIds: [group], ...WORDS, sentByProfileId: null as never }, { cohortsOn: true, sender, now: noon, atLeastMs: 0 });
   const both = await Promise.all([press(), press()]); expect(both.map((one) => one.duplicate).sort()).toEqual([false, true]); expect(out).toHaveLength(5);
   expect((await press()).duplicate).toBe(true); expect(out).toHaveLength(5);
   await t.sql`UPDATE admin_push_sends SET created_at = now() - interval '11 minutes'`; expect((await press()).duplicate).toBe(false); expect(out).toHaveLength(10);
@@ -162,11 +172,11 @@ it("the same request twice is sent once, at the same moment and after a crash", 
   expect(again, "nobody knows how far it went").toMatchObject({ duplicate: true, send: { state: "unfinished", targetedProfiles: 5, targetedDevices: null } }); expect(out).toHaveLength(5);
 });
 
-it("a phone that is no longer there is forgotten, one that failed is not, and all failing is said", async () => {
+it("a phone that is no longer there is forgotten, one that failed is not, and that none took it is not said", async () => {
   const all = await people(6), group = await program(all), noon = await seoul(12);
   await send([group], noon, provider((one) => (one.token === all[0]!.token ? "dead" : "failed")).sender);
   expect((await t.sql`SELECT token FROM push_devices`).map((row) => row.token).sort()).toEqual(all.slice(1).map((one) => one.token).sort());
-  expect((await overview(all[1]!)).recent[0]).toMatchObject({ state: "none", prunedDevices: null });
+  expect((await overview(all[1]!)).recent[0]).toMatchObject({ state: "sent" });
 });
 
 it("an admin's try on their own phone reaches it, and nobody else's", async () => {

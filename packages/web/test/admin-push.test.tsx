@@ -33,6 +33,7 @@ vi.mock("../src/lib/api/admin-analytics", () => ({
 }));
 
 import { AdminPush } from "../src/components/admin/AdminPush";
+import { fetchAdminAnalyticsStatus } from "../src/lib/api/admin-analytics";
 import { ApiError } from "../src/lib/api/http";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -129,7 +130,6 @@ beforeEach(() => {
       targetedProfiles: 16,
       targetedDevices: 18,
       state: "sent",
-      prunedDevices: 0,
       notSentNow: 6,
       createdAt: "2027-01-12T17:45:00Z",
     },
@@ -248,6 +248,14 @@ describe("AdminPush studio", () => {
     expect(host.querySelector("[data-push-confirm]")?.textContent).not.toMatch(/\d/);
     expect(host.querySelector("[data-push-total-devices]"), "the whole, less the large one").toBeNull();
     expect(host.querySelector<HTMLButtonElement>('[data-act="confirm-send-push"]')!.disabled).toBe(false);
+  });
+
+  it("the box in the rail is never green and empty: nothing before it is known, and why when it is not", async () => {
+    await renderPush("ko-KR");
+    expect(host.querySelector('[data-admin-status="waiting"]')).not.toBeNull(); expect(host.querySelector('[data-admin-status="ok"]')).toBeNull();
+    vi.mocked(fetchAdminAnalyticsStatus).mockRejectedValueOnce(new TypeError("no way through")); await act(async () => root.unmount()); root = createRoot(host);
+    await renderPush("ko-KR");
+    expect(host.querySelector('[data-admin-status="failed"]')?.textContent).toBe("상태를 불러오지 못했어요.");
   });
 
   it("does not offer to send to fewer than five", async () => {

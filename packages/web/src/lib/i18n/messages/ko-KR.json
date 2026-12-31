@@ -2287,7 +2287,6 @@
   "adminPushSelfTestNoDevice": "내 계정에 연결된 폰 없음",
   "adminPushSelfTestDone": "내 폰 {total}대 중 {delivered}대에 보냈어요.",
   "adminPushSelfTestError": "지금은 테스트 알림을 보내지 못했어요.",
-  "adminPushPrunedCount": "만료 기기 {count}대 정리됨",
   "adminPushSendAnother": "새 알림 쓰기",
   "adminPushPreviewHeading": "잠금 화면 미리보기",
   "adminPushPreviewNow": "지금",

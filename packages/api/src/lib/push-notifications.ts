@@ -15,7 +15,8 @@
  * WHAT AN ADMIN SEES: no number under five, and nothing goes to fewer than five. AND NOTHING SAID COUNTS
  * THOSE WITH SUCH A DAY (2026-12-31): the one total of everybody not told went from 6 to 7 between two looks
  * at the same noon, and that was somebody. So what is counted is the night and the hours nobody knows, by the clock alone;
- * and what was delivered, or failed, is not said, for the rest of the whole is the same number.
+ * and what was delivered, failed or cleaned up is not said, not even that it was all or none, and an answer takes as long
+ * when nobody was told: with four sleeping phones beside one person, or one kind of phone that has no key, each would be that person's day.
  */
 import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
@@ -80,6 +81,8 @@ const nightBegins = (nightFrom: number, now: Date): Date =>
   new Date(now.getTime() + ((nightFrom - now.getUTCHours() * 60 - now.getUTCMinutes() + 1440) % 1440) * 60_000);
 /** An admin's try on their own phone: by their own press, so at any hour, and for as long as they look. */
 const TRY_LASTS_MS = 10 * 60_000;
+/** How long a send takes at least: sending to nobody would be over at once. */
+const AT_LEAST_MS = 2_500;
 
 export const registerPushDeviceSchema = z
   .object({
@@ -390,12 +393,14 @@ async function readAudience(
   devices: readonly ActiveTargetDevice[],
   programs: readonly string[] | 'everybody',
   now: Date,
-): Promise<{ preview: AdminPushAudiencePreview; phones: Phones; deliverable: ActiveTargetDevice[]; night: boolean }> {
+  toSend = false,
+): Promise<{ preview: AdminPushAudiencePreview; awake: ActiveTargetDevice[]; deliverable: ActiveTargetDevice[] }> {
   const phones = phonesOf(devices);
   const awake = devices.filter((d) => !isDeviceInQuietHours(d.nightFrom, now));
   const waiting = [...new Set(awake.map((d) => d.profileId))], told = new Set<string>();
   const notSent = phones.people - waiting.length;
-  await Promise.all(Array.from({ length: Math.min(ASKED_AT_ONCE, waiting.length) }, async () => {
+  /* Only for a send: a look is not longer for it either. */
+  if (toSend) await Promise.all(Array.from({ length: Math.min(ASKED_AT_ONCE, waiting.length) }, async () => {
     for (let id = waiting.pop(); id; id = waiting.pop()) if (!(await isLetAlone(db, id, now))) told.add(id);
   }));
 
@@ -405,9 +410,8 @@ async function readAudience(
   const deliverable = devices.filter((d) => told.has(d.profileId) && awake.includes(d));
   const few = phones.people < OUTCOMES_FLOOR, shown = shownPhones(phones), night = phones.people > 0 && notSent === phones.people;
   return {
-    phones,
     deliverable,
-    night,
+    awake,
     preview: {
       tooFew: few,
       targetedProfiles: held || few ? null : phones.people,
@@ -449,11 +453,10 @@ export interface AdminPushSendRecord {
   title: string;
   body: string;
   deepLinkPath: string;
-  /** "unfinished": it was begun, and how far it went is not known (still going, or broken off). It is never begun again. "none": no phone took it. */
+  /** "unfinished": it was begun, and how far it went is not known (still going, or broken off). It is never begun again. "none": by the clock and our keys no phone could be told. */
   state: 'sent' | 'none' | 'unfinished';
   targetedProfiles: number | null;
   targetedDevices: number | null;
-  prunedDevices: number | null;
   /** People, as in the preview. */
   notSentNow: number | null;
   createdAt: string;
@@ -481,18 +484,17 @@ export interface AdminPushOverview {
  * WHAT IS SAID OF ONE SEND. Its row is written before it goes, with the people and no phones:
  * a row with people and no phones is one that was begun and not finished. `skipped_quiet` holds
  * people since 2026-12-31, and only where the number may be shown: a small one is not kept.
- * `delivered_devices` holds every phone it was for, or 0 where none took it, and `failed_devices` nothing.
+ * `delivered_devices` holds every phone it was for, or 0 where none could be told, and `failed_devices` and `pruned_devices` nothing.
  * Where the total is held back it is not kept either: nobody, and one phone in place of how many.
  */
-function countsOf(row: typeof adminPushSends.$inferSelect): Pick<AdminPushSendRecord, 'state' | 'targetedProfiles' | 'targetedDevices' | 'prunedDevices' | 'notSentNow'> {
+function countsOf(row: typeof adminPushSends.$inferSelect): Pick<AdminPushSendRecord, 'state' | 'targetedProfiles' | 'targetedDevices' | 'notSentNow'> {
   const targetedProfiles = row.targetedProfiles === 0 ? null : heldBack(row.targetedProfiles);
-  if (row.targetedDevices === 0) return { state: 'unfinished', targetedProfiles, targetedDevices: null, prunedDevices: null, notSentNow: null };
+  if (row.targetedDevices === 0) return { state: 'unfinished', targetedProfiles, targetedDevices: null, notSentNow: null };
   const notSentNow = row.skippedQuiet < OUTCOMES_FLOOR ? null : row.skippedQuiet;
   return {
     state: row.deliveredDevices === 0 ? 'none' : 'sent',
     targetedProfiles,
     targetedDevices: targetedProfiles === null ? null : heldBack(row.targetedDevices),
-    prunedDevices: heldBack(row.prunedDevices),
     notSentNow,
   };
 }
@@ -698,7 +700,7 @@ export async function previewAdminPushAudience(
 export async function sendAdminPush(
   db: WakaDb,
   input: z.infer<typeof adminPushSendSchema> & { sentByProfileId: string },
-  deps: { cohortsOn?: boolean; sender?: PushSender; now?: Date } = {},
+  deps: { cohortsOn?: boolean; sender?: PushSender; now?: Date; atLeastMs?: number } = {},
 ): Promise<{ duplicate: boolean; send: AdminPushSendRecord }> {
   const cohortsOn = deps.cohortsOn ?? cohortsAvailable();
   const sender = deps.sender ?? createLivePushSender();
@@ -753,7 +755,8 @@ export async function sendAdminPush(
 
   const deepLinkPath = input.deepLinkPath ?? '/';
   const targets = await loadTargetDevices(db, input.audience, uniqueGroupIds);
-  const { preview, phones, deliverable, night } = await readAudience(db, targets, input.audience === 'all' ? 'everybody' : uniqueGroupIds, now);
+  const evenly = new Promise<void>((done) => { setTimeout(done, deps.atLeastMs ?? AT_LEAST_MS); });
+  const { preview, awake, deliverable } = await readAudience(db, targets, input.audience === 'all' ? 'everybody' : uniqueGroupIds, now, true);
   if (preview.tooFew) {
     throw new AdminPushError('too_few_people', 'Fewer than five people can be reached here, so nothing was sent.');
   }
@@ -814,14 +817,14 @@ export async function sendAdminPush(
   }));
   const results = messages.length ? await sender.sendBatch(messages) : [];
   const dead = results.filter((one) => one.outcome === 'dead').map((one) => one.token);
-  /* None took it: it was night for all of them, or every phone refused it. That nobody was asked says nothing of that. */
-  const none = night || (results.length > 0 && !results.some((one) => one.outcome === 'sent'));
+  /* By the clock and our keys alone. That every phone refused it is for whoever keeps the keys: whether one took it can be one person. */
+  const none = awake.every((d) => (unconfigured as PushPlatform[]).includes(d.platform));
+  if (results.length && !results.some((one) => one.outcome === 'sent')) console.error('admin push: no phone took it');
   const [finished] = await db
     .update(adminPushSends)
     .set({
       targetedDevices: preview.targetedDevices ?? 1,
       deliveredDevices: none ? 0 : (preview.targetedDevices ?? 1),
-      prunedDevices: dead.length,
       skippedQuiet: preview.notSentNow ?? 0,
     })
     .where(eq(adminPushSends.id, begun.id))
@@ -829,6 +832,7 @@ export async function sendAdminPush(
   await forgetDead(db, dead);
 
   const [hydrated] = await hydrateSendRecords(db, [finished ?? begun]);
+  await evenly;
   return { duplicate: false, send: hydrated! };
 }
 

@@ -2287,7 +2287,6 @@
   "adminPushSelfTestNoDevice": "No phone linked to your account",
   "adminPushSelfTestDone": "The test reached {delivered} of {total} of your phones.",
   "adminPushSelfTestError": "Couldn’t send the test notification right now.",
-  "adminPushPrunedCount": "{count} inactive cleaned up",
   "adminPushSendAnother": "Write another",
   "adminPushPreviewHeading": "Lock screen preview",
   "adminPushPreviewNow": "Now",

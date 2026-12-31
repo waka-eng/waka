@@ -50,7 +50,6 @@ export interface ApiAdminPushSendRecord {
   state: 'sent' | 'none' | 'unfinished';
   targetedProfiles: number | null;
   targetedDevices: number | null;
-  prunedDevices: number | null;
   /** People for whom it was night, or whose hour nobody knows. */
   notSentNow: number | null;
   createdAt: string;

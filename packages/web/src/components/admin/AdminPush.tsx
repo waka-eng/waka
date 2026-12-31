@@ -404,9 +404,6 @@ export function AdminPush({
                     <p className="waka-adm-card-meta">
                       {lastSend.record.title}
                       {lastSend.record.state === "unfinished" ? "" : ` · ${notSent(lastSend.record.notSentNow)}`}
-                      {lastSend.record.prunedDevices
-                        ? ` · ${formatMessage(locale, "adminPushPrunedCount", { count: lastSend.record.prunedDevices })}`
-                        : ""}
                     </p>
                   </div>
                 </div>
