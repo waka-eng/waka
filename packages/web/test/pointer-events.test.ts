@@ -319,6 +319,9 @@ describe("nothing visible loses its press", () => {
                let pointer drop events pass straight through to the drop zone. */
             ".waka-adm-drop-veil",
             ".waka-adm-drag-ghost",
+            /* A CHART'S NUMBER UNDER THE POINTER (2026-12-30): words only; the
+               bar it stands over keeps the press. */
+            ".waka-adm-tip",
             /* WAKA LISTENING (2026-12-30): `aria-hidden`, a canvas that leans in
                over the words. The words scroll under it; the acts are its own row. */
             ".waka-listening-being",

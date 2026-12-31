@@ -4,7 +4,7 @@
  *
  * - `admin_analytics_snapshots`: one immutable, already-suppressed JSON
  *   snapshot per finished `Asia/Seoul` calendar day (`day`, `cohorts_on`),
- *   holding `people`, `memory`, `sharedLists`, and `programs` (minus the
+ *   holding `journey`, `totals`, `sharedLists`, and `programs` (minus the
  *   viewing admin's `runs` flag). Freezing finished days stops reload-diffing
  *   across guest conversions, account deletions, and roster edits, while
  *   turning repeat `/admin` loads into a single primary-key lookup.
@@ -24,7 +24,7 @@ export const adminAnalyticsSnapshots = pgTable(
     day: date('day', { mode: 'string' }).notNull(),
     /** Whether cohort sections (`sharedLists`, `programs`) were enabled. */
     cohortsOn: boolean('cohorts_on').notNull(),
-    /** Suppressed section payloads (`people`, `memory`, `sharedLists`, `programs`). */
+    /** Suppressed section payloads (`journey`, `totals`, `sharedLists`, `programs`). */
     payload: jsonb('payload').$type<Record<string, unknown>>().notNull(),
     computedAt: timestamp('computed_at', { withTimezone: true }).notNull().defaultNow(),
   },

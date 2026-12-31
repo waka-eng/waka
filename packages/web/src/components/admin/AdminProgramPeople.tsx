@@ -350,7 +350,8 @@ export function AdminProgramPeople({
         setCohorts(rows);
         setCohortsPhase("ready");
         if (!initialGroupId) {
-          const picked = rows.find((c) => c.seated)?.id ?? rows[0]?.id ?? null;
+          /* Only one they are in: the roster of any other is refused, and the page would open on that. */
+          const picked = rows.find((c) => c.seated)?.id ?? null;
           setActiveGroupId(picked);
           if (picked) setBatchTargetId(picked);
         }
@@ -404,6 +405,8 @@ export function AdminProgramPeople({
   }, [activeGroupId, loadRoster, attempt]);
 
   // Load existing WAKA users directory — aborts previous in-flight search or load-more so results never interleave
+  /* With no program chosen there is nobody to leave out: it is everybody, and the row of filters says so. */
+  const shownFilter: ApiAdminDirectoryFilter = dirFilter === "not_in_cohort" && !activeGroupId ? "all" : dirFilter;
   const loadDirectory = useCallback(
     async (opts: { cursor?: string | null; append?: boolean } = {}) => {
       dirAbortRef.current?.abort();
@@ -416,8 +419,8 @@ export function AdminProgramPeople({
         const page = await fetchAdminUsersDirectory(
           {
             q: debouncedQuery,
-            filter: dirFilter === "not_in_cohort" && !activeGroupId ? "all" : dirFilter,
-            cohortId: dirFilter === "not_in_cohort" ? activeGroupId : null,
+            filter: shownFilter,
+            cohortId: shownFilter === "not_in_cohort" ? activeGroupId : null,
             limit: 50,
             cursor: opts.cursor ?? null,
           },
@@ -433,7 +436,7 @@ export function AdminProgramPeople({
         if (!controller.signal.aborted && reqSeq === dirReqSeqRef.current) setDirLoading(false);
       }
     },
-    [debouncedQuery, dirFilter, activeGroupId],
+    [debouncedQuery, shownFilter, activeGroupId],
   );
 
   useEffect(() => {
@@ -882,7 +885,7 @@ export function AdminProgramPeople({
   }
 
   const filterChips: Array<{ id: ApiAdminDirectoryFilter; label: string }> = [
-    { id: "not_in_cohort", label: say("adminPeopleFilterNotInCohort") },
+    ...(activeGroupId ? [{ id: "not_in_cohort" as const, label: say("adminPeopleFilterNotInCohort") }] : []),
     { id: "unassigned", label: say("adminPeopleFilterUnassigned") },
     { id: "all", label: say("adminPeopleFilterAll") },
     { id: "recent", label: say("adminPeopleFilterRecent") },
@@ -918,14 +921,16 @@ export function AdminProgramPeople({
             </p>
           </div>
           <div className="waka-adm-actions">
-            <button
-              type="button"
-              className="waka-adm-btn"
-              data-act="toggle-paste"
-              onClick={() => setPasteOpen((was) => !was)}
-            >
-              {pasteOpen ? say("adminPeopleClosePaste") : say("adminPeoplePasteEmails")}
-            </button>
+            {activeGroupId ? (
+              <button
+                type="button"
+                className="waka-adm-btn"
+                data-act="toggle-paste"
+                onClick={() => setPasteOpen((was) => !was)}
+              >
+                {pasteOpen ? say("adminPeopleClosePaste") : say("adminPeoplePasteEmails")}
+              </button>
+            ) : null}
             {activeGroupId ? (
               <Link to={`/admin/c/${activeGroupId}`} className="waka-adm-btn" data-act="open-program">
                 {say("adminMembersBackToProgram")}
@@ -1080,8 +1085,8 @@ export function AdminProgramPeople({
           </section>
         ) : null}
 
-        {/* SPLIT PANE: LEFT = EXISTING WAKA USERS | RIGHT = ACTIVE COHORT ROSTER */}
-        {activeGroupId ? (
+        {/* SPLIT PANE: LEFT = EXISTING WAKA USERS | RIGHT = ACTIVE COHORT ROSTER. Everybody can be looked through before a program is chosen. */}
+        {activeGroupId || cohorts.length > 0 ? (
           <div className="waka-adm-split">
             {/* LEFT PANE: DIRECTORY + CHECKBOXES + DRAGGABLE ROWS + OPTIONAL PASTE DRAWER */}
             <section className="waka-adm-pane" data-users-directory>
@@ -1111,7 +1116,7 @@ export function AdminProgramPeople({
                     <button
                       key={chip.id}
                       type="button"
-                      className={`waka-adm-chip${dirFilter === chip.id ? " waka-adm-chip--active" : ""}`}
+                      className={`waka-adm-chip${shownFilter === chip.id ? " waka-adm-chip--active" : ""}`}
                       data-dir-filter={chip.id}
                       onClick={() => {
                         setDirFilter(chip.id);
@@ -1333,7 +1338,7 @@ export function AdminProgramPeople({
             </section>
 
             {/* RIGHT PANE: ACTIVE COHORT ROSTER (ALSO A FULL DROP ZONE) */}
-            <RosterDropPane
+            {activeGroupId ? <RosterDropPane
               cohortId={activeGroupId}
               cohortName={activeCohortMeta?.name ?? ""}
               draggingCount={dragIds.length}
@@ -1489,7 +1494,7 @@ export function AdminProgramPeople({
                   </div>
                 )}
               </div>
-            </RosterDropPane>
+            </RosterDropPane> : <div className="waka-adm-pane waka-adm-pane--roster"><div className="waka-adm-pane-head"><p className="waka-cohort-saver" data-roster-empty>{say("adminPeopleChooseProgram")}</p></div></div>}
           </div>
         ) : null}
 
