@@ -21,6 +21,8 @@ const day = (n: number, hour = 9) => new Date(Date.UTC(2027, 0, n, hour));
 const iso = (n: number, hour?: number) => day(n, hour).toISOString();
 const A = '손님이 많은 가게보다 이름을 아는 가게를 하고 싶어요.', B = '많이 파는 것보다 누가 올지 아는 하루가 더 좋은 것 같아요.', C = '쉬는 날을 먼저 정하면 오래 할 수 있을지도 몰라요.', OTHER = '영어로 말할 때 더 솔직해지는 것 같아요.';
 let made = 0;
+/** A reader read it as it is now and found nothing WAKA leaves alone. */
+const clear = (id: string) => t.sql`UPDATE inspirations SET tender=false, tender_revision=(SELECT personal_revision FROM inspiration_revisions WHERE inspiration_id=${id}) WHERE id=${id}`;
 interface Line { on: number; body: string; from: string[]; signal?: string }
 /** A person, what they saved by day, and the readings written on these days, each of one line; the last is live. */
 async function person(saves: Record<string, number>, lines: Line[]) {
@@ -40,6 +42,7 @@ async function person(saves: Record<string, number>, lines: Line[]) {
     await t.sql`INSERT INTO top_of_mind_entry_signals(entry_id,signal_id,owner_profile_id) VALUES (${entry!.id},${signal[row.signal ?? 'shop']!},${profileId})`;
     line[row.body] = entry!.id as string;
   }
+  for (const id of Object.values(saved)) await clear(id);
   return { profileId, accountId: account!.id as string, saved, signal, line };
 }
 const read = (profileId: string, before?: string) => pastThoughts(t.db as never, profileId, before, day(60));
@@ -83,6 +86,38 @@ describe('what is said of a change', () => {
     const [note] = await t.sql`INSERT INTO notes(profile_id,group_moment_id,text) VALUES (${who.profileId},${talk!.id},'Regulars get theirs set aside.') RETURNING id`;
     await t.sql`INSERT INTO inspiration_note_origins(profile_id,inspiration_id,note_id,line_start,line_end) VALUES (${who.profileId},${save},${note!.id},0,0)`;
     expect((await read(who.profileId)).thoughts[1]!.movedBy[0]!.talk).toBe('작게 오래 하는 사람들');
+  });
+});
+
+/* WAKA lets it fall by itself (founder's page, 2026-12-31), so it has to be judged a no, and that of the words it has now. */
+describe('what may be shown to have come between', () => {
+  const LAST = 'Closed on Tuesdays, she went up the hill.', FIRST = 'Regulars get theirs set aside.';
+  const between = async (profileId: string) => (await plain(profileId)).map(([text, , moved]) => [text, moved]);
+  it.each([
+    ['nobody has judged it yet', (id: string) => t.sql`UPDATE inspirations SET tender=NULL, tender_revision=NULL WHERE id=${id}`],
+    ['its no was for other words', (id: string) => t.sql`UPDATE inspirations SET tender_revision=tender_revision-1 WHERE id=${id}`],
+  ])('not one where %s: the thoughts stand, and nothing is said of it', async (_, change) => {
+    const who = await shop(); await change(who.saved[LAST]!);
+    expect(await between(who.profileId)).toEqual([[C, []], [B, [FIRST]], [A, []]]);
+    const last = (await read(who.profileId)).thoughts[0]!;
+    expect(last.follows, 'it still came after the one before').toBe(true);
+    expect(last.movedBy).toEqual([]);
+  });
+  it('of two, only the clear one', async () => {
+    const who = await person({ 'A small bakery.': 2, 'He put mine aside too.': 7, [FIRST]: 8 }, [{ on: 3, body: A, from: ['A small bakery.'] }, { on: 9, body: B, from: ['He put mine aside too.', FIRST] }]);
+    expect(await between(who.profileId)).toEqual([[B, ['He put mine aside too.', FIRST]], [A, []]]);
+    await t.sql`UPDATE inspirations SET tender=NULL, tender_revision=NULL WHERE id=${who.saved[FIRST]!}`;
+    expect(await between(who.profileId)).toEqual([[B, ['He put mine aside too.']], [A, []]]);
+  });
+  it('never one that is painful, deleted or put away, in any words', async () => {
+    for (const lose of [(id: string) => t.sql`UPDATE inspirations SET tender=true WHERE id=${id}`, (id: string) => t.sql`DELETE FROM inspirations WHERE id=${id}`, (id: string) => t.sql`UPDATE inspirations SET memory_excluded_at=now() WHERE id=${id}`]) {
+      const who = await shop(); await lose(who.saved[LAST]!);
+      expect(JSON.stringify(await read(who.profileId))).not.toContain('Tuesdays');
+    }
+  });
+  it('never one saved between the two that the newer was not written from', async () => {
+    const who = await person({ 'A small bakery.': 2, 'Something else of that week.': 7, [FIRST]: 8 }, [{ on: 3, body: A, from: ['A small bakery.'] }, { on: 9, body: B, from: [FIRST] }]);
+    expect(await between(who.profileId)).toEqual([[B, [FIRST]], [A, []]]);
   });
 });
 

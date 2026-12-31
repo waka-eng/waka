@@ -13,7 +13,9 @@
  *   neither became the other.
  *   AN INSPIRATION MOVED IT when the newer line is stored as written from it
  *   (`ground_save_ids`) and it was saved after the earlier one was first said. With
- *   none, nothing is said to have.
+ *   none, nothing is said to have. The page lets it fall into WAKA by itself (2026-12-31),
+ *   so only one judged a no for the words it has now (`clearOfTender`); another is left
+ *   out, and nothing is said of it.
  *   A TALK is named when the inspiration was marked in their own note of that talk.
  *
  * SAID AGAIN IN OTHER WORDS IT IS ONE THOUGHT: the newest words, on the day it first came.
@@ -39,6 +41,7 @@ import type { Answered } from '../../../web/src/lib/line-does.js';
 import type { LineReactionKind } from '../../../web/src/lib/line-reactions.js';
 import { isTheSameSentence } from './person-answers.js';
 import { personalEntrySupportCurrent } from './personal-output.js';
+import { clearOfTender } from './tender.js';
 import { together } from './together.js';
 
 type Db = Pick<ReturnType<typeof getDb>, 'select' | 'selectDistinctOn' | 'execute'>;
@@ -122,7 +125,7 @@ export async function pastThoughts(db: Db, profileId: string, before?: string, n
   });
   const saveIds = [...new Set(said.flatMap(row => ids(row.groundSaveIds)))];
   const [hidden, saved] = await together(() => said.length > 1 ? hiddenLineIds(db, profileId, said.filter(row => !row.right), now) : new Set<string>(),
-    () => saveIds.length ? db.select({ id: inspirations.id, at: inspirations.createdAt }).from(inspirations).where(and(eq(inspirations.profileId, profileId), inArray(inspirations.id, saveIds))) : []);
+    () => saveIds.length ? db.select({ id: inspirations.id, at: inspirations.createdAt }).from(inspirations).where(and(eq(inspirations.profileId, profileId), inArray(inspirations.id, saveIds), clearOfTender())) : []);
   const all = howTheyChanged(said.filter(row => !hidden.has(row.id)).map(row => ({ id: row.id, text: row.text, at: new Date(row.first), live: row.live, signalIds: row.signalIds, saveIds: ids(row.groundSaveIds) })),
     new Map(saved.map(row => [row.id, row.at])));
   const from = before ? all.findIndex(one => one.thought.id === before) + 1 : 0;
