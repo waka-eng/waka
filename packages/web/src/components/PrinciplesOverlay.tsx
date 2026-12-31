@@ -2,6 +2,7 @@
 import "../character/answers";
 import { useAgainByItself } from "../lib/again-by-itself";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
 
 import { DialogSurface } from "./DialogSurface";
 import { useNativeBack } from "./SurfaceHeader";
@@ -37,11 +38,10 @@ function heldSince(row: ApiPrinciple, locale: SupportedLocale): string | null {
 /** How far a pull left on the page travels, in CSS px, before it is the walk home. */
 const PULL_HOME = 56;
 /**
- * The page holds the top three principles, never more. Founder, 2026-10-16:
- * "have max 3 principles only". Ranks past three are NOT deleted, only not
- * shown here — they stay in the ranked set and on each principle's own
- * surface ("fading never deletes"). No "more" control, by the founder's
- * explicit "max 3".
+ * Three, the first three they hold. Founder, 2026-10-16: "have max 3
+ * principles only". Any past three are not gone (fading never deletes), and
+ * until 2026-12-30 nothing on the page said so: one quiet word under the
+ * three opens them. With three or fewer there is no word.
  */
 const MAX_HELD = 3;
 
@@ -112,7 +112,15 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
      answer ("I knew this" / "I hadn't seen this") and joins the list when
      that step ends, never both at once. */
   const rows = heldPrinciples(all).filter((row) => row.id !== asked?.id);
-  const shown = [...rows].sort((a, b) => a.rank - b.rank).slice(0, MAX_HELD);
+  /** The rest were asked for, for as long as this page stands. */
+  const [whole, setWhole] = useState(false);
+  const ranked = [...rows].sort((a, b) => a.rank - b.rank), shown = whole ? ranked : ranked.slice(0, MAX_HELD);
+  const list = useRef<HTMLUListElement>(null);
+  /* The word goes with the press, so the keyboard is on the first of what it opened. */
+  const openRest = () => {
+    flushSync(() => setWhole(true));
+    list.current?.children[MAX_HELD]?.querySelector<HTMLElement>(".waka-held-open")?.focus({ preventScroll: true });
+  };
   const open = Boolean(openId) && rows.some((row) => row.id === openId), gone = Boolean(openId) && !open;
   /**
    * THE FIRST ONE IS MET, ONCE.
@@ -137,8 +145,7 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
   const pageCreature = useCallback((): CreatureSpot | null => creature.current?.spot() ?? null, []);
   const pull = useRef<{ id: number; x: number; y: number } | null>(null);
   /* LATCHED. The walk in is decided once, on arrival; the walk out arrives
-     later, as a new prop on a page that is already up. The sky reads the
-     same object for the whole stay, so finishing a walk never restarts it. */
+     later, as a new prop on a page that is already up. */
   const [walk, setWalk] = useState(() => (crossing?.home ? { ...crossing, from: crossing.home } : null));
   const [walking, setWalking] = useState(walk !== null);
   /* THE PAGE CREATURE'S LIGHT COMES UP ONCE, AS THE WALK IN HANDS IT OVER,
@@ -283,9 +290,8 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
   );
   return wrap(
     <div data-under={open ? "" : undefined} className={`waka-page waka-page--timeless${walking && walk ? ` waka-page--crossing waka-page--crossing-${walk.going}` : ""}${lightIn ? " waka-page--crossed" : ""}`}>
-      {/* TIME PASSING, ONCE, AS YOU ARRIVE — see `TimelessSky`. While the
-          creature walks, the sky is what moves past it. */}
-      <TimelessSky travel={walk ? { dir: walk.going === "in" ? 1 : -1, going: walk.going } : null} />
+      {/* While WAKA walks, the sky goes past it; then only the night (`TimelessSky`). */}
+      {walking && walk ? <TimelessSky dir={walk.going === "in" ? 1 : -1} going={walk.going} /> : null}
       {walking && walk ? (
         <CrossingCompanion
           /* A reversal is a new walk, not the old one continuing. */
@@ -416,10 +422,13 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
               {under}
             </div>
             {rows.length > 0 ? <>
-            <ul className="waka-held" aria-label={title}>
-              {/* THREE AT MOST, ONE ABOVE THE OTHER. Founder, 2026-10-16:
-                  "have max 3 principles only. vertical list of three". The
-                  rows are ranked, so the three are the top three.
+            <ul ref={list} className="waka-held" aria-label={title}>
+              {/* THREE, ONE ABOVE THE OTHER. Founder, 2026-10-16: "have max 3
+                  principles only. vertical list of three". The rows are
+                  ranked, so the three are the top three, and the first is
+                  the one that is lit: the one they live by most, and the
+                  size of the others (founder: "i dont want first sentence to
+                  be big title like this").
 
                   STATEMENTS ON THE NIGHT, NO CARDS (founder, 2026-12-28, of
                   the opened one: "too ugly"). A sentence they live by was
@@ -452,6 +461,7 @@ export function PrinciplesOverlay({ locale, profileId, name, title, whose = "own
                 );
               })}
             </ul>
+            {ranked.length > shown.length ? <button type="button" className="waka-held-more" onClick={openRest}>{say("worldMoreInspirations")}</button> : null}
             </> : null}
           </div>
         )}

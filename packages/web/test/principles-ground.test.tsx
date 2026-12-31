@@ -284,6 +284,24 @@ it("lets the page go at once when there is no creature to walk home from", async
   expect(host.querySelector(".waka-crossing-being")).toBeNull();
 });
 
+/* WHAT IS PAST THE THREE IS A PRESS AWAY (founder, 2026-12-30; "fading never deletes"): nothing said there were more. */
+it("one quiet word under three opens the rest, with no number, and there is none with three or fewer", async () => {
+  const rows = ["One.", "Two.", "Three.", "Four.", "Five."].map((statement, index) => ({ ...PRINCIPLE, id: `44444444-4444-4444-8444-44444444444${index}`, statement, rank: index + 1 }));
+  const show = async (count: number) => {
+    vi.mocked(fetchPrinciples).mockResolvedValue(rows.slice(0, count));
+    await act(async () => root.unmount()); root = createRoot(host);
+    await act(async () => root.render(<PrinciplesOverlay locale="en-US" profileId={PROFILE} name="Agi" title="Principles" onClose={() => {}} onOpen={() => {}} />));
+  };
+  const word = () => host.querySelector<HTMLButtonElement>(".waka-held-more"), words = () => [...host.querySelectorAll(".waka-held-words")].map(node => node.textContent);
+  await show(3); expect(words()).toHaveLength(3); expect(word()).toBeNull();
+  await show(5); expect(words()).toEqual(["One.", "Two.", "Three."]);
+  expect(word()!.textContent, "states render, numerals never").toMatch(/^[^\d]+$/);
+  await act(async () => word()!.click());
+  expect(words()).toEqual(["One.", "Two.", "Three.", "Four.", "Five."]);
+  expect(word()).toBeNull();
+  expect(document.activeElement?.textContent, "the keyboard was left on nothing").toContain("Four.");
+});
+
 /* THE TOP THREE, AND THE CREATURE SAYS WHAT THEY ARE (founder, 2026-10-16):
    "have max 3 principles only. vertical list of three" and "remove your
    principles text at the top. ensure the character always mention sth

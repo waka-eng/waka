@@ -2547,11 +2547,8 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
  * evidence, not a headline.
  * ------------------------------------------------------------------------- */
 
-/* ═══ THE PRINCIPLES PAGE STANDS ON TIME ════════════════════════════════
-   Founder, 2026-10-15: "when clicking on principles, the background does a
-   time travel effect to show these are timeless principles." The trails
-   (`TimelessSky.tsx`) paint above the page's ground and under everything
-   on it. */
+/* The sky that goes by while WAKA walks to Principles and back (`TimelessSky.tsx`): over the page's ground, under
+   everything on it. */
 .waka-timeless {
   position: absolute;
   inset: 0;
@@ -9512,15 +9509,11 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 .waka-line-opens { grid-area: 1 / 3; align-self: center; width: var(--sp-16); height: var(--sp-16); color: var(--ink-label); }
 .waka-line-words { grid-area: 2 / 2 / auto / 4; display: flex; align-items: baseline; gap: var(--sp-6); min-width: 0; }
 .waka-line-kind { flex: none; align-self: center; width: var(--sp-16); height: var(--sp-16); color: var(--ink-soft); }
-/* The light of a word goes past the word: with none of this room it was cut off square, and drew a box behind it. */
-.waka-line-words > .jar-char-bubble-close-to-words.jar-char-bubble-close-to-words { margin: calc(var(--sp-12) * -1); padding: var(--sp-12) var(--sp-12) var(--sp-2); margin-bottom: calc(var(--sp-2) * -1); }
 .waka-line-words > .jar-char-bubble-close-to-words.jar-char-bubble-close-to-words { color: inherit; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; white-space: pre-line; overflow-wrap: anywhere; text-wrap: pretty; }
 /* No day on it (the week's own page): its words stand on the first row. */
 .waka-line-from:not(:has(> .waka-line-day)) .waka-line-words { grid-area: 1 / 2; }
 [data-of="1"] .waka-line-words > .jar-char-bubble-close-to-words { -webkit-line-clamp: 8; line-clamp: 8; }
 [data-of="2"] .waka-line-words > .jar-char-bubble-close-to-words { -webkit-line-clamp: 5; line-clamp: 5; }
-/* Where what they share is lit, the rest steps back and is still read; where nothing is, every word is whole. */
-.waka-line-froms[data-lights] .waka-line-words { color: var(--ink-soft); }
 /* A PICTURE IS A SMALL SQUARE beside its day, whatever its shape: across the card it was cut through a line of its own
    words, and a white one glared (2026-12-30). A press shows the whole of it. */
 .waka-line-theirs .waka-line-from > .waka-saved-photo.waka-line-photo { grid-area: 1 / 1 / 3 / 2; position: relative; display: grid; place-items: center; width: var(--sp-56); height: var(--sp-56); margin: 0 var(--sp-12) 0 0; border-radius: var(--sp-12); overflow: hidden; background: color-mix(in srgb, var(--ink) 6%, transparent); }
@@ -9578,22 +9571,17 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   .waka-line-more > .waka-home-bar-round, .waka-line-share.waka-line-share { height: var(--sp-44); }
 }
 /* THE THOUGHT, THEN THEIRS (`bubble-comes-along.ts`): home's bubble goes to its place, WAKA is under it, what they
-   have in common, then each, and last their words light. Once, because they asked to see it. */
+   have in common, then each. Once, because they asked to see it. */
 /* The page itself does not fade in then: the bubble is there from the first frame, in home's place. */
 .waka-page > .waka-over.waka-over--line[data-comes][data-motion="modal"]:not([data-leaving]) { animation: none; }
 .waka-over--line[data-comes] > .chat-bar { animation: waka-line-comes 260ms var(--ease-settle) backwards; }
 .waka-over--line[data-arrives] .waka-line-theirs { animation: waka-line-comes 360ms 120ms var(--ease-settle) backwards; }
 .waka-over--line[data-comes] .waka-line-theirs { animation-delay: 560ms; }
 .waka-over--line[data-comes] .waka-line-asks { animation: waka-line-comes 360ms 560ms var(--ease-settle) backwards; }
-.waka-over--line[data-arrives] .waka-lit { animation: waka-line-lights 600ms 700ms var(--ease-settle) backwards; }
-.waka-over--line[data-comes] .waka-lit { animation-delay: 1000ms; }
 /* Another one put beside it (`line-turn.ts`): what is said of these two, sooner. */
-.waka-over--line[data-turned] .waka-lit { animation: waka-line-lights 400ms 420ms var(--ease-settle) backwards; }
-.waka-over--line[data-turned] > [data-leaving] .waka-lit { animation: none; }
 .waka-over--line[data-turned] .waka-line-said { animation: waka-line-comes 400ms 200ms var(--ease-settle) backwards; }
 @keyframes waka-line-comes { from { opacity: 0; } }
-@keyframes waka-line-lights { from { color: inherit; text-shadow: none; } }
-@media (prefers-reduced-motion: reduce) { .waka-over--line :is(.chat-bar, .waka-line-theirs, .waka-line-asks, .waka-lit, .waka-line-said) { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .waka-over--line :is(.chat-bar, .waka-line-theirs, .waka-line-asks, .waka-line-said) { animation: none; } }
 /* THE THOUGHT ON THE LEFT, THEIRS ON THE RIGHT, LEVEL. MEASURED at 1728x993: one column of 324 stood in 1,400 of night.
    MEASURED at 844x390 too: one under another, theirs were under the fold. */
 @media (min-width: 900px), (min-width: 600px) and (max-height: 500px) {
@@ -9674,15 +9662,7 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   .waka-line-stem { height: var(--sp-16); margin: var(--sp-6) 0; }
   .waka-line-light { width: var(--sp-40); height: var(--sp-40); margin: 0; }
 }
-/* A LIT WORD IS LIGHT (2026-12-28). The page is dark, so light ink is what it
-   is anywhere; only in WAKA's pale bubble is it the dark ink. The other way
-   round, the word that joins two saves was a gap in the card under an opened
-   one. The words beside it step back, on either ground (`lit-contrast`), and so
-   does a whole row in which nothing is lit (2026-12-30): it stood at full ink,
-   and so the one that shares nothing was the brightest on the page. */
-.waka-lit { background: none; color: var(--ink); text-shadow: var(--glow-lit); font: inherit; }
-.waka-linked-save .waka-list-lead { color: var(--ink-soft); }
-.jar-char-bubble .waka-lit { color: var(--waka-on-light); text-shadow: none; }
+/* NO WORD OF THEIRS IS LIT (2026-12-30): what code chose to light said nothing, or the opposite. Each is read whole. */
 .jar-char-bubble .jar-char-bubble-close-to-words { color: color-mix(in srgb, var(--waka-on-light) 72%, transparent); }
 /* ═══ A NEW LINE GLOWS ONCE (founder, 2026-12-26: "a soft glow, once") ═════
    The first time a new wording of the top of mind is met, its bubble
@@ -9718,7 +9698,13 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   box-sizing: border-box; width: 100%; max-width: var(--bar-width); margin: auto; padding-block: var(--sp-8);
 }
 .waka-principles > .waka-held-hero { margin: 0; }
+/* WAKA and what it holds are one group (founder, 2026-12-30). MEASURED at 390x664: 100px from its feet to the first. */
+.waka-principles > .waka-held-hero:not(:has(> .waka-ground-bubble)) { margin-bottom: calc(-1 * var(--sp-28)); }
 .waka-principles > .waka-held { max-width: none; }
+/* The rest, when there are more than three: a quiet word, and no number. */
+.waka-held-more { appearance: none; -webkit-appearance: none; min-height: var(--sp-44); margin: 0; padding: 0 var(--sp-16); border: 0; border-radius: var(--r-pill); background: none; color: var(--muted); font-family: var(--waka-face); font-size: var(--t-ui); cursor: pointer; }
+.waka-held-more:hover { color: var(--ink); }
+.waka-held-more:focus-visible { outline: 2px solid var(--ink) !important; outline-offset: -2px; }
 /* IT SAYS IT OPENS (2026-12-28, Law 1): the same small mark every row that
    leads on wears. */
 .waka-held-open { border-radius: var(--sp-16); }
@@ -9758,6 +9744,7 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
      and the week's sentence ran to five lines over them (2026-12-30). */
   .waka-ground-hero > .waka-under-flow.waka-under-flow { grid-column: 2; grid-row: 2; justify-self: start; display: flex; align-items: center; gap: var(--sp-8); }
   .waka-ground-hero > .waka-under-flow.waka-under-flow > .jar-char-bubble-acts { flex: none; width: auto; flex-wrap: nowrap; }
+  .waka-principles > .waka-held-hero.waka-held-hero { margin: 0; }
   .waka-principles > .waka-held-hero:not(:has(> .waka-ground-bubble)) ~ * { grid-column: 2; grid-row: 1; }
   /* It keeps its place as the list goes by. */
   .waka-principles > .waka-held-hero:not(:has(> .waka-ground-bubble)) > .waka-ground-being { align-self: start; position: sticky; top: calc(var(--being) * -1.5 + var(--sp-40)); }
