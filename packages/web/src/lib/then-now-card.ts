@@ -78,15 +78,15 @@ export function thenNowPlaces({ format, then, now, save }: Omit<ThenNowContent, 
   throw new ArtifactLayoutError('too_long');
 }
 
-const GLOW = '255,242,220', ON_LIGHT = '#15171d';
+const GLOW = '255,242,220', ON_LIGHT = '#15171d', IN = 12;
 
 /** A line as the field that changes it is laid over it (`CardWords`). */
 function field(said: Said, dim: boolean, page: { width: number; height: number }, family: string): ShareCardLayout {
   const fill = dim ? '#857e72' : '#ece2d3', radius = Math.min(60, said.h / 2), box = { x: said.x, y: said.y, w: said.w, h: said.h, radius, fill };
   const half = said.size * (LEADING - 1) / 2;
   return { ...page, bubble: box, text: { x: said.x + said.padX, y: said.y + said.textY + half, w: said.w - said.padX * 2, size: said.size, leading: LEADING, weight: 400, family, ink: ON_LIGHT, align: 'center' },
-    /* Under its label, which is not theirs to type over. */
-    edit: { x: said.x, y: said.y + said.textY, w: said.w, h: said.h - said.textY, padTop: 0, padX: said.padX, padBottom: 0, radiusTop: 0, radiusBottom: radius, rotation: 0, origin: { x: 540, y: 500 } } };
+    /* Under its label, which is not theirs to type over, and inside the bubble's own edge. */
+    edit: { x: said.x + IN, y: said.y + said.textY, w: said.w - IN * 2, h: said.h - said.textY, padTop: 0, padX: said.padX - IN, padBottom: 0, radiusTop: 0, radiusBottom: radius, rotation: 0, origin: { x: 540, y: 500 } } };
 }
 
 /** Where they are changed when nothing could be drawn at all: a line too long is made shorter where it would stand. */
