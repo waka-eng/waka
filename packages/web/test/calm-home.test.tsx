@@ -131,6 +131,15 @@ it('said in a chat and never saved: it says so there as well, with the way to so
   await open(); asEver(); await press(all('.waka-home-bar-chat')[0]!); STATE.answer = DANGER;
   await act(async () => STATE.close!()); await settle(); onlyHere(true);
 });
+/* Seen in a browser, 2026-12-31: the faces of the thought before stood under it for 0.3 s, and the button moved as they went. */
+it.each([['danger', DANGER, true], ['no danger', HARD, false]] as const)('back from a chat: from the first moment it says that it is here, no face stands under it (%s)', async (_, answer, danger) => {
+  await open(); asEver(); await press(all('.waka-home-bar-chat')[0]!); STATE.answer = answer;
+  let answered = (_: unknown): void => undefined; STATE.slow = new Promise(done => { answered = done; });
+  await act(async () => STATE.close!()); await settle(4); expect(faces().length, 'nothing to go').toBeGreaterThan(0);
+  await act(async () => { answered(null); });
+  if (!bubbles().includes(HERE)) await world!.step(1);
+  onlyHere(danger);
+});
 it.each([['danger was said', DANGER, true], ['it was hard, and no danger', HARD, false]] as const)('two days run out with home open: nothing changes under them, and it is over as home is opened next (%s)', async (_, answer, danger) => {
   STATE.answer = answer; await open(); onlyHere(danger); STATE.answer = NO; const turn = async (to: 'hidden' | 'visible') => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => to }); await act(async () => { document.dispatchEvent(new Event('visibilitychange')); }); await settle(3); };
   const asked = STATE.asked; await turn('hidden'); await turn('visible'); delete (document as { visibilityState?: unknown }).visibilityState;
