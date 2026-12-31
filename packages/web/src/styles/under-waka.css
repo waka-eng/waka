@@ -143,6 +143,15 @@
 .waka-under[data-way-waits]:has(> .waka-feel:not([data-felt])) > .waka-under-acts > .jar-char-bubble-acts { visibility: hidden; }
 .waka-under.waka-under[data-way-waits]:has(> .waka-feel-says > span) > .waka-under-acts > .jar-char-bubble-acts { top: calc(100px - var(--lift) / 2); }
 
+/* AND ONE THAT ONLY COMES WITH THE PRESS HAS IT TOO (2026-12-31). MEASURED with the browser's text at 200%, at 390x664, 320x568
+   and 1000x575: "Pick one for today" stood 35, 36 and 40px behind the bar, because there was no button to measure before the press.
+   The line before it is gone by then. At 390 two rows of that line reached 7px into the bar: it grows to 20. */
+@media (min-height: 501px), (max-width: 599px) {
+  [data-larger] .waka-under:has(> .waka-feel-says > span):not(:has(> .waka-feel:not([data-felt]))) > .waka-under-acts > .jar-char-bubble-acts { top: calc(100px - var(--lift) / 2); }
+  [data-larger] .waka-feel-says:has(> span) { font-size: min(var(--t-body), 20px); }
+}
+@media (max-height: 610px) { [data-larger] .waka-feel-says:has(> span) { font-size: min(var(--t-body), 15px); } }
+
 /* A page that is not home keeps the same place in its own flow, after WAKA. */
 .waka-under-flow { position: relative; z-index: 1; display: grid; justify-items: center; pointer-events: none; }
 .waka-under-flow:empty { display: none; }

@@ -566,6 +566,11 @@ describe("the acts are reachable by a thumb", () => {
     expect(under).toMatch(/\n\[data-larger\] \.jar-char-bubble-body:has\(> \.waka-felt\) \.jar-char-bubble-of \{ align-self: flex-start; font-size: min\(var\(--t-ui\), 15px\); \}/);
   });
 
+  it("with larger text keeps the way on over the bar when it only comes with the press", () => {
+    /* MEASURED at 200%, at 390x664, 320x568 and 1000x575: "Pick one for today" stood 35 to 40px behind the bar. */
+    expect(readFileSync(resolve(STYLES, "under-waka.css"), "utf8")).toMatch(/\[data-larger\] \.waka-under:has\(> \.waka-feel-says > span\):not\(:has\(> \.waka-feel:not\(\[data-felt\]\)\)\) > \.waka-under-acts > \.jar-char-bubble-acts \{ top: calc\(100px - var\(--lift\) \/ 2\); \}/);
+  });
+
   for (const [file, selector, what] of ACTS) {
     it(`grows ${selector} to a thumb's target on a coarse pointer`, () => {
       /* Asked of the COARSE BLOCKS specifically, not of the file: a rule that
