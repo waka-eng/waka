@@ -21,15 +21,19 @@ import { isMobileBuild } from './platform';
 export interface AiStanding { asks: boolean; answer: 'yes' | 'no' | null; at: string | null }
 export const appAsks = isMobileBuild && import.meta.env.VITE_ASK_AI === '1';
 
-let standing: AiStanding | null = null, known = false, openedOnce = false;
+let standing: AiStanding | null = null, known = false, openedOnce = false, person = 0;
 const heard = new Set<() => void>();
 const change = (next: AiStanding | null) => { standing = next; for (const tell of heard) tell(); };
 const listen = (tell: () => void) => { heard.add(tell); return () => { heard.delete(tell); }; };
 
 /** Somebody else is here now, or nobody: what was known was not theirs. */
-export function forgetAi(): void { known = openedOnce = false; learning = null; if (standing) change(null); }
+export function forgetAi(): void { person += 1; known = openedOnce = false; learning = null; if (standing) change(null); }
 /** What the server said of who is signed in; null when it said nothing of this. */
-export function noteAi(next: AiStanding | null): void { known = true; learning = null; if (next || standing) change(next); }
+export function noteAi(next: AiStanding | null): void {
+  /* Read before they answered, and here after it. */
+  if (next && standing?.at && (next.at ?? '') < standing.at) return;
+  known = true; learning = null; if (next || standing) change(next);
+}
 
 let learning: Promise<void> | null = null;
 /** Asked of the server when a sign-in did not say it. */
@@ -50,9 +54,9 @@ export const useNeedsAiYes = (): boolean => { useAi(); return needsAiYes(); };
 
 /** Their answer, once the server has it. Throws when it does not. */
 export async function sayAi(answer: 'yes' | 'no'): Promise<void> {
-  const before = standing, { putAiAnswer } = await import('./api/ai-answer'), { ai } = await putAiAnswer(answer);
+  const whose = person, { putAiAnswer } = await import('./api/ai-answer'), { ai } = await putAiAnswer(answer);
   /* Somebody else is here by now: it was not theirs. */
-  if (standing === before) noteAi(ai);
+  if (person === whose) noteAi(ai);
 }
 
 /** Not a refusal of the server's: it never left. */

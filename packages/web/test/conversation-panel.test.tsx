@@ -1018,7 +1018,7 @@ it('before their yes it says in one line what an answer needs, with the one butt
     replyState={...replyState,phase:'pending',needsYes:true};
     await tick(2000);
     expect(host.textContent).toContain('WAKA needs your yes to AI before it can answer.');expect(host.querySelector('.chat-waiting')).toBeNull();
-    expect(host.querySelectorAll('[data-ai-ask]').length).toBe(1);expect(asked).toBe(0);
+    expect(host.querySelectorAll('[data-ai-ask]').length).toBe(1);expect(asked).toBe(0);expect(host.querySelector('.chat-send--stop')).toBeNull();
     await tick(60000); expect(host.textContent).not.toContain('Check again');
     replyState={...replyState,phase:'running',needsYes:undefined};
     await click('Read and decide'); await tick(2000);

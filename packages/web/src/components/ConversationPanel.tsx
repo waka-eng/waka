@@ -1672,7 +1672,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
                 onRemove={()=>dropUpload(item.key)} onRetry={()=>void upload(item)}/>)}
             </ul>:null):undefined}
             action={!canCompose?null:<>
-              {micInSendsPlace?mic:replyPending&&!openerPending
+              {micInSendsPlace?mic:replyPending&&!openerPending&&!needsYes /* nothing to stop */
                 ?<button type="button" className="chat-send chat-send--stop chat-pebble waka-note-bar-action" aria-label={say('worldConversationStop')} title={say('worldConversationStop')}
                    disabled={reply.busy||!reply.state?.requestId} onClick={()=>void reply.stop()}>{say('worldConversationStopWord')}</button>
                 :<button type="button" className="chat-send chat-pebble waka-note-bar-action"

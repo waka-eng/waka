@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /** THE QUESTION ABOUT AI, AND THEIR ANSWER, AS THE PAGE HOLDS THEM (`lib/ai-yes.ts`).
  *
- * WHAT THIS MOCKS, AND WHY (gate G6): `lib/platform` (jsdom is no phone), `lib/platform/api-origin`
- * and `VITE_ASK_AI` (no build says where the server is, or that it asks) and `fetch` (no server: this one keeps an
+ * WHAT THIS MOCKS, AND WHY (gate G6): `lib/platform` (jsdom is no phone), `lib/platform/api-origin`,
+ * `VITE_API_URL` and `VITE_ASK_AI` (no build says where the server is, or that it asks) and `fetch` (no server: this one keeps an
  * answer as ours does, and says what arrived). The door every request leaves by, the question and its page run as shipped. */
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -81,6 +81,10 @@ it('just signed in, the server hears that this app asks before anything of their
 it('the answer of one is not the answer of whoever signs in next', async () => {
   server.answer = 'yes'; const { send, opens, ai } = await app('1'); await opens(); expect(ai.needsAiYes()).toBe(false);
   server = { asks: false, answer: null, at: null }; ai.forgetAi(); await send('/inspirations').sent; await settle(); expect([ai.needsAiYes(), asking()]).toEqual([true, true]);
+});
+it('what was read before the answer does not undo it', async () => {
+  const { ai, opens } = await app('1'); await opens(); const before = { ...server }; const said = ai.sayAi('no'); ai.noteAi({ ...before }); await said; expect(ai.needsAiYes()).toBe(true);
+  await ai.sayAi('yes'); ai.noteAi(before); expect(ai.needsAiYes()).toBe(false);
 });
 it('a yes that did not get there says so and stands; the next press is heard', async () => {
   const { send, opens } = await app('1'); await opens(); await send('/inspirations').sent; await settle(); down = true; await answer('yes');
