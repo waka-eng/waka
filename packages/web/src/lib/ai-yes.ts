@@ -34,7 +34,7 @@ export function answerAi(yes: boolean): void { said = yes; try { if (yes) localS
 /** What goes on without a yes: signing in and out, the account, the program's own questions,
     people's own ways out, and bringing back what was deleted. Anything new is held until it is put here. */
 const GOES_ANYWAY = [/^\/auth\//, /^\/groups\/join$/, /^\/groups\/[^/]+\/(leave|pod-met|pod-yes|pod-step\/answer|groupings\/mine|meetings\/[^/]+\/answer)$/,
-  /^\/inspirations\/deleted\/[^/]+\/restore$/, /^\/notices\/device$/, /^\/people\/(chats|found)\/[^/]+\/(report|block|leave|mute)$/];
+  /^\/inspirations\/deleted\/[^/]+\/restore$/, /^\/(devices\/push|people\/device)$/, /^\/people\/(chats|found)\/[^/]+\/(report|block|leave|mute)$/];
 /** Whether this request would carry somebody's words, pictures or voice to where AI reads them. A search does: it is read for its meaning. */
 function goesToAi(url: string, method = 'GET'): boolean {
   const at = new URL(url, 'https://waka.invalid'), path = at.pathname.replace(/^\/api(?=\/)/, ''), how = method.toUpperCase();
