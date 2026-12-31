@@ -94,7 +94,7 @@ export function PeopleLine({ locale, back, onDone, stepBack, titleRef }: {
   const change = async (next: Parameters<typeof setFinding>[0]): Promise<boolean> => {
     if (busy) return false;
     const was = about(), before = over.current;
-    setBusy(true); setTrouble(null);
+    setBusy(true); setTrouble(null); refusedHere(was, null);
     try { const now = await setFinding(next); if (next.line) wordsWent(scope, was, next.line); if (alive.current) { land(now); setHelp(now.help ?? null); } return !now.help; }
     catch (error) {
       if (!alive.current) { if (next.line) void leftUnanswered(scope, was, next.line, async () => { const now = await fetchPeople(); return !("stopped" in now) && (now.finding.line ?? "") !== before; }); return false; }

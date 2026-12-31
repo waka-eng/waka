@@ -132,7 +132,7 @@ export function PeopleTalk({ id, locale, onClose, onTalk }: { id: string; locale
   const send = async () => {
     const body = draft.trim();
     if (!body || talk.busy) return;
-    atEnd.current = true;
+    atEnd.current = true; refusedHere(about, null);
     if (answering) await answer({ text: body }); else {
       if (press.current?.body !== body) press.current = { id: crypto.randomUUID(), body };
       keepTyped(scope, about, { text: draft, as: press.current.id });
@@ -165,6 +165,7 @@ export function PeopleTalk({ id, locale, onClose, onTalk }: { id: string; locale
     if (done === true || done === "too_many_today") { setTelling(false); wentAway(done, "reported"); } else did(done);
   };
   const over = talk.state === "gone" || chat?.over === true;
+  useEffect(() => { if (over) refusedHere(about, null); }, [over]); // eslint-disable-line react-hooks/exhaustive-deps
 
   let inside: ReactNode;
   if (!chat && talk.state !== "gone") inside = <><SurfaceHeader locale={locale} back={{ kind: "close", onBack: onClose }} srTitle={say("message")} />
@@ -179,13 +180,13 @@ export function PeopleTalk({ id, locale, onClose, onTalk }: { id: string; locale
       <p className="waka-people-over-says">{say("over")}</p><p className="waka-people-fine">{say("overFine")}</p>
       {chat?.over && talk.state !== "gone" ? <span className="waka-people-over-acts">
         {chat.canTell ? <button type="button" className="waka-people-row" data-people-act="report-over" disabled={talk.busy} onClick={() => { setSays(null); setTelling(true); }}>{say("report")}</button> : null}
-        <button type="button" className="waka-people-row" data-people-act="take-off" disabled={talk.busy} onClick={() => void talk.act(() => leavePeopleChat(id)).then((done) => { if (did(done)) onClose(); })}>{say("overTake")}</button></span> : null}</div></>;
+        <button type="button" className="waka-people-row" data-people-act="take-off" disabled={talk.busy} onClick={() => void talk.act(() => leavePeopleChat(id)).then((done) => { if (did(done)) { refusedHere(about, null); onClose(); } })}>{say("overTake")}</button></span> : null}</div></>;
   else if (more) inside = <PeopleMore chat={chat} locale={locale} busy={talk.busy} nameAsked={two && names ? { mine: names.mine?.yes === true } : null} onBack={leaveMore} stepUp={stepUp} onOthers={onTalk ? () => setAsking("new") : undefined} onNewLink={() => void newLink()}
     onCloseLink={() => void talk.act(async () => { await closePeopleLink(id); return { ok: true }; }).then((done) => { setMore(false); did(done, "linkOff"); talk.read(); })}
     onName={() => void talk.act(() => (two && names ? names.mine?.yes ? takeAnswerBack(id, names.id) : answerPeopleAsk(id, names.id, { yes: true }) : showMyName(id, !chat.me.name))).then((done) => did(done))}
     onMute={() => void talk.act(() => mutePeopleChat(id, !chat.muted)).then((done) => did(done))}
     onTakeBack={() => { setMore(false); setSays(null); setPick({ for: "back" }); }}
-    onLeave={() => void talk.act(() => leavePeopleChat(id)).then((done) => { if (did(done)) onClose(); })}
+    onLeave={() => void talk.act(() => leavePeopleChat(id)).then((done) => { if (did(done)) { refusedHere(about, null); onClose(); } })}
     onBlock={(person) => void talk.act(() => blockPerson(id, person)).then((done) => wentAway(done, "blocked"))}
     onReport={(person, reason) => { setMore(false); setSays(null); setPick({ for: "report", person, reason }); }} />;
   else {

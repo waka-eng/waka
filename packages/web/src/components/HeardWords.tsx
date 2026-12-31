@@ -47,6 +47,7 @@ export function HeardWords({ id, locale, alone }: { id: string; locale: Supporte
   if (!row.effectiveText?.trim()) return null;
   const about = heardAbout(row), said = row.effectiveText;
   const fix = async (correction: string): Promise<FixOutcome> => {
+    refusedHere(about, null);
     try { const now = await orStalled(correctAttachmentTranscript(id, { revision: row.revision, correction })); wordsWent(scope, about, correction); setRow(now); return 'saved'; }
     catch (error) {
       if (!alive.current) { void leftUnanswered(scope, about, correction, async () => (await fetchAttachmentTranscript(id)).effectiveText !== row.effectiveText); return 'failed'; }

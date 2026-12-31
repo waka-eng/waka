@@ -72,7 +72,7 @@ export function PeoplePair({ id, locale, onClose, onAnswered }: { id: string; lo
   const keepLine = async () => {
     if (!state || !draft || busy) return;
     const was = about(), before = over.current, sent = draft.line.trim();
-    setBusy(true); setTrouble(null);
+    setBusy(true); setTrouble(null); refusedHere(was, null);
     try {
       const now = await setFinding({ on: true, line: draft.line.trim(), from: draft.from, revision: state.me.finding.revision });
       wordsWent(scope, was, sent); over.current = now.finding.line ?? "";

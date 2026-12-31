@@ -558,6 +558,15 @@ describe('what stands in the first place with something to press', () => {
       expect(says().words).toContain(comes === 'a guess' ? GUESS.body : NEW); expect(says().dot).toBe(dots().length ? 0 : -1);
     } finally { FACTS.inspirations.push(...all); }
   });
+  /* A save read late says these are days for asking nothing more. What stands is still theirs to answer; the days begin when they look away. */
+  it.each(['Got screenshots', en.worldNothingToSayToday].flatMap(words => (['later', 'calm'] as const).map(kind => [words, kind] as const)))('“%s” stays when a save is heard late to be one for quiet days (%s)', async (words, kind) => {
+    const all = FACTS.inspirations.splice(words === 'Got screenshots' ? 1 : 4); if (words !== 'Got screenshots') rememberImportAnswer({ accountId: 'owner', profileId: VIEWER_ID }, 'not_now');
+    try {
+      HAS.rows = []; COMES['a guess']!(); await mount(); await settle(60); const was = says(), under = pressable(); expect(was.words).toContain(words);
+      await act(async () => heardStill(VIEWER_ID, kind, 1)); await settle(8); expect(says().words).toBe(was.words); expect(pressable()).toEqual(under);
+      await looksAway(4_000); await settle(4); expect(says().words).toContain(kind === 'calm' ? 'I’m here.' : words);
+    } finally { forgetStill(); FACTS.inspirations.push(...all); }
+  });
   it.each(['WAKA', 'Not now'])('a guess that waits is said at a press of %s, and only then', async what => {
     const all = FACTS.inspirations.splice(1);
     try {

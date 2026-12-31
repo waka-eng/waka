@@ -44,6 +44,7 @@
  */
 import { act } from "react";
 import { RECEIPTS } from "../src/lib/receipts";
+import { keepTyped, readTyped, wordsDidNotGo } from "../src/lib/typed-answers";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { installCanvasStub, setViewport } from "./helpers/canvas-stub";
@@ -625,6 +626,9 @@ describe("changing a memory's words", () => {
 describe("deleting a memory", () => {
   it("goes without a word when no signal was ever read from it", { timeout: 30_000 }, async () => {
     await layout.toField();
+    /* Words put right in its recording that did not go: with it gone there is nothing they could be put over. */
+    const mine = { accountId: "account-1", profileId: VIEWER_ID };
+    keepTyped(mine, "heard:own-5:a:x", { text: "By the canal" }); wordsDidNotGo(mine, "heard:own-5:a:x", "By the canal"); keepTyped(mine, "heard:own-4:a:x", { text: "Another" });
     const panel = await openMemory("something I kept, 5");
     await pressPanelVerb(panel, "Delete");
     await layout.step(20);
@@ -643,6 +647,8 @@ describe("deleting a memory", () => {
       layout.container.querySelector(".jar-panel--in"),
       "and the memory is simply gone",
     ).toBeNull();
+    expect(readTyped(mine, "heard:own-5:a:x"), "the bar would lead to nothing").toBeNull();
+    expect(readTyped(mine, "heard:own-4:a:x")?.text).toBe("Another");
     expect(
       (layout.container.textContent ?? "").includes("Couldn’t delete"),
       "and nothing claimed it failed",

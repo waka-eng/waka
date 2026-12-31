@@ -133,6 +133,10 @@ describe('what a recording says, put right', () => {
   it.each(Object.entries(FIELDS))('%s: refused with the field before them, and then left: the bar is told', async (_where, { is, fix, save }) => {
     reads['/transcript'] = row(SAID); await draw(is); await press(fix); await write(MINE); await press(save); await refused(); expect(told).toEqual([]); await leave(); expect(told).toEqual([`heard:i:a:${lineKey(SAID)}`]);
   });
+  it.each(Object.entries(FIELDS))('%s: refused, pressed again, and left before that answer: nothing is said until it is known', async (_where, { is, fix, save }) => {
+    reads['/transcript'] = row(SAID); await draw(is); await press(fix); await write(MINE); await press(save); await refused(); await press(save); expect(SENT).toHaveLength(2); await leave();
+    expect(told).toEqual([]); await refused(); expect(told).toEqual([`heard:i:a:${lineKey(SAID)}`]);
+  });
   it.each(Object.entries(FIELDS))('%s: saved with the answer lost, or put right elsewhere, it is not offered', async (_where, { is, fix, save }) => {
     for (const now of [MINE, 'We met on the canal']) {
       reads['/transcript'] = row(SAID); await draw(is); await press(fix); await write(MINE); await press(save); await leave(); reads['/transcript'] = row(now, '2'); await refused();
@@ -163,6 +167,15 @@ describe('to other people', () => {
   });
   it('refused with the talk before them, and then left: the bar is told', async () => {
     reads['/people/chats/c1'] = talk(); await opens(); await write('Thursday?'); await press('send'); await refused(); expect(told).toEqual([]); await leave(); expect(told).toEqual(['people:c1']);
+  });
+  it('refused, pressed again, and left before that answer: nothing is said until it is known', async () => {
+    reads['/people/chats/c1'] = talk(); await opens(); await write('Friday?'); await press('send'); await refused(); await press('send'); expect(SENT).toHaveLength(2); await leave();
+    expect(told).toEqual([]); await refused(); expect(told).toEqual(['people:c1']);
+  });
+  it('refused in front of them, and then the talk is over: nothing is said of it', async () => {
+    reads['/people/chats/c1'] = talk(); await opens(); await write('Sunday?'); await press('send'); await refused();
+    reads['/people/chats/c1'] = talk([], true); await act(async () => { document.dispatchEvent(new Event('visibilitychange')); window.dispatchEvent(new Event('focus')); }); await settle();
+    expect(document.querySelector('.waka-people-over-says'), 'the talk still stands').not.toBeNull(); await leave(); expect(told).toEqual([]);
   });
   it('back before the answer and pressed again, it goes under the same id, so they are given it once', async () => {
     reads['/people/chats/c1'] = talk(); await opens(); await write('Tuesday?'); await press('send'); await leave(); await opens(); expect(field().value).toBe('Tuesday?'); await press('send');

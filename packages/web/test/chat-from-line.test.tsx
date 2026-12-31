@@ -363,6 +363,9 @@ describe('the way on under a reply',()=>{
     expect(host.textContent).toContain('The smaller one.');expect(asked()).toEqual([]);
     await act(async()=>root.render(<ConversationPanel key="new" scope={scope} id={null} locale="en-US" onChoose={choose} onOpenSave={openSave} onClose={vi.fn()} asksNothing opener={{selection:lineSelection,turn:true,ask:LINE,asks:ASKS}}/>));await tick(0);await tick(0);await tick(0);
     expect(host.textContent,'the thought stays').toContain(LINE);expect(asked()).toEqual([]);
+    /* And in the same chat, still open: they are back when home is, and gone as soon as it is not. */
+    const same=async(asksNothing:boolean)=>{await act(async()=>root.render(<ConversationPanel key="new" scope={scope} id={null} locale="en-US" onChoose={choose} onOpenSave={openSave} onClose={vi.fn()} asksNothing={asksNothing} opener={{selection:lineSelection,turn:true,ask:LINE,asks:ASKS}}/>));await tick(0);await tick(0);};
+    await same(false);expect(asked()).toHaveLength(2);await same(true);expect(asked()).toEqual([]);
   });
   it('says a pressed one as the person’s next message, once',async()=>{
     vi.mocked(saveConversationMessage).mockImplementation(()=>new Promise(()=>undefined));

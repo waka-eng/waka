@@ -147,7 +147,7 @@ import type { Heap } from "../lib/give-to-waka";
 import { useJustStart, wordsAreComing } from "../lib/just-start";
 import { plainListText } from "../lib/pasted-list";
 import { profileStorageKey, readProfileText, writeProfileText, type ProfileStorageScope } from "../lib/profile-storage";
-import { dropOldTyped, keepTyped, lineKey, readTyped, typedOfSave, useUnsentWords, wordsSeen } from "../lib/typed-answers";
+import { dropOldTyped, keepTyped, lineKey, onlyTyped, readTyped, typedOfSave, useUnsentWords, wordsSeen } from "../lib/typed-answers";
 import { lineBeingAnswered } from "../lib/line-being-answered";
 import { dropConversationDrafts, leftUnsent } from "../lib/conversation-drafts";
 import { useTopOfMindRefresh } from "../lib/use-top-of-mind-refresh";
@@ -6016,7 +6016,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /** Nothing WAKA thought stands: it says that it is here, or, not known yet on this device, nothing for a moment. */
   const hereAlone = stillDays && readingPlaceFree && !standingAsAgent && notQuite === null && (!importRun || Boolean(lead || hunch));
   const lineReads = readingPlaceFree && !hereAlone;
-  const readsOf = storageScope?.profileId ?? null, readsNow = atWall.kind === 'self' && atNowView && !leadAway && bubbleFree && (companionPrompt !== 'reading' || (hereAlone ? !stillHeld : Boolean(lead || hunch)));
+  const readsOf = storageScope?.profileId ?? null, readsNow = atWall.kind === 'self' && atNowView && !leadAway && bubbleFree && (companionPrompt !== 'reading' || (hereAlone ? !stillHeld : Boolean(lead || hunch) || heldFirstPlace !== null));
   useEffect(() => { if (!readsOf) return undefined; readsThere(readsOf, readsNow); return () => readsThere(readsOf, false); }, [readsOf, readsNow]);
   const guessSaid = hunch && !hunch.old && !hunchStep && !linesFirst ? hunch : null;
   /** Nothing to press that could be lost. */
@@ -6557,7 +6557,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const wasSaid = useRef(before.wasSaid); wasSaid.current = before.wasSaid;
   useEffect(() => lineBackShown ? whenInFront(SAID_MS, () => wasSaid.current()) : undefined, [lineBackShown]);
   /* And it is not first on more than three days either (2026-12-30): left unanswered it stood for good. */
-  const importWaits = importSetAside || askHadItsDays('import-ask') || saveUnderway || lineBack || stillDays || restsNow || oneAsk !== null && !isOffer || !mayAskForMore || heldFirstPlace !== null && heldFirstPlace !== 'import' ? false : !importAnsweredHere && !importRun && phase === 'ready' && atWall.kind === 'self' && !standingAsAgent &&
+  const importWaits = importSetAside || askHadItsDays('import-ask') || saveUnderway || lineBack || stillDays || restsNow || oneAsk !== null && !isOffer || !mayAskForMore && heldFirstPlace !== 'import' || heldFirstPlace !== null && heldFirstPlace !== 'import' ? false : !importAnsweredHere && !importRun && phase === 'ready' && atWall.kind === 'self' && !standingAsAgent &&
     !offline && Boolean(storageScope) && savedCount !== null && savedCount < FEW_SAVES &&
     /* A READING OR A HUNCH IS ALREADY WHAT THE BUBBLE IS FOR: the ask waits
        behind them, since the reading is the product and the ask only hurries
@@ -6583,7 +6583,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   useStood(storageScope?.profileId ?? null, inFront && askToImport && readingPlaceFree ? 'import-ask' : null);
   /* EVERYTHING IT HAD TO SAY HAS HAD ITS DAYS (2026-12-30): that is said, with one easy thing beside it, and never
      that it is "looking at how these connect", which was so on the first day only. Nor of a single save: that one is held, and "잘 가지고 있을게요" stands. Nor while what they saved is something WAKA leaves alone. Nor while WAKA rests, which is what it says then. */
-  const restsQuiet = !stillDays && !restsNow && mayAskForMore && !standingAsAgent && atWall.kind === 'self' && !offline && !lead && !hunch && hunchAsked && !saveUnderway && savedCount !== null && savedCount > 1
+  const restsQuiet = !stillDays && !restsNow && (mayAskForMore || heldFirstPlace === 'said') && !standingAsAgent && atWall.kind === 'self' && !offline && !lead && !hunch && hunchAsked && !saveUnderway && savedCount !== null && savedCount > 1
     && (heardHunch !== null || openingDay(inspirations?.[0]?.capturedMs ?? Date.now()) < openingDay());
   noneSavedRef.current = savedCount === 0 && !canOfferReview;
   /* ═══ NOTHING SAVED YET: THE CREATURE ASKS, GLASSES ON ═══ (founder,
@@ -9193,10 +9193,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
 
   /** What was said of a save goes with it, and so does a line that rests on it, wherever it was deleted. */
   const momentLost = useCallback((serverId: string) => {
-    pairGone(serverId);
+    pairGone(serverId); onlyTyped(storageScope, `heard:${serverId}:`, '');
     keptRef.current.changed(serverId, true);
     deletedHere.current.add(serverId); stays.spend('pair', 'months', 'asked', 'principles', 'last-night');
-  }, [pairGone, stays]);
+  }, [pairGone, stays, storageScope]);
   const inspirationRemovedFromView = useCallback((serverId: string, visualId = serverId) => {
     sourceListMutationRef.current += 1;
     momentLost(serverId);

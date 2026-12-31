@@ -87,6 +87,7 @@ export function AttachmentTranscript({ id, locale, readOnly=false }: { id: strin
   const change = async (correction: string | null, revision = base.current) => {
     const controller = new AbortController(); mutation.current?.abort(); mutation.current = controller;
     const from = over.current;
+    if (from) refusedHere(heardAbout(from), null);
     setBusy(true); setError(null);
     try {
       const saved = await orStalled(correctAttachmentTranscript(id, { revision, correction }, controller.signal));

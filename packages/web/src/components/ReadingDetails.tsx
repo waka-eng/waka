@@ -60,7 +60,7 @@ export default function ReadingDetails({ text, locale, actions, foot, onClose, o
     if (!entry || busy || !words.trim()) return;
     const sent = words.trim(), finish = actions.onMutation?.();
     const stands = () => { wordsWent(scope, about, sent); if (alive.current) { setBusy(false); onSaved?.(sent); } actions.onUpdated(); if (alive.current) onClose(); };
-    setBusy(true); setNotSaved(false);
+    setBusy(true); setNotSaved(false); refusedHere(about, null);
     try {
       await orStalled(updateTopOfMindEntry(entry.id, { body: sent }, { profile: actions.profileId }));
       finish?.(); stands();

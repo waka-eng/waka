@@ -98,11 +98,11 @@ export function wordsDidNotGo(scope: ProfileStorageScope | null, about: string, 
   if (left && left.text.trim() === sent.trim()) { keepRow(scope, about, { ...left, unsent: true }); tell(); }
 }
 /** Refused with their field in front of them, and then the page was left (2026-12-31: the refusal came as they pressed back,
-    and nobody was told). What is given here is told as the page goes, if the words are still the ones that were sent. */
-export function useRefusedHere(scope: ProfileStorageScope | null): (about: string, sent: string) => void {
+    and nobody was told). What is given here is told as the page goes, if the words are still the ones that were sent. `null`: they are on their way again, or there is nothing any more to say them to. */
+export function useRefusedHere(scope: ProfileStorageScope | null): (about: string, sent: string | null) => void {
   const refused = useRef(new Map<string, string>()), whose = useRef(scope); whose.current = scope;
   useEffect(() => { const those = refused.current; return () => { those.forEach((sent, about) => wordsDidNotGo(whose.current, about, sent)); those.clear(); }; }, []);
-  return useCallback((about, sent) => { refused.current.set(about, sent); }, []);
+  return useCallback((about, sent) => { if (sent === null) refused.current.delete(about); else refused.current.set(about, sent); }, []);
 }
 const kept = (scope: ProfileStorageScope | null): string[] => {
   const start = profileStorageKey(scope, TYPED_ANSWER_PREFIX);
