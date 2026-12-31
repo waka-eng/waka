@@ -3541,15 +3541,17 @@ joined, is looking at the page (`rankedRunnableJobs`). The ceiling is still 60. 
 own limit is twenty replies an hour, so talk alone leaves the rest at least
 thirty starts in every hour.
 
-**A thought too late to be watched for is still written, one a person**
-(2026-12-31). A save's thought that had waited ten minutes was settled with no
-call, so when a hall saved in one minute some of them never got one. Now the
-last thing a person saved still gets its thought within its day
-(`lateThoughtIsDue`), after everybody's work that somebody looks at, and home
-says it the next time they come. Their earlier ones stay without, for only the
-newest would be said. It is the call that the save would have had on time: the
-same job, tried once, with no answers written ahead, under the same ceilings.
-At most one late thought a person after any backlog, about one cent.
+**A thought too late to be watched for is still written** (2026-12-31). A
+save's thought that had waited ten minutes was settled with no call. When a hall
+of 150 saved three things each in one minute, that was most of the saves and
+every one of some people's. Now each still gets its own while it is at most an
+hour late (`LATE_THOUGHT_MS`), after everybody's work that somebody looks at,
+and home says it the next time they come (`lateThoughtIsDue`). Nobody gets a
+second before everybody has one: the queue serves whoever was served longest
+ago. Past the hour, after an outage, only the last thing a person saved does,
+within its day. It is the call that the save would have had on time: the same
+job, tried once, with no answers written ahead, under the same ceilings, about
+one cent.
 
 Nothing is refused and nothing is dropped: a deferred job is a pending job
 whose `run_after` is later, which is the mechanism retry backoff already uses.

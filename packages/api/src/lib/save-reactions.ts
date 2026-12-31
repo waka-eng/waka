@@ -477,18 +477,20 @@ const heldOf = (profileId: string) => sql<string[]>`coalesce((SELECT jsonb_agg(k
 export const LATE_LINE_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 /**
- * A THOUGHT TOO LATE TO BE WATCHED FOR IS STILL WRITTEN, ONE A PERSON (2026-12-31).
- * When a hall saves in one minute, some wait past the ten minutes in which anyone
- * looks for it, and those got none, ever. The last thing a person saved still gets
- * its own within the day it may be offered, and home says it the next time they come
- * (`readUnsaidReactions`). The others stay without: only the newest would be said.
- * It is the one call that this save would have had on time, from the same job, which
- * is tried once, so it is never paid for twice.
+ * A THOUGHT TOO LATE TO BE WATCHED FOR IS STILL WRITTEN (2026-12-31). A hall of 150 saved three
+ * things each in one minute: ten minutes later the rest were settled with no thought, ever, 342 of
+ * the 450, and 42 people had none at all. Now each still gets its own while it is no more than an
+ * hour late, quietly, for the next visit: home says the newest then, and opens a later day on one of
+ * the others (`readUnsaidReactions`). Nobody gets a second before everybody has one, for the queue
+ * serves whoever was served longest ago (`rankedRunnableJobs`). Later than that, after an outage, only
+ * the last thing they saved does, within its day. It is the one call this save would have had on
+ * time, from the same job, which is tried once: it is never paid for twice.
  */
-export async function lateThoughtIsDue(db: Pick<Db, 'execute'>, profileId: string, inspirationId: string): Promise<boolean> {
+export const LATE_THOUGHT_MS = 60 * 60 * 1000;
+export async function lateThoughtIsDue(db: Pick<Db, 'execute'>, profileId: string, inspirationId: string, lateMs: number): Promise<boolean> {
   const rows = await db.execute(sql`SELECT 1 FROM inspirations own WHERE own.id = ${inspirationId}::uuid AND own.profile_id = ${profileId}::uuid
     AND own.created_at > now() - ${LATE_LINE_WINDOW_MS / 1000} * interval '1 second'
-    AND NOT EXISTS (SELECT 1 FROM inspirations newer WHERE newer.profile_id = own.profile_id AND (newer.created_at, newer.id) > (own.created_at, own.id))`);
+    AND (${lateMs <= LATE_THOUGHT_MS} OR NOT EXISTS (SELECT 1 FROM inspirations newer WHERE newer.profile_id = own.profile_id AND (newer.created_at, newer.id) > (own.created_at, own.id)))`);
   return rows.length > 0;
 }
 

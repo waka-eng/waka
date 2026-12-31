@@ -1698,13 +1698,12 @@ export async function processBackgroundJob(job: ClaimedBackgroundJob): Promise<B
         console.warn('[save-reaction] the moment was not kept', { reason: error instanceof Error ? error.name : 'unknown' });
       });
       /* Nobody watches for a line this late (a hall that saved in one minute, a
-         backlog after an outage). Only the last thing they saved still gets one,
-         quietly, for their next visit (`lateThoughtIsDue`); the rest are settled
-         without a model call. Measured from when it became due, so a job woken
-         by its read is fresh. */
+         backlog after an outage): it is written for their next visit, and past an
+         hour for their last save alone (`lateThoughtIsDue`). Measured from when it
+         became due, so a job woken by its read is fresh. */
       if ((job.payload as Record<string, unknown> | null)?.waitingForRead === true) return keepMoment();
-      const late = Date.now() - Math.max(coerceDate(job.createdAt).getTime(), coerceDate(job.runAfter).getTime()) > SAVE_REACTION_STALE_MS;
-      if (late && !await lateThoughtIsDue(getDb(), job.profileId, save)) return keepMoment();
+      const waited = Date.now() - Math.max(coerceDate(job.createdAt).getTime(), coerceDate(job.runAfter).getTime()), late = waited > SAVE_REACTION_STALE_MS;
+      if (late && !await lateThoughtIsDue(getDb(), job.profileId, save, waited)) return keepMoment();
       let provider: Awaited<ReturnType<typeof getDefaultModelProvider>>, outcome: Awaited<ReturnType<typeof writeSaveReaction>>;
       try {
         provider = await getDefaultModelProvider();
@@ -2305,7 +2304,7 @@ const WAITED_REPLY_CLAIMS = 2;
 const waitedReply = (job: SQL, nowIso: string) => sql`(${job}.type = 'generate_conversation_reply'::background_job_type
   AND GREATEST(${job}.created_at, ${job}.run_after) > ${nowIso}::timestamptz - (${WAITED_REPLY_FRESH_SECONDS} || ' seconds')::interval)`;
 
-/** Past this, a reaction job is settled without a call: nobody is waiting. */
+/** Past this nobody is waiting: it is written when there is room, for their next visit (`lateThoughtIsDue`). */
 export const SAVE_REACTION_STALE_MS = 10 * 60 * 1000;
 /** The answer to a save, for as long as it would still be written. It had its place for one
     minute only, and ten pictures take longer than that to be read (2026-12-30). */
