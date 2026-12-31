@@ -109,7 +109,7 @@ describe('an answer that was waited for', () => {
   it('comes in though it is short, and is soon all there', async () => {
     const come = await waiting(); await come({ content: SHORT });
     expect(comes(), 'it stood whole in one frame').toBe(true); expect(answered()!.querySelectorAll('.chat-piece').length).toBeGreaterThan(2);
-    await wait(2_500); expect(comes()).toBe(false);
+    await wait(4_000); expect(comes()).toBe(false);
   });
   it('is one WAKA, the same one, from the wait to the end of the answer', async () => {
     const come = await waiting(), body = host.querySelector('.chat-page .waka-companion'); expect(body).not.toBeNull();
@@ -120,15 +120,17 @@ describe('an answer that was waited for', () => {
     await wait(6000);
     expect([...host.querySelectorAll('.chat-page .waka-companion')]).toEqual([body]); expect(host.querySelector('.chat-waka')!.getAttribute('data-does')).toBe('rests');
   });
-  it('is all there on a press', async () => {
+  /* REPLACES "on a press" anywhere and "on the first letter they type" (2026-12-31): the rest came in one frame, which was
+     the complaint, at a scroll or a reply begun while it was written. A press ON it asks for the rest, softly (`answer-typed`). */
+  it('is all there soon after a press on it', async () => {
     const come = await waiting(); await come({ content: ANSWER }); expect(comes()).toBe(true);
-    await act(async () => { host.querySelector('.chat-scroll')!.dispatchEvent(new Event('pointerdown', { bubbles: true })); });
-    expect(comes()).toBe(false);
+    await act(async () => { answered()!.querySelector<HTMLElement>('.chat-bubble')!.click(); });
+    await wait(1_000); expect(comes()).toBe(false);
   });
-  it('is all there on the first letter they type', async () => {
+  it('goes on while they type', async () => {
     const come = await waiting(); await come({ content: ANSWER }); expect(comes()).toBe(true);
     await act(async () => { const area = host.querySelector('textarea')!; Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(area, '음'); area.dispatchEvent(new Event('input', { bubbles: true })); });
-    expect(comes()).toBe(false);
+    expect(comes()).toBe(true);
   });
   it('stands whole when it is help, or follows something hard', async () => {
     const come = await waiting(); await come({ content: `${ANSWER} 혼자 있지 말고 109에 지금 연락해요.` }); expect(comes()).toBe(false); expect(host.querySelector('.chat-piece')).toBeNull();
@@ -136,8 +138,9 @@ describe('an answer that was waited for', () => {
   it('stands whole after words that were hard to say', async () => {
     const come = await waiting('요즘 너무 힘들어서 아무것도 못 하겠어'); await come({ content: ANSWER, nextAsks: NEXT }); expect(comes()).toBe(false);
   });
-  it('stands whole when they had looked away while it was written', async () => {
-    const come = await waiting(); await look(true); await look(false); await come({ content: ANSWER }); expect(comes()).toBe(false);
+  /* REPLACES "stands whole when they had looked away while it was written": back before it came, they saw all of it land at once. */
+  it('is written for somebody who looked away and is back before it comes', async () => {
+    const come = await waiting(); await look(true); await look(false); await come({ content: ANSWER }); expect(comes()).toBe(true);
   });
   it('is all there once they look away', async () => {
     const come = await waiting(); await come({ content: ANSWER }); expect(comes()).toBe(true);

@@ -1419,17 +1419,18 @@
 }
 /* The label stands on the very line the answer begins on. */
 .chat-page[data-paper] .chat-waiting .chat-thinking { display: flex; align-items: center; min-height: 0; height: calc(var(--t-chat) * 1.6); margin: 0; gap: var(--sp-10); color: var(--compose-quiet); font-size: var(--t-ui); }
-/* ═══ THE ANSWER COMES IN (`lib/answer-comes.ts`, founder, 2026-12-30: "it should load the
+/* ═══ THE ANSWER IS WRITTEN (`lib/answer-typed.ts`, founder, 2026-12-30: "it should load the
    message … not show the full message from 0 to 1") ═══ It is laid out whole; only the light
-   comes, a few words at a time, so no line moves. Then its inspirations, then what to ask next. */
-.chat-message[data-comes] :is(.chat-piece, .chat-piece-mark) { animation: waka-soft-in 360ms var(--ease-settle) var(--at) backwards; }
+   goes along it, a word at a time, so no line moves. Then its inspirations, then what to ask next. */
+.chat-message[data-comes] :is(.chat-piece, .chat-piece-mark) { animation: chat-written 480ms var(--ease-settle) calc(var(--at) - var(--lead)) backwards; }
+@keyframes chat-written { from { opacity: 0; } 40% { opacity: 1; text-shadow: 0 0 0.7em color-mix(in srgb, var(--mat-warm) 85%, transparent); } }
 .chat-page[data-paper] .chat-message[data-role="assistant"] { position: relative; }
 .chat-writing-gone {
   position: absolute; inset-inline-start: 0; display: flex; align-items: center; height: calc(var(--t-chat) * 1.6); color: var(--compose-quiet); font-size: var(--t-ui); font-weight: 400;
   pointer-events: none; animation: waka-soft-out var(--dur-fast) var(--ease-settle) forwards;
 }
-.chat-page[data-paper] .chat-message[data-comes] .chat-used { animation: chat-comes-after var(--dur-slow) var(--ease-settle) var(--ends) backwards; }
-.chat-page[data-paper] .chat-asks[data-comes] { animation: chat-comes-after var(--dur-slow) var(--ease-settle) calc(var(--ends) + 280ms) backwards; }
+.chat-page[data-paper] .chat-message[data-comes] .chat-used { animation: chat-comes-after var(--dur-slow) var(--ease-settle) calc(var(--ends) - var(--lead) + 320ms) backwards; }
+.chat-page[data-paper] .chat-asks[data-comes] { animation: chat-comes-after var(--dur-slow) var(--ease-settle) calc(var(--ends) - var(--lead) + 600ms) backwards; }
 @keyframes chat-comes-after { from { opacity: 0; visibility: hidden; } }
 /* ═══ ONE WAKA (`ChatWaka.tsx`) ═══ It stands in the last place the thread keeps for it. */
 .chat-page[data-paper] .chat-messages { position: relative; }
@@ -1444,11 +1445,10 @@
 /* MEASURED at 1000x575: the bar is 560px wide, and from 740px there is a WAKA's room beside it. */
 @media (min-width: 740px) { .chat-waka-place { position: absolute; top: calc((var(--t-chat) * 1.6 - var(--creature-mark)) / 2 - var(--sp-10)); inset-inline-start: calc(-1 * var(--creature-mark) - var(--sp-24)); height: var(--creature-mark); margin: 0; } }
 .chat-page[data-paper] .chat-rests { position: relative; margin-top: var(--sp-28); }
-/* Less motion asked for: all of it at once, in one soft fade, and nothing moves. */
+/* Less motion asked for: a sentence at a time, by light alone, and nothing moves. */
 @media (prefers-reduced-motion: reduce) {
   .chat-waka[data-goes], .chat-waka-leans { transition: none; }
-  .chat-message[data-comes] :is(.chat-piece, .chat-piece-mark) { animation: none; }
-  .chat-page[data-paper] :is(.chat-message[data-comes] :is(.chat-bubble, .chat-used), .chat-asks[data-comes]) { --reduced-fade: var(--dur-fade); animation: waka-soft-in var(--dur-fade) var(--ease-settle) backwards; }
+  .chat-page[data-paper] :is(.chat-message[data-comes] :is(.chat-piece, .chat-piece-mark, .chat-used), .chat-asks[data-comes]) { --reduced-fade: var(--dur-fade); animation-name: waka-soft-in; }
 }
 .chat-writing-label {
   display: inline-block;

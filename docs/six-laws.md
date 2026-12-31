@@ -2722,6 +2722,31 @@ to 1": two plain sentences were let through as read in a glance. Every answer of
 comes a phrase at a time, a short one in about a second. Help, what follows something hard, what was
 heard before and what was looked away from still stand whole at once. Held by `answer-comes`.
 
+### And an answer is written, whatever way it comes (2026-12-31, the second time)
+
+*"still doesnt reply with typing and shows everything at once so response feels sudden"*, a day after
+*"it should load the message"* and *"not show the full message from 0 to 1"* (2026-12-30). A laptop, a chat
+opened on a line of WAKA's, one of its suggestions pressed: the FIRST answer. MEASURED on the page as it was:
+80 letters of 80 in one frame, with the inspirations and the next question, four times of four.
+**Why the first mending did not hold:** an answer came in only on a page that had been seen to wait for it. The
+answer to an offered question is written ahead and comes with the press's own response, and a new chat is drawn
+again under its address: the page that had asked was gone. That page also put what they said 213px lower, in one
+frame. And where an answer did come in, all of it was there in 1.1 s: phrases over each other read as one fade.
+**The rule:** *who asked is kept with the chat, not with the page* (`askedHere`). For somebody who asked here and
+is looking, every answer is written: ahead, at the first look, late, asked for again, on a page drawn twice. A
+chat opened later stands whole. It is written at the pace of talking, about 70 ms a letter at first, quicker as it
+goes on, six seconds at the most, a word at a time with a soft light where it is now.
+**Only a press ON the answer asks for the rest**, and the rest comes in one breath. A scroll, a press beside it, a
+word chosen in it and the first letter of a reply cut it short before, in one frame. With less motion asked for,
+a sentence at a time by light alone, not all of it at once. Help, and an answer to a hard time, stand at once;
+but a word in a question WAKA itself offered is not how they are.
+Filmed and left: two letters at a time (words come apart, and the light flickers), the phrases of before made
+slower (steps with a stop between, no hand to be seen). Home's own lines keep their pace.
+REPLACES: "only one that was waited for on this page comes in"; "a press, or a word typed: all of it is there";
+"looked away while it was written: whole", for somebody who is back before it comes.
+**Held by** `answer-typed.test.tsx`, one test for each way in. **Where else to look:** anything a page remembers in a
+`ref` that must outlive a change of `key`; any rule tried only against a slow server.
+
 ## Law 7 — A ruling is applied to the class, not the instance it was pointed at
 
 > *"all of it should say 'You're' in front. Make sure that like everything has
