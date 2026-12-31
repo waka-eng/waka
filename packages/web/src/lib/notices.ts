@@ -25,7 +25,7 @@
  * Hardened 2026-12-31: a server that was not reached is asked again at the next look, never
  * taken for one that cannot; another night or language hands the phone over again; the press
  * on a notice that opened the app waits until somebody listens; and signing out takes the
- * phone's own registration away, with the answer and the installation.
+ * phone's own registration away, with a yes and the installation. A no stays.
  */
 import { useSyncExternalStore } from 'react';
 
@@ -154,16 +154,19 @@ async function forget(profileId: string): Promise<void> {
   if (gone.every(Boolean)) settled();
 }
 
-async function syncTokenToServer(platform: 'ios' | 'android', token: string, night: number): Promise<boolean> {
+async function syncTokenToServer(platform: 'ios' | 'android', token: string, night: number): Promise<{ program: boolean; all: boolean }> {
   const id = thisInstallation();
   const locale = readStoredLocale();
-  if (!devicesOn) return false;
-  /* Told is told to the program's place: people's own is the mirror. */
-  const [program] = await Promise.allSettled([
+  if (!devicesOn) return { program: false, all: false };
+  /* People's own place is the mirror: missed there alone, both are told again at the next look. */
+  const [program, people] = await Promise.allSettled([
     registerPushDevice({ installation: id, platform, token, night, locale }),
     peopleOn ? tellThisPhone({ installation: id, platform, token, night }) : undefined,
   ]);
-  return program.status === 'fulfilled';
+  const reached = program.status === 'fulfilled';
+  /* A server without people's place (404) has nothing to be told there. */
+  const none = people.status === 'rejected' && people.reason instanceof ApiError && people.reason.status === 404;
+  return { program: reached, all: reached && (people.status === 'fulfilled' || none) };
 }
 
 async function register(notices: PhoneNotices): Promise<void> {
@@ -174,8 +177,8 @@ async function register(notices: PhoneNotices): Promise<void> {
       /* Not reached: asked again when they come back to the app. */
       const as = tells();
       void syncTokenToServer(notices.platform, token, nightHere()).then((ok) => {
-        if (!ok || now.profileId !== profileId || now.answer !== 'yes') return;
-        told = as;
+        if (!ok.program || now.profileId !== profileId || now.answer !== 'yes') return;
+        if (ok.all) told = as;
         settled();
       });
     })
@@ -276,23 +279,22 @@ export async function endNotices(): Promise<void> {
  * deleted automatically via `ON DELETE CASCADE` on `sessions.id` (logout /
  * `revokeRetiredNativeSessions`) and `profiles.id` (account deletion).
  * Bounded so offline logout never hangs.
+ *
+ * A NO STAYS (2026-12-31): it is the person's, and signing in again is not a reason to
+ * ask again. A yes goes: the next sign-in here says it anew. Only a deleted account
+ * (`gone`) takes both.
  */
-export async function unregisterNoticesForSignOut(profileId: string | null): Promise<void> {
+export async function unregisterNoticesForSignOut(profileId: string | null, gone = false): Promise<void> {
   if (!isMobileBuild) return;
+  /* EVERYTHING HERE IS CLEARED BEFORE THE FIRST WAIT (2026-12-31): the phone may take
+     seconds to answer, and whoever signs in meanwhile must not be wiped by it. */
+  round += 1;
   told = '';
-  const notices = await phoneNotices();
-  if (notices) {
-    await Promise.race([
-      notices.unregister().catch(() => undefined),
-      new Promise<void>((resolve) => setTimeout(resolve, 2500)),
-    ]);
-  }
-  // Rotate installation ID and clear profile preference after sign-out so the
-  // next account starts fresh and never reuses the prior account's row ID.
   installation = '';
   try {
+    // A new installation id: the next account never reuses this one's row.
     localStorage.removeItem('waka:installation');
-    if (profileId) {
+    if (profileId && (gone || readAnswer(profileId) !== 'no')) {
       localStorage.removeItem(answerKey(profileId));
       localStorage.removeItem(olderKey(profileId));
     }
@@ -306,6 +308,16 @@ export async function unregisterNoticesForSignOut(profileId: string | null): Pro
   peopleOn = false;
   off = false;
   become(NOBODY);
+
+  const notices = await phoneNotices();
+  if (!notices) return;
+  const letGo = notices.unregister().catch(() => undefined).then(() => {
+    /* Somebody is here already: the phone has just been let go under them, so it is handed over again. */
+    if (!now.profileId) return;
+    told = '';
+    void noticesFor(now.profileId);
+  });
+  await Promise.race([letGo, new Promise<void>((resolve) => setTimeout(resolve, 2500))]);
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

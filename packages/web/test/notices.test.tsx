@@ -44,7 +44,7 @@ vi.mock('../src/lib/platform', async (original) => ({
               PHONE.token = onToken;
             },
             unregister: async () => {
-              PHONE.unregister();
+              await PHONE.unregister();
             },
             onPress: async (listener: (data: unknown) => void) => {
               PHONE.press = listener;
@@ -236,6 +236,61 @@ it('unregisters OS push and rotates installation ID on sign-out', async () => {
   expect(PHONE.unregister).toHaveBeenCalledTimes(1);
   expect(localStorage.getItem('waka:installation')).toBeNull();
   expect(localStorage.getItem('waka:notices-program:p1')).toBeNull();
+});
+
+it.each(['waka:notices-program:p1', 'waka:notices:p1'])('signing out keeps a no (%s), and only a deleted account takes it', async (key) => {
+  localStorage.setItem(key, 'no');
+  await open('p1', async (path) => (path === PUSH ? COHORT_PUSH_READY : WITH_SOMEBODY));
+  await act(async () => { await lib.unregisterNoticesForSignOut('p1'); });
+  expect(localStorage.getItem(key)).toBe('no');
+  expect(localStorage.getItem('waka:installation')).toBeNull();
+  /* Signed in again: nothing is asked. */
+  await act(async () => { await lib.noticesFor('p1'); });
+  expect(host.querySelector('[data-notices="yes"]')).toBeNull();
+  await act(async () => { await lib.unregisterNoticesForSignOut('p1', true); });
+  expect(localStorage.getItem(key)).toBeNull();
+});
+
+it('somebody who signs in while the phone is still letting go keeps their own state, and is handed over again', async () => {
+  localStorage.setItem('waka:notices-program:p1', 'yes');
+  localStorage.setItem('waka:notices-program:p2', 'yes');
+  PHONE.permission = 'yes';
+  await open('p1', async (path) => (path === PUSH ? COHORT_PUSH_READY : WITH_SOMEBODY));
+  let done = () => {};
+  PHONE.unregister.mockReturnValueOnce(new Promise<void>((resolve) => { done = resolve; }));
+  const leaving = lib.unregisterNoticesForSignOut('p1');
+  await act(async () => { await lib.noticesFor('p2'); });
+  await act(async () => PHONE.token!(TOKEN));
+  const theirs = localStorage.getItem('waka:installation');
+  expect(theirs).toMatch(/^[0-9a-f-]{36}$/);
+  const before = PHONE.register.mock.calls.length;
+  await act(async () => { done(); await leaving; });
+  await act(async () => undefined);
+  expect(localStorage.getItem('waka:installation')).toBe(theirs);
+  expect(localStorage.getItem('waka:notices-program:p2')).toBe('yes');
+  expect(row()?.textContent).toBeTruthy();
+  /* The phone was let go under them, so its address is asked for again. */
+  expect(PHONE.register.mock.calls.length).toBe(before + 1);
+  await act(async () => PHONE.token!('b'.repeat(64)));
+  expect(wire().at(-1)![2]).toMatchObject({ token: 'b'.repeat(64), installation: theirs });
+});
+
+it("people's place missed alone is told again at the next look, and not once it was reached", async () => {
+  localStorage.setItem('waka:notices-program:p1', 'yes');
+  PHONE.permission = 'yes';
+  await open('p1', async (path) => (path === PUSH ? { ...COHORT_PUSH_READY, peopleEnabled: true } : WITH_SOMEBODY));
+  let down = true;
+  vi.mocked(http.requestVoid).mockImplementation(async (path) => {
+    if (down && String(path).includes('/people/device')) throw new http.ApiError({ status: 503, message: 'down' });
+  });
+  await act(async () => PHONE.token!(TOKEN));
+  down = false;
+  await act(async () => { await lib.noticesFor('p1'); });
+  expect(PHONE.register).toHaveBeenCalledTimes(2);
+  await act(async () => PHONE.token!(TOKEN));
+  expect(wire().filter(([path]) => String(path).includes('/people/device'))).toHaveLength(2);
+  await act(async () => { await lib.noticesFor('p1'); });
+  expect(PHONE.register).toHaveBeenCalledTimes(2);
 });
 
 it('every push and people-device client prefixes its path with /api via apiPath()', async () => {
