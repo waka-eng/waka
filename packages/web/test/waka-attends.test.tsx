@@ -115,7 +115,7 @@ it('looks to their inspirations while earlier ones are gone through, and at them
   expect(world.container.querySelector('.jar-char-bubble')?.textContent).toContain('Both slow work.'); expect(told.at(-1), 'it says it to the bar').toBeNull();
 });
 
-it.each([['yes', 'yes'], ['no', 'no']] as const)('answers a %s to "Is this you?" with its body, once, at the press, and turns to nothing else', async (answer, feeling) => {
+it.each([['yes', 'me'], ['no', 'no']] as const)('answers a %s to "Is this you?" with its body, once, at the press, and turns to nothing else', async (answer, feeling) => {
   const row = (id: string, asked: boolean) => ({ id, statement: `Sentence ${id}.`, statementRevision: '1', type: 'maxim', state: 'held', origin: 'minted', rank: 1, locked: false, heldSince: asked ? null : '2026-12-01T00:00:00Z',
     conflictsWithId: null, citedSignals: [], createdAt: '2026-12-26T00:00:00Z', ...(asked ? { proposed: true } : {}) }) as ApiPrinciple;
   server.rows = [row('held', false), row('a', true)];

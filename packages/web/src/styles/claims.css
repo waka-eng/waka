@@ -2664,6 +2664,9 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
   pointer-events: none;
 }
 
+/* It answers there: its drawing is larger than it, for a raised hand, and what is pressed is not. */
+.waka-ground-being .waka-companion-body { pointer-events: none; }
+
 /* THE AURA IS THE PROGRESS. The companion's own light, at the strength the
    waiting has earned: faint with nothing holding, full when every seat is. */
 .waka-ground-being .waka-companion {

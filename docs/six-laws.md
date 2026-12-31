@@ -6670,3 +6670,15 @@ what is around it.** WAKA kept its place by how high its column was, and the clo
 Now where it stands is measured at the press and held: their words and what WAKA says fill the space over it, go up into
 what is free above, and only when the window has no more does WAKA go down. **Held by** `theirs-in-place`. **Look next** at a
 phone, where the field stands over WAKA in one column.
+
+### Motion explains, again: what they pressed and what WAKA did were not alike (2026-12-31)
+
+"make prettier, and also depending on the reaction user selects, the character should react similarily" (founder, of a hand
+with a stick for an arm, a cloud and an X). Three things of three kinds stood under WAKA, none of them WAKA, and seven
+answers had three moves between them. **The class: the button and the answer drawn apart, by two hands.** Each face is a
+small WAKA now, in the pose WAKA then takes: a hand up, eyes wide, leaning in, looking up at a thought, dozing off, a head
+shaken with eyes shut, a heart held. The one pressed goes into WAKA, WAKA becomes it, and it comes out as the mark on the
+corner. A no is given as kindly as a yes, and is not sad. **Held by** `waka-becomes-it`, `gesture`, `line-reactions-home`.
+**What fooled us:** every pressed button springs back by itself, and that spring took the place of the pressed face's own
+way in, so for a while the two they did *not* press went into WAKA. It passed every test, and only a film of it, frame by
+frame, showed it. **Look next** at "해 봤어요?", whose answers have WAKA's moves and are words alone.

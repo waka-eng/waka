@@ -14,8 +14,8 @@ import { BodyPlayer, GESTURE_EASE_MS, ROLL_PRESSES, type BodyPose, type Gesture 
 import { catchTimes } from "../src/character/answers";
 import { onWakaFeels, wakaFeels } from "../src/lib/waka-feels";
 
-const PLACED: Array<keyof BodyPose> = ["dx", "lift", "rot", "sx", "sy", "skew", "lx", "ly", "rx", "ry", "behind", "cheek", "bulge"];
-const FINITE: Gesture[] = ["catch", "keep", "gulp", "poke", "roll", "shy", "hide", "cower", "nod"];
+const PLACED: Array<keyof BodyPose> = ["dx", "lift", "rot", "sx", "sy", "skew", "lx", "ly", "rx", "ry", "smile", "wide", "arm", "rays", "dots", "moon", "dash", "sways", "heart", "cheek", "bulge"];
+const FINITE: Gesture[] = ["catch", "keep", "gulp", "poke", "roll", "me", "moved", "oh", "try", "think", "later", "no"];
 const at = (pose: BodyPose | null, name: keyof BodyPose) => pose?.[name] ?? (name === "sx" || name === "sy" ? 1 : 0);
 /** The most anything moved between two frames of `ms`. */
 function worst(player: BodyPlayer, from: number, to: number, ms: number): number {
@@ -83,7 +83,7 @@ it("under reduced motion it is one still pose, then rest", () => {
 });
 
 it("stops from wherever it is, eased", () => {
-  const player = new BodyPlayer(); player.play("shy", 0); const mid = player.pose(700)!;
+  const player = new BodyPlayer(); player.play("moved", 0); const mid = player.pose(700)!;
   player.settle(700);
   expect(Math.abs(player.pose(701)!.lx - mid.lx)).toBeLessThan(0.01); expect(player.pose(700 + GESTURE_EASE_MS)).toBeNull();
 });
@@ -91,7 +91,7 @@ it("stops from wherever it is, eased", () => {
 it("one feeling is answered once, by the WAKA in front", () => {
   const home = vi.fn(), page = vi.fn(), leaveHome = onWakaFeels(home), leavePage = onWakaFeels(page);
   wakaFeels("no"); expect(page).toHaveBeenCalledWith("no"); expect(home).not.toHaveBeenCalled();
-  leavePage(); wakaFeels("yes"); expect(home).toHaveBeenCalledWith("yes");
+  leavePage(); wakaFeels("me"); expect(home).toHaveBeenCalledWith("me");
   leaveHome(); expect(() => wakaFeels("later")).not.toThrow();
 });
 
@@ -114,7 +114,7 @@ it('keeps words of pain without a jump, a full cheek or a swallow, even while so
 });
 
 it('stopped inside a press, it goes on from exactly where it was', () => {
-  const body = new BodyPlayer(); body.play('shy', 0); body.pose(600); body.poke(601, 0.2, 0); const before = body.pose(620)!;
+  const body = new BodyPlayer(); body.play('moved', 0); body.pose(600); body.poke(601, 0.2, 0); const before = body.pose(620)!;
   body.settle(620); const after = body.pose(620)!;
   for (const name of PLACED) expect(at(after, name), name).toBeCloseTo(at(before, name), 6);
 });
