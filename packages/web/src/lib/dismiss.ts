@@ -63,6 +63,9 @@
  * closes it on a press away, as Back and Escape do, without this hook.
  * The numbers behind a dashboard chart (`components/admin/AdminOverviewDetails.tsx`,
  * the same day) makes 19 modal call sites, only read and closed the same way.
+ * The question before anything goes to an AI company (`components/AiAsk.tsx`, 2026-12-31)
+ * makes 20 modal call sites. A press beside it is no answer: it has a yes, a no as easy
+ * to press, and Escape, which is a no.
  *
  * That is worse than an uncovered sheet, because the file holding the rule
  * was the one place anybody auditing dismissal would look, and it reported

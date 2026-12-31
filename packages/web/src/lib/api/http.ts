@@ -33,6 +33,7 @@
 // Errors
 // ---------------------------------------------------------------------------
 import {invalidateSourceRequest} from '../inspiration-snapshots';
+import { AiNotAgreed } from '../ai-yes';
 import { apiFetch } from './transport';
 import { MAX_MESSAGE_ATTACHMENTS } from './file-accept';
 import { withoutWhatIsNew } from './older-server';
@@ -168,9 +169,9 @@ export async function getJson<T>(
       headers: { Accept: "application/json" },
       ...(signal ? { signal } : {}),
     });
-  } catch {
+  } catch (stopped) {
     throw new ApiError({
-      status: 0,
+      status: 0, ...(stopped instanceof AiNotAgreed ? { code: 'ai_not_agreed' } : {}),
       message: `${fallbackMessage}: network unreachable`,
       unsaid: true,
     });
@@ -256,8 +257,8 @@ async function answeredWrite(res: Response, fallbackMessage: string): Promise<un
     if (typeof res.text !== "function") return await res.json().catch(() => null);
     const said = await res.text();
     return said.trim() === "" ? null : (JSON.parse(said) as unknown);
-  } catch {
-    throw new ApiError({ status: 0, message: `${fallbackMessage}: unreadable response`, unsaid: true });
+  } catch (stopped) {
+    throw new ApiError({ status: 0, ...(stopped instanceof AiNotAgreed ? { code: 'ai_not_agreed' } : {}), message: `${fallbackMessage}: unreadable response`, unsaid: true });
   }
 }
 
@@ -296,9 +297,9 @@ export async function writeJson<T>(
       headers: { "Content-Type": "application/json", ...(requestId !== undefined ? { 'Idempotency-Key': requestId } : {}) },
       body: JSON.stringify(payload),
     });
-  } catch {
+  } catch (stopped) {
     throw new ApiError({
-      status: 0,
+      status: 0, ...(stopped instanceof AiNotAgreed ? { code: 'ai_not_agreed' } : {}),
       message: `${fallbackMessage}: network unreachable`,
       unsaid: true,
     });
@@ -372,9 +373,9 @@ export async function requestVoid(
           : { Accept: "application/json", "Content-Type": "application/json" },
       ...(payload === undefined ? {} : { body: JSON.stringify(payload) }),
     });
-  } catch {
+  } catch (stopped) {
     throw new ApiError({
-      status: 0,
+      status: 0, ...(stopped instanceof AiNotAgreed ? { code: 'ai_not_agreed' } : {}),
       message: `${fallbackMessage}: network unreachable`,
       unsaid: true,
     });

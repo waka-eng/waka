@@ -44,6 +44,9 @@ export interface ApiAccount {
   /** Said by `GET /auth/me` only: whether there is a password to ask for
       again before the account is deleted. */
   hasPassword?: boolean;
+  /** Said by `GET /auth/me` only: Apple is a way into this account, so Apple's
+      own list of apps still holds WAKA after it is deleted. */
+  withApple?: boolean;
 }
 
 /** The unit that owns memory. Every session acts as exactly one of these. */

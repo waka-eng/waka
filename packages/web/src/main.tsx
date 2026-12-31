@@ -152,6 +152,8 @@ const openWelcome = () => import("./components/onboarding/Welcome");
 const WelcomePage = comesAlone(() => openWelcome().then((module) => ({ default: module.Welcome })));
 const PublicProfilePage = lazy(() => import("./pages/PublicProfile"));
 const LegalDocument = lazy(() => import("./pages/LegalDocument"));
+const AiAsk = import.meta.env.VITE_BUILD_TARGET === 'mobile' && import.meta.env.VITE_ASK_AI === '1' ? lazy(() => import('./components/AiAsk').then(page => ({ default: page.AiAsk }))) : null;
+const Support = lazy(() => import("./pages/Support"));
 const MobileChecks = import.meta.env.VITE_BUILD_TARGET === 'mobile' && import.meta.env.VITE_MOBILE_DIAGNOSTICS === '1' ? lazy(() => import('./pages/MobileChecks')) : null;
 
 /**
@@ -279,6 +281,7 @@ else void standUp(root, () => (
       */}
       <AuthProvider>
         <MobileShell />
+        {AiAsk && <Suspense fallback={null}><AiAsk /></Suspense>}
         <ThroughTheHello />
         <WeekOutboxFlush />
         <ArchiveRecordingBoundary>
@@ -295,6 +298,7 @@ else void standUp(root, () => (
           <Route path={PASSWORD_FIRST_PATH} element={<SurfaceBoundary surface="the door"><Suspense fallback={<LoadingHome />}><PasswordFirst /></Suspense></SurfaceBoundary>} />
           <Route path={legalPaths.terms} element={<SurfaceBoundary surface="terms"><Suspense fallback={<LoadingHome />}><LegalDocument document="terms" /></Suspense></SurfaceBoundary>} />
           <Route path={legalPaths.privacy} element={<SurfaceBoundary surface="privacy"><Suspense fallback={<LoadingHome />}><LegalDocument document="privacy" /></Suspense></SurfaceBoundary>} />
+          <Route path="/support" element={<SurfaceBoundary surface="help and contact"><Suspense fallback={<LoadingHome />}><Support /></Suspense></SurfaceBoundary>} />
           {/* What the phone's share sheet and the bookmarklet send. In front
               of the sign-in gate: it only hands the share to this tab and
               steps to `/`, which signs in and onboards as usual. */}

@@ -3,6 +3,7 @@ import { useAgainByItself } from "../lib/again-by-itself";
 import { bookmarkletHref } from "../lib/bookmarklet";
 
 import { changePassword, fetchCurrentViewer } from "../lib/api/auth";
+import { answerAi, askAboutAi, asksAboutAi, mayGoToAi } from "../lib/ai-yes";
 import { ApiError, neverHeard } from "../lib/api/http";
 import { isMobileBuild, platformServices } from "../lib/platform";
 import { fetchProfiles, type ApiOwnedProfile } from "../lib/api/profiles";
@@ -143,6 +144,7 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
     props.onBackHandler?.(() => stepUpRef.current());
     return () => props.onBackHandler?.(null);
   }, []);
+  const [ai, setAi] = useState(mayGoToAi);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   /* ═══ THE PASSWORD, ONCE MORE, BEFORE THE ONE ACT WITH NO UNDO (G17) ═══
@@ -226,6 +228,12 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
             : row("trash", say("worldDeletedShelf"))}
           {row("data", say("profileExportPrepare"))}
         </SettingsGroup>
+        {/* The yes can be taken back where it can be found (`lib/ai-yes.ts`; only in an app that asks). */}
+        {asksAboutAi ? <SettingsGroup>
+          <button type="button" className="waka-settings-row" data-settings-ai aria-pressed={ai} onClick={() => { if (ai) { answerAi(false); setAi(false); } else void askAboutAi().then(setAi); }}>
+            <span>{say("aiAskSetting")}</span><RowState>{say(ai ? "settingsOn" : "settingsOff")}</RowState>
+          </button>
+        </SettingsGroup> : null}
         {props.inProgram ? (
           <SettingsGroup>
             <button type="button" className="waka-settings-row" data-settings-program onClick={() => { props.onClose(); props.inProgram!.onOpen(); }}>
@@ -275,6 +283,9 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
         <SettingsGroup label={say("profileDelete")}
           after={deleteTrouble && !deleting ? <p className="waka-account-failed" role="alert">{say(deleteTrouble)}</p> : null}>
           <p className="waka-settings-note">{say("profileDeleteHint")}</p>
+          {/* Said before, while there is a page to say it on. We keep no token of
+              theirs, so only they can take WAKA out at Apple (Apple's TN3194). */}
+          {signIn.withApple ? <p className="waka-settings-note" data-settings-apple>{say("profileDeleteApple")}</p> : null}
           {confirmDelete && !deleting ? <>
             {needsPassword ? <label className="waka-account-field waka-settings-field">
               <span>{say("profileCurrentPassword")}</span>
@@ -334,6 +345,7 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
  */
 function useSignIn() {
   const [hasPassword, setHasPassword] = useState<boolean | null>(null);
+  const [withApple, setWithApple] = useState(false);
   const [passkeys, setPasskeys] = useState<ApiPasskey[]>([]);
   const [ready, setReady] = useState(false);
   useEffect(() => {
@@ -341,12 +353,13 @@ function useSignIn() {
     void Promise.allSettled([fetchCurrentViewer(), listPasskeys(controller.signal)]).then(([viewer, keys]) => {
       if (controller.signal.aborted) return;
       if (viewer.status === "fulfilled" && typeof viewer.value?.account.hasPassword === "boolean") setHasPassword(viewer.value.account.hasPassword);
+      if (viewer.status === "fulfilled") setWithApple(viewer.value?.account.withApple === true);
       if (keys.status === "fulfilled") setPasskeys(keys.value.passkeys ?? []);
       setReady(true);
     });
     return () => controller.abort();
   }, []);
-  return { hasPassword, passkeys, ready, dropPasskey: (id: string) => setPasskeys(rows => rows.filter(row => row.id !== id)) };
+  return { hasPassword, withApple, passkeys, ready, dropPasskey: (id: string) => setPasskeys(rows => rows.filter(row => row.id !== id)) };
 }
 
 function PasswordChangeForm({ locale }: { locale: SupportedLocale }): JSX.Element {

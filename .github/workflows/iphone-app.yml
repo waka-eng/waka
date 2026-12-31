@@ -78,6 +78,7 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Make the app's pages
         env:
+          WAKA_ASK_AI: ${{ vars.WAKA_ASK_AI }}
           WAKA_PUSH_READY: ${{ contains(vars.WAKA_PUSH_READY, 'ios') && 'ios' || '' }}
         run: node scripts/sync.mjs production
       - name: Take the share menu's part out

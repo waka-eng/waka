@@ -330,6 +330,7 @@ const DECLARES_A_PAGE = /modal=\{false\}/;
 const SURFACE_LEFT_BY_DOCK = /data-way-out="([a-z]+)"/;
 
 const NO_VISIBLE_WAY_OUT: Record<string, string> = {
+  "components/AiAsk.tsx": "a question with two answers of equal size; \"No, don't send it\" is the way out, and no list of closing words knows it",
   /* Its "<" is drawn in every state, but this gate reads only what stands between the surface's
      own tags, and a talk's body is chosen above them. In a talk it is the "<" beside the field
      (`ChatBar`'s, where a chat's own is); while it loads, when it is over and on its "…" page it is
