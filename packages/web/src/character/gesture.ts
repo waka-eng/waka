@@ -119,6 +119,8 @@ export const brush: {
 /** The rest comes a moment after home stands (`answers.ts`): what it does with a
     save, a yes and a voice is never the first thing anybody asks of it. */
 export function learn(moves: Partial<Record<Gesture, Move>>, parts?: Partial<BodyPose>): void { Object.assign(MOVES, moves); NAMES = Object.keys(Object.assign(REST, parts)) as typeof NAMES; }
+/** Whether that move is here yet. */
+export const knows = (kind: Gesture): boolean => Boolean(MOVES[kind]);
 /** A word heard while leaning: a small dip on top of it. */
 const HEARD_MS = 240;
 /** How long the body takes from one move to the next, or to rest; a press gives way sooner. */

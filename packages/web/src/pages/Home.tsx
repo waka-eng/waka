@@ -175,6 +175,7 @@ import { inspirationShareTarget, type ShareTarget } from '../lib/share-target';
 import { type CreatureSpot } from '../components/CrossingCompanion';
 import { bubbleNow } from '../lib/bubble-comes-along';
 import { carryFromSave, carryToSave, raiseSheet } from '../lib/carry';
+import { knows } from '../character/gesture';
 import { onWakaFeels, wakaFeels } from '../lib/waka-feels';
 import { FIRST_FEW, ownWords } from '../lib/own-words';
 import { isHard } from '../lib/hard-words';
@@ -1634,9 +1635,11 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   if (opensCalm && !saysHere && calmPassed.current !== savesMade.current && calmIsPassed(storageScope)) calmPassed.current = savesMade.current;
   const calmNow = opensCalm && !saysHere && calmPassed.current !== savesMade.current;
   const stillDays = saysHere || stillHeld || calmNow;
+  /** The press whose face WAKA is being; null once it is taken back or home goes quiet. */
+  const pressedFace = useRef<{ at: number } | null>(null);
   /* A picture is of home as it stands: heard while one is made, it is put away. */
   /* Nor does WAKA go on acting out what they pressed a moment before. */
-  useEffect(() => { if (stillDays || saysLate) { setPicturing(false); simApiRef.current?.feel(null); } }, [stillDays, saysLate]);
+  useEffect(() => { if (stillDays || saysLate) { setPicturing(false); pressedFace.current = null; simApiRef.current?.feel(null); } }, [stillDays, saysLate]);
   /* A question or a suggestion is never the first thing it says (`lib/home-lines`). */
   /* WHAT WAS TAKEN BACK ON ANOTHER DEVICE GOES FROM THIS ONE (2026-12-30). A newer reading that merely lacks a
      line says nothing of it. The line's own reading does: read again, it leaves out what they said no to, what
@@ -7967,7 +7970,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     feel('light');
     if (kind) {
       pressFlareRef.current?.(); bodyAnswers(kind, answers);
-    }
+    } else { /* taken back: it is itself again */ pressedFace.current = null; simApiRef.current?.feel(null); }
   };
   /** What it is doing, in the one sentence that says it is saved. */
   const keptLooking = keptMoment?.kind === 'looking' && !saysQuietly && !saysBack ? `${savedWord.replace(/[.]$/, '')}.\n${say(keptMoment.at === 'comparing' ? 'worldBubbleComparing' : keptMoment.at === 'reading' ? readingOf(visibleInspiration?.attachments ?? []) : 'savedThinking')}` : null;
@@ -10435,8 +10438,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const feltLeft = feltGone && feltGone.profile === storageScope?.profileId && feltGone.body !== feelable?.body ? feltGone : null;
   const feltHeld = feelable && !(importRun && !lead && !hunch) && !backgroundHidden && homeChromeShown && !firstLineHeld && !(unheard && !feltNow) ? feelable : null;
   /* ═══ WAKA ANSWERS A YES AND A NO WITH ITS BODY (2026-12-30) ═══ (`lib/waka-feels`).
-     A no sends it behind its bubble. */
-  useEffect(() => onWakaFeels(feeling => simApiRef.current?.feel(feeling)), []);
+     A no shakes its head, eyes shut, as the face they pressed does. The moves are a file of their own: when its first
+     load failed it is asked for again at the press, and that press is answered if they come while it is still fresh. */
+  useEffect(() => onWakaFeels(feeling => {
+    const press = pressedFace.current = { at: performance.now() }; simApiRef.current?.feel(feeling);
+    if (!knows(feeling)) void bringHands().then(() => { if (pressedFace.current === press && performance.now() - press.at < 1_000) simApiRef.current?.feel(feeling); }, () => undefined);
+  }), []);
   useFocusComesBack(backgroundHidden);
   useSpaceForWords(measured.mouth, phase === 'ready' && !backgroundHidden, makeWay);
   const behind = backgroundHidden || settingsUp || picturing ? { inert: '', 'aria-hidden': true } : {};

@@ -140,6 +140,12 @@ it('home goes quiet while WAKA acts it out: it is itself again, and the face on 
     expect(mark()).toBeUndefined(); expect(lands, 'it went on acting out a thought that is not there').toHaveBeenCalled();
   } finally { plays.mockRestore(); lands.mockRestore(); }
 });
+it('taken back while WAKA is still being it: it is itself again (2026-12-31)', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] }); world = await mountWorld(FACTS); await settle();
+  await act(async () => five().find(node => node.dataset.feel === 'moved')!.click()); await act(async () => { await vi.advanceTimersByTimeAsync(400); });
+  const lands = vi.spyOn(BodyPlayer.prototype, 'settle');
+  try { await act(async () => mark()!.click()); expect(lands, 'it went on being a face they took back').toHaveBeenCalled(); } finally { lands.mockRestore(); }
+});
 it('on a phone on its side the face is not on the bubble before WAKA has been it (2026-12-31)', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] }); world = await mountWorld(FACTS); await settle();
   const seen: Array<{ who: string; delay?: number; fill?: string }> = [], was = Object.getOwnPropertyDescriptor(Element.prototype, 'animate')!;
