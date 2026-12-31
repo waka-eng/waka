@@ -6496,3 +6496,11 @@ next** at home's answer bar, which is one line however much is written in it.
 thought the face stood with the old sentence under it. **The class: a failure said in two places and taken back in one.**
 The press that sends it again takes the sentence away everywhere; lost once more, it is said once more. **Held by**
 `line-reactions-home`. **Look next** at any other word that home says at a line and the bar says after it.
+
+### The world never moves unless the user moved it: two put right, and one was nowhere (2026-12-31)
+
+A line that is thought over again stood in the first place, wherever it had been, so the second one put right took the
+place of the first, and the first was at no dot until the new reading came. **The class: one place kept for something there
+can be two of.** Each is thought over where its line stands: struck through, "다시 생각하는 중", at its own dot, and its new
+sentence comes there. A correction that does not go gives the field back at that same dot. **Held by** `top-of-mind-first`,
+`reading-not-quite`. **Look next** at "Saved", which there is also only one of.

@@ -211,6 +211,28 @@ it('opens an earlier line on its own saves, and "Not quite" is of that line', as
   expect(vi.mocked(createFeedback)).toHaveBeenCalledWith({ targetType: 'top_of_mind_entry', targetId: 'old-line', value: 'partly', correctionText: 'Any room, with friends.' });
 });
 
+/* The second one put right took the first one's place, and the first was at no dot (walked, 2026-12-31). */
+it('two that it thinks about again keep their own two places', async () => {
+  const S = SAYS['en-US'], two = (one: object, other: object) => [entry('ask', S.ask, 0, { states: { entryId: 'one', text: S.states, groundSaves: [ground('bench', 'A bench.')], ...one } }), entry('ask-2', 'Who would you ask to sing first?', 1, { states: { entryId: 'other', text: S.other, groundSaves: [ground('kitchen', 'Cooked for three.')], ...other } })];
+  await open('en-US', two({}, { reaction: { kind: 'moved', at: new Date(Date.now()).toISOString(), days: [] } }));
+  const correct = async (dot: number, closer: string) => {
+    await press(dot); await act(async () => wayOn(world!.container)!.click()); await settle();
+    await act(async () => page()!.querySelector<HTMLButtonElement>('.waka-line-more > button')!.click()); await settle(2);
+    await act(async () => [...page()!.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(one => one.textContent === 'Not quite')!.click()); await settle();
+    const field = world!.container.querySelector<HTMLInputElement>('.waka-home-bar-answer-field')!;
+    await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, closer); field.dispatchEvent(new Event('input', { bubbles: true })); });
+    await act(async () => world!.container.querySelector<HTMLFormElement>('.waka-home-bar-answer')!.requestSubmit()); await settle();
+  };
+  const crossed = () => world!.container.querySelector('.jar-char-bubble .waka-reading-old')?.textContent ?? null, bubble = () => world!.container.querySelector('.jar-char-bubble')!.textContent;
+  const [first, second] = [words()!, S.states === words() ? S.other : S.states]; let behind = 1; for (; behind < dots().length; behind += 1) { await press(behind); if (words() === second) break; }
+  expect(words()).toBe(second); const many = dots().length;
+  await correct(0, 'Closer to the first.'); expect([crossed(), dots().length, at()]).toEqual([first, many, 0]);
+  await correct(behind, 'Closer to the second.');
+  expect([crossed(), dots().length, at()], 'what they had just put right was somewhere else').toEqual([second, many, behind]); expect(bubble()).toContain('Rethinking');
+  await press(0); expect(crossed(), 'the first they put right was nowhere').toBe(first); expect(bubble()).toContain('Rethinking');
+  await press(behind); expect(crossed()).toBe(second);
+});
+
 /* The principle had come first and was being said; then the reading came and said it in the first place too (2026-12-30). */
 it('says a principle once, when it was there before the reading that says it', async () => {
   const S = SAYS['en-US'], entries = [entry('ask', S.ask, 0, { states: { principleId: 'p1', text: S.other, groundSaves: [] } })];
