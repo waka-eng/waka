@@ -105,7 +105,7 @@ it("nobody is told between 22:00 and 09:00, and no notice outlives the evening i
 it("nothing goes to fewer than five people, and no number under five is given", async () => {
   const few = await people(4), group = await program(few), noon = await seoul(12), { out, sender } = provider();
   await phone(few[0]!); await phone(few[1]!);
-  expect(await preview([group], noon)).toEqual({ tooFew: true, targetedProfiles: null, targetedDevices: null, iosDevices: null, androidDevices: null, notSentNow: null });
+  expect(await preview([group], noon)).toEqual({ tooFew: true, targetedProfiles: null, targetedDevices: null, iosDevices: null, androidDevices: null, notSentNow: null, nobodyNow: false });
   await expect(send([group], noon, sender)).rejects.toMatchObject({ code: "too_few_people" });
   expect(out).toEqual([]); expect(await t.sql`SELECT 1 FROM admin_push_sends`).toHaveLength(0);
   const small = await overview(few[0]!);
@@ -117,10 +117,36 @@ it("nothing goes to fewer than five people, and no number under five is given", 
   expect(await preview([large], noon)).toMatchObject({ targetedProfiles: 9, targetedDevices: 11, iosDevices: null, androidDevices: null });
 });
 
-it("one program beside another does not give away the few it adds", async () => {
-  const asleep = await people(6, { night: 6 * 60 }), one = await program([...asleep, ...await people(5)]), few = await program(await people(2)), noon = await seoul(16);
-  expect((await preview([one], noon)).notSentNow).toBe(6);
-  expect((await preview([one, few], noon)).notSentNow, "the difference would be two people").toBeNull();
+it("one program beside another does not give away the few it adds: A, and then A with B", async () => {
+  const asleep = await people(6, { night: 6 * 60 }), one = await program([...asleep, ...await people(5)]), few = await program(await people(3)), empty = await program([await person()]), noon = await seoul(16), { out, sender } = provider();
+  const alone = await preview([one], noon), beside = await preview([one, few], noon), NOTHING = { tooFew: false, targetedProfiles: null, targetedDevices: null, iosDevices: null, androidDevices: null, notSentNow: null, nobodyNow: false };
+  expect(alone).toMatchObject({ targetedProfiles: 11, targetedDevices: 11, notSentNow: 6 });
+  expect(beside, "14 and 11 are three people").toEqual(NOTHING);
+  expect(await preview([one, empty], noon), "that nobody is there is as little said").toEqual(NOTHING);
+  /* the send, its answer, what the log says later, and the row it says it from */
+  const { send: record } = await send([one, few], noon, sender);
+  expect(out).toHaveLength(8); expect(record).toMatchObject({ state: "sent", targetedProfiles: null, targetedDevices: null, notSentNow: null });
+  const page = await overview(asleep[0]!); expect(page.recent[0]).toEqual(record);
+  expect((await t.sql`SELECT targeted_profiles, targeted_devices, delivered_devices, skipped_quiet FROM admin_push_sends`)[0]).toEqual({ targeted_profiles: 0, targeted_devices: 1, delivered_devices: 1, skipped_quiet: 0 });
+  /* and everybody, less the large one, is the small one again */
+  expect(page.totals).toEqual({ totalDevices: null, iosDevices: null, androidDevices: null, reachablePeople: null });
+  const everybody = () => previewAdminPushAudience(t.db as never, { audience: "all" }, { cohortsOn: true, now: noon });
+  expect(await everybody()).toEqual(NOTHING);
+  await people(5); expect(await everybody(), "eight are in no large program").toMatchObject({ targetedProfiles: 19, notSentNow: null });
+  expect((await overview(asleep[0]!)).totals).toMatchObject({ reachablePeople: 19, totalDevices: 19, iosDevices: null });
+});
+
+it("two large programs have a total, but not where what they share, or what one adds, is under five", async () => {
+  const some = await people(12), noon = await seoul(12), one = await program(some.slice(0, 6)), other = await program(some.slice(6)), shares = await program(some.slice(4, 10)), adds = await program([...some.slice(0, 5), ...await people(2)]);
+  expect(await preview([one, other], noon)).toMatchObject({ targetedProfiles: 12, targetedDevices: 12, iosDevices: null });
+  expect(await preview([one, shares], noon), "they share two").toMatchObject({ targetedProfiles: null, targetedDevices: null });
+  expect(await preview([one, adds], noon), "it adds two").toMatchObject({ targetedProfiles: null, targetedDevices: null });
+});
+
+it("night for all of them is said, also where the total is not", async () => {
+  const one = await program(await people(5)), few = await program(await people(2)), night = await seoul(23);
+  expect(await preview([one, few], night)).toMatchObject({ targetedProfiles: null, notSentNow: null, nobodyNow: true });
+  const { send: record } = await send([one, few], night, provider().sender); expect(record).toMatchObject({ state: "none", targetedProfiles: null });
 });
 
 it("the same request twice is sent once, at the same moment and after a crash", async () => {

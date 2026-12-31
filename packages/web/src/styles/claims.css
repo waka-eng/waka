@@ -10525,6 +10525,10 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   text-decoration: none;
   box-sizing: border-box;
 }
+/* Green says that all runs. Before it is known the place is kept and nothing is said; where it could not be read it is not green. */
+.waka-adm-pulse[data-admin-status="waiting"] { visibility: hidden; }
+.waka-adm-pulse[data-admin-status="failed"] { color: var(--adm-muted); border-color: var(--adm-border); background: transparent; }
+.waka-adm-pulse[data-admin-status="failed"] .waka-adm-pulse-dot { background: var(--adm-muted); box-shadow: none; }
 .waka-adm-pulse--look {
   border-color: color-mix(in srgb, var(--adm-rose) 36%, transparent);
   background: color-mix(in srgb, var(--adm-rose) 11%, transparent);

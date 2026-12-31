@@ -192,7 +192,7 @@ export function AdminPush({
   const trimmedBody = body.trim();
   const audienceReady = audience === "all" || selectedIds.length > 0;
   const messageReady = trimmedTitle.length > 0 && trimmedTitle.length <= MAX_TITLE && trimmedBody.length > 0 && trimmedBody.length <= MAX_BODY;
-  const nobodyNow = Boolean(preview && preview.notSentNow !== null && preview.notSentNow === preview.targetedProfiles);
+  const nobodyNow = Boolean(preview?.nobodyNow);
   const canOpenConfirm = audienceReady && messageReady && !sending && !preview?.tooFew && !nobodyNow;
 
   function toggleCohort(id: string) {
@@ -377,9 +377,11 @@ export function AdminPush({
                 <span className={`waka-adm-dot ${androidReady ? "waka-adm-dot--emerald" : "waka-adm-dot--amber"}`} aria-hidden="true" />
                 {androidReady ? say("adminPushAndroidReady") : say("adminPushAndroidSetup")}
               </span>
-              <span className="waka-adm-fresh-pill" data-push-total-devices>
-                {phones({ devices: overview.totals.totalDevices, ios: overview.totals.iosDevices, android: overview.totals.androidDevices }) ?? say("adminPushFewReached")}
-              </span>
+              {overview.totals.totalDevices === null ? null : (
+                <span className="waka-adm-fresh-pill" data-push-total-devices>
+                  {phones({ devices: overview.totals.totalDevices, ios: overview.totals.iosDevices, android: overview.totals.androidDevices })}
+                </span>
+              )}
             </div>
           </div>
 
@@ -528,7 +530,7 @@ export function AdminPush({
                   )
                 ) : (
                   <p className="waka-adm-card-meta">
-                    {overview.totals.reachablePeople === null ? say("adminPushTooFew") : formatMessage(locale, "adminPushAudienceAllNote", { people: overview.totals.reachablePeople })}
+                    {overview.totals.reachablePeople === null ? say("adminPushReachEverybody") : formatMessage(locale, "adminPushAudienceAllNote", { people: overview.totals.reachablePeople })}
                   </p>
                 )}
               </section>
@@ -672,7 +674,9 @@ export function AdminPush({
                                     phones({ devices: preview.targetedDevices, ios: preview.iosDevices, android: preview.androidDevices }),
                                     notSent(preview.notSentNow),
                                   ].filter(Boolean).join(" · ")
-                                : ""}
+                                : preview
+                                  ? say(audience === "all" ? "adminPushReachEverybody" : "adminPushReachChosen")
+                                  : ""}
                       </p>
                       <p className="waka-adm-card-meta">{say("adminPushHeldNote")}</p>
                     </div>
@@ -694,7 +698,7 @@ export function AdminPush({
                 {confirmOpen ? (
                   <div ref={confirmRef} className="waka-adm-push-confirm" data-push-confirm>
                     <p className="waka-adm-step-title">
-                      {preview?.targetedProfiles ? formatMessage(locale, "adminPushConfirmPrompt", { people: preview.targetedProfiles }) : say("adminPushStepSend")}
+                      {preview?.targetedProfiles ? formatMessage(locale, "adminPushConfirmPrompt", { people: preview.targetedProfiles }) : say("adminPushConfirmPlain")}
                     </p>
                     <p className="waka-adm-card-meta">{say("adminPushConfirmHint")}</p>
                     <div className="waka-adm-actions">

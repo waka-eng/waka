@@ -82,6 +82,8 @@ export interface ApiAdminPushPreview {
   iosDevices: number | null;
   androidDevices: number | null;
   notSentNow: number | null;
+  /** Night, or an hour nobody knows, for every one of them. */
+  nobodyNow: boolean;
 }
 
 export interface SendAdminPushPayload {

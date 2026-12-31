@@ -263,7 +263,7 @@ interface ActiveTargetDevice {
   platform: PushPlatform;
   token: string;
   nightFrom: number | null;
-  /** Which of the programs asked for they are in (of all, for everybody), as one string: people with the same one can be told apart from the others by asking twice. */
+  /** Which of the programs asked for they are in (of all, for everybody), as one string. */
   among: string;
 }
 
@@ -340,6 +340,8 @@ export interface AdminPushAudiencePreview {
   androidDevices: number | null;
   /** People for whom it is night, or whose hour nobody knows. Who is let alone is in no number. */
   notSentNow: number | null;
+  /** It is night, or an hour nobody knows, for every one of them: by the clock alone. */
+  nobodyNow: boolean;
 }
 
 /** How many phones, by kind: both kinds or neither, since one is the rest of the other. */
@@ -356,6 +358,28 @@ function phonesOf(devices: ReadonlyArray<Pick<ActiveTargetDevice, 'profileId' | 
   return { people: people(devices), devices: devices.length, ios: ios.length, android: android.length, iosPeople: people(ios), androidPeople: people(android) };
 }
 
+/**
+ * ONE NUMBER TAKEN FROM ANOTHER. 22 in one program and 25 with a small one beside it say that
+ * the small one has three. So a total of several is said only where every program chosen has five
+ * people, and what one adds, and what they share, is five or nobody. Of everybody the same is
+ * asked of those who are in no program of five. A program of nobody counts as a small one, or
+ * the missing number would say that somebody is there.
+ */
+function togetherOf(devices: readonly ActiveTargetDevice[], programs: readonly string[] | 'everybody'): { alone: boolean; held: boolean } {
+  const per = new Map<string, Set<string>>(programs === 'everybody' ? [] : programs.map((id) => [id, new Set<string>()]));
+  const all = new Set(devices.map((d) => d.profileId));
+  for (const d of devices) for (const id of d.among.split(' ').filter(Boolean)) per.set(id, (per.get(id) ?? new Set()).add(d.profileId));
+  const without = (some: Array<Set<string>>) => { const seen = new Set(some.flatMap((one) => [...one])); return all.size - seen.size; };
+  const sets = [...per.values()], large = sets.filter((one) => one.size >= OUTCOMES_FLOOR);
+  if (programs === 'everybody') return { alone: sets.length === 0, held: large.length > 0 && without(large) < OUTCOMES_FLOOR };
+  if (programs.length < 2) return { alone: true, held: false };
+  return {
+    alone: false,
+    held: large.length < sets.length || sets.some((one) => tooFew(without(sets.filter((other) => other !== one))))
+      || tooFew(sets.reduce((sum, one) => sum + one.size, 0) - all.size),
+  };
+}
+
 const ASKED_AT_ONCE = 8;
 /** Danger, or a calm day. When it cannot be read they are let alone. */
 const isLetAlone = async (db: WakaDb, profileId: string, now: Date): Promise<boolean> =>
@@ -364,6 +388,7 @@ const isLetAlone = async (db: WakaDb, profileId: string, now: Date): Promise<boo
 async function readAudience(
   db: WakaDb,
   devices: readonly ActiveTargetDevice[],
+  programs: readonly string[] | 'everybody',
   now: Date,
 ): Promise<{ preview: AdminPushAudiencePreview; phones: Phones; deliverable: ActiveTargetDevice[]; night: boolean }> {
   const phones = phonesOf(devices);
@@ -374,24 +399,23 @@ async function readAudience(
     for (let id = waiting.pop(); id; id = waiting.pop()) if (!(await isLetAlone(db, id, now))) told.add(id);
   }));
 
-  const together = new Map<string, Set<string>>();
-  for (const d of devices) together.set(d.among, (together.get(d.among) ?? new Set()).add(d.profileId));
-  /* A program asked for alone and again beside a small one: the difference is the small one's. */
-  const apart = [...together.values()].some((some) => tooFew(some.size));
-  const notSentNow = apart || notSent < OUTCOMES_FLOOR ? null : heldBack(notSent, phones.people);
+  const { alone, held } = togetherOf(devices, programs);
+  /* The kinds of phone, and the night, are said of one program by itself: two such numbers have no floor between them. */
+  const notSentNow = !alone || notSent < OUTCOMES_FLOOR ? null : heldBack(notSent, phones.people);
   const deliverable = devices.filter((d) => told.has(d.profileId) && awake.includes(d));
-  const few = phones.people < OUTCOMES_FLOOR, shown = shownPhones(phones);
+  const few = phones.people < OUTCOMES_FLOOR, shown = shownPhones(phones), night = phones.people > 0 && notSent === phones.people;
   return {
     phones,
     deliverable,
-    night: notSent === phones.people,
+    night,
     preview: {
       tooFew: few,
-      targetedProfiles: tooFew(phones.people) ? null : phones.people,
-      targetedDevices: shown.devices,
-      iosDevices: shown.ios,
-      androidDevices: shown.android,
+      targetedProfiles: held || few ? null : phones.people,
+      targetedDevices: held || few ? null : shown.devices,
+      iosDevices: alone && !few ? shown.ios : null,
+      androidDevices: alone && !few ? shown.android : null,
       notSentNow,
+      nobodyNow: night && !few,
     },
   };
 }
@@ -458,9 +482,10 @@ export interface AdminPushOverview {
  * a row with people and no phones is one that was begun and not finished. `skipped_quiet` holds
  * people since 2026-12-31, and only where the number may be shown: a small one is not kept.
  * `delivered_devices` holds every phone it was for, or 0 where none took it, and `failed_devices` nothing.
+ * Where the total is held back it is not kept either: nobody, and one phone in place of how many.
  */
 function countsOf(row: typeof adminPushSends.$inferSelect): Pick<AdminPushSendRecord, 'state' | 'targetedProfiles' | 'targetedDevices' | 'prunedDevices' | 'notSentNow'> {
-  const targetedProfiles = heldBack(row.targetedProfiles);
+  const targetedProfiles = row.targetedProfiles === 0 ? null : heldBack(row.targetedProfiles);
   if (row.targetedDevices === 0) return { state: 'unfinished', targetedProfiles, targetedDevices: null, prunedDevices: null, notSentNow: null };
   const notSentNow = row.skippedQuiet < OUTCOMES_FLOOR ? null : row.skippedQuiet;
   return {
@@ -519,19 +544,8 @@ export async function readAdminPushOverview(
   const cohortsOn = deps.cohortsOn ?? cohortsAvailable();
   const sender = deps.sender ?? createLivePushSender();
 
-  const [totalsResult, ownDevices, recentRows] = await Promise.all([
-    db.execute(sql`
-      SELECT
-        count(DISTINCT pd.profile_id)::int AS people,
-        count(*)::int AS devices,
-        count(*) FILTER (WHERE pd.platform = 'ios')::int AS ios,
-        count(*) FILTER (WHERE pd.platform = 'android')::int AS android,
-        count(DISTINCT pd.profile_id) FILTER (WHERE pd.platform = 'ios')::int AS "iosPeople",
-        count(DISTINCT pd.profile_id) FILTER (WHERE pd.platform = 'android')::int AS "androidPeople"
-      FROM push_devices pd
-      JOIN sessions s ON s.id = pd.session_id AND s.expires_at > now()
-      JOIN profiles p ON p.id = pd.profile_id AND p.type = 'human'
-    `),
+  const [everyDevice, ownDevices, recentRows] = await Promise.all([
+    loadTargetDevices(db, 'all', []),
     loadOwnActiveDevices(db, adminProfileId),
     db
       .select()
@@ -541,7 +555,7 @@ export async function readAdminPushOverview(
   ]);
 
   const nobody: Phones = { people: 0, devices: 0, ios: 0, android: 0, iosPeople: 0, androidPeople: 0 };
-  const everybody = rowsOf<Phones>(totalsResult)[0] ?? nobody, totals = shownPhones(everybody);
+  const everybody = phonesOf(everyDevice), shown = shownPhones(everybody), { alone, held } = togetherOf(everyDevice, 'everybody');
 
   let cohorts: AdminPushCohortSummary[] = [];
   if (cohortsOn) {
@@ -639,10 +653,10 @@ export async function readAdminPushOverview(
     delivery: sender.status(),
     cohortsOn,
     totals: {
-      totalDevices: totals.devices,
-      iosDevices: totals.ios,
-      androidDevices: totals.android,
-      reachablePeople: heldBack(everybody.people),
+      totalDevices: held ? null : shown.devices,
+      iosDevices: alone ? shown.ios : null,
+      androidDevices: alone ? shown.android : null,
+      reachablePeople: held ? null : heldBack(everybody.people),
     },
     myDevices: {
       total: ownDevices.length,
@@ -666,7 +680,7 @@ export async function previewAdminPushAudience(
   if (input.audience === 'cohorts') {
     if (!cohortsOn) throw new AdminPushError('cohorts_off', 'Programs are turned off right now.');
     if (!uniqueGroupIds.length) {
-      return (await readAudience(db, [], now)).preview;
+      return (await readAudience(db, [], [], now)).preview;
     }
     const found = await db
       .select({ id: groups.id })
@@ -678,7 +692,7 @@ export async function previewAdminPushAudience(
   }
 
   const devices = await loadTargetDevices(db, input.audience, uniqueGroupIds);
-  return (await readAudience(db, devices, now)).preview;
+  return (await readAudience(db, devices, input.audience === 'all' ? 'everybody' : uniqueGroupIds, now)).preview;
 }
 
 export async function sendAdminPush(
@@ -739,7 +753,7 @@ export async function sendAdminPush(
 
   const deepLinkPath = input.deepLinkPath ?? '/';
   const targets = await loadTargetDevices(db, input.audience, uniqueGroupIds);
-  const { preview, phones, deliverable, night } = await readAudience(db, targets, now);
+  const { preview, phones, deliverable, night } = await readAudience(db, targets, input.audience === 'all' ? 'everybody' : uniqueGroupIds, now);
   if (preview.tooFew) {
     throw new AdminPushError('too_few_people', 'Fewer than five people can be reached here, so nothing was sent.');
   }
@@ -778,7 +792,7 @@ export async function sendAdminPush(
         title: input.title,
         body: input.body,
         deepLinkPath,
-        targetedProfiles: phones.people,
+        targetedProfiles: preview.targetedProfiles ?? 0,
       })
       .onConflictDoNothing({ target: adminPushSends.requestId })
       .returning();
@@ -805,8 +819,8 @@ export async function sendAdminPush(
   const [finished] = await db
     .update(adminPushSends)
     .set({
-      targetedDevices: phones.devices,
-      deliveredDevices: none ? 0 : phones.devices,
+      targetedDevices: preview.targetedDevices ?? 1,
+      deliveredDevices: none ? 0 : (preview.targetedDevices ?? 1),
       prunedDevices: dead.length,
       skippedQuiet: preview.notSentNow ?? 0,
     })
