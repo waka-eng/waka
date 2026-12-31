@@ -26,6 +26,9 @@ export const ThenNowShare = latePiece(() => import('./ThenNowShare').then(m => m
 export const PairShare = latePiece(() => import('./PairShare').then(m => m.PairShare), { name: 'the pair card', leave: p => p.onClose });
 export const PrincipleShare = latePiece(() => import('./PrincipleShare').then(m => m.PrincipleShare), { name: 'the principle card', leave: p => p.onClose });
 
+/** Why a sentence picked from their day is not one: a page that is opened, never home's first screen. */
+export const HarvestReasons = latePiece(() => import('./HarvestReasons').then(m => m.HarvestReasons), { name: 'why not', place: 'inside' });
+
 /** A talk with people, and the list of them: asked for only once one is opened. */
 export const PeopleTalk = latePiece(() => import('./people/PeopleTalk').then(m => m.PeopleTalk), { name: 'the talk', leave: p => p.onClose });
 export const PeopleList = latePiece(() => import('./people/PeopleList').then(m => m.PeopleList), { name: 'talks with people', place: 'inside' });
@@ -48,7 +51,7 @@ export const wakaHands: { current: typeof import('../lib/give-to-waka') | null }
 export const bringHands = () => import('../lib/give-to-waka').then(hands => wakaHands.current = hands);
 
 /** In the order they are asked for: what is pressed most, first. */
-const PIECES = [SomebodyThere, InspirationComposer, ConversationPanel, SavesOverlay, LinePage, PrinciplesOverlay, SettingsPanel, ConversationsOverlay, InspirationAttachments, HomePicture, ShareSheet, PairShare, ThenNowShare, PrincipleShare, PastThoughts];
+const PIECES = [SomebodyThere, InspirationComposer, ConversationPanel, SavesOverlay, LinePage, PrinciplesOverlay, SettingsPanel, ConversationsOverlay, InspirationAttachments, HomePicture, ShareSheet, PairShare, ThenNowShare, PrincipleShare, PastThoughts, HarvestReasons];
 
 /** Bring every one, quietly. A failure is nobody's news until a page is pressed, except that a phone
     whose network was gone asks again when it is back. Resolves when all have settled. */

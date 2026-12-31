@@ -162,7 +162,7 @@ import { useSettingsWrites } from '../lib/use-settings-writes';
 import { DraftProblem, draftProblem, forkDraftAndClear } from '../lib/draft-problem';
 import { supportedRecordingType, useAudioRecording } from '../lib/use-audio-recording';
 import { ArchiveRecorderFallback, useArchiveClips } from '../lib/archive-recorder';
-import { useVisits, PeopleList, PeopleTalk, ConversationPanel, ConversationsOverlay, HomePicture, InspirationAttachments, InspirationComposer, LinePage, PairShare, PastThoughts, PrincipleShare, PrinciplesOverlay, SavesOverlay, ThenNowShare, ShareSheet, SomebodyThere, fetchLatePieces, fetchLatePiecesWhenQuiet, bringHands, wakaHands } from '../components/home-pieces';
+import { useVisits, HarvestReasons, PeopleList, PeopleTalk, ConversationPanel, ConversationsOverlay, HomePicture, InspirationAttachments, InspirationComposer, LinePage, PairShare, PastThoughts, PrincipleShare, PrinciplesOverlay, SavesOverlay, ThenNowShare, ShareSheet, SomebodyThere, fetchLatePieces, fetchLatePiecesWhenQuiet, bringHands, wakaHands } from '../components/home-pieces';
 import { SecretAsk } from '../components/SecretAsk';
 import { SECRET_ON, useSecret } from '../lib/waka-secret';
 import { attachmentLabel } from '../lib/attachment-label';
@@ -238,7 +238,6 @@ import { forgetFilmPick, forgetGoneFilmPicks, SEASON_FILM_OPEN, SEASON_FILM_PATH
 import { PrinciplesAsterisk } from "../components/PrinciplesAsterisk";
 import { useOpenClaimsLink } from "../lib/open-claims-link";
 import { ClaimSlip } from "../components/ClaimSlip";
-import { HarvestReasons } from "../components/HarvestReasons";
 import { AgentPick } from "../components/AgentPick";
 
 import { useMeasured } from "../canvas/measured";
@@ -2051,7 +2050,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   reviewingRef.current = reviewing;
   otherLayerOpenRef.current = mouthOpen || reviewing || panelOpen || Boolean(viewNavigation.view?.open);
   /** A candidate that was swiped away and is being asked "why not". */
-  const [harvestWhy, setHarvestWhy] = useState<{ candidate: ApiHarvestCandidate; busy: boolean; failed: boolean; fixed?: string } | null>(null);
+  const [harvestWhy, setHarvestWhy] = useState<{ candidate: ApiHarvestCandidate; busy: boolean; failed: boolean } | null>(null);
   /** What the invitation counts: your agent's picks and WAKA's readings, both swiped the same way. */
   const toReview = harvestQueue.length + claimQueue.length;
   /* LEAVING A SITTING UNANSWERED: "Later", a press of the creature, Escape,
@@ -8349,24 +8348,19 @@ const RETRY_READ_LIMIT_MS = 20_000;
     keptRef.current.put(line); setKeptSaves(n => n + 1);
   };
   const pickGoes = useRef<{ made: Promise<ApiInspiration | null>; since: SincePress; at: number } | null>(null);
-  /** Corrected words that were not kept, and their page was closed: it comes back with them, but never into still days. */
-  const [fixedBack, setFixedBack] = useState<{ candidate: ApiHarvestCandidate; words: string } | null>(null);
-  useEffect(() => { if (!fixedBack || stillDays || saysLate) return; setFixedBack(null); setReviewing(true); setHarvestWhy({ candidate: fixedBack.candidate, busy: false, failed: true, fixed: fixedBack.words }); }, [fixedBack, stillDays, saysLate]);
-  /* Why not is asked on a page over home: in still days nothing is over the way to somebody. */
-  useEffect(() => { if (stillDays && harvestWhy) leaveReview(); }, [stillDays, harvestWhy, leaveReview]);
+  /* Why not is asked on a page over home: once danger is said nothing is over the way to somebody. What they had typed is on the device (`HarvestReasons`). */
+  useEffect(() => { if (harvestWhy && (saysHere || saysLate)) leaveReview(); }, [saysHere, saysLate, harvestWhy, leaveReview]);
+  /** The page they are still on says it did not go; closed, the bar does. */
+  const whyNotHad = (id: string) => setHarvestWhy(open => open?.candidate.id === id ? { ...open, busy: false, failed: true } : open), whyAnswered = (id: string) => setHarvestWhy(open => open?.candidate.id === id ? null : open);
 
   /** Letting a candidate go, with or without a reason. The words are deleted
       on the server in the same write. On failure the question stays open
       with the reason it did not land beside it. */
-  const letCandidateGo = useCallback(async (candidate: ApiHarvestCandidate, reason?: HarvestReason, note?: string) => {
+  const letCandidateGo = async (candidate: ApiHarvestCandidate, reason?: HarvestReason, note?: string) => {
     setHarvestWhy({ candidate, busy: true, failed: false });
-    try {
-      await declineHarvest(candidate.id, reason, note);
-      setHarvestWhy(null);
-    } catch {
-      setHarvestWhy({ candidate, busy: false, failed: true });
-    }
-  }, []);
+    try { await declineHarvest(candidate.id, reason, note); whyAnswered(candidate.id); return true; }
+    catch { whyNotHad(candidate.id); return false; }
+  };
 
   /** The verdict's receipt, shown briefly under the answered statement. */
   const [verdictReceipt, setVerdictReceipt] = useState<{ id: string; text: string } | null>(
@@ -10222,12 +10216,16 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const unsentRow = offline || saysHere || saysLate ? undefined : [lead, ...(notes ?? [])].find(row => row && !row.from && unsentWords.includes(`reword:${lineKey(row.body)}`));
   const unsentOf = (kind: string) => offline ? undefined : unsentWords.find(about => about.startsWith(kind))?.split(':')[1];
   const unsentHeard = unsentOf('heard:'), unsentTalk = intro.people ? unsentOf('people:') : undefined, unsentLine = intro.people ? unsentOf('peopleLine:') : undefined;
+  /* What they typed on the page that asks why not: never offered over the way to somebody. */
+  const unsentWhy = stillDays || saysLate || harvestWhy ? undefined : offline ? undefined : unsentWords.find(about => /^why(Fixed)?:/.test(about));
   /* A message to somebody is one; the rest is words they put right, or wrote where nothing stood. */
   const wordsBack: { said: 'worldFixedNotSaved' | 'worldWrittenNotSaved' | 'worldConversationNotSent'; about: string; open: () => void } | undefined
     = unsentRow ? { said: 'worldFixedNotSaved', about: `reword:${lineKey(unsentRow.body)}`, open: () => { writesLine.current = unsentRow.id; openLine(entryLine(unsentRow)); } }
     : unsentHeard ? { said: 'worldFixedNotSaved', about: 'heard:', open: () => openGroundSave(unsentHeard) }
     : unsentTalk ? { said: 'worldConversationNotSent', about: 'people:', open: () => setTalkOpen(unsentTalk) }
-    : unsentLine ? { said: unsentLine === lineKey('') ? 'worldWrittenNotSaved' : 'worldFixedNotSaved', about: 'peopleLine:', open: () => setMenuRound(was => ({ n: was.n + 1, startsAt: 'people' })) } : undefined;
+    : unsentLine ? { said: unsentLine === lineKey('') ? 'worldWrittenNotSaved' : 'worldFixedNotSaved', about: 'peopleLine:', open: () => setMenuRound(was => ({ n: was.n + 1, startsAt: 'people' })) }
+    : unsentWhy ? { said: unsentWhy[3] === 'F' ? 'worldFixedNotSaved' : 'worldWrittenNotSaved', about: unsentWhy, open: () => { setReviewing(true);
+      setHarvestWhy({ candidate: { id: unsentWhy.split(':')[1]!, text: readTyped(storageScope, unsentWhy)?.over ?? '' } as ApiHarvestCandidate, busy: false, failed: false }); } } : undefined;
   /* Put away, they still wait in their field. What a press leads to can be gone (a save deleted since), and the bar would say this for a week, over everything after it. */
   const wordsAt = wordsBack && unsentWords.find(about => about.startsWith(wordsBack.about));
   const linePage = ((): LineContent | null => {
@@ -13151,24 +13149,21 @@ const RETRY_READ_LIMIT_MS = 20_000;
             {reviewing && !mouthOpen && harvestWhy ? (
               <HarvestReasons
                 key={harvestWhy.candidate.id}
+                id={harvestWhy.candidate.id}
                 text={harvestWhy.candidate.text}
-                fixed={harvestWhy.fixed}
+                scope={storageScope}
                 locale={locale}
                 busy={harvestWhy.busy}
                 failed={harvestWhy.failed}
-                onReason={(reason, note) => { void letCandidateGo(harvestWhy.candidate, reason, note); }}
-                onKeepFixed={(words) => {
+                onReason={(reason, note) => letCandidateGo(harvestWhy.candidate, reason, note)}
+                onKeepFixed={async (words) => {
                   const candidate = harvestWhy.candidate, since = sinceNow(), at = Date.now();
                   setHarvestWhy({ candidate, busy: true, failed: false }); setPicksGoing(n => n + 1);
-                  void keepCandidate(candidate, words, false).then((kept) => {
-                    setPicksGoing(n => n - 1);
-                    /* Kept: the question is finished. Not kept: it stays
-                       open with the corrected words and says so — the swipe
-                       already declined it, so putting the original back in
-                       the queue would only lose the edit. */
-                    if (kept) { setHarvestWhy(null); pickKept(kept, since, at); }
-                    else setFixedBack({ candidate, words });
-                  });
+                  const kept = await keepCandidate(candidate, words, false); setPicksGoing(n => n - 1);
+                  /* Not kept: it stays open with the corrected words and says so — the swipe already declined it,
+                     so putting the original back in the queue would only lose the edit. */
+                  if (kept) { whyAnswered(candidate.id); pickKept(kept, since, at); } else whyNotHad(candidate.id);
+                  return kept !== null;
                 }}
               />
             ) : null}
