@@ -6793,5 +6793,6 @@ each thing that can stand in the bar's field asked for itself whether it was a d
 `Home.tsx` answers for all of them (`fieldWaits`): an answer to something WAKA said, a line in their own words, what they
 typed where they were asked why not. The bar is the ordinary bar, the words stay on the device, and the bar offers them once
 the days are over. A new inspiration they are writing is left alone, and a message to somebody that was not sent is said on
-any day. A line that has gone from the reading by then is found among the earlier ones. **Look next** at an early guess gone
-by then: the device knows what was typed by an id alone, and nothing says that guess any more.
+any day. What they were answering can have given its place by then, and most often has: a line is found among the earlier
+ones, a guess among those that still hold. **Look next** at a guess once a reading stands: nothing says it any more, so its
+words are not offered.

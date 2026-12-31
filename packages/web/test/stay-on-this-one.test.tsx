@@ -500,7 +500,7 @@ describe('and not by a late answer to what they did before', () => {
   const asks = async () => { await act(async () => wayOn(world.container)!.click()); await settle(4); await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-line-more > button')!.click()); await settle(4);
     await act(async () => [...world.container.querySelectorAll<HTMLButtonElement>('.waka-line-more [role="menuitem"]')].find(one => one.textContent === en.worldReadingNotQuite)!.click()); await settle(4); };
   it('words kept for a guess, then sent from its own page, are not offered again', async () => {
-    await keptUnder('guess:g1', 'I leave when'); const guess = HAS.guess; HAS.guess = after(9_000).then(() => guess); HAS.night = { groupId: 'g', id: 'n1', body: 'You stayed until the lights went.', evening: '2026-10-01' }; HAS.principles = [principle('p2', 'Finish one thing first.')];
+    await keptUnder(`guess:${lineKey(GUESS)}`, 'I leave when'); const guess = HAS.guess; HAS.guess = after(9_000).then(() => guess); HAS.night = { groupId: 'g', id: 'n1', body: 'You stayed until the lights went.', evening: '2026-10-01' }; HAS.principles = [principle('p2', 'Finish one thing first.')];
     await mount(); await settle(20); await press(1); await settle(60); expect(button(en.worldAnswerKept), 'they were not kept, so this proves nothing').toBeTruthy();
     for (let dot = 0; !says().words!.includes(GUESS); dot += 1) await press(dot); await asks(); expect(field()?.value).toBe('I leave when'); await write('I leave when I am full.'); await send(); await settle(80);
     expect(button(en.worldAnswerKept)).toBeUndefined();

@@ -40,7 +40,7 @@ export function lineKey(words: string): string {
   return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
 }
 
-/** `about` is what it answers: `principle:<id>`, `line:<id>`, `guess:<id>`;
+/** `about` is what it answers: `principle:<id>`, `line:<id>`, `guess:<lineKey>`;
     and what WAKA said of an inspiration: `save:<id>` on its own page, `pair:<id>` on the page of it and the one it joins.
     Put over what stands: `reword:<lineKey>`, `heard:<inspiration>:<recording>:<lineKey>`, `why:<candidate>`, `whyFixed:<candidate>`, `name:<lineKey>`, `peopleLine:<lineKey>`.
     To somebody: `people:<talk>`, `peopleStart`. */
