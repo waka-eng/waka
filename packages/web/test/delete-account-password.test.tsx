@@ -41,9 +41,9 @@ beforeEach(() => {
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
 
-const whoAmI = (hasPassword: boolean | "unreachable") => vi.stubGlobal("fetch", vi.fn(async () => {
+const whoAmI = (hasPassword: boolean | "unreachable", withApple?: boolean) => vi.stubGlobal("fetch", vi.fn(async () => {
   if (hasPassword === "unreachable") throw new TypeError("offline");
-  return new Response(JSON.stringify({ account: { id: "a", email: "someone@example.test", onboardingCompletedAt: null, isAdmin: false, hasPassword }, profile: { id: "p", accountId: "a", type: "human", name: "지민" } }));
+  return new Response(JSON.stringify({ account: { id: "a", email: "someone@example.test", onboardingCompletedAt: null, isAdmin: false, hasPassword, withApple }, profile: { id: "p", accountId: "a", type: "human", name: "지민" } }));
 }));
 const press = async (selector: string) => { await act(async () => host.querySelector<HTMLButtonElement>(selector)!.click()); };
 /** Settings → Account → Delete account → the first press. */
@@ -96,6 +96,16 @@ it("an account with no password sees no field, and the second press deletes", as
   expect(field()).toBeNull();
   await press('.waka-settings-pair > button[data-settings-commit]');
   expect(sent).toEqual([undefined]);
+});
+
+it("somebody who signs in with Apple is told where else to take WAKA out, before the press; nobody else is", async () => {
+  whoAmI(false, true);
+  await openConfirm({});
+  expect(host.querySelector("[data-settings-apple]")!.textContent).toContain("iPhone 설정, 내 이름, Apple로 로그인");
+  await act(async () => root.render(null));
+  whoAmI(true, false);
+  await openConfirm({ locale: "en-US" });
+  expect(host.querySelector("[data-settings-apple]")).toBeNull();
 });
 
 it("when the page could not learn it, the server's own answer brings the field, with no line of blame", async () => {

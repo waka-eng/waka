@@ -133,11 +133,13 @@ async function saveProfileWithLocaleRefresh(tx: WakaTx, profileId: string,
 export async function meHandler(c: Context<AuthEnv>): Promise<Response> {
   const session = c.get("session");
   /* Three facts about the person the session already names, in one trip. */
-  const [identity, [secret], hasChat] = await together(() => loadIdentity(getDb(), session.profile.id),
+  const [identity, [ways], hasChat] = await together(() => loadIdentity(getDb(), session.profile.id),
     /* Whether there is a password to ask for again before the account is
        deleted (`refusalWithoutCurrentPassword`). Said here only; the hash
-       itself is never read into a session or sent. */
-    () => getDb().select({ hasPassword: sql<boolean>`${accounts.passwordHash} IS NOT NULL` }).from(accounts)
+       itself is never read into a session or sent. And whether Apple is a
+       way in: Apple keeps its own list of the apps somebody signs in to,
+       which deleting the account here does not change. */
+    () => getDb().select({ hasPassword: sql<boolean>`${accounts.passwordHash} IS NOT NULL`, withApple: sql<boolean>`${accounts.appleSub} IS NOT NULL` }).from(accounts)
       .where(eq(accounts.id, session.account.id)).limit(1),
     () => profileHasStandingChat(getDb(), session.profile.id));
   if (!identity) {
@@ -146,7 +148,7 @@ export async function meHandler(c: Context<AuthEnv>): Promise<Response> {
   }
 
   return c.json({
-    account: { ...serializeAccount(identity.account), hasPassword: secret?.hasPassword === true },
+    account: { ...serializeAccount(identity.account), hasPassword: ways?.hasPassword === true, withApple: ways?.withApple === true },
     profile: serializeProfile(identity.profile),
     /* WHETHER THIS PROFILE HAS A CHAT THAT STILL STANDS. Home reads this at
        rest already and makes no read that knows about chats; with nothing

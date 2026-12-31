@@ -144,7 +144,7 @@ describe('on the web', () => {
     expect(first.status).toBe(303);
     expect(first.headers.get('Location')).toBe(`${WEB}/saved`);
     const viewer = await me(browser);
-    expect(viewer).toMatchObject({ account: { email }, profile: { name: 'Ada Lovelace', preferredLocale: 'ko-KR' } });
+    expect(viewer).toMatchObject({ account: { email, hasPassword: false, withApple: true }, profile: { name: 'Ada Lovelace', preferredLocale: 'ko-KR' } });
     const row = await accountBySub('apple-1');
     expect(row).toMatchObject({ email, password_hash: null });
     expect(row.email_verified_at).not.toBeNull();

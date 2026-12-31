@@ -140,6 +140,7 @@
   "profilePasswordUnconfirmed": "WAKA couldn’t confirm the change. Check which password works when you sign in before trying again.",
   "profileDelete": "Delete account",
   "profileDeleteHint": "Delete this account and everything you saved. This can’t be undone.",
+  "profileDeleteApple": "You sign in with Apple. After deleting, remove WAKA there too: iPhone Settings, your name, Sign in with Apple.",
   "profileLanguageLabel": "Language",
   "profileRemoving": "Removing…",
   "profileNickname": "Your name",
