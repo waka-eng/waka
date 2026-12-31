@@ -19,7 +19,8 @@ function picture(size: number, light: [number, number, number] | null): string |
   if (!g) return null;
   const ramp = rampFromCss(document.documentElement);
   g.scale(dpr, dpr); g.translate(pad, pad);
-  restPose(g, size, light ? lavenderRamp(ramp, light) : ramp, OWNER_BEING, 1, dpr);
+  /* no mark rather than no page */
+  try { restPose(g, size, light ? lavenderRamp(ramp, light) : ramp, OWNER_BEING, 1, dpr); } catch { return null; }
   drawn.set(key, node.toDataURL());
   return drawn.get(key)!;
 }
