@@ -94,9 +94,9 @@ it('keeps the three saves a reading rests on for its page, and a press on one op
   await press(sentence); await settle();
   const page = new URLSearchParams(location.search);
   expect([page.get('open'), page.get('line')]).toEqual(['line', 'entry']);
-  /* their own quoted words first, else the save's first line; the picture is a picture */
+  /* each is whole, not only what was quoted from it (2026-12-30); the picture is a picture */
   expect(cards().map(card => card.dataset.groundSave)).toEqual(['quit', 'other', 'river']);
-  expect(cards()[2]!.querySelector('.jar-char-bubble-close-to-words')?.textContent).toBe('the long way');
+  expect(cards()[2]!.querySelector('.jar-char-bubble-close-to-words')?.textContent).toBe('Walked home the long way to hear the river.');
   expect(cards()[1]!.querySelector('.waka-saved-photo'), 'the picture save shows no picture').not.toBeNull();
   expect(cards()[1]!.querySelector('.jar-char-bubble-close-to-words'), 'a wordless picture was given words').toBeNull();
   expect(cards()[1]!.querySelector('.waka-line-what')?.textContent).toBe('A photo');
