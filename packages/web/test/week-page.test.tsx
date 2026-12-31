@@ -15,7 +15,7 @@
  *   - `People` (`/together/c/:id/people`) holds meetings, pod, names, and Leave.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6). HTTP only: `lib/api/cohorts`, `lib/api/lists`,
- * `lib/api/notes`, and `getJson` for the one address that says whether the days are still. `useAuth` in `lib/auth-context` injects the session. Membership, seats, bar
+ * `lib/api/notes`, and `getJson` in `lib/api/http` for the one address that says whether the days are still. `useAuth` in `lib/auth-context` injects the session. Membership, seats, bar
  * handoff, and strict `momentNow` run intact.
  */
 import { act } from 'react';
