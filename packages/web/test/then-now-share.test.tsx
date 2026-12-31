@@ -131,6 +131,20 @@ it('waits for a photo, and says so and goes on without it where it cannot be rea
   expect(host.textContent).toContain(en.worldSharePhotoLeftOut); expect(drawn().save).toBeNull();
   expect(button(en.worldShareSheet)!.disabled).toBe(false);
 });
+it('a photo is on it only by their press, never one of a thought that may not be shown, and goes at once when that changes', async () => {
+  const image = { width: 4, height: 3, close: vi.fn() }; vi.mocked(cardPhoto).mockResolvedValue(image as never);
+  const pick = async () => { await press(en.thenNowAdd); await act(async () => { host.querySelector<HTMLButtonElement>('.waka-then-saves button[data-photo]')!.click(); }); await wait(); };
+  await show('b'); expect(drawn().save, 'it was on before any press').toBeNull(); expect(cardPhoto).not.toHaveBeenCalled();
+  await pick(); expect(drawn().save).toEqual({ words: '', photo: image });
+  /* Its save is gone from the thought. */
+  await act(async () => root.render(<ThenNowShare past={{ thoughts: [D, C, { ...B, movedBy: [] }, A], state: 'read', more: false, older, said: { current: null }, again: () => undefined, check }} of="b" now={D.text} cards={asCards} locale="en-US" onClose={close} />));
+  expect(button(en.worldShareSheet)!.disabled, 'the picture with it could still leave').toBe(true); await wait();
+  expect(drawn().save).toBeNull(); expect(image.close).toHaveBeenCalled(); expect(button(en.worldShareSheet)!.disabled).toBe(false);
+  /* The thought it came before may not be shown any more: on "me then" it goes with it, on the other the maker does. */
+  await show('d'); await press(en.thenNowLater); await pick(); expect(drawn().save?.photo).toBe(image);
+  await show('d', { thoughts: [D, C, { ...B, mayShare: undefined }, A] }); expect(lines()).toEqual([A.text, D.text]); expect(drawn().save).toBeNull(); expect(host.querySelector('[data-photo]')).toBeNull();
+  await show('b', { thoughts: [D, C, { ...B, mayShare: undefined }, A] }); expect(close).toHaveBeenCalled();
+});
 it('sends only on their press, only the picture they see, and tells nobody', async () => {
   await show();
   await type(0, 'I wanted names.');

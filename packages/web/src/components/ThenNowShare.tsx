@@ -73,6 +73,8 @@ export function ThenNowShare({ past, of, now: standing, cards, locale, onClose }
   /* What the page shows as having come before either of the two, as its cards are drawn there. */
   const came = (one: ApiPastThought | undefined) => one?.follows ? cards(one.movedBy) : [];
   const mine = eachOnce([...(out === 'now' ? [] : came(now)), ...(out === 'then' ? [] : came(then))]), one = mine.find(save => save.id === added) ?? null;
+  /* Gone from what may be on it, it is not put on again by itself; taken out with its line, it comes back with that. */
+  const lost = added !== null && !out && !one; useEffect(() => { if (lost) setAdded(null); }, [lost]);
   const [photo, setPhoto] = useState<{ id: string; image: ImageBitmap | null } | null>(null), photoId = one?.photoId ?? null;
   useEffect(() => {
     if (!photoId) return;
