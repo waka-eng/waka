@@ -104,7 +104,7 @@ import {SavedPhoto} from './SavedPhoto';
 import {shownPreview} from '../lib/inspiration-preview';
 import {timeOf} from '../lib/words';
 import {citedOnce} from '../lib/same-words';
-import {askAboutAi,learnAi,useAi} from '../lib/ai-yes';
+import {askAboutAi,learnAi,useAi,useAnswerWaits} from '../lib/ai-yes';
 import {dictationAvailable,dictationErrorKey,useDictation} from '../lib/use-dictation';
 import {useFieldGrows} from '../lib/use-field-grows';
 import {useLongWords} from '../lib/long-words';
@@ -444,7 +444,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
   /* Its watch is over (a minute, or two reads that failed) and they may still be here: looked at now and then. */
   useAgainByItself(reply.unheard,reply.glance);
   /* NOTHING IS WRITTEN BEFORE THEIR YES (`lib/ai-yes.ts`): nobody is waiting then, and one line says what it needs. */
-  const needsYes=reply.state?.needsYes===true,aiAnswer=useAi()?.answer,[askLost,setAskLost]=useState(false);
+  const needsYes=reply.state?.needsYes===true,aiAnswer=useAi()?.answer,answerOnItsWay=useAnswerWaits(),[askLost,setAskLost]=useState(false);
   useEffect(()=>{if(needsYes)void learnAi().catch(()=>undefined);},[needsYes]);
   useEffect(()=>{if(needsYes&&aiAnswer==='yes')reply.check();},[needsYes,aiAnswer]); // eslint-disable-line react-hooks/exhaustive-deps
   const replyPending=reply.state?.phase==='pending'||reply.state?.phase==='running';
@@ -1602,7 +1602,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
             said it twice, so those two lines are for screen readers only;
             a notice that something FAILED keeps its words and its way on. */}
         {/* ONE THING IS WRONG, SAID ONCE: with no network a message that waits to go already says so. */}
-        {needsYes&&!reply.terminal?<p className="chat-reply-status" role="status">{say(askLost?'aiAskNotKept':'aiAskChat')} <button type="button" className="chat-recheck" data-ai-ask="" onClick={()=>{setAskLost(false);void askAboutAi().then(yes=>{if(yes)reply.check();},()=>setAskLost(true));}}>{say('aiAskOpen')}</button></p>:null}
+        {needsYes&&!reply.terminal?<p className="chat-reply-status" role="status">{say(answerOnItsWay==='yes'?'aiAskWaits':askLost?'aiAskNotKept':'aiAskChat')} {answerOnItsWay==='yes'?null:<button type="button" className="chat-recheck" data-ai-ask="" onClick={()=>{setAskLost(false);void askAboutAi().then(yes=>{if(yes)reply.check();},()=>setAskLost(true));}}>{say('aiAskOpen')}</button>}</p>:null}
         {generationEnabled&&replyNotice&&!(unsentWaits&&reply.error)?<p className={`chat-reply-status${waitingVisible&&!reply.stopped&&(replyNotice==='worldConversationReplyBehind'||replyNotice==='worldConversationReplyCheckFailed')?' sr-only':''}`} role="status">{say(replyNotice)}
           {replyNotice==='worldConversationReplyFailed' && reply.state?.canRetry && !reply.error && !reply.behind && !reply.stopped ? <button type="button" className="chat-recheck" disabled={reply.busy || busy || Boolean(draft?.pending)} onClick={() => void reply.retry()}>{say(reply.busy ? 'worldConversationRetryingReply' : 'worldConversationRetryReply')}</button> : null}
         </p>:null}

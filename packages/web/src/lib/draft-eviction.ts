@@ -137,6 +137,8 @@ export const ON_THIS_DEVICE: Readonly<Record<string, 'goes' | 'unsent stays' | '
   'lines:pressed': 'goes',
   /* Saved already: only its place on a talk's page is still asked for (`talk-owed`). */
   talksOwed: 'goes',
+  /* What they answered about AI and the server does not have yet (`ai-yes`): it removes itself once the server has it. */
+  aiAnswer: 'unsent stays',
   weekOutbox: 'stays', cohortPresses: 'stays', cohortPlacements: 'stays', cohortChoices: 'stays',
   'pendingSave:': 'stays', 'unrecoveredSave:': 'stays', archiveClips: 'stays',
   /* Ids, times and yes-or-no marks. */

@@ -3,7 +3,7 @@ import { useAgainByItself } from "../lib/again-by-itself";
 import { bookmarkletHref } from "../lib/bookmarklet";
 
 import { changePassword, fetchCurrentViewer } from "../lib/api/auth";
-import { askAboutAi, noteAi, sayAi, useAi, useNoIsOnItsWay } from "../lib/ai-yes";
+import { askAboutAi, noteAi, sayAi, useAi, useAnswerWaits } from "../lib/ai-yes";
 import { ApiError, neverHeard } from "../lib/api/http";
 import { isMobileBuild, platformServices } from "../lib/platform";
 import { fetchProfiles, type ApiOwnedProfile } from "../lib/api/profiles";
@@ -145,9 +145,9 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
     return () => props.onBackHandler?.(null);
   }, []);
   const ai = useAi(), aiYes = ai?.answer === "yes";
-  const [aiSaid, setAiSaid] = useState<"aiAskStopped" | "aiAskNotKept" | null>(null), aiGoing = useRef(false), noWaits = useNoIsOnItsWay();
-  /* A no that has not reached the server has stopped nothing yet, where there was a yes: it says so until it has. */
-  const aiLine = aiYes ? noWaits ? "aiAskNoWaits" as const : null : aiSaid;
+  const [aiSaid, setAiSaid] = useState<"aiAskStopped" | "aiAskNotKept" | null>(null), aiGoing = useRef(false), waits = useAnswerWaits();
+  /* An answer on its way says so until the server has it; over a yes, a no has stopped nothing yet. */
+  const aiLine = waits ? aiYes && waits === "no" ? "aiAskNoWaits" as const : "aiAskWaits" as const : aiYes ? null : aiSaid;
   const turnAi = async () => {
     if (aiGoing.current) return;
     aiGoing.current = true; setAiSaid(null);

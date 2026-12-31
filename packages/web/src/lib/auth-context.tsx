@@ -379,7 +379,7 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
       /* It was that person's news, and nobody's after them. */
       if (next?.account.id !== viewerRef.current?.account.id) setSignOutFailed(false);
       /* Their answer about AI is theirs: it comes with them and goes with them (`ai-yes.ts`). */
-      if (next?.account.id !== viewerRef.current?.account.id) forgetAi(next && { account: next.account.id, profile: next.profile.id });
+      if (next?.account.id !== viewerRef.current?.account.id) forgetAi(next && { accountId: next.account.id, profileId: next.profile.id });
       if (next?.ai !== undefined) noteAi(next.ai);
       else if (next && appAsks) void learnAi().catch(() => undefined);
       setViewer(next);

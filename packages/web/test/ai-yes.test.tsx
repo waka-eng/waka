@@ -15,7 +15,7 @@ vi.mock('../src/lib/platform', () => ({ get isMobileBuild() { return phone.is; }
   platformServices: async () => ({ credentials: { get: async () => null, set: async () => undefined, remove: async () => undefined } }) }));
 vi.mock('../src/lib/platform/api-origin', () => ({ checkedNativeApiOrigin: () => 'https://waka.test' }));
 
-let host: HTMLDivElement, root: Root, arrived: string[], pressed: boolean, off: boolean, down: boolean;
+let host: HTMLDivElement, root: Root, arrived: string[], pressed: boolean, off: boolean, down: boolean, gone: boolean;
 let server: { asks: boolean; answer: 'yes' | 'no' | null; at: string | null };
 async function app(asks: '1' | '', mobile = true) {
   phone.is = mobile; vi.stubEnv('VITE_ASK_AI', asks); vi.stubEnv('VITE_API_URL', 'https://waka.test'); vi.resetModules();
@@ -25,7 +25,7 @@ async function app(asks: '1' | '', mobile = true) {
   await act(async () => root.render(<MemoryRouter><AiAskWhenAsked /></MemoryRouter>));
   const send = (path: string, method = 'POST') => { let end = 'waiting'; const sent = apiFetch(`https://waka.test/api${path}`, { method, ...(method === 'GET' || method === 'DELETE' ? {} : { body: '{}' }) }).then(() => { end = 'gone'; }, (why: Error) => { end = why.name; }); return { sent, end: () => end }; };
   /** Somebody opens the app, signed in: what `GET /auth/me` says of them. */
-  const opens = async (account = 'a') => { ai.forgetAi({ account, profile: `11111111-1111-4111-8111-11111111111${account}` }); ai.noteAi(await me.fetchAiStanding(ai.appAsks)); arrived = []; };
+  const opens = async (account = 'a') => { ai.forgetAi({ accountId: account, profileId: `11111111-1111-4111-8111-11111111111${account}` }); ai.noteAi(await me.fetchAiStanding(ai.appAsks)); arrived = []; };
   return { ai, send, opens };
 }
 const settle = () => act(async () => { await new Promise((done) => setTimeout(done, 40)); });
@@ -33,12 +33,13 @@ const answer = async (which: 'yes' | 'no') => { await act(async () => host.query
 const asking = () => host.querySelector('[role="dialog"]') !== null;
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  host = document.createElement('div'); document.body.append(host); root = createRoot(host); localStorage.clear(); arrived = []; pressed = true; off = down = false;
+  host = document.createElement('div'); document.body.append(host); root = createRoot(host); localStorage.clear(); arrived = []; pressed = true; off = down = gone = false;
   server = { asks: false, answer: null, at: null };
   Object.defineProperty(navigator, 'userActivation', { configurable: true, get: () => ({ isActive: pressed }) });
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     const how = init?.method ?? 'GET', path = String(url).replace('https://waka.test/api', ''); arrived.push(`${how} ${path}`);
     if (down && path.startsWith('/auth/me')) return Response.json({ error: 'down' }, { status: 503 });
+    if (gone && path.startsWith('/auth/me/ai-answer')) return Response.json({ error: 'Not found' }, { status: 404 });
     if (path.startsWith('/auth/me/ai-answer')) { server = { asks: true, answer: JSON.parse(String(init!.body)).answer, at: '2026-12-31T00:00:00.000Z' }; return Response.json({ ai: server }); }
     if (path.startsWith('/auth/me')) { if (path.includes('asks=ai')) server.asks = true; return Response.json(off ? {} : { ai: server }); }
     return Response.json({});
@@ -90,6 +91,7 @@ it('a no that did not get there goes again by itself, and is never asked for aga
   let { send, opens } = await app('1'); await opens(); await send('/inspirations').sent; await settle(); down = true; await answer('no');
   expect([asking(), server.answer]).toEqual([false, null]);
   await send('/inspirations').sent; await settle(); expect(asking()).toBe(false);
+  await (await import('../src/lib/draft-eviction')).clearUnsentDrafts({ accountId: 'a', profileId: '11111111-1111-4111-8111-11111111111a' }); // and signed out
   down = false; ({ send, opens } = await app('1')); // the app is closed and opened again
   await opens(); await send('/inspirations').sent; await settle(); expect([asking(), server.answer]).toEqual([false, 'no']);
   expect(localStorage.length).toBe(0);
@@ -107,10 +109,14 @@ it('a yes after a no that waits is the answer; a no over a yes goes on trying', 
   const { ai, opens } = await app('1'); await opens(); down = true; await ai.sayAi('no').catch(() => undefined); down = false; await ai.sayAi('yes'); window.dispatchEvent(new Event('online')); await settle(); expect([server.answer, ai.needsAiYes()]).toEqual(['yes', false]);
   down = true; await ai.sayAi('no').catch(() => undefined); expect(ai.needsAiYes(), 'the server still sends').toBe(false); down = false; await opens(); await settle(); expect([server.answer, ai.needsAiYes()]).toEqual(['no', true]);
 });
-it('a yes that did not get there says so and stands; the next press is heard', async () => {
-  const { send, opens } = await app('1'); await opens(); await send('/inspirations').sent; await settle(); down = true; await answer('yes');
-  expect([asking(), host.querySelector('[role="alert"]')?.textContent, server.answer]).toEqual([true, english.aiAskNotKept, null]);
-  down = false; await answer('yes'); expect([asking(), server.answer]).toEqual([false, 'yes']);
+it('a yes that did not get there is kept too: it goes at the next start, ahead of what they save, and nobody is asked again', async () => {
+  let { send, opens } = await app('1'); await opens(); await send('/inspirations').sent; await settle(); down = true; await answer('yes'); expect([asking(), server.answer]).toEqual([false, null]);
+  arrived = []; const lost = send('/inspirations'); await settle(); expect([lost.end() === 'gone', arrived.some((one) => one.startsWith('POST'))], 'not before the answer').toEqual([false, false]);
+  down = false; ({ send, opens } = await app('1')); await opens(); await send('/inspirations').sent; await settle(); expect([asking(), server.answer, localStorage.length]).toEqual([false, 'yes', 0]);
+});
+it('a yes that is refused says so and stands', async () => {
+  const { send, opens } = await app('1'); await opens(); await send('/inspirations').sent; await settle(); gone = true; await answer('yes');
+  expect([asking(), host.querySelector('[role="alert"]')?.textContent, localStorage.length]).toEqual([true, english.aiAskNotKept, 0]);
 });
 it('the web asks whoever is asked elsewhere, and nobody else', async () => {
   const { send, opens } = await app('', false); await opens(); await send('/inspirations').sent; await settle(); expect([arrived, asking()]).toEqual([['POST /inspirations'], false]);
@@ -118,4 +124,28 @@ it('the web asks whoever is asked elsewhere, and nobody else', async () => {
 });
 it('with the server’s switch off nobody is asked, whatever the app', async () => {
   off = true; for (const [asks, mobile] of [['1', true], ['', true], ['', false]] as const) { const { send, opens } = await app(asks, mobile); await opens(); await send('/inspirations').sent; await settle(); expect([arrived, asking()]).toEqual([['POST /inspirations'], false]); }
+});
+it('an answer pressed by one is never sent as whoever signs in while it is on its way', async () => {
+  const { ai, opens } = await app('1'); await opens(); const said = ai.sayAi('yes').catch((why: Error) => why.name); ai.forgetAi(); await said; await settle();
+  expect([arrived, server.answer]).toEqual([[], null]);
+});
+it('what one pressed while the question stood is not sent as whoever is here when it closes', async () => {
+  const { send, opens, ai } = await app('1'); await opens(); const said = send('/audio/transcribe'); await settle(); expect(asking()).toBe(true);
+  ai.forgetAi(); await answer('yes'); expect([said.end() === 'gone', arrived.filter((one) => one.startsWith('POST'))]).toEqual([false, []]);
+});
+it('a no that did not get there is told before anything else of theirs goes', async () => {
+  const { send, opens } = await app('1'); await opens(); await send('/inspirations').sent; await settle();
+  server = { asks: true, answer: 'yes', at: '2026-12-31T00:00:00.000Z' }; /* on their other phone */
+  down = true; await answer('no'); expect([asking(), server.answer]).toEqual([false, 'yes']);
+  arrived = []; const lost = send('/inspirations'); await settle(); expect([lost.end() === 'gone', arrived.some((one) => one.startsWith('POST'))]).toEqual([false, false]);
+  down = false; arrived = []; await send('/inspirations').sent; await settle(); expect([arrived, server.answer]).toEqual([[expect.stringMatching(/^PUT .auth.me.ai-answer/), 'POST /inspirations'], 'no']);
+});
+it('until it is known whether they said yes, the phone does not write their voice out by itself', async () => {
+  const { ai, opens } = await app('1'); expect(ai.mayBeHeard()).toBe(false); await opens(); expect(ai.mayBeHeard()).toBe(false); await ai.sayAi('yes'); expect(ai.mayBeHeard()).toBe(true);
+  off = true; const next = await app('1'); await next.opens(); expect(next.ai.mayBeHeard()).toBe(true); expect((await app('', false)).ai.mayBeHeard()).toBe(true);
+});
+it('a no that is refused costs nobody their save', async () => {
+  const { ai, send, opens } = await app('1'); await opens(); down = true; await ai.sayAi('no').catch(() => undefined); down = false; gone = true;
+  arrived = []; const one = send('/inspirations'); await settle(); expect([one.end(), arrived]).toEqual(['gone', [expect.stringMatching(/^PUT .auth.me.ai-answer/), 'POST /inspirations']]);
+  arrived = []; await send('/inspirations').sent; expect(arrived).toEqual(['POST /inspirations']);
 });

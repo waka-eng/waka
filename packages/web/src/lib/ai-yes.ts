@@ -12,15 +12,16 @@
  * every request leaves by). What they pressed goes on beside the question. A no is an answer,
  * and so is "<": nothing asks again by itself. Settings has it, and a chat's one button.
  *
- * A NO THAT DID NOT GET THERE IS NOT LOST AND NOT ASKED FOR AGAIN (2026-12-31). It is kept here under whose it is,
- * and goes again by itself: in a while, when the network is back, at the next start. Not over a newer
- * answer: the server's has another time then than the one this no was said over.
+ * AN ANSWER THAT DID NOT GET THERE IS KEPT AND NOT ASKED FOR AGAIN (2026-12-31). It stands on this device under
+ * whose it is until the server has it, a sign-out too, and goes by itself: at the next start, in a while, when the
+ * network is back, and ahead of anything else of theirs. Until it is there nothing of theirs leaves.
  *
  * WHAT CANNOT BE DONE WITHOUT waits for the answer, and is not sent after a no: a voice
  * to be written out at once.
  */
 import { useSyncExternalStore } from 'react';
 import { isMobileBuild } from './platform';
+import { readProfileText, writeProfileText, type ProfileStorageScope } from './profile-storage';
 
 export interface AiStanding { asks: boolean; answer: 'yes' | 'no' | null; at: string | null }
 export const appAsks = isMobileBuild && import.meta.env.VITE_ASK_AI === '1';
@@ -31,17 +32,18 @@ const change = (next: AiStanding | null) => { standing = next; for (const tell o
 const listen = (tell: () => void) => { heard.add(tell); return () => { heard.delete(tell); }; };
 
 /** Who is here now, or nobody: what was known was not theirs. */
-export function forgetAi(next: { account: string; profile: string } | null = null): void {
-  who = next; person += 1; window.clearTimeout(timer); tries = 0; known = openedOnce = false; learning = null; if (standing) change(null);
+export function forgetAi(next: ProfileStorageScope | null = null): void {
+  who = next; inHand = null; person += 1; window.clearTimeout(timer); tries = 0; known = openedOnce = false; learning = null; if (standing) change(null);
 }
 /** What the server said of who is signed in; null when it said nothing of this. */
 export function noteAi(next: AiStanding | null): void {
   /* Read before they answered, and here after it. */
   if (next && standing?.at && (next.at ?? '') < standing.at) return;
   known = true; learning = null;
-  const no = owed();
-  if (no && next && (next.answer === 'no' || next.at !== no.over)) settled();
-  else if (no && next) { sendSoon(0); if (next.answer === null) next = { ...next, answer: 'no' }; }
+  const waits = owed();
+  /* A newer answer, given on another device, is the one that stands. A no gives way only to one given after it. */
+  if (waits && next?.at && (waits.answer === 'no' ? next.at > waits.said : next.at !== waits.over)) settled();
+  else if (waits && next) void tell().catch(() => undefined);
   if (next || standing) change(next);
 }
 
@@ -62,58 +64,57 @@ export const useAi = (): AiStanding | null => useSyncExternalStore(listen, () =>
 export const needsAiYes = (): boolean => standing !== null && standing.asks && standing.answer !== 'yes';
 export const useNeedsAiYes = (): boolean => { useAi(); return needsAiYes(); };
 
-/** Their no, until the server has it: `over` is the time of the answer it was said over. */
-let who: { account: string; profile: string } | null = null, timer = 0, tries = 0, line: Promise<unknown> = Promise.resolve();
-const PAUSES = [4_000, 15_000, 60_000, 300_000];
-const place = () => (who ? `waka:ai-no:${who.account}` : null);
-const inHand = new Map<string, { over: string | null }>(); // a phone that keeps nothing
-function owed(): { over: string | null } | null {
-  const at = place(); if (!at) return null;
-  try { const kept = localStorage.getItem(at); if (kept) return JSON.parse(kept) as { over: string | null }; } catch { /* held while it is open */ }
-  return inHand.get(at) ?? null;
-}
-function owe(over: string | null): void { const at = place(); if (!at) return; inHand.set(at, { over }); try { localStorage.setItem(at, JSON.stringify({ over })); } catch { /* the same */ } }
-function settled(): void { const at = place(); window.clearTimeout(timer); tries = 0; if (!at) return; inHand.delete(at); try { localStorage.removeItem(at); } catch { /* the same */ } }
-/** The account is gone, and its no with it. */
-export const forgetTheirNo = (): void => settled();
-/** Their no has not reached the server yet, and goes again by itself. */
-export const useNoIsOnItsWay = (): boolean => useSyncExternalStore(listen, () => owed() !== null);
-function sendSoon(wait: number): void {
-  window.clearTimeout(timer);
-  timer = window.setTimeout(() => { if (owed()) void put('no').catch(() => undefined); }, wait);
-}
-if (typeof window !== 'undefined') window.addEventListener('online', () => { if (owed()) { tries = 0; sendSoon(0); } });
+/** Whether the phone may write their voice out by itself: not in an app that asks until it is known that they said yes. */
+export const mayBeHeard = (): boolean => !needsAiYes() && !owed() && (known || !appAsks);
 
-/** One answer after another: a no still on its way never lands on the yes that came after it. */
-function put(answer: 'yes' | 'no'): Promise<void> {
-  const whose = person, as = who?.profile;
+/** Their answer, until the server has it: when it was said, and the time of the answer it was said `over`. */
+interface Waits { answer: 'yes' | 'no'; said: string; over: string | null }
+let who: ProfileStorageScope | null = null, inHand: Waits | null = null, timer = 0, tries = 0, line: Promise<unknown> = Promise.resolve();
+const KEPT = 'aiAnswer', PAUSES = [4_000, 15_000, 60_000, 300_000];
+function owed(): Waits | null { return inHand ??= who && JSON.parse(readProfileText(who, KEPT) || 'null') as Waits | null; }
+function owe(waits: Waits | null): void {
+  inHand = waits;
+  if (who) try { writeProfileText(who, KEPT, waits ? JSON.stringify(waits) : ''); } catch { /* held while this is open */ }
+}
+function settled(): void { window.clearTimeout(timer); tries = 0; owe(null); }
+/** What they answered and the server does not have yet. */
+export const answerWaits = (): 'yes' | 'no' | null => owed()?.answer ?? null;
+export const useAnswerWaits = (): 'yes' | 'no' | null => useSyncExternalStore(listen, answerWaits);
+if (typeof window !== 'undefined') window.addEventListener('online', () => { if (owed()) { tries = 0; void tell().catch(() => undefined); } });
+
+/** Sends what waits, one after another: a no still on its way never lands on the yes that came after it. */
+function tell(): Promise<void> {
+  const whose = person, as = who?.profileId;
+  window.clearTimeout(timer);
   const sent = line.catch(() => undefined).then(async () => {
-    /* Somebody else is here by now, or a yes was said over this no. */
-    if (person !== whose || answer === 'no' && !owed() && who) return;
+    const waits = owed(), { putAiAnswer } = await import('./api/ai-answer');
+    /* Somebody else is here by now: it is not theirs to have said. It waits for whose it is. */
+    if (person !== whose) throw new AiNotAgreed();
+    if (!waits) return;
     try {
-      const { putAiAnswer } = await import('./api/ai-answer'), { ai } = await putAiAnswer(answer, as);
-      if (person === whose) { settled(); noteAi(ai); }
+      /* `as`: another tab may have signed somebody else in, and the server refuses it then. */
+      const { ai } = await putAiAnswer(waits.answer, as);
+      if (person !== whose) return;
+      const newer = inHand !== waits ? inHand : null;
+      settled(); noteAi(ai);
+      if (newer) owe({ ...newer, over: ai.at });
     } catch (why) {
+      if (person !== whose) throw why;
       const status = (why as { status?: number }).status ?? 0;
-      /* A server that says no to it is asked again at the next start; one that did not hear it, in a while. */
-      if (person === whose && answer === 'no' && (status === 0 || status === 408 || status === 429 || status >= 500)) sendSoon(PAUSES[Math.min(tries++, PAUSES.length - 1)]!);
+      if (status === 0 || status === 408 || status === 429 || status >= 500) timer = window.setTimeout(() => { void tell().catch(() => undefined); }, PAUSES[Math.min(tries++, PAUSES.length - 1)]);
+      /* Refused is an answer too (switched off, or not theirs to say). Not so of a session that is over or somebody else's. */
+      else if (status !== 401 && status !== 409 && inHand === waits) settled();
+      change(standing && { ...standing });
       throw why;
     }
   });
   line = sent;
   return sent;
 }
-/** Their answer, once the server has it. Throws when it does not; a no is kept then, and goes again by itself. */
-export async function sayAi(answer: 'yes' | 'no'): Promise<void> {
-  const before = owed();
-  if (answer === 'no') { owe(before?.over ?? standing?.at ?? null); await toldOf(put('no')); return; }
-  settled();
-  try { await put('yes'); } catch (why) { if (before) { owe(before.over); sendSoon(PAUSES[0]!); } throw why; }
-}
-/** And whoever watches hears that it waits. Unanswered until now, it is their answer from this moment. */
-async function toldOf(sent: Promise<void>): Promise<void> {
-  const whose = person;
-  try { await sent; } catch (why) { if (person === whose) change(standing?.answer === null ? { ...standing, answer: 'no' } : standing && { ...standing }); throw why; }
+/** Their answer. Throws when the server does not have it: it waits then (`answerWaits`), or was refused. */
+export function sayAi(answer: 'yes' | 'no'): Promise<void> {
+  owe({ answer, said: new Date().toISOString(), over: standing?.at ?? null });
+  return tell();
 }
 
 /** Not a refusal of the server's: it never left. */
@@ -148,15 +149,18 @@ const justPressed = () => (navigator as { userActivation?: { isActive: boolean }
 
 /** At the door every request leaves by. Null: it leaves in the same tick. */
 export function askBeside(url: string, method = 'GET'): Promise<void> | null {
-  if (method === 'GET' || method === 'HEAD' || method === 'DELETE' || known && !needsAiYes() || !known && !appAsks) return null;
+  const whose = person, reads = method === 'GET' || method === 'HEAD' || method === 'DELETE';
+  if (owed() && !/\/auth\//.test(url) && (!reads || /[?&]q=/.test(url)))
+    return tell().catch((why: unknown) => { if (owed() || person !== whose) throw why; }).then(() => { if (person !== whose) throw new AiNotAgreed(); return askBeside(url, method) ?? undefined; });
+  if (reads || known && !needsAiYes() || !known && !appAsks) return null;
   const path = new URL(url, 'https://waka.invalid').pathname.replace(/^\/api(?=\/)/, '');
   if (path.startsWith('/auth/')) return null;
   const pressed = justPressed() && READ_BY_AI.some((one) => one.test(path));
   const beside = (): Promise<void> | null => {
     const asked = open ?? (needsAiYes() && standing!.answer === null && !openedOnce && pressed ? askAboutAi() : null);
     if (!needsAiYes() || !NOT_WITHOUT.test(path)) { asked?.catch(() => undefined); return null; }
-    return (asked ?? Promise.resolve(false)).then((yes) => { if (!yes) throw new AiNotAgreed(); });
+    return (asked ?? Promise.resolve(false)).then((yes) => { if (!yes || person !== whose) throw new AiNotAgreed(); });
   };
   /* THE SERVER HEARS THAT THIS APP ASKS BEFORE ANYTHING OF THEIRS LEAVES IT: until then it would take them for somebody nobody asks. */
-  return known ? beside() : learnAi().then(beside).then(() => undefined);
+  return known ? beside() : learnAi().then(() => { if (person !== whose) throw new AiNotAgreed(); return beside(); }).then(() => undefined);
 }

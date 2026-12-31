@@ -1,11 +1,11 @@
 /**
  * THE QUESTION BEFORE ANYTHING GOES TO AN AI COMPANY (`lib/ai-yes.ts`). It says what goes,
  * to whom by name, and what still works after a no. Both answers are equally easy to
- * press, and "<" or Escape is a no. It closes when the server has the answer; a yes that did
- * not get there says so and stands. A no that did not is over all the same: until a yes, nothing is sent. The words are a draft until the founder has read them.
+ * press, and "<" or Escape is a no. It closes when the server has the answer, or this device keeps it until
+ * it has (`ai-yes.ts`). A yes that was refused says so and stands. The words are a draft until the founder has read them.
  */
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { asksWith, sayAi } from '../lib/ai-yes';
+import { answerWaits, asksWith, sayAi } from '../lib/ai-yes';
 import { readStoredLocale, t, type MessageKey } from '../lib/locales';
 import { DialogSurface } from './DialogSurface';
 import { useNativeBack } from './SurfaceHeader';
@@ -24,7 +24,7 @@ function Question({ onAnswer }: { onAnswer: (yes: boolean) => void }) {
   const answer = async (which: 'yes' | 'no') => {
     if (sending) return;
     setSending(which); setLost(false);
-    try { await sayAi(which); onAnswer(which === 'yes'); } catch { if (which === 'no') onAnswer(false); else { setSending(null); setLost(true); } }
+    try { await sayAi(which); onAnswer(which === 'yes'); } catch { if (which === 'no' || answerWaits()) onAnswer(false); else { setSending(null); setLost(true); } }
   };
   const no = () => { void answer('no'); };
   useNativeBack(() => (policy ? setPolicy(false) : no()), null);

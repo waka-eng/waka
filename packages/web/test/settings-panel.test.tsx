@@ -70,7 +70,7 @@ it("has their answer about AI and both ways, for whoever is asked, and says what
     if (down) return Response.json({ error: "down" }, { status: 503 });
     const { answer } = JSON.parse(String(init!.body)); sent.push(answer); return Response.json({ ai: { asks: true, answer, at: null } });
   }));
-  ai.forgetAi({ account: "a", profile: "p" });
+  ai.forgetAi({ accountId: "a", profileId: "p" });
   const gone = ai.asksWith(async () => { await ai.sayAi("yes"); return true; });
   const row = () => host.querySelector<HTMLButtonElement>("[data-settings-ai]"), press = async (then: () => void) => { await act(async () => row()!.click()); await vi.waitFor(async () => { await act(async () => {}); then(); }); };
   try {

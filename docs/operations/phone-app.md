@@ -158,7 +158,8 @@ Settings → Billing을 봐요. 값은 GitHub의 [요금표](https://docs.github
 3. `WAKA_ASK_AI`(Variables)에 `1`을 넣고 앱을 다시 만들기. 이 앱을 연 사람은 처음 저장하거나 대화할 때 한 번 물음을 받아요.
 
 2번 없이 3번만 하면 앱은 묻지 않아요. 대답은 그 사람 계정에 시간과 함께 남고, 웹에서도 같아요. "네"가 있기 전에는
-그 사람 것이 AI 회사로 가지 않아요. 저장은 그대로 돼요. 대답은 설정에서 언제든 바꿀 수 있어요. "아니요"는 이미 보낸 것을 되돌리지 못해요.
+그 사람이 자기 WAKA에 저장하고, 쓰고, 사진으로 담고, 녹음한 것이 AI 회사로 가지 않아요. 저장은 그대로 돼요. 운영자가 강연 기록을 WAKA에 읽히면,
+그 강연에서 소리 내어 한 말은 그 기록과 함께 가요. 이 대답은 그것까지 막지 않아요. 대답은 설정에서 언제든 바꿀 수 있어요. "아니요"는 이미 보낸 것을 되돌리지 못해요.
 `WAKA_ASK_AI_PRODUCTION`을 `all`로 하면 웹만 쓰는 사람도 물어요. 지우고 배포하면 스위치를 켜기 전과 같아지고, 대답은 남지만
 **지켜지지 않아요.** 누군가 "아니요"라고 했다면 끄지 마세요. 손으로 돌리는 도구(`tools/embeddings`, `tools/eval`)는 그 도구를 돌리는
 곳에도 `WAKA_ASK_AI`가 같은 값으로 있어야 대답을 지켜요. 개발 서버의 이름은 `WAKA_ASK_AI_DEVELOPMENT`예요.
@@ -307,7 +308,8 @@ Google Play is $25, once.
 3. `WAKA_ASK_AI` (Variables) to `1`, and build the app again. Whoever opens that app is asked once, when they first save or chat.
 
 With 3 and not 2, the app asks nobody. The answer is kept on the person's account with its time and holds on the web too. Until a
-yes, nothing of theirs goes to an AI company; saving works all the same. They can change it in Settings at any time. A no does not take back
+yes, what they save, write, photograph or record in their WAKA goes to no AI company; saving works all the same. When an organizer has
+WAKA read a talk's transcript, what somebody said aloud in that talk goes with it: this answer does not cover that. They can change it in Settings at any time. A no does not take back
 what was already sent. `all` in `WAKA_ASK_AI_PRODUCTION` also asks people who only use the web. Taking it away and deploying makes
 everything as it was before: the answers stay but are **not kept to**, so do not switch it off once anybody has said no. Tools run by hand
 (`tools/embeddings`, `tools/eval`) keep to the answers only where `WAKA_ASK_AI` has the same value in their own environment. The development
