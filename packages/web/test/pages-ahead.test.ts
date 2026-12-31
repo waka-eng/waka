@@ -127,6 +127,11 @@ it('stands before the first stylesheet, which would hold it back', () => {
   expect(html.indexOf('<script>')).toBeLessThan(html.indexOf('<link'));
   expect(html.indexOf('<script>')).toBeLessThan(html.indexOf('type="module"'));
 });
+it('sends nobody the notes written for whoever changes the document', () => {
+  const noted = page.replace('<head>', '<head>\n  <!-- why the icon\n is one -->\n  ').replace('</body>', '<!-- and this --></body>');
+  const html = (pagesAhead().transformIndexHtml as unknown as { handler: (html: string, ctx: { bundle: object }) => string }).handler(noted, { bundle });
+  expect(noted).toContain('<!--'); expect(html).not.toContain('<!--'); expect(html).toContain('<meta charset="utf-8">'); expect(html).toContain('rel="modulepreload"');
+});
 it('brings the one language this device reads', () => {
   const spoken = (languages: string[], chosen?: string) => run('/', known, ALL, 0, { languages, held: chosen ? { [LOCALE_KEY]: chosen } : {} }).words;
   expect(spoken(['ko-KR', 'en-US'])).toBe(WORDS.ko);
