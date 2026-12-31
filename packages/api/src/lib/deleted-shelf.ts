@@ -10,6 +10,7 @@ import { broadcastItemSaves, conversationMessages, conversations, DELETED_KEEP_D
 import { sweepAttachmentObjects, type DeleteAttachmentObjects } from './attachment-sweep.js';
 import { unreferencedAttachmentKeys } from './conversation-attachments.js';
 import type { getDb } from "./db.js";
+import { linesOf, NO_LINE, OFF_PAGE } from "./moment-notes.js";
 
 const DAY_MS = 86_400_000;
 
@@ -78,8 +79,10 @@ export async function originsBack(tx: Reader & Pick<ReturnType<typeof getDb>, "i
   if (programLines?.length) await tx.update(broadcastItemSaves).set({ inspirationId: copy.id })
     .where(and(eq(broadcastItemSaves.profileId, copy.profileId), inArray(broadcastItemSaves.itemId, programLines), isNull(broadcastItemSaves.inspirationId)));
   if (noteOrigin) {
-    const [note] = await tx.select({ id: notes.id }).from(notes).where(and(eq(notes.profileId, copy.profileId), eq(notes.id, noteOrigin.noteId))).for("share");
-    if (note) await tx.insert(inspirationNoteOrigins).values({ ...noteOrigin, ...whose, markedAt: new Date(noteOrigin.markedAt) }).onConflictDoNothing();
+    const [note] = await tx.select({ id: notes.id, text: notes.text }).from(notes).where(and(eq(notes.profileId, copy.profileId), eq(notes.id, noteOrigin.noteId))).for("share");
+    /* The note may have been written again meanwhile: what has its number now is not it. Its line is found by its words as the note is read. */
+    const there = note && noteOrigin.lineStart > NO_LINE ? linesOf(note.text, noteOrigin.lineStart, noteOrigin.lineEnd) : "", standsYet = !there || there === copy.text;
+    if (note) await tx.insert(inspirationNoteOrigins).values({ ...noteOrigin, ...(standsYet ? {} : { lineStart: OFF_PAGE, lineEnd: OFF_PAGE }), ...whose, markedAt: new Date(noteOrigin.markedAt) }).onConflictDoNothing();
   }
   if (chatOrigin) {
     const [message] = chatOrigin.messageId && chatOrigin.conversationId ? await tx.select({ id: conversationMessages.id }).from(conversationMessages)

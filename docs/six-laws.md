@@ -6687,6 +6687,9 @@ field, and its talk's title finds it.
 written again, so a first line written after "이 순간 저장", or words put into a saved line, said "저장했어요" and were in no
 save, and a heading typed above a saved line had it saved twice. The server moves a mark with its words (`placeNow`). Where the line
 a press takes is not the one right above the caret, that line stands in light.
+**And a number written before that is held to its save as it is read** (`onItsWords`): old notes had a heading shown as saved,
+and a save back from Trash lit whatever stood on its old line. Cut and put back, or written back as it was, it is saved as
+before with no press.
 
 ### Motion explains, again: how a thought changed was a list to read (2026-12-31)
 
