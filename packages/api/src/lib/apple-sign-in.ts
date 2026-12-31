@@ -187,8 +187,8 @@ export function appleNonceClaim(rawNonce: string): string {
   return createHash('sha256').update(rawNonce).digest('hex');
 }
 
-export async function verifyAppleIdentityToken(token: string, expected: { audiences: readonly string[]; rawNonce: string },
-  fetcher: typeof fetch = fetch, now = Date.now()): Promise<AppleIdentity> {
+/** What Apple signed for one of ours, whatever it says: its signature, that it is Apple's, and whom it is for. */
+async function appleSigned(token: string, audiences: readonly string[], fetcher: typeof fetch): Promise<Record<string, unknown> & { aud: string }> {
   if (typeof token !== 'string' || token.length > 8192) throw new AppleTokenError('malformed');
   const parts = token.split('.');
   if (parts.length !== 3) throw new AppleTokenError('malformed');
@@ -212,7 +212,13 @@ export async function verifyAppleIdentityToken(token: string, expected: { audien
   if (!valid) throw new AppleTokenError('bad_signature');
 
   if (claims.iss !== APPLE_ISSUER) throw new AppleTokenError('wrong_issuer');
-  if (typeof claims.aud !== 'string' || !expected.audiences.includes(claims.aud)) throw new AppleTokenError('wrong_audience');
+  if (typeof claims.aud !== 'string' || !audiences.includes(claims.aud)) throw new AppleTokenError('wrong_audience');
+  return { ...claims, aud: claims.aud };
+}
+
+export async function verifyAppleIdentityToken(token: string, expected: { audiences: readonly string[]; rawNonce: string },
+  fetcher: typeof fetch = fetch, now = Date.now()): Promise<AppleIdentity> {
+  const claims = await appleSigned(token, expected.audiences, fetcher);
   const seconds = Math.floor(now / 1000);
   if (typeof claims.exp !== 'number' || claims.exp <= seconds) throw new AppleTokenError('expired');
   if (typeof claims.iat === 'number' && claims.iat > seconds + 60) throw new AppleTokenError('expired');
@@ -228,6 +234,36 @@ export async function verifyAppleIdentityToken(token: string, expected: { audien
     emailVerified: email !== null && truthy(claims.email_verified),
     privateRelay: email !== null && (truthy(claims.is_private_email) || isAppleRelayEmail(email)),
   };
+}
+
+export type AppleNoticeKind = 'email-disabled' | 'email-enabled' | 'consent-revoked' | 'account-deleted';
+/** Something Apple tells us by itself of somebody who signs in with it. */
+export interface AppleNotice { kind: AppleNoticeKind; sub: string; at: Date }
+/* Apple's page writes `account-deleted`; developers have been sent `account-delete` too. */
+const NOTICE_KINDS: Record<string, AppleNoticeKind> = { 'email-disabled': 'email-disabled', 'email-enabled': 'email-enabled',
+  'consent-revoked': 'consent-revoked', 'account-deleted': 'account-deleted', 'account-delete': 'account-deleted' };
+
+/**
+ * A notice from Apple, signed as its identity tokens are ("Processing changes for Sign in
+ * with Apple accounts"). It has no nonce and need not carry an end. Null: signed by Apple
+ * and of a kind we do not know, so there is nothing to do and nothing wrong. What it says
+ * is an object on Apple's page and has also been sent as text; its time is in seconds
+ * there and has been milliseconds too. Both are read.
+ */
+export async function verifyAppleNotice(token: string, audiences: readonly string[], fetcher: typeof fetch = fetch, now = Date.now()): Promise<AppleNotice | null> {
+  const claims = await appleSigned(token, audiences, fetcher), seconds = Math.floor(now / 1000);
+  if (typeof claims.exp === 'number' && claims.exp <= seconds) throw new AppleTokenError('expired');
+  let event: unknown = claims.events;
+  if (typeof event === 'string') { try { event = JSON.parse(event); } catch { throw new AppleTokenError('malformed'); } }
+  const { type, sub, event_time: time } = (event && typeof event === 'object' ? event : {}) as { type?: unknown; sub?: unknown; event_time?: unknown };
+  if (typeof type !== 'string' || typeof sub !== 'string' || !sub || sub.length > 255) throw new AppleTokenError('malformed');
+  const kind = Object.hasOwn(NOTICE_KINDS, type) ? NOTICE_KINDS[type]! : null;
+  if (!kind) return null;
+  const said = typeof time === 'number' && time > 0 ? time : claims.iat;
+  /* Apple always says when. Read as "now", one without it could be sent again for ever. */
+  if (typeof said !== 'number' || !(said > 0)) throw new AppleTokenError('malformed');
+  /* never later than now: a time ahead of us would reach a sign in that has not happened yet */
+  return { kind, sub, at: new Date(Math.min(said > 1e11 ? said : said * 1000, now)) };
 }
 
 /** The address an Apple sign in may LINK an existing account by: proven by

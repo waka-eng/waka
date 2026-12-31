@@ -13,6 +13,9 @@ const AT_MOST_MS = 3_000;
  * after. This is the same creature in the same place (`LoadingHome`), from the one to the other,
  * and it goes in the very moment the other is drawn (`waka-drawn`, `canvas/creature-layer`).
  * Nothing to press, nothing to read.
+ *
+ * NEVER TWO OF IT (filmed 2026-12-31): a page put over home for a moment may leave home's own on the screen, and what is
+ * there already does not say so again. After about one save in three, a second WAKA stood behind it for three seconds.
  */
 export function UntilDrawn(): JSX.Element | null {
   const node = useRef<HTMLDivElement>(null), [drawn, setDrawn] = useState(false);
@@ -20,6 +23,7 @@ export function UntilDrawn(): JSX.Element | null {
     const home = node.current?.parentElement;
     if (drawn || !home) return;
     const go = () => setDrawn(true);
+    if (home.querySelector<HTMLElement>(".jar-creature")?.style.visibility === "visible") { go(); return; }
     home.addEventListener("waka-drawn", go);
     const late = window.setTimeout(go, AT_MOST_MS);
     return () => { home.removeEventListener("waka-drawn", go); window.clearTimeout(late); };

@@ -968,12 +968,15 @@ here: its row opens a chat, and the first call is made when that is pressed.
 ### How their thoughts changed (`past-thoughts.ts`, `GET /api/top-of-mind/past`)
 
 The page one press from the line home says. No model call writes it or chooses from it. It is every line that was
-stated to them, near-same wordings as one, oldest at the top and what stands now at the foot.
+stated to them, near-same wordings as one. One is shown at a time, from what stands now: WAKA says it, the thought it
+came after stands above, and "그다음" lets what was saved in between land on WAKA (`it-landed.ts`).
 
 - **What moved a thought** is an inspiration stored as ground of the newer thought, not of the earlier one, and saved
   between the two. Nothing qualifies: nothing stands between them. The talk is named only where the inspiration
   was marked from that person's own talk note.
-- **Two thoughts are one that became the other** only where they share ground. Otherwise they stand apart.
+- **Only an inspiration judged fit to bring up may stand between two** (`clearOfTender`: judged no, for the words it has
+  now). One not judged yet is left out, and nothing is said of it. One judged yes takes the whole line away, as everywhere.
+- **Two thoughts are one that became the other** only where they share ground. Otherwise the place above is empty and the lights have a gap.
 - **Never shown:** a line they refused, hid or put into their own words (their words are shown in its place), and one
   whose inspiration is gone or left out of memory. A line from before `LINE_BAR_SINCE` shows only if they said yes to it.
 - Fewer than two thoughts: the answer is empty, and there is no way in and no page.
@@ -1021,6 +1024,9 @@ On the other hosted profile the drafts are twice the price and the usual one is 
 with thinking. A person who opens home daily and makes no new inspiration gets one about every other day
 (written for one morning, read that day, asked for the next), so about 15 a month: about
 $1.50, until their pairs run out. Someone who does not open home costs nothing.
+
+The first page also carries `days`: which day each thought came, in the same order, for the way by date (`ThoughtMonth`).
+It is made after everything that is hidden, refused or gone has been left out, so it tells of no other thought.
 
 ### 3. Synthesis: the reader sees the saves, and a bounded harness writes
 

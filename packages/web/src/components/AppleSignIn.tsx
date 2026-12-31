@@ -66,21 +66,50 @@ export function appleNeedsVerification(code: string | null): boolean {
 }
 
 /** Whether this stage, in this build, offers Apple: undefined while asking. */
-function useAppleWay(): boolean | undefined {
+function useAppleWay(ask = true): boolean | undefined {
   const [shown, setShown] = useState<boolean | undefined>(undefined);
   useEffect(() => {
+    if (!ask) return;
     const controller = new AbortController();
-    /* the app asks the server only where the platform has Apple's sheet */
-    const platformHasApple = isMobileBuild ? import('../lib/platform/apple-sign-in').then((native) => native.nativeAppleAvailable()) : Promise.resolve(true);
-    void platformHasApple.then(async (possible) => {
-      if (!possible) return false;
-      const ways: AppleWays | null = await fetchAppleWays(controller.signal);
-      return ways ? (isMobileBuild ? ways.native : ways.web) : false;
-    }).then((value) => { if (!controller.signal.aborted) setShown(value); })
-      .catch(() => { if (!controller.signal.aborted) setShown(false); });
-    return () => controller.abort();
-  }, []);
+    let later: ReturnType<typeof setTimeout> | undefined;
+    const askThem = (wait: number): void => {
+      /* the app asks the server only where the platform has Apple's sheet */
+      const platformHasApple = isMobileBuild ? import('../lib/platform/apple-sign-in').then((native) => native.nativeAppleAvailable()) : Promise.resolve(true);
+      void platformHasApple.then(async (possible) => {
+        if (!possible) return false;
+        const ways: AppleWays | null = await fetchAppleWays(controller.signal);
+        return ways ? (isMobileBuild ? ways.native : ways.web) : false;
+      }).then((value) => { if (!controller.signal.aborted) setShown(value); })
+        .catch(() => {
+          if (controller.signal.aborted) return;
+          setShown(false);
+          /* NOT HEARD IS NOT A NO. In the iPhone app Google waits on this answer too, so
+             one lost request would leave somebody without their way in until the app is
+             closed. Asked again, ever less often; a server's own no is not. */
+          if (isMobileBuild) later = setTimeout(() => askThem(Math.min(wait * 2, 60_000)), wait);
+        });
+    };
+    askThem(3000);
+    return () => { controller.abort(); clearTimeout(later); };
+  }, [ask]);
   return shown;
+}
+
+/**
+ * GOOGLE NEVER STANDS ALONE IN THE iOS APP (App Review 4.8: an app that signs in with
+ * Google offers an equal way that can keep an address private). A stage without Apple is
+ * then a door with email only. Undefined while asking. Elsewhere it is always yes.
+ */
+export function useGoogleMayStand(): boolean | undefined {
+  const apple = useAppleWay(isMobileBuild);
+  const [iphone, setIphone] = useState<boolean | undefined>(isMobileBuild ? undefined : false);
+  useEffect(() => {
+    if (!isMobileBuild) return;
+    let gone = false;
+    void import('../lib/platform/apple-sign-in').then((native) => { if (!gone) setIphone(native.nativeAppleAvailable()); }, () => { if (!gone) setIphone(false); });
+    return () => { gone = true; };
+  }, []);
+  return iphone === undefined ? undefined : iphone ? apple : true;
 }
 
 /** Apple's logo, in the ink of its button (never recoloured otherwise). */

@@ -20,6 +20,9 @@ test('the privacy file Apple asks for is in the app and in its build', () => {
   assert.match(read('../ios/App/App/PrivacyInfo.xcprivacy'), /NSPrivacyAccessedAPICategoryFileTimestamp[\s\S]*C617\.1/);
   const project = read('../ios/App/App.xcodeproj/project.pbxproj');
   assert.match(project, /isa = PBXResourcesBuildPhase;[\s\S]*?PrivacyInfo\.xcprivacy in Resources \*\/,/);
+  /* the share menu's part is a bundle of its own, and compiles `SharedStore` too */
+  assert.match(read('../ios/App/ShareToWaka/PrivacyInfo.xcprivacy'), /NSPrivacyAccessedAPICategoryFileTimestamp[\s\S]*C617\.1/);
+  assert.match(project, /E10000000000000000000020 \/\* Resources \*\/[^\n]*PrivacyInfo\.xcprivacy in Resources/);
 });
 test('an iPhone and Android are given the same addresses', () => {
   const android = [...manifest.matchAll(/android:host="\$\{wakaLinkHost\}" android:(path|pathPrefix)="([^"]+)"/g)].map(([, kind, path]) => kind === 'path' ? path : `${path}*`);
@@ -45,4 +48,16 @@ test('Apple hands the app its address, Android registers nothing by itself, and 
   assert.match(read('../android/app/src/main/res/xml/data_extraction_rules.xml'), /<device-transfer>[\s\S]*?<exclude domain="database"/);
   const filePaths = read('../android/app/src/main/res/xml/file_paths.xml');
   assert.doesNotMatch(filePaths, /path="\."/); assert.match(filePaths, /path="waka-handed\/"/);
+});
+test('Apple is told once that WAKA encrypts nothing of its own', () => {
+  assert.match(read('../ios/App/App/Info.plist'), /<key>ITSAppUsesNonExemptEncryption<\/key>\s*<false\/>/);
+});
+test('the first version is an iPhone\'s: nobody has tried WAKA on an iPad, and a store that is told of one asks for its pictures', () => {
+  const families = [...read('../ios/App/App.xcodeproj/project.pbxproj').matchAll(/TARGETED_DEVICE_FAMILY = ([^;]+);/g)].map(([, one]) => one);
+  assert.ok(families.length >= 4); assert.deepEqual([...new Set(families)], ['1']);
+});
+test('the privacy file says what WAKA keeps, as theirs, and that it follows nobody', () => {
+  const file = read('../ios/App/App/PrivacyInfo.xcprivacy'), kinds = [...file.matchAll(/<string>NSPrivacyCollectedDataType(?!Purpose)(\w+)<\/string>/g)].map(([, one]) => one);
+  assert.deepEqual(kinds.sort(), ['AudioData', 'DeviceID', 'EmailAddress', 'Name', 'OtherUserContent', 'PhotosorVideos', 'ProductInteraction', 'UserID']);
+  assert.equal(file.match(/DataTypeLinked<\/key>\s*<true\/>/g).length, kinds.length); assert.equal(file.match(/DataTypeTracking<\/key>\s*<false\/>/g).length, kinds.length);
 });

@@ -87,7 +87,7 @@ it('Principles that never came does not hold home for a walk nobody will draw', 
 const read = (file: string) => readFileSync(resolve(__dirname, '../src', file), 'utf8');
 it('no page home opens is part of the file home is', () => {
   const pieces = read('components/home-pieces.ts'), names = [...pieces.matchAll(/export const (\w+) = latePiece\(\(\) => import\('\.\/(\w+)'\)/g)].map((m) => m[1]!);
-  expect(names).toEqual(expect.arrayContaining(['InspirationComposer', 'ConversationPanel', 'SavesOverlay', 'LinePage', 'PrinciplesOverlay', 'ConversationsOverlay', 'SettingsPanel', 'ShareSheet', 'PairShare', 'PrincipleShare', 'InspirationAttachments']));
+  expect(names).toEqual(expect.arrayContaining(['InspirationComposer', 'ConversationPanel', 'SavesOverlay', 'LinePage', 'PrinciplesOverlay', 'ConversationsOverlay', 'SettingsPanel', 'ShareSheet', 'PairShare', 'ThenNowShare', 'PrincipleShare', 'InspirationAttachments']));
   /* every one is brought after home stands, not only when pressed */
   const brought = /const PIECES = \[([^\]]+)\]/.exec(pieces)![1]!.split(',').map((name) => name.trim());
   expect([...brought].sort()).toEqual([...names].sort());

@@ -3,7 +3,7 @@ import { fetchInspirationPage, type ApiInspirationSummary } from '../lib/api';
 import { t, type SupportedLocale } from '../lib/locales';
 import { DialogSurface } from './DialogSurface';
 import { SurfaceHeader } from './SurfaceHeader';
-import { inspirationPreview, shownPreview } from '../lib/inspiration-preview';
+import { calledOnList, inspirationPreview } from '../lib/inspiration-preview';
 import { dateStamp } from '../lib/words';
 
 interface SearchRead {
@@ -78,7 +78,7 @@ export function InspirationSearch(props: InspirationSearchProps) {
     {current?.phase === 'ready' && !current.rows.length ? <p role="status">{t(props.locale, 'worldNothingSaysThat')}</p> : null}
     {current && current.rows.length ? <ul className="jar-search-results">
       {current.rows.map((row) => <li key={row.id}><button type="button" onClick={() => props.onPick(row)}>
-        <span>{shownPreview(props.locale, inspirationPreview(row.textPreview, row.attachmentSummary), row.attachmentSummary)}</span>
+        <span>{calledOnList(props.locale, { preview: inspirationPreview(row.textPreview, row.attachmentSummary), attachments: row.attachmentSummary, fromProgram: row.fromProgram }, true)}</span>
         {/* WHEN IT WAS KEPT, IN THIS WORLD'S WORDS AND NOT `Intl`'S.
             `dateStyle: 'medium'` reads `Oct 11, 2026` in English — which is
             `dateStamp` to the character — and `2026. 10. 11.` in Korean,

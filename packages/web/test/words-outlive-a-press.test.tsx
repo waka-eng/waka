@@ -213,3 +213,20 @@ describe('to other people', () => {
     await sends(); reads['/people'] = finding('Old maps'); await refused(); expect(told).toEqual([]); await page(); expect(field()).toBeNull();
   });
 });
+
+/* HELP NEVER WAITS (2026-12-31): the words were kept, and read by nobody for this. */
+describe('the way to somebody, beside words that did not go', () => {
+  const LINE = 'You keep the quiet ones.', DANGER = 'I want to die', ways = () => document.querySelectorAll('[data-help-here] button');
+  const row = { attachmentId: 'a', inspirationId: 'i', profileId: 'p', revision: '1', status: 'ready', transcript: 'We met', correction: null, effectiveText: 'We met', correctedAt: null, reason: null, canEdit: true, canRetry: false, retryAfter: null };
+  const PLACES = {
+    'a line rewritten': { is: <ReadingDetails text={LINE} locale="en-US" actions={{ profileId: 'p', onUpdated: () => {} }} onClose={() => {}} />, fix: null, save: en.worldSave },
+    'a recording, on its page': { is: <HeardWords id="a" locale="en-US" alone />, fix: en.worldReadWordsFix, save: en.worldReadWordsFixDone },
+    'a recording, in the panel': { is: <AttachmentTranscript id="a" locale="en-US" />, fix: en.worldTranscriptEdit, save: en.worldTranscriptSaveChanges },
+  };
+  it.each(Object.entries(PLACES))('%s: from the press, refused, and where the bar brings them back; other words have none', async (_where, { is, fix, save }) => {
+    reads['/top-of-mind'] = { topOfMind: { id: 'r', version: 1, entries: [{ id: 'e', body: LINE, dismissed: false, citedSignals: [] }] } }; reads['/transcript'] = row;
+    await draw(is); if (fix) await press(fix); await write('Something else of mine'); await press(save); await refused(); expect(ways()).toHaveLength(0);
+    await write(DANGER); expect(ways()).toHaveLength(0); await press(save); expect(ways()).toHaveLength(1); await refused(); expect(ways()).toHaveLength(1);
+    await leave(); expect(told).toHaveLength(1); await draw(is); expect(field().value).toBe(DANGER); expect(ways()).toHaveLength(1);
+  });
+});

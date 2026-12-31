@@ -83,6 +83,7 @@ import { renewShares } from './shares-waiting';
 import { forgetAllBytes } from './staged-bytes';
 import { clearSentTalks } from './talk-notes';
 import { profileStorageKey, writeProfileText, type ProfileStorageScope } from './profile-storage';
+import { leftUnread } from './unread-save';
 
 /**
  * Long enough that a working store always finishes inside it (these are a
@@ -130,6 +131,8 @@ export const ON_THIS_DEVICE: Readonly<Record<string, 'goes' | 'unsent stays' | '
   sharedIn: 'goes',
   /* That home may ask (`still-days`): asked anew by whoever signs in. */
   'still:no': 'goes',
+  /* Which save is still being read, for a minute (`unread-save`): its id and a time. */
+  'save:unread': 'goes',
   /* When WAKA was last pressed for its lines, for twelve hours (`calm-passed`): a time, and nothing of what for. */
   'lines:pressed': 'goes',
   /* Saved already: only its place on a talk's page is still asked for (`talk-owed`). */
@@ -170,6 +173,8 @@ export function clearUnsentDrafts(scope: ProfileStorageScope | null): Promise<vo
   forgetSearches(scope);
   forgetUnkept();
   forgetAllBytes();
+  /* and what a save still on its way would mark as it lands */
+  leftUnread(scope);
   for (const [kind, does] of Object.entries(ON_THIS_DEVICE)) if (does === 'goes') {
     try { clearKind(scope, kind); } catch { /* best effort */ }
   }

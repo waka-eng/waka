@@ -233,7 +233,7 @@ const openPeople = async () => {
 
 it('CohortTalk shows classmates saves and my marks with who else; mine is made private/public in one press', async () => {
   await openTalk(m1);
-  expect(texts('[data-mine] .waka-cohort-save-words')).toEqual(['내 것, in the cohort', '그 순간만']);
+  expect(texts('[data-mine] .waka-cohort-save-words')).toEqual(['내 것, in the cohort', '저장한 순간']);
   expect(texts('[data-mine] .waka-who-else-name')).toEqual(['학생 B']);
   expect(texts('[data-others] .waka-cohort-save-words')).toEqual(['학생 B: small teams 같은 생각', '사진']);
   const says = () => texts('[data-mine] [data-act="in-cohort"]');

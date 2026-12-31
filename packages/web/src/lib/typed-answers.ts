@@ -3,7 +3,8 @@
  * A phone closes an app whenever it likes, and what was half typed under
  * "Not quite" went with it. It is kept as a chat's unsent words are
  * (`conversation-drafts.ts`): on this device, under this person, with the id of
- * what it answers and never that sentence's words. It goes when it is sent,
+ * what it answers and never that sentence's words, but for `why:` and `whyFixed:`,
+ * whose sentence is nowhere else by then. It goes when it is sent,
  * when they put it away, on signing out (`draft-eviction.ts`), and after a week.
  *
  * WORDS OUTLIVE THE PRESS (2026-12-31). Their own words put over WAKA's were let go of
@@ -39,9 +40,9 @@ export function lineKey(words: string): string {
   return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
 }
 
-/** `about` is what it answers: `principle:<id>`, `line:<id>`, `guess:<id>`;
+/** `about` is what it answers: `principle:<id>`, `line:<id>`, `guess:<lineKey>`;
     and what WAKA said of an inspiration: `save:<id>` on its own page, `pair:<id>` on the page of it and the one it joins.
-    Put over what stands: `reword:<lineKey>`, `heard:<inspiration>:<recording>:<lineKey>`, `name:<lineKey>`, `peopleLine:<lineKey>`.
+    Put over what stands: `reword:<lineKey>`, `heard:<inspiration>:<recording>:<lineKey>`, `why:<candidate>`, `whyFixed:<candidate>`, `name:<lineKey>`, `peopleLine:<lineKey>`.
     To somebody: `people:<talk>`, `peopleStart`. */
 export function keepTyped(scope: ProfileStorageScope | null, about: string, typed: TypedAnswer | null): void {
   keepRow(scope, about, typed); tell();
@@ -104,11 +105,19 @@ export function useRefusedHere(scope: ProfileStorageScope | null): (about: strin
   useEffect(() => { const those = refused.current; return () => { those.forEach((sent, about) => wordsDidNotGo(whose.current, about, sent)); those.clear(); }; }, []);
   return useCallback((about, sent) => { if (sent === null) refused.current.delete(about); else refused.current.set(about, sent); }, []);
 }
+/** Half typed over something of WAKA's as home goes still: they wait, and once those days are over the bar offers them
+    (`fieldWaits` in `pages/Home`), whatever stands there by then. */
+export function wordsWait(scope: ProfileStorageScope | null): void {
+  for (const about of kept(scope)) { const left = /^(line|guess|save|pair|asked|reword):/.test(about) ? readTyped(scope, about) : null; if (left && !left.unsent) wordsDidNotGo(scope, about, left.text); }
+}
 const kept = (scope: ProfileStorageScope | null): string[] => {
   const start = profileStorageKey(scope, TYPED_ANSWER_PREFIX);
   if (!start) return [];
   try { return [...new Set([...Object.keys(localStorage), ...unkept.keys()])].filter(key => key.startsWith(start)).map(key => key.slice(start.length)).sort(); } catch { return []; }
 };
+/** Their own words that wait on this device: what they put over a sentence, wrote where nothing stood, or meant for somebody. */
+export const typedTexts = (scope: ProfileStorageScope | null, of: (about: string) => boolean = about => /^(line|guess|save|pair|asked|reword|heard|why|whyFixed|principle|people|peopleLine):/.test(about)): string[] =>
+  kept(scope).filter(of).flatMap(about => { const left = readTyped(scope, about); return left ? [left.text, ...(about.startsWith('principle:') && left.over ? [left.over] : [])] : []; });
 /** Of these, only `about` can still be answered: what the others were put over is not there any more. */
 export function onlyTyped(scope: ProfileStorageScope | null, start: string, about: string): void {
   for (const one of kept(scope)) if (one.startsWith(start) && one !== about) keepTyped(scope, one, null);

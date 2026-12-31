@@ -435,6 +435,16 @@ it('words written for a principle go by themselves when the network ate the pres
   expect(updatePrinciple).toHaveBeenCalledTimes(2);expect(editor()).toBeNull();
   expect(statementSaid()).toBe('Leave unhurried time.');expect(document.body.textContent).not.toContain('Not sent yet.');
 });
+it('the way to somebody stands beside words over a principle that need it, sent or not, and beside no others',async()=>{
+  principleState.rows=[{id:'principle-one',statement:'Leave room for thought.',statementRevision:'4',type:'maxim',state:'held',origin:'declared',rank:0,locked:true,heldSince:null,conflictsWithId:null,createdAt:'2026-10-03T12:00:00Z',citedSignals:[]}];
+  vi.mocked(updatePrinciple).mockReset().mockRejectedValue(new ApiError({status:500,message:'down'}));
+  world=await mountWorld(FACTS,{routerTools:<RouterTools/>});await settle();await navigate('/principles/principle-one');await choose('Edit');
+  const editor=()=>world!.container.querySelector<HTMLTextAreaElement>('[aria-label="This principle in your own words"]'),ways=()=>principlePage()!.querySelectorAll('[data-help-here] button');
+  const saves=async(words:string)=>{await act(async()=>{Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value')!.set!.call(editor()!,words);editor()!.dispatchEvent(new Event('input',{bubbles:true}));});await act(async()=>inPage('Save')!.click());await settle();};
+  await saves('Leave unhurried time.');expect(ways()).toHaveLength(0);await saves('I want to die');expect(editor()!.value).toBe('I want to die');expect(ways()).toHaveLength(1);
+  vi.mocked(updatePrinciple).mockReset().mockImplementation(async(_id,text)=>({...principleState.rows[0]!,statement:text,statementRevision:'5'}));
+  await act(async()=>inPage('Save')!.click());await settle();expect(editor()).toBeNull();expect(ways()).toHaveLength(1);
+});
 it('words left unsaved in a principle are in its field when its page opens again',async()=>{
   principleState.rows=[{id:'principle-one',statement:'Leave room for thought.',statementRevision:'4',type:'maxim',state:'held',origin:'declared',rank:0,locked:true,heldSince:null,conflictsWithId:null,createdAt:'2026-10-03T12:00:00Z',citedSignals:[]}];
   world=await mountWorld(FACTS,{routerTools:<RouterTools/>});await settle();await navigate('/principles/principle-one');

@@ -6,7 +6,8 @@
  * nothing; the phone's copy wins on opening only while it has not been sent.
  * "Save this line" marks the line under the caret (or the selected lines):
  * those words, and only those, become a save, in the cohort under this talk
- * when the page's "In the cohort" is on, private otherwise. With nothing typed, the save
+ * when the page's "In the cohort" is on, private otherwise. On an empty line it is
+ * the last line they wrote (`linesToSave`); with nothing new written, the save
  * holds only the time. Marked lines are lit; the rest stay the student's
  * own. One press downloads the whole note as Markdown.
  *
@@ -22,17 +23,29 @@
  * any page. This page draws it. A letter still being composed is never touched:
  * lines from another device wait for it to end. A line longer than a save is
  * said plainly and dropped; it is still in the note.
+ *
+ * HELP NEVER WAITS HERE EITHER (2026-12-31). Words saved here that say what home answers with the way to
+ * somebody get that same way, under the note (`HelpHere`): a line as it is pressed, the note as it is put down after a
+ * pause. They are read on the device, before anything is sent.
+ * Opened again within the two days home minds such words, the note has it from the start: a reload had taken it away,
+ * and home never hears a line that was not pressed. What stood there longer is not read.
  */
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { noteExportPath, type ApiMomentNote } from "../lib/api/notes";
+import { helpIn, orHeard, type Help } from "../lib/help-heard";
 import { t, type SupportedLocale } from "../lib/i18n";
-import { linesAt, litLines } from "../lib/note-lines";
+import { linesAt, linesToSave, litLines } from "../lib/note-lines";
 import { profileStorageKey, type ProfileStorageScope } from "../lib/profile-storage";
-import { heardFromTab, keepTalkMark, keepTalkText, NOTE_MAX_CHARS, openTalk, sendTalk, talkMarks, talkText, talkUnkept, watchTalkNotes } from "../lib/talk-notes";
+import { heardFromTab, keepTalkMark, keepTalkText, linesOf, NOTE_MAX_CHARS, openTalk, sendTalk, talkMarks, talkText, talkUnkept, watchTalkNotes } from "../lib/talk-notes";
 import { textLang } from "../lib/text-lang";
+import { HelpHere } from "./HelpHere";
 
 export const NOTE_SEND_PAUSE_MS = 800;
+/** As long as home minds them (`MINDED_HOURS` in the api's `save-material`). */
+const NOTE_MINDED_MS = 48 * 3_600_000;
+/** Two presses closer than this, with nothing typed between them, are one. */
+const NOTE_ONE_PRESS_MS = 700;
 /** How often a note that could not be sent is tried again while it is on screen. */
 export const NOTE_AGAIN_MS = 30_000;
 
@@ -50,6 +63,9 @@ export function MomentNote({ scope, momentId, groupId, locale, focus = false, in
   /** A saved line says so by lighting; one with no words to light says it in words. */
   const [kept, setKept] = useState<false | "lit" | "said">(false);
   const [notKept, setNotKept] = useState(false);
+  /* Counts nothing they see: what waits to be sent is read again. */
+  const [, setOnItsWay] = useState(0);
+  const pressed = useRef({ at: -Infinity, words: "" });
   const [touched, setTouched] = useState(focus);
   const field = useRef<HTMLTextAreaElement>(null);
   const timer = useRef<number | null>(null);
@@ -60,7 +76,23 @@ export function MomentNote({ scope, momentId, groupId, locale, focus = false, in
   const composing = useRef(false), joined = useRef({ before: "", after: "" });
   /** Where the caret goes once words were put in around it. */
   const caret = useRef<[number, number] | null>(null);
+  const [help, setHelp] = useState<Help | null>(null), [stood, setStood] = useState(false);
+  const hear = (...words: string[]) => { const now = helpIn(...words); if (now) setHelp((was) => orHeard(was, now)); };
+  /** Lines read already, and those that were not typed here on this visit. */
+  const known = useRef(new Set<string>());
+  /** Those typed here since: each by itself, and together, as one save of them would be read. */
+  const hearNote = () => {
+    const fresh = latest.current.split("\n").filter((line) => line.trim() && !known.current.has(line));
+    if (!fresh.length) return;
+    for (const line of fresh) known.current.add(line);
+    hear(...fresh, fresh.join("\n"));
+  };
+  /** What they wrote here before, that same day or the next. */
+  const hearAgain = (words: string) => { const now = helpIn(...words.split("\n"), words); if (now) setHelp((was) => { if (!was) setStood(true); return orHeard(was, now); }); };
   const show = (value: string, moved = 0) => {
+    /* From another device or tab. */
+    const typed = new Set(latest.current.split("\n"));
+    for (const line of value.split("\n")) if (!typed.has(line)) known.current.add(line);
     const area = field.current;
     if (area && document.activeElement === area) caret.current = [area.selectionStart + moved, area.selectionEnd + moved];
     latest.current = value; setText(value);
@@ -72,20 +104,21 @@ export function MomentNote({ scope, momentId, groupId, locale, focus = false, in
   useLayoutEffect(() => { if (caret.current) { field.current?.setSelectionRange(...caret.current); caret.current = null; } }, [text]);
   const send = () => { if (timer.current) window.clearTimeout(timer.current); timer.current = null; return sendTalk(scope, momentId).catch(() => undefined); };
 
-  const sendSoon = () => { if (timer.current) window.clearTimeout(timer.current); timer.current = window.setTimeout(() => void send(), NOTE_SEND_PAUSE_MS); };
+  const sendSoon = () => { if (timer.current) window.clearTimeout(timer.current); timer.current = window.setTimeout(() => { hearNote(); void send(); }, NOTE_SEND_PAUSE_MS); };
 
   useEffect(() => {
     let alive = true;
     /* The phone's copy at once; the server's when it answers, unless something was typed. */
     composing.current = false; joined.current = { before: "", after: "" };
     const kept = talkText(scope, momentId)?.text ?? "";
-    latest.current = kept; setText(kept); setNote(null); setRead(Boolean(kept)); setKept(false); setNotKept(false);
+    latest.current = kept; known.current = new Set(kept.split("\n")); setHelp(null); setStood(false); setText(kept); setNote(null); setRead(Boolean(kept)); setKept(false); setNotKept(false);
     const state = () => {
       const row = talkText(scope, momentId), waits = Boolean(row?.unsent) || talkMarks(scope, momentId).length > 0;
       setWaiting(waits && Boolean(row?.tried) && !row?.refused);
       setStuck(waits && row?.refused ? (row.text.length > NOTE_MAX_CHARS ? "worldComposerTooLong" : "worldNotSaved") : null);
     };
     state();
+    if (talkText(scope, momentId)?.unsent) hearAgain(kept);
     const stop = watchTalkNotes((news) => {
       if (news.momentId !== momentId || news.scope.profileId !== scope.profileId || news.scope.accountId !== scope.accountId) return;
       if (news.kind === "note") setNote(news.note);
@@ -100,12 +133,13 @@ export function MomentNote({ scope, momentId, groupId, locale, focus = false, in
         landed.current?.(mark.inCohort);
       }
       if (news.kind === "line-refused") setNotKept(true);
-      if (news.kind === "rests") state();
+      if (news.kind === "rests") { state(); setOnItsWay((was) => was + 1); }
     });
     void openTalk(scope, momentId).then((found) => {
       if (!alive) return;
       const row = talkText(scope, momentId);
       if (found) setNote((was) => was ?? found);
+      if (found && Date.now() - Date.parse(found.updatedAt) < NOTE_MINDED_MS) hearAgain(found.text);
       if (!composing.current && row && row.text !== latest.current) show(row.text);
       setRead(true);
       if (focus) field.current?.focus();
@@ -116,6 +150,7 @@ export function MomentNote({ scope, momentId, groupId, locale, focus = false, in
       const words = field.current?.value;
       if (document.visibilityState === "hidden" && words !== undefined && words !== latest.current) change(words);
       if (document.visibilityState === "hidden" && !timer.current) return;
+      if (timer.current) hearNote();
       trying = send().finally(() => { trying = null; });
     };
     /* The same talk in another tab: one note, so what was typed there stands here. */
@@ -158,19 +193,38 @@ export function MomentNote({ scope, momentId, groupId, locale, focus = false, in
   const place = () => { const area = field.current; if (!area) return; const next = linesAt(area.value, area.selectionStart, area.selectionEnd);
     setAt((was) => (was.lineStart === next.lineStart && was.lineEnd === next.lineEnd ? was : next)); };
   useEffect(place, [text, read]);
+  /* Moved with no key and no tap (the caret dragged, the space bar held): the field says so to the page alone. */
+  useEffect(() => {
+    const moved = () => { if (document.activeElement === field.current) place(); };
+    document.addEventListener("selectionchange", moved);
+    return () => document.removeEventListener("selectionchange", moved);
+  }, []);
 
+  /** Lines that are a save, or are on their way to be one. */
+  const saved = (words: string) => {
+    const lines = note ? litLines(note.text, note.marks, words) : new Set<number>();
+    for (const one of talkMarks(scope, momentId)) {
+      const found = one.expected ? linesOf(words, one) : null;
+      for (let line = found?.lineStart ?? 0; found && line <= found.lineEnd; line += 1) lines.add(line);
+    }
+    return lines;
+  };
   const mark = async () => {
     const area = field.current;
     /* The field, not the last change event: a tap while Korean is still
        being composed must keep the syllable on screen (E5). */
     const words = area?.value ?? text;
     if (words !== text) change(words);
-    const lines = linesAt(words, area?.selectionStart ?? 0, area?.selectionEnd ?? 0);
-    const expected = words.split("\n").slice(lines.lineStart, lines.lineEnd + 1).join("\n").trim();
+    /* A thumb that lands twice saves once: the second would be a moment nobody meant. */
+    if (performance.now() - pressed.current.at < NOTE_ONE_PRESS_MS && pressed.current.words === words) return;
+    pressed.current = { at: performance.now(), words };
+    const { words: written, ...lines } = linesToSave(words, linesAt(words, area?.selectionStart ?? 0, area?.selectionEnd ?? 0), saved(words));
+    const expected = written ? words.split("\n").slice(lines.lineStart, lines.lineEnd + 1).join("\n").trim() : "";
     setKept(false); setNotKept(false);
     /* On the phone first: a mark made with no network is sent when it returns. */
     keepTalkMark(scope, momentId, { clientMarkId: newId(), ...lines, expected, inCohort: inCohort && Boolean(expected), at: new Date().toISOString(), ...(groupId ? { groupId } : {}) });
-    onMarked?.();
+    hearNote(); hear(expected);
+    onMarked?.(); setOnItsWay((was) => was + 1);
     await send();
   };
 
@@ -188,16 +242,21 @@ export function MomentNote({ scope, momentId, groupId, locale, focus = false, in
 
   /* A SAVED LINE IS NOT OFFERED AGAIN (2026-12-29): with the caret on one, or on
      nothing but saved ones, the act says it is done. A line with nothing on it is
-     the moment, as an empty note is. */
-  const here = lines.map((line, n) => ({ line, n })).filter(({ line, n }) => n >= at.lineStart && n <= at.lineEnd && line.trim());
-  const done = here.length > 0 && here.every(({ n }) => lit.has(n));
+     the last one they wrote, and the moment where that is saved already, as an empty
+     note is. One still on its way is not said to be saved, and not saved twice. */
+  const had = saved(text), takes = linesToSave(text, at, had);
+  const here = takes.words ? lines.map((line, n) => ({ line, n })).filter(({ line, n }) => n >= takes.lineStart && n <= takes.lineEnd && line.trim()) : [];
+  const done = here.length > 0 && here.every(({ n }) => had.has(n)), isSaved = done && here.every(({ n }) => lit.has(n));
+  /* Not the line right above the caret: which one it is stands in a quieter light than a saved one. */
+  const next = here.length > 0 && !done && !lines.slice(at.lineStart, at.lineEnd + 1).some((line) => line.trim()) && takes.lineStart !== at.lineStart - 1 ? takes.lineStart : -1;
   /* Hide "Save this moment" on an untouched empty field so the note doesn't
      offer to save something before the person has interacted with it. Space is
      reserved by `.waka-moment-note-row` min-height so nothing shifts. */
   const showMarkAction = touched || Boolean(text.trim()) || Boolean(note?.text);
 
   /* Said once: what is lit here is not repeated under the note. */
-  const litIds = note ? note.marks.filter((one) => lines.some((line, at) => lit.has(at) && line === note.text.split("\n")[one.lineStart])).map((one) => one.inspirationId).join(" ") : "";
+  const held = note ? note.text.split("\n") : [], litWords = new Set([...lit].map((at) => lines[at]));
+  const litIds = note ? note.marks.filter((one) => litWords.has(held[one.lineStart])).map((one) => one.inspirationId).join(" ") : "";
   useEffect(() => { onLit?.(litIds ? litIds.split(" ") : []); }, [litIds]); // eslint-disable-line react-hooks/exhaustive-deps -- when the lit lines change
 
   /* Once there are words the field stays, even if they are all deleted again. */
@@ -208,7 +267,7 @@ export function MomentNote({ scope, momentId, groupId, locale, focus = false, in
       <div className="waka-moment-note-paper" onClick={(event) => { setTouched(true); if (event.target === event.currentTarget) field.current?.focus(); }}>
         <div className="waka-moment-note-sheet">
           <div className="waka-moment-note-behind" aria-hidden="true" lang={textLang(text)}>
-            {lines.map((line, at) => <span key={at} className={lit.has(at) ? "waka-moment-note-lit" : undefined}>{line}{"\n"}</span>)}
+            {lines.map((line, at) => <span key={at} className={lit.has(at) ? "waka-moment-note-lit" : at === next ? "waka-moment-note-next" : undefined}>{line}{"\n"}</span>)}
           </div>
           <textarea ref={field} className="waka-moment-note-field" value={text} rows={1} lang={textLang(text)}
             aria-label={say("weekNoteLabel")} placeholder={say("weekNoteLabel")} onChange={(event) => { setTouched(true); change(event.target.value); }} onSelect={place}
@@ -219,7 +278,7 @@ export function MomentNote({ scope, momentId, groupId, locale, focus = false, in
         </div>
       <div className="waka-moment-note-row">
         {showMarkAction ? (
-          <button type="button" className="waka-moment-note-act" data-act="mark" aria-disabled={done || undefined} onMouseDown={(event) => event.preventDefault()} onClick={() => { if (!done) void mark(); }}>{say(done ? "weekMarked" : here.length ? "weekMark" : "weekMarkMoment")}</button>
+          <button type="button" className="waka-moment-note-act" data-act="mark" aria-disabled={done || undefined} onMouseDown={(event) => event.preventDefault()} onClick={() => { if (!done) void mark(); }}>{say(isSaved ? "weekMarked" : here.length ? "weekMark" : "weekMarkMoment")}</button>
         ) : null}
         {/* the choice is about the line being saved: beside a saved one it would say what that one is, wrongly */}
         {here.length && !done ? beside : null}
@@ -232,6 +291,8 @@ export function MomentNote({ scope, momentId, groupId, locale, focus = false, in
         </ul>
       ) : null}
       {kept ? <p className={kept === "lit" ? "sr-only" : "waka-moment-note-quiet"} role="status" data-kept>{say("weekMarked")}</p> : null}
+      {/* Before what comes and goes under it, so it keeps its place. */}
+      {help ? <HelpHere help={help} stood={stood} locale={locale} /> : null}
       {notKept ? <p className="waka-moment-note-quiet" role="status" data-not-kept>{say("weekMarkNotKept")}</p> : null}
       {waiting ? <p className="waka-moment-note-quiet" role="status" data-note-waiting>{say(talkUnkept(scope, momentId) ? "worldSendsWhileOpen" : "worldSendsItself")}</p> : null}
       {stuck ? <p className="waka-moment-note-quiet" role="status" data-note-stuck>{say(stuck)}</p> : null}

@@ -5,7 +5,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DialogSurface } from "../src/components/DialogSurface";
+import { DialogSurface, MODAL_LEAVE_MS } from "../src/components/DialogSurface";
 
 let host: HTMLDivElement;
 let root: Root;
@@ -36,6 +36,22 @@ describe("dialog input ownership", () => {
     const dialog=host.querySelector<HTMLElement>('[role="dialog"]')!;expect(document.activeElement).toBe(dialog);
     await act(async()=>dialog.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true})));
     expect(close).toHaveBeenCalledOnce();
+  });
+  it('leaves nothing waiting once the page has gone, and brings back one that has not (2026-12-31)', async () => {
+    vi.useFakeTimers();
+    try {
+      let stays = false; const close = vi.fn(() => { if (!stays) root.render(null); });
+      const leave = async () => {
+        await act(async () => root.render(<DialogSurface motion="modal" onClose={close}><button>Save</button></DialogSurface>));
+        const page = host.querySelector<HTMLElement>('[data-motion]')!; (page as unknown as { getAnimations: () => Animation[] }).getAnimations = () => [];
+        vi.clearAllTimers(); await act(async () => page.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
+        await act(async () => { vi.advanceTimersByTime(MODAL_LEAVE_MS); }); await act(async () => { vi.advanceTimersByTime(20); }); return page;
+      };
+      const gone = await leave(); expect(close).toHaveBeenCalledOnce(); expect(gone.isConnected).toBe(false);
+      expect(vi.getTimerCount(), 'a wait outlived the page it was for').toBe(0);
+      stays = true; const here = await leave(); expect(here.dataset.leaving).toBe('1');
+      await act(async () => { vi.advanceTimersByTime(1500); }); expect(here.dataset.leaving).toBeUndefined();
+    } finally { vi.useRealTimers(); }
   });
   it('keeps collapsed customization controls out of the keyboard loop',async()=>{
     await act(async()=>root.render(<DialogSurface onClose={()=>{}}><button>Save image</button><details><summary>Customize</summary><input aria-label="Hidden wording"/><details><summary>More</summary><button>Hidden action</button></details></details></DialogSurface>));

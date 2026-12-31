@@ -92,7 +92,7 @@ it("renders both cards from the one slip, where the creature's bubbles are rende
   const cards = [...home.matchAll(/\{sittingAsks && ([^?]*)\? \(/g)].map((m) => m[1]!.trim());
   expect(cards).toEqual([
     "harvestQueue[0]",
-    "!harvestQueue[0] && claimQueue[0]",
+    "!harvestQueue[0] && claimQueue[0] && !saveHolds",
   ]);
   expect(home.match(/later=\{sittingLater\}/g)).toHaveLength(2);
   /* The block under the creature holds no card, and wears no class of the sitting's. */

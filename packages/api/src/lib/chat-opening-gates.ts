@@ -15,6 +15,7 @@
  */
 import { madeUpAddress } from './made-up-address.js';
 import { FORMAL_KO, GENERIC_ASK, lineIsKorean } from './save-reaction-gates.js';
+import { tooTender } from './too-tender.js';
 import { replyLength, replySentences, tidyReplyText } from './conversation-reply-gates.js';
 
 export const ASK_LIMITS = { words: 13, korean: 40, min: 2, max: 3 } as const;
@@ -31,10 +32,18 @@ const PUT_TO_THEM = /\bwhy did you\b|\bdid you (?:save|write|mean)\b|\byou(?:r)?
 /** Whether questions written before this may still be offered. */
 export const asksAreTheirs = (asks: readonly string[]): boolean => !asks.some(ask => PUT_TO_THEM.test(ask));
 
+/** A question as it is offered, from what its writer wrote. */
+export const askWords = (value: string): string => tidyReplyText(value ?? '').replace(/^["“](.*)["”]$/u, '$1').trim();
+/**
+ * NO QUESTION OF LOSS OR ILLNESS IS PUT IN FRONT OF ANYBODY (2026-12-31). The writer is told so, and one about a funeral,
+ * under a line about closing doors, still passed every check here. Asked of what was stored before, too: at the read.
+ */
+export const offered = (asks: readonly string[]): string[] => asks.filter(ask => !tooTender(ask));
+
 /** One question as it may be offered beside `asks`, or null. */
 function usableAsk(value: string, line: string, asks: readonly string[]): string | null {
-    const korean = lineIsKorean(line), ask = tidyReplyText(value ?? '').replace(/^["“](.*)["”]$/u, '$1').trim();
-    if (!ask || !/[?？]$/u.test(ask) || questions(ask) !== 1 || replySentences(ask).length !== 1) return null;
+    const korean = lineIsKorean(line), ask = askWords(value);
+    if (!ask || tooTender(ask) || !/[?？]$/u.test(ask) || questions(ask) !== 1 || replySentences(ask).length !== 1) return null;
     if (korean ? ask.length > ASK_LIMITS.korean : replyLength(ask).words > ASK_LIMITS.words) return null;
     if (lineIsKorean(ask) !== korean || FORMAL_KO.test(ask) || ABOUT_THE_APP.test(ask) || UUID.test(ask) || /\p{Nd}/u.test(ask) || madeUpAddress(ask, [line])) return null;
     if (PUT_TO_THEM.test(ask) || GENERIC_ASK.test(ask) || /\btell me more\b|^(?:why|what|how)\?$|^(?:왜|뭐|어떻게)(?:요)?\?$/iu.test(ask)) return null;
@@ -62,15 +71,17 @@ export function gateNextAsks(raw: readonly string[] | undefined, reply: { answer
   }
   return asks;
 }
-/** Two or three, theirs, each different, in the language of the line. Null: not usable. */
+/** Two or three, theirs, each different, in the language of the line. Null: not usable, to be written once more.
+    A tender one is left out and the others stand; with nothing left it is an empty set, which is an answer: not asked for again. */
 export function gateOpeningAsks(raw: readonly string[], line: string): string[] | null {
   const asks: string[] = [];
   for (const value of raw) {
+    if (tooTender(askWords(value))) continue;
     const ask = usableAsk(value, line, asks);
     if (!ask) return null;
     asks.push(ask);
   }
-  return asks.length >= ASK_LIMITS.min && asks.length <= ASK_LIMITS.max ? asks : null;
+  return raw.length >= ASK_LIMITS.min && raw.length <= ASK_LIMITS.max ? asks : null;
 }
 /** What the writer is told when asked once more. */
 export const ASKS_REPAIR = ['Write two or three short questions the PERSON would type to you next, in the language of the line, each ending in one question mark, each different, none put to the person ("why did you…", "do you…"), none that would fit any save, no numerals. In Korean they are asking you: end like "있어요?" or "돼요?", never "~까요?" or "~세요?".'];

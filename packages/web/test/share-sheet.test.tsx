@@ -31,7 +31,8 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { ShareSheet, touchEditorScale } from "../src/components/ShareSheet";
+import { touchEditorScale } from "../src/components/CardWords";
+import { ShareSheet } from "../src/components/ShareSheet";
 import type { ShareTarget } from "../src/lib/share-target";
 import { fetchAttachmentUrl } from "../src/lib/api";
 import { ArtifactLayoutError, renderShareCard, type ShareCardLayout } from "../src/lib/principle-artifact";

@@ -17,6 +17,7 @@ import { act } from 'react';
 import { useLocation } from 'react-router-dom';
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { forgetStill } from '../src/lib/still-days';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { apiMockFrom, dataMockFrom, mountWorld, pressHomeBar, type MountedWorld } from './helpers/render-home';
 import { fetchInspiration, fetchSaveReaction, fetchUnsaidReaction, type SaveReaction } from '../src/lib/api';
@@ -52,7 +53,7 @@ beforeEach(() => {
   FACTS.inspirations = []; OF.attachments = []; OF.judged = true;
   vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'none' });
 });
-afterEach(() => { world?.unmount(); world = undefined; vi.useRealTimers(); vi.unstubAllGlobals(); });
+afterEach(() => { world?.unmount(); world = undefined; forgetStill(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 async function settle(ms = 100, turns = 8) { for (let turn = 0; turn < turns; turn += 1) { await world!.step(4); await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); } }
 async function start() { world = await mountWorld(FACTS, { routerTools: <Address /> }); await settle(); }
 async function save(words: string) {
@@ -123,7 +124,7 @@ it('chews on an ordinary line while it is read, and never on one of pain', async
   try {
     await start(); await save('The chair is mended'); await settle(500, 4);
     expect(read.mock.calls.some(([on]) => on), 'it was not chewing').toBe(true);
-    world!.unmount(); vi.stubGlobal('indexedDB', new IDBFactory()); localStorage.clear(); sessionStorage.clear(); read.mockClear(); play.mockClear();
+    world!.unmount(); vi.stubGlobal('indexedDB', new IDBFactory()); localStorage.clear(); sessionStorage.clear(); forgetStill(); read.mockClear(); play.mockClear();
     await start(); await save('I miss her so much I cried all night'); await settle(500, 4);
     expect(said()).toEqual(['Saved']);
     expect(read.mock.calls.filter(([on]) => on)).toEqual([]);

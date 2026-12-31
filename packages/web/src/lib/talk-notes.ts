@@ -282,7 +282,8 @@ async function sendOne(scope: ProfileStorageScope, momentId: string, key: string
         if (!changed) { drop(); tell({ scope, momentId, kind: "line-refused" }); continue; }
       }
       drop();
-      tell({ scope, momentId, kind: "line", mark, saved: saved && { inspirationId: saved.inspirationId, ...lines } });
+      /* Known by its id though its words are gone from the page: what stands on that line now is not saved. */
+      tell({ scope, momentId, kind: "line", mark, saved: saved && { inspirationId: saved.inspirationId, ...(found ?? { lineStart: -1, lineEnd: -1 }) } });
       function drop() { writeRow(scope, MARKS + momentId, keepRest(talkMarks(scope, momentId), mark)); }
     }
     if (away.has(scope.profileId)) clearSentTalks(scope);

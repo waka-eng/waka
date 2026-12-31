@@ -219,6 +219,19 @@ describe('what they said stays where it is', () => {
     at.node.scrollTop -= 200; stay.moved(); const read = at.top(mine);
     at.resize(answer, 900); stay.settle(); expect(at.top(mine)).toBe(read);
   });
+  /* 2026-12-31, at 390x664 with less motion asked for: the question under a long answer ended behind the bar. */
+  it('with less motion, a long answer is at its end in one step once its last word is out, and not before', async () => {
+    const frames = async () => { for (let n = 0; n < 4; n += 1) await new Promise(resolve => window.requestAnimationFrame(resolve)); };
+    vi.useRealTimers(); const at = page(520, [['user', 40]]), mine = at.thread.lastElementChild!, stay = new TheirWordsStay(at.node); stay.pressed('책방 얘기'); const stood = at.top(mine);
+    at.add('assistant', 370); const ask = at.ask(90); stay.settle(); let said: number | 'end' | null = 410; stay.follow(() => said);
+    expect(ask.getBoundingClientRect().bottom, 'nothing to see here').toBeGreaterThan(520); await frames(); expect(at.top(mine), 'it ran after the words').toBe(stood);
+    said = 'end'; const seen = new Set<number>(); for (let n = 0; n < 6; n += 1) { await new Promise(resolve => window.requestAnimationFrame(resolve)); seen.add(at.top(mine)); }
+    expect(ask.getBoundingClientRect().bottom, 'behind the bar').toBeLessThanOrEqual(520); seen.delete(stood); expect(seen.size, 'more than one step').toBe(1); said = null; await frames(); stay.leave();
+  });
+  it('and somebody who scrolled meanwhile is not moved', async () => {
+    vi.useRealTimers(); const at = page(520, [['user', 200], ['assistant', 500], ['user', 40]]); at.end(); const mine = at.thread.lastElementChild!, stay = new TheirWordsStay(at.node); stay.pressed('책방 얘기');
+    at.add('assistant', 480); stay.settle(); stay.follow(() => 'end'); at.node.scrollTop -= 100; stay.moved(); const read = at.top(mine); for (let n = 0; n < 4; n += 1) await new Promise(resolve => window.requestAnimationFrame(resolve)); expect(at.top(mine)).toBe(read); stay.leave();
+  });
   it('is held at the same place when a new chat is drawn again under its address', () => {
     const first = page(600, [['user', 40]]); new TheirWordsStay(first.node).pressed('첫 마디'); const stood = first.top(first.thread.lastElementChild!);
     const again = page(600, [['user', 40]]), stay = new TheirWordsStay(again.node);

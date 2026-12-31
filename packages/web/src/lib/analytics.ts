@@ -1,4 +1,5 @@
 import type { CaptureResult, PostHogConfig } from 'posthog-js';
+import { toldOf, type WhatFailed } from './what-failed';
 
 export type Screen = 'home' | 'chat' | 'settings' | 'memory' | 'auth' | 'other';
 export type BrowserFailure = 'render' | 'unhandled' | 'rejection';
@@ -21,6 +22,11 @@ export function sanitizeAnalytics(event: CaptureResult | null, id = anonymousId,
   const p = event.properties;
   const base = { ...(token ? {token} : {}), distinct_id: id, $process_person_profile: false, $geoip_disable: true, namespace:'WAKA/production' };
   if (event.event === 'WAKA/production/screen_opened' && screens.has(p.screen)) return { uuid:crypto.randomUUID(),event:'WAKA/production/screen_opened',properties:{...base,screen:p.screen} };
+  /* WHICH FILE OR WHICH ERROR, where the page knows (`what-failed.ts`): each held to its own shape again here. */
+  const what = event.event === '$exception' && failures.has(p.failure) ? toldOf(p) : null;
+  if (what) return { uuid:crypto.randomUUID(),event:'$exception',properties:{...base,
+    $exception_list:[{type:'WakaBrowserError',value:[p.failure,what.kind,what.file].filter(Boolean).join(' '),mechanism:{type:'generic',handled:p.failure==='render'}}],
+    $exception_fingerprint:['waka',p.failure,what.kind,what.file?.replace(/-[A-Za-z0-9_-]{8}\.(js|css).*$/,'.$1')].filter(Boolean).join('_'),failure:p.failure,...what } };
   if (event.event === '$exception' && failures.has(p.failure)) return { uuid:crypto.randomUUID(),event:'$exception',properties:{...base,
     $exception_list:[{type:'WakaBrowserError',value:p.failure,mechanism:{type:'generic',handled:p.failure==='render'}}],
     $exception_fingerprint:`waka_${p.failure}`,failure:p.failure } };
@@ -55,5 +61,5 @@ function capture(name: string, properties: Record<string,string>) {
   void client.then(sdk => sdk.capture(name, properties)).catch(() => {});
 }
 export function recordScreen(screen: Screen) { capture('WAKA/production/screen_opened',{screen}); }
-export function recordBrowserFailure(failure: BrowserFailure) { capture('$exception',{failure}); }
+export function recordBrowserFailure(failure: BrowserFailure, what?: WhatFailed) { capture('$exception',{failure,...(what ? toldOf(what) : null)}); }
 export function resetAnalyticsIdentity() { anonymousId = freshId(); }

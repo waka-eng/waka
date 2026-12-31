@@ -14,7 +14,7 @@ import { useRef } from 'react';
 
 export function useSaveFirst(owner: string, now: { /** Pressed, and not in yet. */ sending: boolean; /** "Waiting to be sent" is what stands. */ saysWaiting: boolean; /** Pictures or files of theirs are coming in, or are being read. */ brings: boolean; /** Some of what waits hurts. */ hardWaits: boolean;
   /** Which of theirs WAKA still looks at (`beat`), or 0. */ unanswered: number; /** What was last saved hurts. */ hurts: boolean; /** Whether these are still days was asked, and is not heard yet. */ asks: boolean; still: boolean;
-  /** "Saved" has yet to be said here. */ owed: boolean; /** The rest of home is back. */ released: () => void }) {
+  /** "Saved" has yet to be said here, or one made just before home was opened is not looked for here yet (`lib/unread-save`). */ owed: boolean; /** The rest of home is back. */ released: () => void }) {
   const held = useRef({ owner, is: false, past: 0, pastBringing: false });
   if (held.current.owner !== owner) held.current = { owner, is: false, past: 0, pastBringing: false };
   if (!now.brings) held.current.pastBringing = false;

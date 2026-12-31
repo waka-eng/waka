@@ -39,6 +39,7 @@ import {
 } from '../db/index.js';
 import { getAdminEmailAllowlist } from './admin-auth.js';
 import type { getDb } from './db.js';
+import { talkOfMoment } from './moment-notes.js';
 import { heldBack } from './outcomes-report.js';
 import { together } from './together.js';
 import { readWhoElseEach, type WhoElsePerson } from './who-else.js';
@@ -657,8 +658,8 @@ function twinsOf<Row extends {
   return ordered;
 }
 
-/** Safety ceiling on items read for a student's feed / program lines view. */
-const BROADCAST_FEED_LIMIT = 400;
+/** Only against a runaway: a month of sessions must fit, or the first ones leave a person's program unseen. */
+const BROADCAST_FEED_LIMIT = 10_000;
 
 /**
  * Flat feed of unconfirmed (`shared`) and passed (`archived`) broadcasted items
@@ -834,8 +835,8 @@ export async function readProgramLinesForProfile(
   }));
 }
 
-/** Where a save came from in a program: its session, or the list where no session is named. */
-export interface SaveFromProgram { key: string; title: string }
+/** Where a save came from in a program: its session, or the list where no session is named. `at`: it is a moment of that session and no words, and when it was pressed. */
+export interface SaveFromProgram { key: string; title: string; at?: string }
 
 /**
  * Which session a save was added from, in a program its owner is still in: a
@@ -844,17 +845,22 @@ export interface SaveFromProgram { key: string; title: string }
  * Their own link alone, to nobody but them: `on` is false for an agent, a key,
  * and anybody else's archive. A list taken down still names its session, and
  * so does a line rewritten in their own words: it is where it came from.
+ *
+ * A MOMENT SAVED WITH NO WORDS HAS NOTHING ELSE TO SAY (2026-12-31): it stood in their
+ * list as an empty note. It is the session whose note it was pressed in, taken off
+ * the schedule or not, and the time it was pressed. Asked only of a save with no words.
  */
 export function savedFromProgram(profileId: string, on: boolean) {
   if (!on) return sql<SaveFromProgram | null>`NULL`;
-  return sql<SaveFromProgram | null>`(SELECT json_build_object('key', coalesce(talk.id, list.id), 'title', coalesce(talk.title, list.title))
+  return sql<SaveFromProgram | null>`coalesce((SELECT json_build_object('key', coalesce(talk.id, list.id), 'title', coalesce(talk.title, list.title))
     FROM broadcast_item_saves added
     JOIN broadcast_items line ON line.id = added.item_id
     JOIN broadcast_lists list ON list.id = line.list_id
     JOIN group_members seat ON seat.group_id = list.group_id AND seat.profile_id = added.profile_id
     LEFT JOIN group_moments talk ON talk.id = list.group_moment_id AND talk.group_id = list.group_id AND talk.removed_at IS NULL
     WHERE added.profile_id = ${profileId}::uuid AND added.inspiration_id = ${inspirations.id}
-    ORDER BY added.saved_at LIMIT 1)`;
+    ORDER BY added.saved_at LIMIT 1),
+    CASE WHEN coalesce(${inspirations.text}, '') = '' THEN (SELECT json_build_object('key', talk.id, 'title', talk.title, 'at', to_char(origin.marked_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) ${talkOfMoment(profileId)}) END)`;
 }
 
 export async function dismissBroadcastItem(

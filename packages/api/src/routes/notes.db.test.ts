@@ -18,12 +18,14 @@
  * Korean and English.
  */
 import { Hono, type MiddlewareHandler } from 'hono';
-import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
 import type { AuthEnv } from '../lib/middleware.js';
 import type { AuthenticatedSession } from '../lib/session.js';
+import { createInspirationsRoutes } from './inspirations.js';
 import { createNoteRoutes } from './notes.js';
+import { onItsWords, placeNow } from '../lib/moment-notes.js';
 
 let t: TestDatabase;
 let seq = 0;
@@ -272,4 +274,202 @@ it('what one person\'s page sends is never written, read or saved as the person 
   expect((await call(other, 'GET', `/${body.note.id}/export${as}`)).status).toBe(409);
   expect(await heldText(other, momentId)).toBeUndefined();
   expect((await call(writer, 'GET', `/${body.note.id}/export${as}`)).status).toBe(200);
+});
+
+/* 2026-12-31: it stood in their own list as an empty note. */
+it('a moment with no words is named in their list: its talk and when it was pressed; a saved line is not', async () => {
+  vi.stubEnv('WAKA_COHORTS', '1');
+  const me = await seedPerson(), other = await seedPerson(), moment = await seedCohort([me, other]);
+  const note = await (await call(me, 'PUT', `/moment/${moment}`, { text: `${KEPT}\n` })).json() as { note: { id: string } };
+  const pressed = new Date(Date.now() - 120_000).toISOString();
+  const words = await (await call(me, 'POST', `/${note.note.id}/marks`, { lineStart: 0, lineEnd: 0 })).json() as { inspirationId: string };
+  const bare = await (await call(me, 'POST', `/${note.note.id}/marks`, { lineStart: 1, lineEnd: 1, markedAt: pressed })).json() as { inspirationId: string };
+  const ask = (person: Person, path: string) => {
+    const auth: MiddlewareHandler<AuthEnv> = async (c, next) => { c.set('session', person.session); await next(); };
+    const app = new Hono<AuthEnv>(); app.route('/api/inspirations', createInspirationsRoutes({ getDatabase: () => t.db as never, authMiddleware: auth }));
+    return app.request(`/api/inspirations${path}`);
+  };
+  const list = async (person: Person, path = '') => {
+    return new Map(((await (await ask(person, path)).json()) as { inspirations: Array<{ id: string; fromProgram?: unknown }> }).inspirations.map((row) => [row.id, row.fromProgram]));
+  };
+  const mine = await list(me);
+  expect(mine.get(bare.inspirationId)).toEqual({ key: moment, title: '첫 talk: Founders', at: pressed });
+  expect(mine.has(words.inspirationId)).toBe(true); expect(mine.get(words.inspirationId)).toBeUndefined();
+  expect((await list(other)).size).toBe(0);
+  /* Opened, it says the same; looked for by the talk it was pressed in, it is found, and only by whose it is. */
+  const opened = async (id: string) => ((await (await ask(me, `/${id}`)).json()) as { inspiration: { fromProgram?: unknown } }).inspiration.fromProgram;
+  expect(await opened(bare.inspirationId)).toEqual({ key: moment, title: '첫 talk: Founders', at: pressed }); expect(await opened(words.inspirationId)).toBeUndefined();
+  for (const q of ['Founders', '첫 talk', 'founders 첫']) expect([...(await list(me, `?q=${encodeURIComponent(q)}`)).keys()], q).toEqual([bare.inspirationId]);
+  expect((await list(other, '?q=Founders')).size).toBe(0);
+  /* Off the schedule it is still where it was pressed; out of the program, nothing of it is named. */
+  await t.sql`UPDATE group_moments SET removed_at = now() WHERE id = ${moment}`;
+  expect((await list(me)).get(bare.inspirationId)).toMatchObject({ key: moment });
+  await t.sql`DELETE FROM group_members WHERE profile_id = ${me.profileId}`;
+  expect((await list(me)).get(bare.inspirationId)).toBeUndefined(); expect((await list(me, '?q=Founders')).size).toBe(0);
+  vi.unstubAllEnvs();
+});
+
+/* 2026-12-31: a mark kept its line's number while the note was written again: what stood there now was called saved. */
+it('a saved line is its words: it moves with them, and words written since on its line are not saved', async () => {
+  const me = await seedPerson(), moment = await seedCohort([me]);
+  let id = '';
+  const write = async (text: string) => { const { note } = await (await call(me, 'PUT', `/moment/${moment}`, { text })).json() as { note: { id: string; text: string; marks: Array<{ lineStart: number; lineEnd: number }> } }; id = note.id;
+    return note.marks.map((mark) => note.text.split('\n').slice(mark.lineStart, mark.lineEnd + 1).join('|')); };
+  const mark = async (line: number, more = {}) => ((await (await call(me, 'POST', `/${id}/marks`, { lineStart: line, lineEnd: line, clientMarkId: crypto.randomUUID(), ...more })).json()) as { inspirationId: string; inCohort: boolean });
+  await write(''); await mark(0);
+  expect(await write('첫차 first train\n'), 'written after the moment was saved').toEqual(['']);
+  const saved = await mark(0);
+  expect(await write('제목 heading\n첫차 first train\n둘째\n'), 'a line above it').toEqual(['', '첫차 first train']);
+  expect(await write('둘째\n첫차 first train\n'), 'carried under another').toEqual(['', '첫차 first train']);
+  expect(await write('둘째\n첫차 first train, 늘\n'), 'more written into it').toEqual(['', '']);
+  /* Put back, or pressed on another device that had not heard: the save there is. */
+  await write('둘째\n첫차 first train\n');
+  expect((await mark(1)).inspirationId).toBe(saved.inspirationId);
+  expect(await mark(1, { inCohort: true })).toMatchObject({ inspirationId: saved.inspirationId, inCohort: true });
+  expect((await mark(0)).inspirationId).not.toBe(saved.inspirationId);
+  const [n] = await t.sql`SELECT count(*)::int AS n FROM inspirations WHERE profile_id = ${me.profileId}`; expect(n!.n).toBe(3);
+});
+it('of several lines saved at once, the ones not touched stay saved', () => {
+  const at = (now: string, lineStart = 0, lineEnd = 2) => { const next = placeNow('하나\n둘\n셋\n넷', now, { lineStart, lineEnd }); return now.split('\n').slice(next.lineStart, next.lineEnd + 1); };
+  expect(at('위\n하나\n둘\n셋\n넷')).toEqual(['하나', '둘', '셋']);
+  expect(at('하나\n둘\n셋!\n넷')).toEqual(['하나', '둘']);
+  expect(at('하나!\n둘\n셋\n넷')).toEqual(['둘', '셋']);
+  expect(at('')).toEqual([]);
+});
+
+/* ── The number a mark has can be another line's: old notes, Trash, a page that had not heard (2026-12-31). ── */
+interface Marked { note: { id: string; text: string; marks: Array<{ inspirationId: string; lineStart: number; lineEnd: number }> } }
+async function talk(me: Person) {
+  const moment = await seedCohort([me]); let id = '';
+  const said = ({ note }: Marked) => { id = note.id; return note.marks.map((mark) => note.text.split('\n').slice(mark.lineStart, mark.lineEnd + 1).join('|')); };
+  return {
+    moment, write: async (text: string) => said(await (await call(me, 'PUT', `/moment/${moment}`, { text })).json() as Marked),
+    read: async () => said(await (await call(me, 'GET', `/moment/${moment}`)).json() as Marked),
+    mark: async (line: number, more = {}, to = line) => await (await call(me, 'POST', `/${id}/marks`, { lineStart: line, lineEnd: to, clientMarkId: crypto.randomUUID(), ...more })).json() as { inspirationId: string; inCohort: boolean; text: string },
+    /** As the note was written before a mark went with its words. */
+    before: (text: string) => t.sql`UPDATE notes SET text = ${text} WHERE id = ${id}`,
+    stored: async () => (await t.sql`SELECT line_start FROM inspiration_note_origins WHERE note_id = ${id} ORDER BY marked_at, inspiration_id`).map((row) => row.line_start as number),
+    kept: async () => (await t.sql`SELECT text FROM inspirations WHERE profile_id = ${me.profileId} ORDER BY created_at`).map((row) => row.text as string),
+  };
+}
+const mine = (me: Person, method: string, path: string, body?: unknown) => {
+  const auth: MiddlewareHandler<AuthEnv> = async (c, next) => { c.set('session', me.session); await next(); };
+  return new Hono<AuthEnv>().route('/api/inspirations', createInspirationsRoutes({ getDatabase: () => t.db as never, authMiddleware: auth }))
+    .request(`/api/inspirations${path}`, { method, headers: { 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) });
+};
+
+it('an old note is put right as it is read: nothing is written then, no words are touched, and a stale press makes no double', async () => {
+  const me = await seedPerson(), at = await talk(me);
+  await at.write('첫차 first train\n\n'); const line = await at.mark(0); await at.mark(1);
+  await at.before('제목 heading\n첫차 first train\n새 줄 new');
+  expect(await at.read(), 'the heading was shown as saved').toEqual(['첫차 first train', '']);
+  expect(await at.stored()).toEqual([0, 1]);
+  expect((await at.mark(1)).inspirationId).toBe(line.inspirationId);
+  expect((await at.mark(0)).inspirationId).not.toBe(line.inspirationId);
+  expect(await at.write('제목 heading\n첫차 first train\n새 줄 new\n')).toEqual(['첫차 first train', '', '제목 heading']);
+  expect((await at.stored()).every((n, i) => (i === 1 ? n > 50_000 : n < 3))).toBe(true);
+  expect(await at.kept()).toEqual(['첫차 first train', '', '제목 heading']);
+});
+it('cut and put back in another place, or written back as it was: saved as before, with no press', async () => {
+  const me = await seedPerson(), at = await talk(me);
+  await at.write('하나\n둘\n셋'); await at.mark(1); await at.mark(0, {}, 2);
+  expect(await at.write('하나\n셋')).toEqual(['', '하나']);
+  expect(await at.write('셋\n하나\n둘')).toEqual(['둘', '하나']);
+  expect(await at.write('하나\n둘\n셋')).toEqual(['둘', '하나|둘|셋']);
+  expect(await at.write('하나\n둘 셋')).toEqual(['', '하나']);
+  expect((await at.kept())).toHaveLength(2);
+});
+it('a save changed by its writer: its line stays saved; its words written again somewhere else are saved anew', async () => {
+  const me = await seedPerson(), at = await talk(me);
+  await at.write('첫차 first train\n둘째'); const { inspirationId } = await at.mark(0);
+  expect((await mine(me, 'PATCH', `/${inspirationId}`, { text: '첫차는 늘 조용하다' })).status).toBe(200);
+  expect(await at.read()).toEqual(['첫차 first train']);
+  expect(await at.write('위\n첫차 first train\n둘째')).toEqual(['첫차 first train']);
+  expect(await at.write('위\n둘째')).toEqual(['']); expect(await at.write('위\n둘째\n첫차 first train')).toEqual(['']);
+  const again = await at.mark(2); expect(again.inspirationId).not.toBe(inspirationId);
+  expect(await at.kept()).toEqual(['첫차는 늘 조용하다', '첫차 first train']);
+});
+it('a save thrown away: the line is nobody\'s and is saved anew; back from Trash it finds its words, never the line that has its number now', async () => {
+  const me = await seedPerson(), at = await talk(me);
+  await at.write('첫차 first train\n둘째'); const { inspirationId } = await at.mark(0);
+  expect((await mine(me, 'DELETE', `/${inspirationId}`)).status).toBeLessThan(300);
+  expect(await at.read()).toEqual([]);
+  await at.write('제목 heading\n첫차 first train\n둘째');
+  expect((await mine(me, 'POST', `/deleted/${inspirationId}/restore`)).status).toBeLessThan(300);
+  expect(await at.read()).toEqual(['첫차 first train']);
+  expect((await at.mark(1)).inspirationId).toBe(inspirationId);
+  expect((await mine(me, 'DELETE', `/${inspirationId}`)).status).toBeLessThan(300);
+  expect((await at.mark(1)).inspirationId).not.toBe(inspirationId);
+});
+it('back from Trash where a blank line has its old number: it finds its words, and a press on them makes no second save', async () => {
+  const me = await seedPerson(), at = await talk(me);
+  await at.write('첫차 first train\n둘째'); const { inspirationId } = await at.mark(0);
+  expect((await mine(me, 'DELETE', `/${inspirationId}`)).status).toBeLessThan(300);
+  await at.write('\n첫차 first train\n둘째');
+  expect((await mine(me, 'POST', `/deleted/${inspirationId}/restore`)).status).toBeLessThan(300);
+  expect(await at.read()).toEqual(['첫차 first train']);
+  expect((await at.mark(1)).inspirationId).toBe(inspirationId);
+  expect(await at.kept()).toEqual(['첫차 first train']);
+  /* A moment with no words still comes back to the blank line it was saved on. */
+  await at.write('첫차 first train\n둘째\n'); const alone = await at.mark(2);
+  expect((await mine(me, 'DELETE', `/${alone.inspirationId}`)).status).toBeLessThan(300);
+  expect((await mine(me, 'POST', `/deleted/${alone.inspirationId}/restore`)).status).toBeLessThan(300);
+  expect((await at.stored()).sort()).toEqual([0, 2]);
+  /* What was said or photographed in the talk was on no line, and is on none after. */
+  await t.sql`UPDATE inspiration_note_origins SET line_start = -1, line_end = -1 WHERE inspiration_id = ${inspirationId}`;
+  expect((await mine(me, 'DELETE', `/${inspirationId}`)).status).toBeLessThan(300);
+  expect((await mine(me, 'POST', `/deleted/${inspirationId}/restore`)).status).toBeLessThan(300);
+  expect((await t.sql`SELECT line_start FROM inspiration_note_origins WHERE inspiration_id = ${inspirationId}`)).toEqual([{ line_start: -1 }]);
+});
+it('pressed again it stays in the program where they had put it, once, and is said to be there', async () => {
+  const me = await seedPerson(), at = await talk(me);
+  await at.write('첫차 first train'); const first = await at.mark(0, { inCohort: true });
+  expect(await at.mark(0)).toEqual(first);
+  expect((await t.sql`SELECT group_moment_id FROM group_inspirations WHERE inspiration_id = ${first.inspirationId}`)).toEqual([{ group_moment_id: at.moment }]);
+  expect((await at.kept())).toHaveLength(1);
+});
+it('two devices at once: whoever is told no writes nothing, and no mark moves for it', async () => {
+  const me = await seedPerson(), at = await talk(me);
+  await at.write('첫차 first train'); await at.mark(0);
+  const [a, b] = await Promise.all(['위 one', '위 two'].map((top) => call(me, 'PUT', `/moment/${at.moment}`, { text: `${top}\n첫차 first train`, was: '첫차 first train' })));
+  expect([a!.status, b!.status].sort()).toEqual([200, 409]);
+  expect(await at.read()).toEqual(['첫차 first train']); expect(await at.stored()).toEqual([1]);
+});
+it('whatever is done to a page, no line is called saved that is in no save, and none that is loses its light', () => {
+  let seed = 7; const any = (n: number) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
+  const word = () => ['가', '나', '다', '라', '', '가 나', '- 가', '가'][any(8)]!;
+  const LONG = 50_000;
+  for (let page = 0; page < 1500; page += 1) {
+    let lines = Array.from({ length: 1 + any(6) }, word), marks: Array<{ words: string; untouched: boolean; lineStart: number; lineEnd: number }> = [];
+    for (let step = 0; step < 12; step += 1) {
+      const was = lines.join('\n'), at = any(lines.length);
+      lines = [...lines];
+      switch (any(8)) {
+        case 0: lines.splice(at, 0, word()); break;
+        case 1: if (lines.length > 1) lines.splice(at, 1); break;
+        case 2: lines[at] = word(); break;
+        case 3: { const [cut] = lines.splice(at, 1); lines.splice(any(lines.length + 1), 0, cut!); break; }
+        case 4: if (at + 1 < lines.length) lines.splice(at, 2, `${lines[at]!} ${lines[at + 1]!}`); break;
+        case 5: lines.splice(at, 1, ...lines[at]!.split(' ')); break;
+        case 6: lines = Array.from({ length: 1 + any(6) }, word); break;
+        default: { const to = Math.min(lines.length - 1, at + (any(3) ? 0 : any(3))), words = lines.slice(at, to + 1).join('\n').trim();
+          if (!marks.some((mark) => mark.lineStart <= to && at <= mark.lineEnd)) marks.push({ words, untouched: true, lineStart: at, lineEnd: to }); }
+      }
+      const now = lines.join('\n');
+      marks = onItsWords(now, marks.map((mark) => ({ ...mark, ...placeNow(was, now, mark) })));
+      const lit = new Set(marks.flatMap((mark) => (mark.lineStart > LONG ? [] : Array.from({ length: mark.lineEnd - mark.lineStart + 1 }, (_, n) => mark.lineStart + n))));
+      for (const mark of marks) {
+        const there = lines.slice(mark.lineStart, mark.lineEnd + 1), own = mark.words.split('\n').map((line) => line.trim());
+        for (const line of there) if (line.trim()) expect(own, `${was} → ${now}`).toContain(line.trim());
+        if (mark.words && mark.lineStart > LONG && !mark.words.includes('\n')) lines.forEach((line, n) => { if (line.trim() === mark.words) expect(lit.has(n), `${was} → ${now}: ${mark.words}`).toBe(true); });
+      }
+      expect(onItsWords(now, marks)).toEqual(marks);
+    }
+  }
+});
+
+it('the longest page with a hundred saves that stand nowhere is read and moved in a moment', () => {
+  const page = Array.from({ length: 25_000 }, () => 'a').join('\n'), off = Array.from({ length: 100 }, (_, n) => ({ words: `gone ${n}`, untouched: true, lineStart: n, lineEnd: n }));
+  const began = performance.now(); onItsWords(`x\n${page}`, off.map((mark) => ({ ...mark, ...placeNow(page, `x\n${page}`, mark) })));
+  expect(performance.now() - began).toBeLessThan(2_000);
 });

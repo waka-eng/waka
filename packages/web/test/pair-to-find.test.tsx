@@ -323,14 +323,17 @@ it('a line, what was thought before it, then two beside each other: each "<" is 
     { id: id(41), why: 'Both keep one lamp on.', asks: null, save: { id: id(41), words: 'Another evening', photoId: null, savedAt: '2026-12-01T09:00:00Z' } }] } as never);
   world = await mountWorld(FACTS); await settle();
   const seen: string[] = [];
-  const where = () => { const at = page(); if (at) seen.push(String(at.querySelectorAll('.waka-line-ask').length)); return !at ? 'home' : at.dataset.wayOut === 'past' ? 'past' : at.querySelector('.waka-line-said')!.textContent; };
+  /* The two ways of past thoughts are one control, back and on (2026-12-31), not rows that ask. */
+  const where = () => { const at = page(); if (at) seen.push(String(at.querySelectorAll('.waka-line-ask:not(.waka-past-ways > *)').length)); return !at ? 'home' : at.dataset.wayOut === 'past' ? 'past' : at.querySelector('.waka-line-said')!.textContent; };
   const go = async (query: string) => { await act(async () => { page()!.querySelector<HTMLElement>(query)!.click(); }); await settle(); await act(async () => { await vi.advanceTimersByTimeAsync(480); }); return where(); };
   const aside = () => page()!.querySelector('.waka-line-aside')?.textContent;
   await openPage(); expect(where()).toBe('What WAKA says first.');
   expect(await go('.waka-line-aside')).toBe('past');
+  await go('.waka-past-ways > :first-child');
   expect(await go('[data-thought="old"]')).toBe('What was thought before.');
   expect(aside(), 'a door back into the page they came from').toBeUndefined();
   expect(await go('.waka-back')).toBe('past');
+  await go('.waka-past-ways > :last-child');
   expect(await go('[data-thought="entry"]')).toBe('What WAKA says first.');
   expect(aside()).toBeUndefined();
   expect(await go('.waka-back')).toBe('past');

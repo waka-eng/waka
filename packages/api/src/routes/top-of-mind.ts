@@ -353,7 +353,7 @@ async function loadEntries(
      nothing to ask. Two reads for the whole reading. */
   const common = felts ? await sharedLines(db, profileId, [...visible.filter((row) => !theirs.has(row.body)), ...earliers.map((row) => ({ ...row, id: `also:${row.id}` }))], (id) => groundSaves.get(id) ?? []) : new Map<string, string>();
   const inCommon = (id: string | undefined) => felts ? { inCommon: (id && common.get(id)) || null } : {};
-  const openingFor = (row: { id: string; body: string }) => { const found = openings.find((opening) => opening.subjectHash === openingSubjectHash("top_of_mind_entry", row.id, row.body)); return found ? { id: found.id, asks: found.asks } : null; };
+  const openingFor = (row: { id: string; body: string }) => { const found = openings.find((opening) => opening.subjectHash === openingSubjectHash("top_of_mind_entry", row.id, row.body)); return found?.asks.length ? { id: found.id, asks: found.asks } : null; };
 
   /* And the chat on what stands in their place, or it would be brought as new every day. Never on
      words they put there themselves: no chat begins from what they crossed out. */
@@ -716,7 +716,7 @@ export function createTopOfMindRoutes(
     const session = c.get("session"), past = await pastThoughts(db, scope.profileId, query.data.before);
     /* How they felt is theirs alone. */
     const theirOwn = session.profile.type === "human" && !session.keyScoped && !session.guest && scope.profileId === session.profile.id;
-    return c.json(theirOwn ? past : { ...past, thoughts: past.thoughts.map(({ reaction: _, reactionTo: __, inCommon: ___, ...thought }) => thought) }, 200);
+    return c.json(theirOwn ? past : { ...past, thoughts: past.thoughts.map(({ reaction: _, reactionTo: __, inCommon: ___, mayShare: ____, ...thought }) => thought) }, 200);
   });
 
   routes.get("/versions", async (c) => {

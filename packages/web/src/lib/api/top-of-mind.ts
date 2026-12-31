@@ -228,6 +228,8 @@ export interface ApiPastThought {
   follows: boolean;
   /** Their own words over a line they put right. */
   theirs?: true;
+  /** It may be on a picture made to be shown: nothing under it is painful, or not read yet. */
+  mayShare?: true;
   /** What they felt at it, as it stands now. */
   reaction?: LineReactionKind;
   /** What the line did when they felt it (`line-answers`). */
@@ -239,7 +241,11 @@ export interface ApiPastThought {
 }
 
 /** How their thoughts changed, newest first, a page at a time; empty when there is only one. */
-export async function fetchPastThoughts(options: ProfileScoped & { before?: string } = {}): Promise<{ thoughts: ApiPastThought[]; next: string | null }> {
+/** Which day a thought came. */
+export type PastDay = Pick<ApiPastThought, 'id' | 'at'>;
+
+export async function fetchPastThoughts(options: ProfileScoped & { before?: string } = {}): Promise<{ thoughts: ApiPastThought[]; next: string | null;
+  /** With the first page, the day of every one of them; a server from before 2026-12-31 has none. */ days?: PastDay[] }> {
   const query = new URLSearchParams();
   if (options.profile) query.set("profile", options.profile);
   if (options.before) query.set("before", options.before);

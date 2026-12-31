@@ -15,7 +15,9 @@
  *
  * A LONGER ANSWER IS FOLLOWED a line at a time, until its first line is at the top. There it
  * stops: going on would take away what is being read. It never follows somebody who has
- * scrolled or is touching the page.
+ * scrolled or is touching the page. WITH LESS MOTION ASKED FOR it does not run after the words:
+ * once the last one is out the page is at their end, in one step. It stayed where it was before, and
+ * what to ask next ended behind the bar (MEASURED at 390x664, 2026-12-31).
  */
 import { settle } from './motion';
 
@@ -90,7 +92,7 @@ export class TheirWordsStay {
     this.lay(); return true;
   }
   /** `edge`: the foot of what has been said so far, from the top of the thread; 'end' once all of it has; null when it is over. */
-  follow(edge: (() => number | 'end' | null) | null): void { this.edge = edge; if (edge && this.at !== null && !still()) this.run(); }
+  follow(edge: (() => number | 'end' | null) | null): void { this.edge = edge; if (edge && this.at !== null) this.run(); }
   /** They moved the page: it stays where they put it, and follows nothing. */
   moved(): void {
     if (this.at === null || !this.theirs || Math.abs(this.node.scrollTop - this.put) < 1.5) return;
@@ -135,10 +137,10 @@ export class TheirWordsStay {
       } else if (this.edge) {
         const foot = this.edge(), page = this.page;
         if (foot === null || !page) this.edge = null;
-        else {
+        else if (foot === 'end' || !still()) {
           const where = foot === 'end' ? this.below() : foot + page.getBoundingClientRect().top - this.node.getBoundingClientRect().top - (this.node.clientHeight - FOOT);
           const more = foot === 'end' ? this.whole(Math.min(where, this.free())) : Math.min(where, this.free());
-          if (more > 0.5) { this.at -= Math.min(more, Math.max(0.5, more * (1 - Math.exp(-(now - this.last) / 140)))); this.to = this.at; this.lay(); }
+          if (more > 0.5) { this.at -= still() ? more : Math.min(more, Math.max(0.5, more * (1 - Math.exp(-(now - this.last) / 140)))); this.to = this.at; this.lay(); }
         }
       }
       this.last = now;

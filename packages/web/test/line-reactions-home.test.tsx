@@ -258,7 +258,7 @@ describe('that day and the next', () => {
     let answer = (_: boolean): void => undefined; API.still.mockImplementation(() => new Promise(done => { answer = done; }));
     world = await mountWorld(FACTS, { still: null }); await settle(3); expect(line()).toBeUndefined(); expect(asks()).toHaveLength(0); expect(says()).not.toBe(HERE);
     await settle(12); expect(five()).toHaveLength(3);
-    await act(async () => { answer(true); }); await settle(2); expect(line(), 'taken from under them').toBe(LINE); expect(way(), 'help waited').toEqual([WAY]); expect(five()).toHaveLength(0);
+    await act(async () => { answer(true); }); await settle(2); expect(line(), 'a thought stood beside the way to somebody').toBe(HERE); expect(way(), 'help waited').toEqual([WAY]); expect(five()).toHaveLength(0);
     await newChat(); expect(STATE.opener).toMatchObject({ empty: true }); await back(); expect(line()).toBe(HERE);
   });
   it('a no is remembered on the device, and nobody waits again; a yes is not', async () => {

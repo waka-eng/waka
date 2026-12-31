@@ -90,12 +90,14 @@ import { ListeningView } from "./ListeningView";
 import { inspectInspirationPhoto } from "../lib/inspiration-photo";
 import { inspectAttachmentFile } from "../lib/api/file-accept";
 import { onlyLinks } from "../lib/inspiration-input";
-import { besideAddress, inspirationPreview, shownPreview } from "../lib/inspiration-preview";
+import { besideAddress, calledOnList, inspirationPreview, momentCalled } from "../lib/inspiration-preview";
 import { readNoteEdit, writeNoteEdit, clearNoteEdit, bothEdits, editMayStillGo, editNeedsLook, editedNoteGone, saveEditAsNew, sendNoteEditLater } from "../lib/note-edit-drafts";
 import type { ProfileStorageScope } from "../lib/profile-storage";
 import { anotherAccountHere } from "../lib/whose-session";
 import { finishInspirationDelete, readAfterInspirationDeletes, trackInspirationDelete } from '../lib/pending-inspiration-deletes';
 import { textLang } from "../lib/text-lang";
+import { helpIn, orHeard, type Help } from "../lib/help-heard";
+import { HelpHere, useHelpOver } from "./HelpHere";
 import { wordsCanStand } from "../lib/note-words";
 import { useListFilters, useListScroll, useNothingFound, type ListViewState } from '../lib/list-view-state';
 import { forgetFilmPick, useFilmIsThere } from '../lib/season-film';
@@ -161,7 +163,7 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
   returned?: boolean;
   /** What can be done with what WAKA says of an opened inspiration: the chat its next question begins. Only on the person's own. */
   onWaka?: { /** To the page of who answers day and night. `now`: something was just done. */ somebody?: (now: boolean) => void; /** Absent with no connection: nothing that would do nothing is drawn. */ ask?: (of: { id: string; text: string; sentence: string; asks: readonly string[] }) => void;
-    /** "Not quite" about what WAKA says of it (`SaveBecame`): asked on home, as for every other line. */ notQuite: (of: { id: string; line: string }) => void };
+    /** "Not quite" about what WAKA says of it (`SaveBecame`): asked on home, as for every other line. */ notQuite?: (of: { id: string; line: string }) => void };
   canReview?:boolean; onRelevanceChanged?:()=>void;
   /** The server has confirmed a change to the live archive. */
   /** The saves changed on the server; `erased` is the one a delete just took. */
@@ -764,10 +766,15 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
     setStored((held) => (held && held.id === id && held.text === was ? { ...held, text: words } : held));
     if (words.trim() !== was.trim()) setRewritten(was => ({ visit: at, times: was.times + 1 }));
   }, [clearEdit]);
+  /* CHANGED, AND LEFT BY "<" (2026-12-31): the page that would have had the way to somebody is gone, so it stands on the list. */
+  /* With no network the page of this inspiration could not be read again: who answers lies over it. */
+  const [helpOver, helpPage] = useHelpOver(locale);
+  const [leftHelp, setLeftHelp] = useState<Help | null>(null);
   const leaveNote = useCallback(async () => {
     const note = open;
     const words = draft.trim();
     if (!note) return;
+    if (stored?.id === note.id && stored.text !== null && words !== stored.text.trim()) { const heard = helpIn(words); if (heard) setLeftHelp(was => orHeard(was, heard)); }
     /* Pressed while it is still being sent: it is on its way, and if it does
        not arrive it goes by itself. A dead network held the page for a minute. */
     if (saving) { if (sendNoteEditLater(scope, note.id, editRevision.current)) setOpen(null); return; }
@@ -1285,7 +1292,9 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once: their words arriving later leave it as it stands
   }, [spaceIs, pictured, across, openIs]);
   const page = useRef<HTMLTextAreaElement>(null);
-  const pageWords = !open ? "" : resting ? besideAddress(draft) : loaded ? draft : shownPreview(locale, open.preview, open.attachments);
+  const pageWords = !open ? "" : resting ? besideAddress(draft) : loaded ? draft : calledOnList(locale, open, true);
+  /* A moment of a talk has no words of its own: its page says which moment it is (2026-12-31; it said only what it lacked). */
+  const moment = loaded ? momentCalled(locale, open?.fromProgram) : null;
   useFieldGrows(page, pageWords, `${open?.id} ${loaded} ${stored?.failed} ${dictation.active}`);
   const keepState: KeepReadiness = {
     /* `hasWords` MEANS "THERE IS SOMETHING TO KEEP", and on a note that is
@@ -1747,6 +1756,7 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
   );
   return (
     <>
+      {helpPage}
       {open ? (
         /* ═══ AN OPEN NOTE IS A PAGE, NOT A COLUMN IN THE ARCHIVE ═════════
            Founder: "it should go to the same exact UI as when I'm creating a
@@ -1870,7 +1880,7 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
                      ... we should just show loading"). A failed read still
                      falls back to the preview below. */
                   : !loaded && !stored?.failed ? <p className="waka-note-loading" role="status"><span className="chat-thinking-dots" aria-hidden="true"><i /><i /><i /></span><span className="sr-only">{say("worldInspirationsLoad")}</span></p>
-                  : wordless ? null : <textarea ref={page}
+                  : wordless ? null : <>{moment ? <p className="waka-note-moment" lang={textLang(moment)}>{moment}</p> : null}<textarea ref={page}
                   className="jar-panel-text waka-note-page" dir="auto" lang={textLang(pageWords)}
                   /* UNTIL THE FULL TEXT ARRIVES the list's preview stands in,
                      read-only, so the page does not open blank — and nothing
@@ -1884,13 +1894,13 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
                      and this line says words or a photo will do. */
                   /* AND A PICTURE'S EMPTY LINE IS THE NOTEPAD'S (2026-12-29): it was
                      there and could be written on, and nothing showed it. */
-                  placeholder={!loaded ? undefined : open.attachments.length === 0 ? say("worldNoteNeedsSomething") : openPictures.length ? say("worldComposeLeadPlaceholder") : undefined}
+                  placeholder={!loaded ? undefined : open.attachments.length === 0 && !moment ? say("worldNoteNeedsSomething") : moment || openPictures.length ? say("worldComposeLeadPlaceholder") : undefined}
                   aria-busy={!loaded && !stored?.failed}
                   /* what it holds, not the act of saving another (2026-12-29) */
                   aria-label={say("worldWordsOfThisInspiration")}
                   /* Never written from the resting words: they are not the whole text. */
                   onChange={(event) => { if (resting) setWriting(open.id); else editOpenNote(event.target.value); }}
-                />}
+                /></>}
 
                 {cardFirst ? null : linkCards}
 
@@ -1899,7 +1909,7 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
                     only while no unsaved word could be left behind. Its reads
                     begin with the press; it stands once the words do. What it said of
                     the old words goes when the new ones are saved, and is asked again. */}
-                {!stored?.failed ? <SaveBecame key={`became-${open.id}-${rewritten.times}`} saved={rewritten.visit === opened.current} onSomebody={onWaka?.somebody} onSaid={setWakaSays} onRead={spaceRead} stands={loaded} theirs={stored?.text ?? open.preview} id={open.id} profileId={profileId ?? null} locale={locale}
+                {!stored?.failed ? <SaveBecame key={`became-${open.id}-${rewritten.times}`} saved={rewritten.visit === opened.current} waits={saveWaits ? draft : undefined} onSomebody={saveWaits ? helpOver : onWaka?.somebody} onSaid={setWakaSays} onRead={spaceRead} stands={loaded} theirs={stored?.text ?? open.preview} id={open.id} profileId={profileId ?? null} locale={locale}
                   onAsk={onWaka?.ask ? (sentence, asks) => onWaka.ask?.({ id: open.id, text: (stored?.text ?? "").trim(), sentence, asks }) : undefined}
                   onOpen={saving || draft.trim() !== (stored?.text ?? "").trim() ? undefined : toConnected} /> : null}
                 </div>
@@ -1975,8 +1985,8 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
             /* Only a note with words has a card to make — its own words, read
                in full, never the list's cut of them. */
             shareLabel={loaded && draft.trim() ? say("worldShareInspirationTitle") : undefined}
-            notQuiteLabel={onWaka && wakaSays && !saving && draft.trim() === (stored?.text ?? "").trim() ? say("worldReadingNotQuite") : undefined}
-            onNotQuite={() => { if (wakaSays) onWaka?.notQuite({ id: open.id, line: wakaSays }); }}
+            notQuiteLabel={onWaka?.notQuite && wakaSays && !saving && draft.trim() === (stored?.text ?? "").trim() ? say("worldReadingNotQuite") : undefined}
+            onNotQuite={() => { if (wakaSays) onWaka?.notQuite?.({ id: open.id, line: wakaSays }); }}
             onShare={() => setShareOf(inspirationShareTarget(locale, { text: draft.trim(), capturedMs: open.capturedMs, attachments: open.attachments }))}
             /* The original of each picture it holds, untrimmed. */
             downloadLabel={openPictures.length === 1 ? say("worldPictureDownload") : undefined}
@@ -2069,6 +2079,7 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
               </div>
               {listGone ? <p className="waka-over-status" data-list-gone role="status">{say("listUnavailable")}</p> : null}
               {noteGone ? <p className="waka-over-status" role="alert">{say(noteGone === "kept" ? "worldNoteGoneKept" : "worldNoteGone")}</p> : null}
+              {leftHelp ? <HelpHere help={leftHelp} locale={locale} /> : null}
               {eraseFailed ? <p className="waka-over-status" role="alert">{say("worldDeleteFailed")}</p> : null}
 
               {seat ? (

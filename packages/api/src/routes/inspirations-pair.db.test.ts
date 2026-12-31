@@ -271,6 +271,14 @@ describe('home is still that day and the next (`lib/still-days.ts`)', () => {
     const both = await person(); await t.sql`INSERT INTO inspirations(profile_id,text,created_at) VALUES (${both.profileId},'나 진짜 죽고 싶어',now() - interval '2 hours'),(${both.profileId},'할머니가 지난밤에 돌아가셨다',now())`; expect(await still(both), 'danger goes first, and is told alone').toEqual({ still: true });
     const key = await person({ keyScoped: true }); expect((await key.app.request('/api/inspirations/still')).status).toBe(403);
   });
+  it('says which save of theirs is still being read, on the same answer, to them alone and with no word of what it is', async () => {
+    const who: Record<string, unknown> = {}, p = await person(who); await p.game(); await t.sql`UPDATE inspirations SET created_at = created_at - interval '1 hour' WHERE profile_id=${p.profileId}`;
+    const [row] = await t.sql`INSERT INTO inspirations(profile_id,text) VALUES (${p.profileId},'신발이 아직 문 앞에 있다') RETURNING id`, said = await still(p) as Record<string, unknown>;
+    expect(said).toEqual({ still: false, later: true, unread: { id: row!.id, for: expect.any(Number) } });
+    await t.sql`UPDATE inspirations SET tender=false WHERE id=${row!.id}`; expect(await still(p)).toEqual({ still: false });
+    await t.sql`UPDATE inspirations SET tender=NULL, text='나 진짜 죽고 싶어' WHERE id=${row!.id}`; expect(await still(p)).toEqual({ still: true });
+    who.keyScoped = true; expect((await p.app.request('/api/inspirations/still')).status).toBe(403); delete who.keyScoped;
+  });
   it('and that one of theirs is heavy, with the way to somebody, is told to them alone: a key, their agent or its wall hears only that no line is coming', async () => {
     const who: Record<string, unknown> = {}, p = await person(who), agent = await p.profile('agent');
     const said = await p.save('나 진짜 죽고 싶어', 0), read = await p.save('할머니 방 시계가 멈춰 있었다', 0), wall = await p.save('나 진짜 죽고 싶어', 0, { profile: agent });
