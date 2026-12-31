@@ -22,7 +22,7 @@ import { apiMockFrom, dataMockFrom, diveIntoReview, mountWorld, VIEWER_ID, type 
 import { createFeedback, createInspiration, declineHarvest, keepHarvest, listClaims, listHarvest, updateInspiration, fetchPrinciples } from "../src/lib/api";
 import { fetchSaveReaction } from "../src/lib/api";
 import { fetchStill } from "../src/lib/api/still";
-import { forgetStill, mayBeStill } from "../src/lib/still-days";
+import { forgetStill, heardStill, mayBeStill } from "../src/lib/still-days";
 import { SLIP_LEAVE_MS as LEAVE_MS } from "../src/components/ClaimSlip";
 
 const FACTS = { inspirations: [{ id: "kept-1", text: "An original capture", daysAgo: 3 }], groups: [] };
@@ -387,3 +387,38 @@ it("two kept, and the second is in before the first: a press brings nothing earl
   await act(async () => lands()); await answered(); expect(bubble()).toMatch(/Saved|Ship the ugly|Small doors/);
   for (let turn = 0; turn < 4 && !pattern(); turn += 1) await press(); expect(pattern(), "it was lost").toBe(true);
 }, 60_000);
+
+/* Found in review (2026-12-31). */
+const correcting = async () => {
+  let ends!: (fails: boolean) => void; vi.mocked(createInspiration).mockImplementation(input => new Promise((done, not) => { ends = fails => fails ? not(new Error("offline")) : done(SAVED(input.text ?? "") as never); }));
+  const area = () => world.container.querySelector<HTMLTextAreaElement>(".jar-harvest-fix textarea"), escape = () => act(async () => { document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+  await act(async () => button("Not this").click()); await leaves(); await act(async () => button("Cut wrong").click());
+  await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(area(), "Ship it ugly."); area()!.dispatchEvent(new Event("input", { bubbles: true })); });
+  await act(async () => button("Save").click()); await act(async () => { await vi.waitFor(() => expect(ends).toBeTruthy()); }); await escape(); await world.step(30);
+  return { area, escape, ends: async (fails: boolean) => { await act(async () => ends(fails)); await world.step(6); } };
+};
+const inBubble = () => world.container.querySelector(".jar-char-bubble")?.textContent ?? "";
+it("corrected words that were not kept: once they close that page, nothing says that they are being sent", async () => {
+  await withBasket([CANDIDATE], [CLAIM]); const kept = await correcting(), sending = inBubble(); expect(sending).not.toBe("");
+  await kept.ends(true); expect(kept.area()?.value).toBe("Ship it ugly."); await kept.escape(); await world.step(6); await answered(); expect(inBubble()).not.toBe(sending);
+}, 60_000);
+it("corrected words that were not kept, with danger said meanwhile: their page does not come over the way to somebody", async () => {
+  await withBasket([CANDIDATE], [CLAIM]); const kept = await correcting();
+  await act(async () => { heardStill(VIEWER_ID, true); }); await world.step(6); const here = inBubble();
+  await kept.ends(true); expect(kept.area(), "it came up by itself").toBeNull(); expect(inBubble()).toBe(here);
+  await act(async () => { heardStill(VIEWER_ID, false); }); await world.step(6); expect(kept.area()?.value, "their corrected words are lost").toBe("Ship it ugly.");
+}, 60_000);
+it("two kept, and the first is in only once they read what WAKA thinks of the second: that stays, and the first is a dot", async () => {
+  await withBasket([CANDIDATE, SECOND], [CLAIM], true); let lands!: () => void; vi.mocked(createInspiration).mockImplementation(async input => { if (input.text === CANDIDATE.text) await new Promise<void>(done => { lands = done; }); return { ...SAVED(input.text ?? ""), id: `made-${input.text!.length}` } as never; });
+  const THINKS = "Small doors are the ones you go back through.";
+  vi.mocked(fetchSaveReaction).mockImplementation(async id => (id === `made-${SECOND.text.length}` ? { phase: "ready", outcome: null, link: null, ask: null, thought: THINKS } : { phase: "pending", candidates: [] }) as never);
+  try {
+    await act(async () => button("Save").click()); await leaves(); await world.step(6); await act(async () => button("Save").click()); await leaves(); await answered(); await answered();
+    expect(inBubble()).toContain(THINKS); await act(async () => lands()); await world.step(6); expect(inBubble(), "Saved came over it").toContain(THINKS);
+    expect(world.container.textContent).not.toContain(CLAIM.statement);
+  } finally { vi.mocked(fetchSaveReaction).mockImplementation(async () => ({ phase: "none" }) as never); }
+}, 60_000);
+it("danger said while they are asked why not: the way to somebody stands alone", async () => {
+  await withBasket([CANDIDATE], [CLAIM]); await act(async () => button("Not this").click()); await leaves(); const why = () => world.container.querySelector(".jar-harvest-row-label"); expect(why()).not.toBeNull();
+  await act(async () => { heardStill(VIEWER_ID, true); }); await world.step(6); expect(why()).toBeNull(); expect(inBubble()).toBe("I’m here.");
+});
