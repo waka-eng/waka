@@ -6513,3 +6513,12 @@ on the page. **The class: the same act offered twice under two names.** A line o
 with its saves beside it. "조금 달라요" stays only where there is nothing of theirs to edit yet: a guess, a thought after a
 save, and a line of an earlier reading or a pattern said in a question's place. **Held by** `home-line-alone`,
 `home-line-held`, `reading-not-quite`. **Look next** at a principle's question, whose "조금 달라요" opens the sentence itself.
+
+### One control, one place: a thought keeps its name, and a thumb its room (walked, 2026-12-31)
+
+Four small ones, each a rule that held everywhere but one place. **A name goes with its sentence**: "내 얘기 같아요?" had
+none on its own page, and a line behind the first lost its name while what fits better was written. **A press is 44 on the
+smallest phone too**: the picture and the microphone had 36 at 320, in English up to 389, and the notepad's 저장 42.
+**What is under a sheet is under it**: a menu of one row was lower than the round buttons behind it. **What was turned
+away for a moment says a moment**: joining a program says it as making an account does. **Held by** `a-thumb-at-320`,
+`principle-question-home`, `top-of-mind-first`, `press-turned-away`. **Look next** at thoughts with no › on their name.

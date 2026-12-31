@@ -1035,7 +1035,7 @@
   "cohortJoinNotNow": "나중에",
   "cohortJoinContinue": "WAKA로 가기",
   "cohortJoinNoticeChanged": "안내가 바뀌었어요. 다시 읽어 주세요.",
-  "cohortJoinFailed": "참여하지 못했어요. 다시 시도해 주세요.",
+  "cohortJoinFailed": "아직 참여하지 못했어요. 잠시 뒤 다시 눌러 주세요.",
   "inAppWhy": "브라우저에서 열면 Google 계정으로 바로 들어올 수 있어요.",
   "inAppStay": "여기서는 이메일로 계정을 만들어요.",
   "inAppOpen": "브라우저에서 열기",

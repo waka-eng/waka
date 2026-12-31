@@ -216,9 +216,10 @@ it('two that it thinks about again keep their own two places', async () => {
   const S = SAYS['en-US'], two = (one: object, other: object) => [entry('ask', S.ask, 0, { states: { entryId: 'one', text: S.states, groundSaves: [ground('bench', 'A bench.')], ...one } }), entry('ask-2', 'Who would you ask to sing first?', 1, { states: { entryId: 'other', text: S.other, groundSaves: [ground('kitchen', 'Cooked for three.')], ...other } })];
   await open('en-US', two({}, { reaction: { kind: 'moved', at: new Date(Date.now()).toISOString(), days: [] } }));
   const correct = async (dot: number, closer: string) => {
-    await press(dot); await act(async () => wayOn(world!.container)!.click()); await settle();
+    await press(dot); const name = world!.container.querySelector('.jar-char-bubble-of')!.textContent; expect(name).toBeTruthy(); await act(async () => wayOn(world!.container)!.click()); await settle();
     await act(async () => page()!.querySelector<HTMLButtonElement>('.waka-line-more > button')!.click()); await settle(2);
     await act(async () => [...page()!.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(one => one.textContent === 'Not quite')!.click()); await settle();
+    expect(world!.container.querySelector('.jar-char-bubble-of')?.textContent, 'the line lost its name while it was corrected').toBe(name);
     const field = world!.container.querySelector<HTMLInputElement>('.waka-home-bar-answer-field')!;
     await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, closer); field.dispatchEvent(new Event('input', { bubbles: true })); });
     await act(async () => world!.container.querySelector<HTMLFormElement>('.waka-home-bar-answer')!.requestSubmit()); await settle();

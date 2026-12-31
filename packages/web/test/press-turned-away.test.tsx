@@ -119,7 +119,7 @@ it.each(['ko-KR', 'en-US'] as const)('a yes to an invitation: it did not go thro
   const yes = () => host.querySelector<HTMLButtonElement>('[data-act=join]')!, sent = () => asked.filter((one) => one.startsWith('POST /api/groups/join')).length;
   refuse['POST /api/groups/join'] = [FULL];
   await press(yes());
-  expect(alert()).toBe(t(locale, 'cohortJoinFailed')); expect(field('name').value).toBe('지원 Jiwon'); expect(yes().disabled).toBe(false);
+  expect(alert()).toBe(t(locale, 'cohortJoinFailed')); expect(alert(), 'it does not say, as an account does, that a moment is enough').toMatch(/잠시 뒤 다시 눌러 주세요|Press again in a moment/); expect(field('name').value).toBe('지원 Jiwon'); expect(yes().disabled).toBe(false);
   await act(async () => { await new Promise((r) => setTimeout(r, 2_700)); }); expect(sent(), 'it pressed by itself').toBe(1);
   await press(yes()); expect(sent()).toBe(2); expect(host.querySelector('[data-act=join]')).toBeNull();
 }, 15_000);

@@ -6547,10 +6547,11 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
   .waka-home-bar { --bar-word-pad: var(--sp-8); }
   .waka-home-bar .waka-home-bar-glyph { width: var(--sp-44); }
 }
-/* MEASURED at 360 and 375, English: 4px at each end of the word. */
+/* MEASURED at 360 and 375, English, 2026-12-31: the picture and the microphone had 36 for a thumb. They have 44, and the
+   pill's own ends and gaps give it: it is the 141 it was. */
 @media (max-width: 389px) {
-  .waka-home-bar:lang(en) .waka-home-bar-glyph { width: var(--sp-36); }
-  .waka-home-bar:lang(en) .waka-home-bar-field.waka-home-bar-field { padding-inline: var(--sp-12) var(--sp-4); }
+  .waka-home-bar:lang(en) .waka-home-bar-pill { padding-inline: var(--sp-2); gap: 0; }
+  .waka-home-bar:lang(en) .waka-home-bar-field.waka-home-bar-field { padding-inline: var(--sp-12) 0; }
 }
 /* MEASURED from 480 up: room for the size a button's word has everywhere, and for air at its ends. */
 @media (min-width: 480px) { .waka-home-bar.waka-home-bar { --bar-word: min(var(--t-body), 20px); --bar-word-pad: var(--sp-10); } }
@@ -6579,17 +6580,17 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
    MEASURED again 2026-12-29, Korean: "저장하기" is 55px and was given 40. The
    two circles give up 8 each here, and the words' pads 4. */
 @media (max-width: 359px) {
-  .waka-home-bar .waka-home-bar-row { gap: var(--sp-6); }
-  .waka-home-bar .waka-home-bar-pill { padding-inline: var(--sp-4); }
-  .waka-home-bar .waka-home-bar-field { padding-inline: var(--sp-12) 0; }
-  .waka-home-bar .waka-home-bar-glyph { width: var(--sp-36); }
+  .waka-home-bar .waka-home-bar-row { gap: var(--sp-4); }
+  .waka-home-bar .waka-home-bar-pill { padding-inline: 0; gap: 0; }
+  .waka-home-bar .waka-home-bar-field { padding-inline: var(--sp-14) 0; }
   .waka-home-bar .waka-home-bar-row > .waka-home-bar-round { width: var(--sp-56); height: var(--sp-56); }
-  /* and MEASURED at 320, Korean, 2026-12-30: "내 영감" lay on the round's ends as well: 4 more at each, from the glyphs. */
-  .waka-home-bar { --bar-word-round: var(--sp-56); --bar-word-pad: var(--sp-6); }
+  /* and MEASURED at 320, Korean, 2026-12-30: "내 영감" lay on the round's ends as well: 4 more at each.
+     2026-12-31: a picture and a microphone of 44, not 36. The words are a size smaller, 57px of 60, and the pill's ends give the rest. */
+  .waka-home-bar { --bar-word: min(var(--t-body), 4.9vw); --bar-word-round: var(--sp-56); --bar-word-pad: var(--sp-6); }
   /* MEASURED at 320, English: 69px for a word of 67. It is a size smaller, and has 6 at each end. */
   .waka-home-bar:lang(en) { --bar-word: min(var(--t-meta), 5.2vw); }
-  .waka-home-bar:lang(en) .waka-home-bar-pill { padding-inline: 0; gap: 0; }
-  .waka-home-bar:lang(en) .waka-home-bar-field.waka-home-bar-field { padding-inline: var(--sp-8) 0; }
+  .waka-home-bar:lang(en) .waka-home-bar-pill { padding-inline: 0; }
+  .waka-home-bar:lang(en) .waka-home-bar-field.waka-home-bar-field { padding-inline: var(--sp-10) 0; }
 }
 /* MEASURED 2026-12-29 at 300, 260 and 195 (390 zoomed to 130, 150 and 200
    percent; no phone is this narrow): "저…". The glyphs come in to 36, which is
@@ -7429,6 +7430,8 @@ body .jar-seek.jar-inspiration-composer, body .jar-seek.jar-inspiration-composer
     border-radius: 0;
   }
   .jar-note-actions > .jar-draft-menu > .waka-add-row + .waka-add-row { border-top: 1px solid var(--line); }
+  /* One row alone was lower than the round buttons behind it, which stood out over its top (MEASURED at 390 and 320, 2026-12-31). */
+  .jar-note-actions > .jar-draft-menu > .waka-add-row:only-child { min-height: calc(var(--sp-28) + var(--bar-height)); }
 }
 @media (pointer: coarse) and (prefers-reduced-motion: reduce) { .jar-note-actions > .waka-add-menu.jar-draft-menu { animation: none; } }
 /* A short window with a mouse has no sheet: under the bubble, Share was off the
@@ -9583,7 +9586,7 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 /* MEASURED at 375, Korean, the paper empty: five presses are 362 of 353. */
 @media (max-width: 389px) {
   .waka-note-bar.waka-note-bar.waka-note-bar .waka-note-bar-row .waka-dock-word.waka-dock-word.waka-dock-word { padding-inline: max(var(--sp-4), 32px - 2 * var(--bar-word)); }
-  .jar-seek.jar-inspiration-composer .waka-note-bar .waka-compose-save.waka-compose-save.waka-dock-tool { padding: 0 var(--sp-8); }
+  .jar-seek.jar-inspiration-composer .waka-note-bar .waka-compose-save.waka-compose-save.waka-dock-tool { min-width: var(--sp-44); padding: 0 var(--sp-8); }
 }
 /* Sending it stands before the ⋯, from the end of the line back; with none, in its place. */
 .chat-list-bar .waka-note-bar-row > .waka-line-marks.waka-line-marks.waka-line-marks { display: flex; gap: var(--sp-8); position: absolute; right: 0; top: 0; margin: 0; }

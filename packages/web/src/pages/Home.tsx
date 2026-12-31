@@ -10017,6 +10017,15 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /* THE SAME SENTENCE HAS THE SAME NAME AND THE SAME WAY ON (2026-12-30): said of one save right after it was made, and
      then as a guess, it was "저장한 걸 보고 든 생각" with 더 들어보기 one day and "아직은 짐작" with neither the next. */
   const guessLabel = (guess: ApiHunch): MessageKey => guess.old ? 'worldTopOfMind' : !guess.said ? 'worldHunchEarlyGuess' : guess.inspirationIds.length > 1 ? 'kindTwo' : 'kindFromSave';
+  /** And while what fits better is written: the name it was read under. */
+  const nameWhileAsked = (of: NonNullable<typeof notQuite>): string => {
+    if (openedLine.current?.id === of.entryId && openedLine.current.of) return openedLine.current.of;
+    if (of.asked) return monthsAsked ? monthsLine(monthsAsked).of! : say('worldTopOfMind');
+    if (of.save) return say(of.about?.startsWith('save:') ? 'kindFromSave' : 'kindTwo');
+    if (of.guess) return say(hunch ? guessLabel(hunch) : 'worldHunchEarlyGuess');
+    const row = [lead, ...linesBehind, openedEntry.current].find(row => row?.id === of.entryId || row?.body === of.old);
+    return say(!row || row.id === lead?.id ? lead?.from === 'principle' ? 'kindPrinciple' : 'worldTopOfMind' : row.old ? 'kindAlso' : KIND_OF[lineKind(row.body)]);
+  };
   const guessMore = (guess: ApiHunch): BubbleRow | undefined => guess.said && !guess.old && guess.inspirationIds.length === 1 && guess.asks?.length && !offline
     ? { at: 'talk', disabled: talking, ...(hunchChat ? goOn(hunchChat) : { chat: true, label: say('worldLineMore'), run: () => chatOnGuess(guess, null) }) } : undefined;
   const guessLine = (guess: ApiHunch): LineContent => ({ id: guess.id, of: say(guessLabel(guess)), line: guess.body, old: guess.old, saves: inOrder(hunchGrounds),
@@ -10027,8 +10036,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
      and this is only what it stands on, so it asks nothing and has no acts. A
      save with no words is its picture or what a link calls itself, and is left
      out when neither is known; one whose words are the sentence adds nothing. */
-  const askedLine = (pr: ApiPrinciple): LineContent => ({ id: pr.id, line: pr.statement, saves: inOrder(principleSaves(pr, principleSaveCard)) });
-  const claimLine = (claim: ApiClaim): LineContent => ({ id: claim.id, line: claim.statement, saves: inOrder((claim.from ?? []).flatMap(row => {
+  const askedLine = (pr: ApiPrinciple): LineContent => ({ id: pr.id, of: say('worldPrincipleAsk'), line: pr.statement, saves: inOrder(principleSaves(pr, principleSaveCard)) });
+  const claimLine = (claim: ApiClaim): LineContent => ({ id: claim.id, of: say('worldPrincipleAsk'), line: claim.statement, saves: inOrder((claim.from ?? []).flatMap(row => {
     const known = principleSaveCard(row.id), words = linkCalls(row.preview.trim(), known?.attachments) || known?.words || '', at = inspirations?.find(item => item.id === row.id)?.capturedMs;
     return (words || known?.photoId) && words !== claim.statement.trim() ? [{ id: row.id, words, photoId: known?.photoId ?? null, savedAt: at ? new Date(at).toISOString() : null }] : [];
   })) });
@@ -12478,7 +12487,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                            and the new reading takes its place when it lands. */
                         notQuite.phase === 'asking'
                           ? <>
-                            {lead && [lead.body, lead.old].includes(notQuite.old) ? <span className="jar-char-bubble-of">{say(lead.from === 'principle' ? 'kindPrinciple' : 'worldTopOfMind')}</span> : null}
+                            <span className="jar-char-bubble-of">{nameWhileAsked(notQuite)}</span>
                             <span className="jar-char-bubble-reading">{notQuite.old}</span>
                           </>
                           : notQuite.phase === 'heard' ? <ReadingBubbleText key="heard" text={notQuite.closer!} old={notQuite.old} locale={locale} />
@@ -12560,7 +12569,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                           /* ═══ A HUNCH (insight goal, phase 3) ═══ See
                              `pollHunch`: asked, then answered in place. */
                           hunchStep?.phase === 'asking'
-                            ? <><span className="jar-char-bubble-of">{say('worldHunchEarlyGuess')}</span><span className="jar-char-bubble-reading">{hunchStep.old}</span></>
+                            ? <><span className="jar-char-bubble-of">{say(hunch ? guessLabel(hunch) : 'worldHunchEarlyGuess')}</span><span className="jar-char-bubble-reading">{hunchStep.old}</span></>
                             : hunchStep?.phase === 'thinking' ? <>
                               <span className="waka-reading-old">{hunchStep.old}</span>
                               <span className="jar-char-bubble-reading"><BreathWords text={say('worldReadingRethinking')} /></span>

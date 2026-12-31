@@ -1035,7 +1035,7 @@
   "cohortJoinNotNow": "Not now",
   "cohortJoinContinue": "Go to WAKA",
   "cohortJoinNoticeChanged": "The notice changed. Please read it again.",
-  "cohortJoinFailed": "That didn't go through. Try again.",
+  "cohortJoinFailed": "You haven’t joined yet. Press again in a moment.",
   "inAppWhy": "Open it in your browser and you can come in with your Google account.",
   "inAppStay": "Here you make your account with email.",
   "inAppOpen": "Open in your browser",
