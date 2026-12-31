@@ -1587,7 +1587,7 @@ export type ClaimedBackgroundJob = BackgroundJob & {
 
 /** WHAT IS WRITTEN AHEAD GIVES WAY (2026-12-30, 150 people in one hour). The few
     places are everybody's. A thought was said in five seconds and its job kept
-    the place for ten more, answering questions nobody had pressed: 150 first
+    the place for ten more, answering questions nobody had asked: 150 first
     saves in ten minutes filled every place, and 4 of the 150 had been read into
     signals. While somebody else's work is due and has no place, nothing is
     written ahead: the press asks the writer, as it does for any question that
