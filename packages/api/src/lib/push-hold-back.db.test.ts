@@ -100,7 +100,7 @@ it("nothing goes to fewer than five people, and no number under five is given", 
 });
 
 it("one program beside another does not give away the few it adds", async () => {
-  const asleep = await people(6, { night: 6 * 60 }), one = await program(asleep), few = await program(await people(2)), noon = await seoul(16);
+  const asleep = await people(6, { night: 6 * 60 }), one = await program([...asleep, ...await people(5)]), few = await program(await people(2)), noon = await seoul(16);
   expect((await preview([one], noon)).notSentNow).toBe(6);
   expect((await preview([one, few], noon)).notSentNow, "the difference would be two people").toBeNull();
 });
