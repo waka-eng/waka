@@ -24,7 +24,6 @@ import { flushWeekOutbox } from '../src/lib/week-outbox';
 
 const FACTS = vi.hoisted(() => ({ inspirations: [1, 2].map(daysAgo => ({ id: `kept-${daysAgo}`, text: `Something ${daysAgo}`, daysAgo })) }));
 const HAS = vi.hoisted(() => ({ entries: [] as unknown[], hunch: null as unknown, claims: [] as unknown[], principles: [] as unknown[], back: null as unknown, intro: null as unknown, shared: [] as unknown[], film: false, notices: false, night: null as unknown, pair: null as unknown,
-  spoken: 'A bench by the canal',
   goes: null as null | Promise<unknown>, says: (async () => ({ phase: 'none' })) as (id: string) => Promise<unknown>, still: (async () => false) as () => Promise<unknown>, saves: 0, landed: new Map<string, { id: string; text: string }>(), before: null as null | (() => Promise<void>), chat: null as null | ((made: unknown) => void), close: () => {} }));
 const made = vi.hoisted(() => (text: string, id: string, pictures: unknown[] = []) => ({ id, profileId: 'profile-viewer', text, kind: 'note', source: 'app', visibility: 'private', attachments: pictures.map((_, at) => ({ id: `${id}-${at}`, type: 'image', url: '', name: 'a.png' })), reflections: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }));
 vi.mock('../src/lib/data', async original => ({ ...await original<typeof import('../src/lib/data')>(), ...dataMockFrom(FACTS),
@@ -33,7 +32,6 @@ vi.mock('../src/lib/data', async original => ({ ...await original<typeof import(
 vi.mock('../src/lib/api', async original => { const real = await original<typeof import('../src/lib/api')>();
   return { ...real, ...apiMockFrom(FACTS), createInspiration: vi.fn(real.createInspiration), fetchInspirationSaveRequest: real.fetchInspirationSaveRequest, fetchSaveReaction: real.fetchSaveReaction,
     presignAttachment: async (input: { filename: string }) => ({ profileId: 'profile-viewer', uploadUrl: `https://bucket.test/${input.filename}`, key: `uploads/${input.filename}`, expiresAt: new Date(Date.now() + 60_000).toISOString(), headers: { 'Content-Type': 'image/png', 'Content-Length': '8' } }), uploadToPresignedUrl: async () => undefined,
-    transcribeSpokenAudio: async () => HAS.spoken,
     fetchHunch: async () => HAS.hunch, listClaims: async () => ({ claims: HAS.claims, more: false }), fetchPrinciples: async () => HAS.principles, fetchPairToFind: async () => HAS.pair, fetchIntroductions: async () => HAS.intro, fetchUnsaidReaction: async () => null, markReactionSaid: async () => undefined }; });
 vi.mock('../src/lib/inspiration-media-upload', () => ({ uploadInspirationMedia: async ({ media }: { media: Array<Record<string, unknown> & { id: string }> }) => media.map(item => ({ ...item, uploaded: { key: `k/${item.id}`, contentType: 'audio/webm', size: 3 } })) }));
 vi.mock('../src/lib/inspiration-photo', async original => ({ ...await original<typeof import('../src/lib/inspiration-photo')>(), inspectInspirationPhoto: async (file: File) => file }));
@@ -121,10 +119,10 @@ describe.each(Object.keys(EARLIER))('%s waits, and they save', waits => {
 /** Each way a save comes in: it stands with its words, or that it waits, and answered it lets go. */
 const DOORS: Record<string, (text: string) => Promise<void>> = {
   'written': save,
-  'spoken': async text => { HAS.spoken = text; vi.stubGlobal('MediaRecorder', class { static isTypeSupported = () => true; state = 'inactive'; mimeType = 'audio/webm'; ondataavailable?: (event: { data: Blob }) => void; onstop?: () => void; start() { this.state = 'recording'; } stop() { this.state = 'inactive'; this.ondataavailable?.({ data: new Blob(['three words said'], { type: 'audio/webm' }) }); this.onstop?.(); } });
+  'spoken': async () => { vi.stubGlobal('MediaRecorder', class { static isTypeSupported = () => true; state = 'inactive'; mimeType = 'audio/webm'; ondataavailable?: (event: { data: Blob }) => void; onstop?: () => void; start() { this.state = 'recording'; } stop() { this.state = 'inactive'; this.ondataavailable?.({ data: new Blob(['three words said'], { type: 'audio/webm' }) }); this.onstop?.(); } });
     Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: async () => ({ getTracks: () => [Object.assign(new EventTarget(), { stop: () => undefined })] }) } });
-    await pressHomeBar(world.container, 'New inspiration'); await settle(3); await act(async () => all('.waka-note-bar [data-listen-mic]')[0]!.click()); await settle(6); expect(all('.waka-listening'), 'it is not listening').toHaveLength(1);
-    looks(); await act(async () => all('.waka-listening-done')[0]!.click()); },
+    await pressHomeBar(world.container, 'New inspiration'); await settle(3); await act(async () => all('.waka-note-bar [aria-label="Your voice"]')[0]!.click()); await settle(6); expect(all('.waka-dock-tool--live'), 'it is not recording').toHaveLength(1);
+    looks(); await act(async () => all('.waka-compose-save')[0]!.click()); },
   'of one picture': async () => { const input = world.container.querySelector<HTMLInputElement>('input[data-import-door="photos"]')!; looks();
     await act(async () => { Object.defineProperty(input, 'files', { configurable: true, value: [new File([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])], 'a.png', { type: 'image/png' })] }); input.dispatchEvent(new Event('change', { bubbles: true })); }); },
   'shared in from another app': async text => { sessionStorage.setItem(SHARED_KEY, JSON.stringify([{ id: 's1', title: '', text, url: '', via: 'bookmarklet', at: Date.now() }])); world.unmount(); world = await mountWorld(FACTS); await settle(16);
