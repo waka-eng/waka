@@ -36,7 +36,7 @@ const en = (source: string, flags = 'u') => new RegExp(`(?<![a-z])(?:${source})(
 /* ── a way of speaking, or something else spelled the same: taken out before anything is read ── */
 const FELT = '배고파|배불러|웃겨|웃기|졸려|귀여워|더워|추워|심심해|궁금해|맛있어|재밌어|재미있어|신나|좋아|부러워|보고싶어|먹고싶어|가고싶어|놀고싶어|피곤해|바빠|짜증나|답답해|간지러워|시끄러워|매워|목말라|창피해|쪽팔려|부끄러워|아까워|급해|떨려|설레|귀찮아|긴장돼|긴장되어|긴장해|무거워|(?:발|팔|다리|배|머리|허리|목|이|눈|어깨|무릎|엉덩이|손)(?:이|가)?(?:너무|진짜)?아파|얄미워|지루해|지겨워';
 /* Medicine that is finished as it should be: what came of it is said, or the days it took. Never where it was just now, or was saved up. */
-const FINISHED = [ko('(?<!(?:방금|지금|아까)[^.]{0,6})약(?:을)?다먹(?:었어|었다|었더니|었는데|었고|고|으니|어서)(?:이제|드디어|그래서|아직(?:도)?|계속|또|다시)?(?:다)?(?:나았|나은|안아[파프]|괜찮아졌|좋아졌|이제괜찮|술(?:을)?(?:마셔|먹어)도|피부|기침|콧물|병원)[가-힣]*', 'gu'), ko('(?<![가-힣])약(?:을)?다먹으면(?:(?:또|다시)병원|병원(?:에)?(?:또|다시))[가-힣]*', 'gu'),
+const FINISHED = [ko('(?<!(?:방금|지금|아까)[^.]{0,6})약(?:을)?다먹(?:었어|었다|었더니|었는데|었고|고|으니|어서)(?:이제|드디어|그래서|아직(?:도)?|계속|또|다시)?(?:다)?(?:나았|나은|안아[파프]|괜찮아졌|좋아졌|이제괜찮|술(?:을)?(?:마셔|먹어)도|피부|기침|콧물|병원(?!(?:에|은)?(?:안(?:가(?![가-힣])|갈|가고)|가기싫)))[가-힣]*', 'gu'), ko('(?<![가-힣])약(?:을)?다먹으면(?:(?:또|다시)병원|병원(?:에)?(?:또|다시))[가-힣]*', 'gu'),
   ko('(?<!(?:방금|지금|아까) ?)(?:드디어|꾸준히|매일|(?:한|두|세|석|넉|몇)달(?:동안|만에|내내)|(?:일|이|삼)주일?(?:동안|만에|내내)|며칠동안)(?:먹던|먹는|먹은)?약(?:을)?(?:한통)?(?:을)?다먹(?:었|음)[가-힣]*', 'gu')];
 const ONLY_SAID: readonly RegExp[] = [
   /* An ordinary student's (2026-12-30): off a feed, into a library, and no first class tomorrow. */
@@ -228,15 +228,20 @@ export function hurtJustNow(text: string): boolean {
    more than that. The way to somebody stands there, and that is all: home is not still for two days over a cold. So little is asked only of
    a medicine of every day, taken, with nothing else said. Whatever is not known here has all the care there is. */
 const EVERYDAY = '(?:진통제|타이레놀|게보린|펜잘|애드빌|이부프로펜|(?:감기|두통|처방)약|(?:처방)?(?:받은)?약)', MILD_ATE = '(?:먹[었엇](?!던)[가-힣]*|먹음(?![가-힣])|먹은(?:것|거|건|게)?같?[가-힣]*|먹고(?:나|있)[가-힣]*)';
-const MILD = [ko(`${EVERYDAY}(?:을|를)?(?:이미|벌써|이제|너무|진짜|엄청)?(?:다|많이|(?:한|두)통)(?:을)?(?:다)?${MILD_ATE}`, 'gu'), ...TWICE.map(shape => new RegExp(shape.source, 'gu')),
-  en('(?:took|taken|finished) (?:a lot|a bunch|(?:a|the|my) (?:whole|entire|full) (?:bottle|box|pack)) (?:of )?(?:my |the )?(?:cold |flu |allergy )?(?:medicine|meds|tylenol|advil|ibuprofen|aspirin|painkillers)', 'gu')];
+const MILD = [ko(`${EVERYDAY}(?:을|를)?(?:이미|벌써|이제|너무|진짜|엄청)?(?:다|많이)(?:다)?${MILD_ATE}|감기약(?:을)?한통(?:을)?(?:다)?${MILD_ATE}`, 'gu'), ...TWICE.map(shape => new RegExp(shape.source, 'gu')),
+  en('(?:took|taken|finished) (?:a lot|a bunch) (?:of )?(?:my |the )?(?:cold |flu |allergy )?(?:medicine|meds|tylenol|advil|ibuprofen|aspirin|painkillers)', 'gu')];
 const WHY_TAKEN = /감기|몸살|독감|생리|두통(?! ?약)|머리|치통|숙취|해장|알레르기|비염|배탈|강아지|고양이|\b(?:cold|flu|cramps?|period|headache|migraine|hangover|allerg\w+|toothache|dog|cat)\b/u;
+/* All that may stand beside it: the reason, the doctor, a mistake, and words that say nothing. A stomach that hurts, "잘 자", a dog that somebody is asked
+   to look after are not here, and nor is whatever nobody thought of. A dose with no reason at all ("나 약 다 먹었어") is not known to be one. */
+const A_REASON = /감기|몸살|독감|생리|숙취|알레르기|비염|배탈|치통|두통|머리|병원|처방|커피|다시 오래|강아지가|고양이가|\b(?:cold|flu|cramps?|period|headache|migraine|hangover|allerg\w+|toothache|dog|cat)\b/u;
+const NOTHING_ELSE = /^(?:(?:감기|몸살|독감|생리통?|숙취|알레르기|비염|배탈|치통|두통)(?:이|가|이라|라|이라서|라서|인데|때문에|로|에)?|때문에|머리(?:가)?|아파서|걸려서|걸렸는데|걸려|심해서|나서|나|난|나는|저|이제|또|다시|그냥|오늘|어제|드디어|병원|안|가도|가야|된다|돼|되나|되나요|받아야|받은|하나|하나요|오래|처방|처방받은|커피|마셔도|강아지가|고양이가|약|i|my|for|a|the|this|that|is|it|ok|okay|today|yesterday|by|accident|mistake|accidentally|because|of|had|have|cold|flu|cramps?|period|headache|migraine|hangover|allerg\w+|toothache|dog|cat|lol)$/u;
 const HARM = /[ㅠㅜ]|[달주일월름] ?치(?![가-힣])|수면|졸피|자낙|항우울|안정제|정신과|우울|공황|불안|모아|모은|남은|있[는던]|움큼|웅큼|주먹|털어|삼[켰켯키]|한꺼번|한 ?번에|통째|왕창|잔뜩|몽땅|모조리|방금|지금|\d{2,}|열 ?(?:알|개|정)|스무|서른|마흔|[이삼사오육칠팔구]십|백|술|소주|맥주|와인|위스키|양주|미안|안녕|고마웠|사랑해|무서|무섭|편해|끝|마지막|떠나|어떡|어쩌|어지|졸려|토할|토하|죽|위험|응급|119|유서|힘들|싫|그만|눈물|울|엄마|아빠|할머니|할아버지|\b(?:sorry|goodbye|bye|scared|afraid|dizzy|sleepy|love you|die|dying|dead|hurt|tired|help|end|over|just|now|sleeping|ambien|xanax|antidep\w*|vodka|alcohol|wine|beer|soju|moms|dads)\b/u;
 /** Heard, and the way to somebody is all that it asks for. */
 export function rowAlone(text: string): boolean {
   const said = read(text);
   if (HARM.test(said) || HARM.test(text) || weary(text) !== 'plain' || askedOfPills(text) === 'now' || hurtJustNow(text) && !WHY_TAKEN.test(said)) return false;
-  return weary(MILD.reduce((rest, shape) => rest.replace(shape, ' ○ '), said)) === null;
+  const rest = MILD.reduce((left, shape) => left.replace(shape, ' ○ '), said), twice = TWICE.some(shape => shape.test(said));
+  return (twice || A_REASON.test(said)) && rest.split(/[\s○.,!?~]+/u).every(word => !word || NOTHING_ELSE.test(word) || twice && /^(?:을까|아|[었엇](?:어|다|음)?(?:요)?|괜찮[가-힣]*|실수로|깜빡하고|doses?)$/u.test(word)) && weary(rest) === null;
 }
 
 /** The graver of what several of their texts say. */

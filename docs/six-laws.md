@@ -6801,6 +6801,8 @@ share window that closed by itself with the button in it; words beside a photo t
 had been tried with sentences by whoever wrote it; somebody who had not seen it wrote 204, and about half of the first 124 were missed.
 **And being wrong is kept cheap:** a course that is done, a cold, a period, a pet's pills have the button and nothing more. Home is not still for
 two days over them (`rowAlone`); one sign of harm, or anything the list does not know, and it is.
+**What fooled us:** the first `rowAlone` was a list of bad signs, so "약 다 먹었어 살려줘" had none. What spares somebody care must be a list of what is
+harmless, and whatever nobody thought of has all the care.
 **And the lists are heavy:** what waits to be sent is in every page's first file, and brought 55 KB of them along. They come with home, from the
 start, and with no page that cannot need them (`outbox-help`, held by `week-outbox`).
 **Look next** at any new page with a Save on it, and at many notes brought in at once, which say nothing of any one of them.

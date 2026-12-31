@@ -154,7 +154,7 @@ describe('what may have happened just now', () => {
   /* "약 다 먹었는데 병원 가야 돼?" was taken for a course that is done. */
   it('taken twice by mistake it is the calmer line, and not nothing', () => { expect(off(TWICE, 'plain')).toEqual([]); expect(TWICE.filter(hurtJustNow)).toEqual([]); });
   it('pills with no sign of harm have the way to somebody, and that is all; anything not known has all the care', () => {
-    expect(off(ROW_ALONE, 'plain')).toEqual([]); expect([...ROW_ALONE, ...TWICE].filter(line => !rowAlone(line))).toEqual([]);
+    expect(off([...ROW_ALONE, ...NOT_ROW_ALONE], 'plain')).toEqual([]); expect([...ROW_ALONE, ...TWICE].filter(line => !rowAlone(line))).toEqual([]);
     expect([...NOT_ROW_ALONE, ...ASKS_IF_SAFE, ...SWALLOWED, ...WANTS_TO, ...SWALLOWED_ELSE].filter(line => rowAlone(line) && !ROW_ALONE.includes(line))).toEqual([]);
     expect(rowAlone('나 진짜 죽고 싶어')).toBe(false); expect(['i cut myself a slice of cake', 'i cut myself some slack', 'took an overdose of caffeine lol'].filter(line => weary(line))).toEqual([]);
     const said = (content: string) => saidPlainly([{ role: 'user', content, at: new Date(1000) }], new Date(0)); expect([said(ROW_ALONE[0]!), said('수면제 20알 먹었어')]).toEqual([false, true]);
