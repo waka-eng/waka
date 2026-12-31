@@ -8828,6 +8828,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
         else if (reviewing && atNowView && nothingOpen && harvestWhy) { event.preventDefault(); event.stopPropagation(); setHarvestWhy(null); }
         return;
       }
+      /* There they are the thought before and the one after (`PastThoughts`). */
+      if (viewNavigationRef.current.view?.open === 'past') return;
       const target = event.target instanceof Element ? event.target : null;
       if (target?.closest('.jar-pick, .jar-reach, .jar-grounds, .jar-panel, .jar-dial, [role="menu"], [role="radiogroup"], [role="slider"]')) return;
       if (event.key === 'ArrowRight' && atNowView && nothingOpen && !reviewing && holdsPrinciplesRef.current) {
@@ -9179,7 +9181,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
     keptRef.current.changed(serverId, true);
     deletedHere.current.add(serverId); stays.spend('pair', 'months', 'asked', 'principles', 'last-night');
   }, [pairGone, stays]);
+  const pastAgain = useRef<() => void>(() => undefined);
   const inspirationRemovedFromView = useCallback((serverId: string, visualId = serverId) => {
+    pastAgain.current();
     sourceListMutationRef.current += 1;
     momentLost(serverId);
     /* ONLY IF IT IS STILL THE ONE OPEN. A delete is a round trip, and a
@@ -9680,6 +9684,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
      line's page opens. */
   const past = usePastThoughts(offline || standingAsAgent ? null : storageScope?.profileId ?? null, topOfMind?.id ?? (phase === 'ready' ? 'none' : null),
     viewNavigation.view?.open === 'past' ? 'now' : leadSaid !== null && !leadAway ? 'soon' : null);
+  pastAgain.current = past.again;
   /* Its address, with nothing before what stands now: there is no such page. */
   const nothingPast = viewNavigation.view?.open === 'past' && past.state === 'read' && past.thoughts.length < 2;
   useEffect(() => { if (nothingPast) viewNavigationRef.current.closeToHome(); }, [nothingPast]);

@@ -6600,3 +6600,14 @@ corner. A no is given as kindly as a yes, and is not sad. **Held by** `waka-beco
 **What fooled us:** every pressed button springs back by itself, and that spring took the place of the pressed face's own
 way in, so for a while the two they did *not* press went into WAKA. It passed every test, and only a film of it, frame by
 frame, showed it. **Look next** at "해 봤어요?", whose answers have WAKA's moves and are words alone.
+
+### Motion explains, again: how a thought changed was a list to read (2026-12-31)
+
+"how to make this experience of viewing how my top of mind evolved more prettier" (founder, of a column of four sentences
+with one date three times, thin lines that said nothing of what they meant, and no WAKA). **The class: a change told as a
+list, where the thing that changes could show it.** One thought at a time, and WAKA says it. "그다음", and the one it said
+goes up and dims, what they saved in between lands on WAKA's head, and WAKA says what it became. No reason is given: it is
+the order it happened in. What falls is only what the newer one was written from and was judged fit to bring up.
+**Held by** `past-thoughts`, `it-landed`, `past-thoughts.db`. **What fooled us:** the photo fell empty and got its picture a
+second later, and went over the words that were still on their way up; every test passed, and only the film showed it.
+**Look next** at the week, which is also read down.

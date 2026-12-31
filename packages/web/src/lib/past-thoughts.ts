@@ -16,8 +16,10 @@ export interface Past {
   /** There is more before these. */
   more: boolean;
   older: () => void;
-  /** How far up from its foot the page was left. */
-  left: { current: number };
+  /** Which one WAKA was saying when they left the page; null: the one that stands now. */
+  said: { current: string | null };
+  /** Something of theirs is gone: what is held may speak of it, and is read anew. */
+  again: () => void;
 }
 
 /** Home's line stands this long first: past its first paint, and before anyone has read it and pressed. */
@@ -28,7 +30,7 @@ const SOON_MS = 400;
 export function usePastThoughts(profile: string | null, readingId: string | null, when: 'now' | 'soon' | null): Past {
   const [held, setHeld] = useState<{ profile: string; reading: string; thoughts: ApiPastThought[]; next: string | null } | null>(null);
   const [asked, setAsked] = useState<'reading' | 'failed' | null>(null);
-  const left = useRef(0), asking = useRef<object | null>(null);
+  const said = useRef<string | null>(null), asking = useRef<object | null>(null);
   const mine = held && held.profile === profile ? held : null;
   /* The latest ask is the one that is heard: a reading or a person that changed under one asks anew. */
   const ask = useCallback((before: string | null) => {
@@ -37,7 +39,7 @@ export function usePastThoughts(profile: string | null, readingId: string | null
     void fetchPastThoughts({ profile, ...(before ? { before } : {}) }).then(({ thoughts, next }) => {
       if (asking.current !== turn) return;
       asking.current = null; setAsked(null);
-      if (!before) left.current = 0;
+      if (!before) said.current = null;
       setHeld(was => before && was?.profile === profile ? { ...was, thoughts: [...was.thoughts, ...thoughts], next } : { profile, reading: readingId, thoughts, next });
     }, () => { if (asking.current === turn) { asking.current = null; setAsked('failed'); } });
   }, [profile, readingId]);
@@ -49,5 +51,6 @@ export function usePastThoughts(profile: string | null, readingId: string | null
   }, [wants, when, ask]);
   const next = mine?.next ?? null;
   const older = useCallback(() => { if (!asking.current) ask(next); }, [next, ask]);
-  return { thoughts: mine?.thoughts ?? [], state: asked ?? (mine ? 'read' : 'none'), more: next !== null, older, left };
+  const again = useCallback(() => { asking.current = null; setAsked(null); setHeld(null); }, []);
+  return { thoughts: mine?.thoughts ?? [], state: asked ?? (mine ? 'read' : 'none'), more: next !== null, older, said, again };
 }
