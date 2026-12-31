@@ -66,7 +66,7 @@ export function useKeptLines(state: { visit?: HomeVisit; owner: string | null; p
     const owed = lines.filter(row => waits(row) && (!row.after || row.owed) && row.id !== line.id && row.owner === line.owner).map(row => ({ ...row, after: true as const, owed: true as const }));
     return [now, ...(last && !stands(now) ? [{ ...last, after: true as const, before: true as const }] : []), ...owed];
   }); }, [change, met]);
-  const join = useCallback((line: KeptSave) => { met.current.add(line.id); change(lines => [...lines.filter(row => row.id !== line.id && (stands(row) || waits(row))), fresh({ ...line, after: true })]); }, [change, met]);
+  const join = useCallback((line: KeptSave & Pick<KeptLine, 'owed'>) => { met.current.add(line.id); change(lines => [...lines.filter(row => row.id !== line.id && (stands(row) || waits(row))), fresh({ ...line, after: true })]); }, [change, met]);
   /** Said here already, or being looked for. */
   const knows = useCallback((id: string) => met.current.has(id), [met]);
   /** Whether a line is being read or awaited: nothing that comes by itself is said over it. */

@@ -6,6 +6,7 @@
  * it holds is which rows are read: no small number of the newest, no import, no agent's.
  */
 import { randomUUID } from "node:crypto";
+import { drizzle } from "drizzle-orm/postgres-js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { createTestDatabase, type TestDatabase } from "../../test/helpers/index.js";
@@ -243,5 +244,13 @@ describe("that the newest of theirs has not been read yet", () => {
   it("is not said of what an agent kept or what they brought in", async () => {
     const p = await person(); await save(p, PLAINLY, { hours: 0, source: "agent" }); expect(await of(p)).toBeNull();
     await t.sql`UPDATE inspirations SET arrived_via='import' WHERE id=${await save(p, PLAINLY, { hours: 0 })}`; expect(await of(p)).toBeNull();
+  });
+  /* Home asks for this at every opening. Joined by the save alone, every reaction of everybody was read for it: the table is kept by person first.
+     Held in the words of the query, since what the planner does with a few rows proves nothing. */
+  it("reads the reactions of their own saves alone", async () => {
+    const asked: string[] = [], db = drizzle(t.sql, { logger: { logQuery: query => { asked.push(query); } } }) as never, p = await person(); await save(p, PLAINLY, { hours: 0 });
+    await newestOfTheirs(db, p); await savedSomethingHard(db, p);
+    const joins = asked.flatMap(query => query.match(/join "save_reactions" on .*? where /g) ?? []); expect(joins).toHaveLength(2);
+    for (const join of joins) expect(join).toContain('"save_reactions"."profile_id" = "inspirations"."profile_id"');
   });
 });
