@@ -46,6 +46,7 @@ const WHOLE_MATERIAL: Record<string, string> = {
   'lib/felt-near.ts': 'the lines they gave a face to, on their own home',
   'lib/hunches.ts': 'a thought said to them',
   'lib/model-provider.ts': 'a type',
+  'lib/past-thoughts.ts': 'whether an earlier line of theirs may be on a picture they make, said to them alone',
   'lib/principle-generation.ts': 'their own principles',
   'lib/principle-input.ts': 'their own principles',
   'lib/principle-quality.ts': 'the check of their own principles',
