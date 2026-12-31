@@ -29,6 +29,8 @@ export function useHelpOver(locale: SupportedLocale): [open: (now: boolean) => v
     window.addEventListener('popstate', moved);
     return () => { overHere.open = false; window.removeEventListener('popstate', moved); };
   }, [there]);
+  const thereNow = useRef(there); thereNow.current = there;
+  useEffect(() => () => { if (thereNow.current && opened()) overHere.stays?.(thereNow.current.now); }, []);
   const back = () => { if (opened()) window.history.back(); else setThere(null); };
   return [now => { window.history.pushState({ ...window.history.state, [THERE]: true }, ''); setThere({ now }); },
     there ? createPortal(<SomebodyThere over now={there.now} locale={locale} onBack={back} />, document.body) as unknown as JSX.Element : null];

@@ -152,7 +152,7 @@ import type { Heap } from "../lib/give-to-waka";
 import { useJustStart, wordsAreComing } from "../lib/just-start";
 import { plainListText } from "../lib/pasted-list";
 import { profileStorageKey, readProfileText, writeProfileText, type ProfileStorageScope } from "../lib/profile-storage";
-import { dropOldTyped, keepTyped, lineKey, onlyTyped, readTyped, typedOfSave, typedTexts, useUnsentWords, wordsSeen, wordsWait } from "../lib/typed-answers";
+import { dropOldTyped, keepTyped, lineKey, onlyTyped, readTyped, typedOfSave, typedTexts, useUnsentWords, wordsDidNotGo, wordsSeen, wordsWait } from "../lib/typed-answers";
 import { lineBeingAnswered } from "../lib/line-being-answered";
 import { dropConversationDrafts, leftUnsent } from "../lib/conversation-drafts";
 import { useTopOfMindRefresh } from "../lib/use-top-of-mind-refresh";
@@ -2802,9 +2802,11 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     hearTyped(text);
     if (asked.guess) {
       setNotQuite({ ...asked, phase: 'heard', closer: text, unsent: undefined, typed: undefined });
+      /* On their way: not offered as unsent to somebody who has pressed on before the answer. */
+      wordsSeen(storageScope, asked.about!);
       void orStalled(answerHunch(asked.entryId, { answer: 'not_quite', correction: text }, { profile: storageScope?.profileId })).then(() => { keepTyped(storageScope, asked.about!, null);
         setHunch(was => guessPutRight(was, asked.old, text)); })
-        .catch(() => didNotGo(asked, text));
+        .catch(() => { wordsDidNotGo(storageScope, asked.about!, text); didNotGo(asked, text); });
       return;
     }
     if (asked.save) {
@@ -7996,6 +7998,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /** The line is over once they leave home for the page, which still puts the emergency number first. */
   const [justDone, setJustDone] = useState(false);
   const toSomebody = () => viewNavigation.write({ ...EMPTY_VIEW, open: 'there' });
+  useEffect(() => { overHere.stays = now => { setJustDone(now); viewNavigationRef.current.write({ ...EMPTY_VIEW, open: 'there' }, { replace: true }); }; return () => { overHere.stays = null; }; }, []);
   /** In what they typed; where home says already that it is here, or a save has the row, that is the one. A question they are writing in has it beside the field. */
   const typedWay = typedHelp !== null && !saysHere && !saveHelp && (!principleAsks || notGoneHelp !== null);
   const keptLink = keptMoment?.kind === 'link' ? keptMoment : null;
