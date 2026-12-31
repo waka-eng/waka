@@ -357,6 +357,7 @@ else void standUp(root, () => (
           <Route path="/admin/people" element={<RequireAuth requireAdmin><SurfaceBoundary surface="admin"><Suspense fallback={<LoadingHome />}><AdminHub view="people" /></Suspense></SurfaceBoundary></RequireAuth>} />
           <Route path="/admin/reports" element={<RequireAuth requireAdmin><SurfaceBoundary surface="admin"><Suspense fallback={<LoadingHome />}><AdminHub view="reports" /></Suspense></SurfaceBoundary></RequireAuth>} />
           <Route path="/admin/send" element={<RequireAuth requireAdmin><SurfaceBoundary surface="admin"><Suspense fallback={<LoadingHome />}><AdminHub view="send" /></Suspense></SurfaceBoundary></RequireAuth>} />
+          <Route path="/admin/push" element={<RequireAuth requireAdmin><SurfaceBoundary surface="admin"><Suspense fallback={<LoadingHome />}><AdminHub view="push" /></Suspense></SurfaceBoundary></RequireAuth>} />
           <Route path="/admin/programs" element={<RequireAuth requireAdmin><SurfaceBoundary surface="admin"><Suspense fallback={<LoadingHome />}><AdminHub view="programs" /></Suspense></SurfaceBoundary></RequireAuth>} />
           <Route path="/admin/c/:groupId" element={<RequireAuth requireAdmin><SurfaceBoundary surface="admin"><Suspense fallback={<LoadingHome />}><AdminHub view="program" /></Suspense></SurfaceBoundary></RequireAuth>} />
           <Route path="/admin/c/:groupId/people" element={<RequireAuth requireAdmin><SurfaceBoundary surface="admin"><Suspense fallback={<LoadingHome />}><AdminHub view="program-people" /></Suspense></SurfaceBoundary></RequireAuth>} />

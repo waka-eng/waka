@@ -17,6 +17,7 @@ import type { AuthenticatedSession } from '../lib/session.js';
 import { createAdminAnalyticsRoutes } from './admin-analytics.js';
 import { createAdminBackgroundJobsRoutes } from './admin-background-jobs.js';
 import { createAdminCohortRoutes } from './admin-cohorts.js';
+import { createAdminPushRoutes } from './admin-push.js';
 import { createPeopleReportRoutes } from './admin-people-reports.js';
 import { createAdminUsersRoutes } from './admin-users.js';
 
@@ -42,6 +43,7 @@ function admin(who: AuthenticatedSession): Hono<AuthEnv> {
   app.onError((error, c) => c.json({ error: error.message }, 500));
   app.route('/analytics', createAdminAnalyticsRoutes(deps));
   app.route('/cohorts', createAdminCohortRoutes(deps));
+  app.route('/push', createAdminPushRoutes(deps));
   app.route('/users', createAdminUsersRoutes(deps));
   app.route('/people-reports', createPeopleReportRoutes(deps));
   app.route('/background-jobs', createAdminBackgroundJobsRoutes(deps));

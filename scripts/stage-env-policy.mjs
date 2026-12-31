@@ -1,6 +1,6 @@
 /** Stage configuration inventory. Secrets are accepted only from that stage;
  * neither the report nor the approved-default map contains secret values. */
-export const STAGE_OPTION_KEYS=['WAKA_OPENROUTER_DATA_COLLECTION','WAKA_OPENROUTER_REQUIRE_ZDR','WAKA_OPERATIONS_ALERT_TOPIC_ARN','WAKA_ALERT_SNS_TOPIC_ARN','WAKA_TRUSTED_PROXY_HOPS','WAKA_APPLE_CLIENT_IDS','WAKA_COHORTS','WAKA_COHORT_ORGANIZERS','WAKA_TIRO'];
+export const STAGE_OPTION_KEYS=['WAKA_OPENROUTER_DATA_COLLECTION','WAKA_OPENROUTER_REQUIRE_ZDR','WAKA_OPERATIONS_ALERT_TOPIC_ARN','WAKA_ALERT_SNS_TOPIC_ARN','WAKA_TRUSTED_PROXY_HOPS','WAKA_APPLE_CLIENT_IDS','WAKA_COHORTS','WAKA_COHORT_ORGANIZERS','WAKA_TIRO','WAKA_APNS','WAKA_APNS_KEY_ID','WAKA_APNS_TEAM_ID','WAKA_APNS_BUNDLE_ID','WAKA_APNS_SANDBOX','WAKA_FCM'];
 export function stageDefaults(stage) {
   if(!['production','development'].includes(stage))throw Error('Choose production or development');
   const origin=stage==='production'?'https://waka.im':'https://dev.waka.im';
@@ -46,6 +46,14 @@ export function validateStageOptions(env) {
     const tiroKey=env.TIRO_API_KEY??'';
     if(!/^[\x21-\x7e]{1,128}\.[\x21-\x7e]{8,512}$/.test(tiroKey))throw Error('WAKA_TIRO is on, and TIRO_API_KEY is missing or malformed.');
   }
+  if(env.WAKA_APNS&&env.WAKA_APNS!=='on')throw Error('Invalid WAKA_APNS');
+  if(env.WAKA_APNS==='on'){
+    if(!/^[A-Z0-9]{10}$/.test((env.WAKA_APNS_KEY_ID??'').trim())||!/^[A-Z0-9]{10}$/.test((env.WAKA_APNS_TEAM_ID??'').trim()))throw Error('WAKA_APNS is on, and WAKA_APNS_KEY_ID or WAKA_APNS_TEAM_ID is missing or malformed.');
+    if(!(env.APNS_KEY_P8??'').trim())throw Error('WAKA_APNS is on, and APNS_KEY_P8 is missing.');
+  }
+  if(env.WAKA_APNS_SANDBOX&&!['0','1'].includes(env.WAKA_APNS_SANDBOX))throw Error('Invalid WAKA_APNS_SANDBOX');
+  if(env.WAKA_FCM&&env.WAKA_FCM!=='on')throw Error('Invalid WAKA_FCM');
+  if(env.WAKA_FCM==='on'&&!(env.FCM_SERVICE_ACCOUNT_JSON??'').trim())throw Error('WAKA_FCM is on, and FCM_SERVICE_ACCOUNT_JSON is missing.');
   // Topology remains deliberately unattested; do not synthesize a hop count.
   // WAKA_TRUSTED_PROXY_HOPS IS REFUSED ON EVERY DEPLOYED STAGE FOR NOW: the
   // API's Function URL is publicly reachable, so a caller going around
