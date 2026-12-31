@@ -191,8 +191,8 @@ export function SaveBecame({ id, profileId, locale, onOpen, stands = true, their
     return () => window.clearTimeout(timer);
   }, [says]);
   const beside = useMediaQuery(BESIDE);
-  /* Its place is there before WAKA's own is known: the page is laid out once. */
-  const word = beside && onWord ? <button key="word" type="button" className="waka-line-ask waka-became-word" style={read ? undefined : { visibility: 'hidden' }} onClick={onWord}>{t(locale, 'worldComposeLeadPlaceholder')}</button> : null;
+  /* There from the first, in the place it keeps: writing a word never waits for what WAKA has to say (2026-12-31). */
+  const word = beside && onWord ? <button key="word" type="button" className="waka-line-ask waka-became-word" onClick={onWord}>{t(locale, 'worldComposeLeadPlaceholder')}</button> : null;
   const section = useRef<HTMLElement>(null), near = useRef<HTMLDivElement>(null), [open, setOpen] = useState(() => stoodOpen.has(id));
   const listed = Boolean(stands && read && open);
   useLayoutEffect(() => {

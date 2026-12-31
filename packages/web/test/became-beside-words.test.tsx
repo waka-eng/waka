@@ -12,6 +12,8 @@
  * asked of an opened inspiration. The real `SavesOverlay` and `SaveBecame`
  * run, in `helpers/archive`.
  */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -146,14 +148,19 @@ describe('in a wide window', () => {
     expect(host.querySelector('.waka-note-said > .waka-note-day'), 'beside a picture the day is with what is said of it').toBeTruthy();
   });
 
-  it('beside a photo the place of the word is kept from the first, so nothing moves when WAKA speaks', async () => {
+  /* A word waited for WAKA's answer: on a slow line there was a photo and no way to write (2026-12-31). */
+  it('beside a photo a word can be written before WAKA has said anything, and what comes late takes nothing from it', async () => {
     let say: (row: unknown) => void = () => undefined;
     row.attachments = [{ id: 'p1', type: 'image', url: 'https://example.com/gate.jpg', label: 'gate' }] as never;
     reads.reaction.mockImplementation(() => new Promise(done => { say = done; })); reads.words.mockImplementation(() => new Promise(done => { arrive = () => done({ ...row, preview: 'Photo', text: '', reflections: [] }); }));
     wide(true); await again();
-    expect(word()?.style.visibility, 'it could be pressed before it is seen').toBe('hidden');
-    await act(async () => say({ phase: 'none' })); await settle();
-    expect(word()?.style.visibility).toBe('');
+    const stood = word(); expect(stood, 'no way to write until WAKA answered').toBeTruthy(); expect(stood!.style.visibility).toBe('');
+    await act(async () => say({ phase: 'none' })); await settle(); expect(word()).toBe(stood);
+    reads.reaction.mockImplementation(() => new Promise(done => { say = done; })); await again();
+    await act(async () => word()!.click()); await settle();
+    await act(async () => say({ phase: 'ready', outcome: 'link_with_why', thought: null, asks: [], ask: null, link: { save: { id: 'kiln', words: 'A kiln takes days to cool.', photoId: null, savedAt: '2026-09-03T19:30:00Z' }, why: THOUGHT } })); await settle();
+    expect(host.querySelector('.waka-became-two'), 'the older one never came').toBeTruthy(); expect(host.querySelector('.waka-note-page')).toBeTruthy();
+    expect(readFileSync(resolve(process.cwd(), 'src/styles/opened.css'), 'utf8'), 'over WAKA it sent WAKA down behind the bar').toMatch(/\[data-has\]:not\(\[data-has="two"\]\) \.waka-became-two \{ position: absolute; top: 100%;/);
   });
 
   it('a few words of theirs are the largest on the page, and what they type does not change their size', async () => {

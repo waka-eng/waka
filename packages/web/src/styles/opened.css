@@ -83,9 +83,9 @@
 .waka-became[data-comes] :is(.waka-became-two, .waka-became-waka) { animation: waka-soft-in 360ms var(--ease-settle) backwards; }
 .waka-became[data-comes] .waka-became-says > .waka-ground-bubble { animation-delay: var(--waka-first); }
 .waka-became[data-comes] .waka-became-says > .waka-ground-bubble > .jar-char-bubble-of { animation-delay: calc(var(--waka-first) + 180ms); }
-.waka-became[data-comes] .waka-became-says > :not(.jar-char-bubble-body, .waka-became-waka) { animation: chat-comes-after var(--dur-slow) var(--ease-settle) calc(var(--says) + var(--ends)) backwards; }
+.waka-became[data-comes] .waka-became-says > :not(.jar-char-bubble-body, .waka-became-waka, .waka-became-word) { animation: chat-comes-after var(--dur-slow) var(--ease-settle) calc(var(--says) + var(--ends)) backwards; }
 /* Late and whole (painful, or less motion asked for): one soft fade of all of it. */
-.waka-became[data-late] :is(.waka-became-two, .waka-became-waka, .waka-became-near, .waka-became-says > :not(.jar-char-bubble-body)) { animation: waka-soft-in var(--dur-fade) var(--ease-settle) backwards; --reduced-fade: var(--dur-fade); }
+.waka-became[data-late] :is(.waka-became-two, .waka-became-waka, .waka-became-near, .waka-became-says > :not(.jar-char-bubble-body, .waka-became-word)) { animation: waka-soft-in var(--dur-fade) var(--ease-settle) backwards; --reduced-fade: var(--dur-fade); }
 /* WAKA, at the foot of the page where home has it, over the bar. */
 .waka-became-says { flex: none; display: grid; justify-items: center; width: 100%; margin-top: auto; padding-block: var(--sp-6) var(--sp-10); }
 .waka-became-says > .jar-char-bubble-body { max-width: min(320px, 100%); }
@@ -230,6 +230,11 @@
   .waka-over-one[data-note][data-beside] .waka-became-says { flex: 1 0 auto; min-height: var(--says-high, 0px); align-content: stretch; margin-top: var(--sp-32); padding: 0; grid-template-rows: 1fr auto minmax(calc(var(--bubble-act-h) + var(--sp-16)), auto); }
   .waka-over-one[data-note][data-beside] .waka-became-says:has(> .waka-became-word) { margin-top: 0; grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr); }
   .waka-over-one[data-note] .waka-became-says > * { grid-column: 1; }
+  /* An older one that was not there as the page opened comes under WAKA: over it, it sent WAKA down behind the bar while
+     they were writing (2026-12-31). */
+  .waka-over-one[data-note][data-beside][data-has]:not([data-has="two"]) .waka-became-two { position: absolute; top: 100%; inset-inline: 0; padding-bottom: calc(var(--bar-height) + var(--bar-bottom) + var(--sp-16)); }
+  /* While they write, only the edge of its light was over the bar. */
+  .waka-over-one[data-note][data-beside][data-has]:not([data-has="two"], :has(.waka-note-bar--looking)) .waka-became-two > .waka-line-light { visibility: hidden; }
   /* A press to write opens the field over WAKA: the picture and WAKA stay as high as they were, until the words need it. */
   .waka-over-one[data-note][data-beside][style*="--pair-left"] > .waka-note-two { grid-template-columns: var(--seen-wide) minmax(0, var(--wakas)); justify-content: start; padding-inline-start: var(--pair-left); }
   .waka-over-one[data-note][data-beside][style*="--under-waka"] .waka-note-said:not(:has(.waka-became-word)) { min-height: var(--says-high); }

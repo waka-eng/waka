@@ -6493,6 +6493,8 @@ Every page was photographed at 390x664 and 1728x993 and looked at, one by one. N
   late, a letter typed, the close ones opened and a press to write move neither the photo nor how high WAKA stands.
   On 2026-12-31 the close ones still did: the page went to them by itself, and the words they were reading went over its
   top. They go down from under WAKA now, the first of them is in sight at the foot, and the page goes when they move it.
+  And an older memo that came late over WAKA sent it down behind the bar while they wrote: it comes under WAKA. A word on
+  a photo can be written at once, and does not wait for WAKA's answer.
 
 **Held by** `timeless-sky-refits`, `principles-ground`, `hunch-bubble`, `bubble-spec`, `became-beside-words`, `theirs-in-place`,
 `phone-breakpoints`.
