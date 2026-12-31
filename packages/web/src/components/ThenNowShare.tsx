@@ -10,7 +10,8 @@
  * changed here is changed on the picture.
  *
  * WHAT CAN BE PUT ON IT is what the page itself shows between two thoughts, which is only what was judged fit to be
- * brought up (`api/lib/past-thoughts`).
+ * brought up (`api/lib/past-thoughts`). A thought is offered only where that is so of everything under it (`mayShare`),
+ * and while this is open it is heard again whether it still is (`Past.check`).
  */
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 
@@ -19,7 +20,7 @@ import { cardPhoto } from '../lib/card-photo';
 import type { Entry } from '../lib/data';
 import { formatMessage, t, type SupportedLocale } from '../lib/locales';
 import { prefersStillness } from '../lib/motion';
-import type { Past } from '../lib/past-thoughts';
+import { saidBefore, type Past } from '../lib/past-thoughts';
 import { ArtifactLayoutError, type ArtifactFormat } from '../lib/principle-artifact';
 import { eachOnce, sameWords } from '../lib/same-words';
 import { cardLocale, textLang } from '../lib/text-lang';
@@ -35,6 +36,8 @@ import { SurfaceHeader } from './SurfaceHeader';
 const NAMES = { download: 'waka-then-now.png', share: 'waka-then-now.png' };
 /** As long as a card waits for a picture (`ShareSheet`). */
 const PHOTO_WAIT_MS = 15_000;
+/** Said no to, deleted or found painful on another device meanwhile: heard this often while they look, and as they come back. */
+const CHECK_MS = 20_000;
 type Which = 'then' | 'now';
 
 export function ThenNowShare({ past, of, now: standing, cards, locale, onClose }: {
@@ -48,7 +51,7 @@ export function ThenNowShare({ past, of, now: standing, cards, locale, onClose }
 }): JSX.Element {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const { thoughts, more, state, older } = past;
-  const onward = [...thoughts].reverse(), at = onward.findIndex(one => one.id === of), now = onward[at];
+  const now = thoughts.find(one => one.id === of && one.mayShare), onward = now ? saidBefore(thoughts, now) : [];
   const [picked, setPicked] = useState<string | null>(null), [stepped, setStepped] = useState(false), [out, setOut] = useState<Which | null>(null);
   const [words, setWords] = useState<Record<string, string>>({}), [dated, setDated] = useState(false), [format, setFormat] = useState<ArtifactFormat>('portrait');
   const [adding, setAdding] = useState(false), [added, setAdded] = useState<string | null>(null);
@@ -57,9 +60,15 @@ export function ThenNowShare({ past, of, now: standing, cards, locale, onClose }
      Read anew under this (`Past.again`), the two are looked for the same way. */
   const looks = more && state !== 'failed' && (picked === null || !now || !onward.some(one => one.id === picked));
   useEffect(() => { if (looks && state === 'read') older(); }, [looks, state, thoughts.length, older]);
-  const gone = thoughts.length > 0 && !now && !looks, close = useRef(onClose); close.current = onClose;
+  const hear = useRef(past.check); hear.current = past.check;
+  useEffect(() => {
+    const ask = () => { if (document.visibilityState !== 'hidden') hear.current(); }, timer = window.setInterval(ask, CHECK_MS);
+    ask(); document.addEventListener('visibilitychange', ask);
+    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', ask); };
+  }, []);
+  const gone = !now && !looks && (state === 'read' || state === 'failed'), close = useRef(onClose); close.current = onClose;
   useEffect(() => { if (gone) close.current(); }, [gone]);
-  const first = Math.max(0, onward.findIndex(one => one.id === picked)), then = looks || first >= at ? undefined : onward[first];
+  const first = Math.max(0, onward.findIndex(one => one.id === picked)), then = looks ? undefined : onward[first];
 
   /* What the page shows as having come before either of the two, as its cards are drawn there. */
   const came = (one: ApiPastThought | undefined) => one?.follows ? cards(one.movedBy) : [];
@@ -121,7 +130,7 @@ export function ThenNowShare({ past, of, now: standing, cards, locale, onClose }
 
   const wrote = (of: ApiPastThought | undefined) => of !== undefined && words[of.id] !== undefined && words[of.id] !== of.text;
 
-  const step = (by: 1 | -1) => { const to = onward[first + by]; if (to && first + by < at) { setPicked(to.id); setStepped(true); setNotice(null); } };
+  const step = (by: 1 | -1) => { const to = onward[first + by]; if (to) { setPicked(to.id); setStepped(true); setNotice(null); } };
   /* What was pressed is gone with the line: on to what undoes it, and back. */
   const undoes = useRef<HTMLButtonElement>(null), shape = useRef<HTMLButtonElement>(null);
   const leave = (who: Which | null) => { setOut(who); setNotice(null); moved.current = true; };
@@ -142,7 +151,7 @@ export function ThenNowShare({ past, of, now: standing, cards, locale, onClose }
     /* Clear of its words: over its top edge, or under its foot, and at its two sides. */
     const off = who === 'then' ? `calc(${head}% - 12px)` : `calc(${foot}% + 12px)`, beside = `max(${(head + foot) / 2}%, ${head}% + 32px)`;
     return <span key={who} role="group" aria-label={label(who)}>
-      {who === 'then' && at > 1 ? <>{mark('back', say('thenNowEarlier'), left, beside, () => step(-1), first === 0)}{mark('on', say('thenNowLater'), right, beside, () => step(1), first + 1 >= at)}</> : null}
+      {who === 'then' && onward.length > 1 ? <>{mark('back', say('thenNowEarlier'), left, beside, () => step(-1), first === 0)}{mark('on', say('thenNowLater'), right, beside, () => step(1), first + 1 >= onward.length)}</> : null}
       {wrote(of) ? <button type="button" className="waka-then-mark" data-mark="undo" disabled={busy} style={{ '--left': `${left}%`, top: off } as CSSProperties} onClick={() => { setWords(({ [of.id]: _, ...rest }) => rest); setNotice(null); }}><span>{say('thenNowOriginal')}</span></button> : null}
       {both ? mark('x', formatMessage(locale, 'thenNowLeaveOut', { words: textOf(of) }), right, off, () => leave(who)) : null}
     </span>;

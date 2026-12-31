@@ -34,7 +34,8 @@ const LEAST = 24;
 /** Two lines where they go in without getting small, else as many as it needs. */
 function rowsOf(text: string, width: number, top: number, measure: Measure): { size: number; lines: string[] } {
   const at = (size: number) => ({ size, lines: balanceArtifactText(text, width, part => measure(part, size)) });
-  for (const by of [1, 0.94, 0.88, 0.82, 0.76, 0.7]) { const rows = at(Math.round(top * by)); if (rows.lines.length <= 2) return rows; }
+  /* Never under the least there is: it is three lines then, or one of sixty letters was too long where one of a hundred went in. */
+  for (const by of [1, 0.94, 0.88, 0.82, 0.76, 0.7]) { const size = Math.round(top * by); if (size < LEAST) break; const rows = at(size); if (rows.lines.length <= 2) return rows; }
   return at(top);
 }
 

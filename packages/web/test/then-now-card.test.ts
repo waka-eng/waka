@@ -53,3 +53,9 @@ it('has a place to change each line even where nothing could be drawn', () => {
   expect(then!.edit.y + then!.edit.h).toBeLessThan(now!.edit.y);
   expect(Object.keys(blankFields('portrait', false, true))).toEqual(['now']);
 });
+it('has no length that is too long where a longer line goes in', () => {
+  for (const format of ['portrait', 'square'] as const) for (const text of ['모르겠다는 말을 먼저 하는 사람이 있어요. ', 'You like it when somebody says they do not know. ']) {
+    const fits = [...Array(9)].map((_, at) => { const line = text.repeat(9).slice(0, 20 + at * 15).trim(); try { thenNowPlaces({ format, then: { ...THEN, text: line }, now: { ...NOW, text: line } }, measure); return true; } catch { return false; } });
+    expect(fits.slice(0, fits.lastIndexOf(true) + 1), `${format} ${text}`).not.toContain(false);
+  }
+});

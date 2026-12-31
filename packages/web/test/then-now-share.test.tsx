@@ -30,9 +30,9 @@ vi.mock('../src/lib/then-now-card', async original => ({ ...await original<typeo
 /** As home draws them (`Home`'s `pageSaves`). */
 const asCards = (saves: ApiPastThought['groundSaves'] | undefined) => (saves ?? []).map(each => ({ id: each.inspirationId, words: each.preview, photoId: each.attachments[0]?.id ?? null, savedAt: each.savedAt }));
 const save = (id: string, preview: string, photo = false) => ({ inspirationId: id, preview, quote: null, attachments: photo ? [{ id: `p-${id}`, type: 'image', label: 'p.jpg', unnamed: true }] : [], savedAt: '2026-11-01T00:00:00Z' }) as never;
-const one = (id: string, text: string, more: Partial<ApiPastThought> = {}): ApiPastThought => ({ id, text, at: '2026-10-04T03:00:00Z', live: false, follows: true, movedBy: [], groundSaves: [save('hard', 'The week I would not speak of.')], ...more });
-const A = one('a', 'You want a shop with names.', { follows: false }), B = one('b', 'You like a slow day.', { movedBy: [save('sea', '', true)] }), C = one('c', 'You need to walk alone.'), D = one('d', 'A closed door kept it open.', { at: '2026-12-03T03:00:00Z', movedBy: [save('mom', 'Mom closed on Tuesdays.')] });
-const share = vi.fn(async () => undefined), net = vi.fn(), older = vi.fn();
+const one = (id: string, text: string, more: Partial<ApiPastThought> = {}): ApiPastThought => ({ id, text, at: '2026-10-04T03:00:00Z', live: false, follows: true, mayShare: true, movedBy: [], groundSaves: [save('hard', 'The week I would not speak of.')], ...more });
+const A = one('a', 'You want a shop with names.', { follows: false }), B = one('b', 'You like a slow day.', { at: '2026-10-12T03:00:00Z', movedBy: [save('sea', '', true)] }), C = one('c', 'You need to walk alone.', { at: '2026-11-02T03:00:00Z' }), D = one('d', 'A closed door kept it open.', { at: '2026-12-03T03:00:00Z', movedBy: [save('mom', 'Mom closed on Tuesdays.')] });
+const share = vi.fn(async () => undefined), net = vi.fn(), older = vi.fn(), check = vi.fn();
 const had = { share: Object.getOwnPropertyDescriptor(navigator, 'share'), canShare: Object.getOwnPropertyDescriptor(navigator, 'canShare') };
 let host: HTMLDivElement, root: Root, close: ReturnType<typeof vi.fn<() => void>>;
 
@@ -41,7 +41,7 @@ beforeEach(() => {
   vi.useFakeTimers({ now: Date.parse('2026-12-31T03:00:00Z') });
   vi.mocked(renderThenNow).mockReset().mockImplementation(async ({ format, then, now }) => ({ blob: new Blob([JSON.stringify([then, now])], { type: 'image/png' }), width: 1080, height: 1080, fields: blankFields(format, Boolean(then), Boolean(now)) }));
   vi.mocked(cardPhoto).mockReset();
-  share.mockClear(); net.mockClear(); older.mockClear(); close = vi.fn<() => void>();
+  share.mockClear(); net.mockClear(); check.mockClear(); older.mockClear(); close = vi.fn<() => void>();
   vi.stubGlobal('fetch', net);
   Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:card'), revokeObjectURL: vi.fn() });
   Object.defineProperty(navigator, 'share', { configurable: true, value: share });
@@ -54,7 +54,7 @@ afterEach(async () => {
 });
 const wait = (ms = 300) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 const show = async (of = 'd', past: Partial<Past> = {}, locale: 'en-US' | 'ko-KR' = 'en-US', standing: string | null = D.text) => {
-  await act(async () => root.render(<ThenNowShare past={{ thoughts: [D, C, B, A], state: 'read', more: false, older, said: { current: null }, again: () => undefined, ...past }} of={of} now={standing} cards={asCards} locale={locale} onClose={close} />)); await wait(); };
+  await act(async () => root.render(<ThenNowShare past={{ thoughts: [D, C, B, A], state: 'read', more: false, older, said: { current: null }, again: () => undefined, check, ...past }} of={of} now={standing} cards={asCards} locale={locale} onClose={close} />)); await wait(); };
 const button = (name: string) => [...host.querySelectorAll<HTMLButtonElement>('button')].find(each => each.textContent === name || each.getAttribute('aria-label') === name);
 const press = async (name: string) => { await act(async () => { button(name)!.click(); }); await wait(); };
 const drawn = () => vi.mocked(renderThenNow).mock.lastCall![0];
@@ -165,8 +165,42 @@ it('reads back to the first before it says which that is, and starts with the ea
   await show('d', { more: true, state: 'failed' }); expect(lines()).toEqual([A.text, D.text]);
 });
 it('speaks the language of the words on it, and its own controls in the menus\'', async () => {
-  const k = one('k', '문 닫는 날이 있어서 오래 해요.');
+  const k = one('k', '문 닫는 날이 있어서 오래 해요.', { at: '2026-12-01T03:00:00Z' });
   await show('k', { thoughts: [k, one('j', '이름을 아는 가게가 좋아요.')] }, 'en-US', k.text);
   expect(drawn().then!.label).toBe(ko.thenNowThen); expect(button(en.worldShareLookStory)).toBeDefined();
 });
 it('closes when the thought is gone', async () => { await show(); await show('gone'); expect(close).toHaveBeenCalled(); });
+
+it('never offers one that stands on something painful or not read yet, and closes on it', async () => {
+  await show('d', { thoughts: [D, { ...C, mayShare: undefined }, B, { ...A, mayShare: undefined }] });
+  expect(lines()).toEqual([B.text, D.text]); expect(button(en.thenNowLater), 'there is only one').toBeUndefined(); expect(close).not.toHaveBeenCalled();
+  await show('d', { thoughts: [{ ...D, mayShare: undefined }, B] }); expect(close).toHaveBeenCalled();
+});
+it('has only those said before it as "me then", the first of them first, whatever order the list is in', async () => {
+  /* The list goes by what came of what: here C came of A, and B, said between the two, stands apart below them. */
+  await show('c', { thoughts: [D, C, A, B] }); expect(lines()).toEqual([A.text, C.text]);
+  await show('b', { thoughts: [D, C, A, B] }); expect(lines(), 'the first of the list has one before it').toEqual([A.text, B.text]);
+  await show('a', { thoughts: [D, C, A, B] }); expect(lines(), 'a later one was "me then"').toEqual([null, A.text]);
+});
+it('goes with the thought where none is left, and takes out one that is gone', async () => {
+  await show(); await press(en.thenNowLater); expect(lines()[0]).toBe(B.text);
+  await show('d', { thoughts: [D, C, A] }); expect(lines()).toEqual([A.text, D.text]);
+  await show('d', { thoughts: [] }); expect(close, 'the picture of it stood there').toHaveBeenCalled();
+});
+it('asks again whether both may still be shown: as it opens, while they look, and as they come back', async () => {
+  await show(); expect(check).toHaveBeenCalledTimes(1);
+  await wait(20_000); expect(check).toHaveBeenCalledTimes(2);
+  await act(async () => { document.dispatchEvent(new Event('visibilitychange')); }); expect(check).toHaveBeenCalledTimes(3);
+  await act(async () => root.render(<i />)); await wait(60_000); expect(check).toHaveBeenCalledTimes(3);
+});
+it('a share closed says nothing, one that failed says so, and neither takes what they typed; two presses are one', async () => {
+  await show(); await type(1, 'Mine.');
+  share.mockRejectedValueOnce(new DOMException('closed', 'AbortError')); await press(en.worldShareSheet);
+  expect(host.querySelector('footer [role="status"]')).toBeNull(); expect(lines()[1]).toBe('Mine.');
+  share.mockRejectedValueOnce(new Error('no')); await press(en.worldShareSheet);
+  expect(host.querySelector('footer [role="status"]')!.textContent).toBe(en.worldShareUnavailable); expect(button(en.worldShareSheet)!.disabled).toBe(false);
+  share.mockClear(); let done = (): void => undefined; share.mockImplementationOnce(() => new Promise(end => { done = () => end(undefined); }));
+  await act(async () => { button(en.worldShareSheet)!.click(); }); await act(async () => { button(en.worldShareSheet)!.click(); }); expect(share).toHaveBeenCalledTimes(1);
+  expect(host.querySelector('textarea')!.disabled, 'it could be changed while it leaves').toBe(true);
+  await act(async () => { done(); }); expect(lines()[1]).toBe('Mine.');
+});

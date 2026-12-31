@@ -28,7 +28,7 @@ import { saidAs } from '../lib/line-answers';
 import type { LineReaction } from '../lib/line-reactions';
 import { formatMessage, t, type SupportedLocale } from '../lib/locales';
 import { prefersStillness } from '../lib/motion';
-import type { Past } from '../lib/past-thoughts';
+import { saidBefore, type Past } from '../lib/past-thoughts';
 import { eachOnce, sameWords } from '../lib/same-words';
 import { textLang } from '../lib/text-lang';
 import { dateWords } from '../lib/words';
@@ -61,7 +61,7 @@ export function PastThoughts({ past, now: standing, cards, locale, gesture = nul
   /** What they felt at a thought, as it stands now (`LineReactions`). */
   feltAt: (thought: ApiPastThought) => Pick<LineReaction, 'kind' | 'to'> | null;
   onOpen: (thought: ApiPastThought) => void; onSave: (id: string) => void;
-  /** This one and one from before it, as a picture (`ThenNowShare`). None in quiet days. */
+  /** This one and one from before it, as a picture (`ThenNowShare`). None in quiet days, nor of one that stands on something painful or not read yet. */
   onShare?: (thought: ApiPastThought) => void; onBack: () => void;
 }): JSX.Element {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
@@ -170,7 +170,7 @@ export function PastThoughts({ past, now: standing, cards, locale, gesture = nul
       </div> : null}
       {/* The next picture is here before it falls: an empty card would land. */}
       <div className="waka-past-ahead" aria-hidden="true">{moved(next).map(save => save.photoId ? <span key={save.photoId} data-ahead={save.photoId}><SavedPhoto small id={save.photoId} /></span> : null)}</div>
-      <ChatBar locale={locale} onBack={onBack} className="chat-list-bar" action={onShare && one && (at > 0 || more) ? <span className="waka-line-marks">
+      <ChatBar locale={locale} onBack={onBack} className="chat-list-bar" action={onShare && one?.mayShare && (more || saidBefore(thoughts, one).length > 0) ? <span className="waka-line-marks">
         <button type="button" className="waka-home-bar-round waka-line-share waka-says-word" onClick={() => onShare(one)}><span>{say('worldShare')}</span></button></span> : undefined} />
     </DialogSurface>
   </div>;

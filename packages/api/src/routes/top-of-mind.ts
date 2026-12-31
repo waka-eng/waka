@@ -700,7 +700,7 @@ export function createTopOfMindRoutes(
     const session = c.get("session"), past = await pastThoughts(db, scope.profileId, query.data.before);
     /* How they felt is theirs alone. */
     const theirOwn = session.profile.type === "human" && !session.keyScoped && !session.guest && scope.profileId === session.profile.id;
-    return c.json(theirOwn ? past : { ...past, thoughts: past.thoughts.map(({ reaction: _, reactionTo: __, inCommon: ___, ...thought }) => thought) }, 200);
+    return c.json(theirOwn ? past : { ...past, thoughts: past.thoughts.map(({ reaction: _, reactionTo: __, inCommon: ___, mayShare: ____, ...thought }) => thought) }, 200);
   });
 
   routes.get("/versions", async (c) => {

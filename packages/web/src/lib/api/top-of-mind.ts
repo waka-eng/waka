@@ -228,6 +228,8 @@ export interface ApiPastThought {
   follows: boolean;
   /** Their own words over a line they put right. */
   theirs?: true;
+  /** It may be on a picture made to be shown: nothing under it is painful, or not read yet. */
+  mayShare?: true;
   /** What they felt at it, as it stands now. */
   reaction?: LineReactionKind;
   /** What the line did when they felt it (`line-answers`). */
