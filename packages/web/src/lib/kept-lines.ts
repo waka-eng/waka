@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { fetchSaveReaction, type SaveReaction } from './api';
-import { lookedEnough, momentSays, momentSettled, reactionLooks, readFor, saidAtOnce, savedMoment, type SavedMoment } from './kept-bubble';
+import { REACTION_WAIT_MS, lookedEnough, momentSays, momentSettled, reactionLooks, readFor, saidAtOnce, savedMoment, type SavedMoment } from './kept-bubble';
 import { useVisitRef, type HomeVisit } from './home-visit';
+import { isHard } from './hard-words';
 import { sameWords } from './same-words';
 import type { InspirationDetail } from './data';
 
@@ -30,10 +31,10 @@ import type { InspirationDetail } from './data';
  * so the server offers it again (`fetchUnsaidReaction`).
  */
 export type KeptSave = { owner: string; id: string; text: string; /** The person's own words; `text` may be a label such as Photo. */ own: string;
-  attachments: InspirationDetail['attachments']; /** Its "Saved" says that what waited is saved. */ came?: true };
+  attachments: InspirationDetail['attachments']; /** Its "Saved" says that what waited is saved. */ came?: true; /** So much of the time it is looked for was gone before home was opened. */ waited?: number; /** What it holds is not here yet: it is looked for all the same. */ unheld?: true };
 export type KeptLine = KeptSave & { /** Which saying of it this is: the same save may be said twice. */ beat: number;
   moment: SavedMoment | null; done: boolean; /** It landed while they were away: the next dot, never what home opens on, and nothing is looked for. */ late?: true; /** The server asks for quiet over it: "Saved", and none of their words back. */ quiet?: true;
-  /** It came by itself, or too late: behind the lines that were there. */ after?: true; /** The day it was first in front of them. */ seenOn?: string; /** No longer said by the server: it goes when they press on. */ over?: true; /** Not answered yet when they saved again: it is still looked for, behind the newer one. */ owed?: true; /** It stood when they saved again: it goes once that save has a line. */ before?: true };
+  /** It came by itself, or too late: behind the lines that were there. */ after?: true; /** The day it was first in front of them. */ seenOn?: string; /** No longer said by the server: it goes when they press on. */ over?: true; /** Not answered yet when they saved again: it is still looked for, behind the newer one. */ owed?: true; /** When it was saved, by this device's clock. */ savedAt?: number; /** When it was first looked for: home left and come back to goes on from there. */ from?: number; /** It stood when they saved again: it goes once that save has a line. */ before?: true };
 export type KeptKey = `kept:${string}`;
 export const keptKey = (line: { id: string }): KeptKey => `kept:${line.id}`;
 
@@ -42,7 +43,7 @@ const hasMedia = (line: KeptLine) => line.attachments.some(readFirst);
 const sameSaying = (one: SavedMoment | null, other: SavedMoment | null) => one?.kind === other?.kind && (one?.kind !== 'looking' || one.at === (other as typeof one).at);
 const stands = (line: KeptLine) => line.done && line.moment !== null;
 /** Being looked at, or waiting its turn to be. */
-const waits = (line: KeptLine) => !line.done && !line.late && Boolean(line.own.trim() || hasMedia(line));
+const waits = (line: KeptLine) => !line.done && !line.late && Boolean(line.own.trim() || hasMedia(line) || line.unheld);
 /** A request that fails this many times in a row ends the looking; fewer are a bad moment on a train. */
 export const MISSES = 3;
 
@@ -56,15 +57,18 @@ export function useKeptLines(state: { visit?: HomeVisit; owner: string | null; p
   const told = (moment: SavedMoment | null) => silent.current && moment?.kind !== 'help' ? null : moment;
   const profile = useRef(state.profileId); profile.current = state.profileId;
   const change = useCallback((next: (lines: KeptLine[]) => KeptLine[]) => { const to = next(now.current); if (to !== now.current) { now.current = to; setAll(to); } }, []);
-  const fresh = (line: KeptSave & Partial<KeptLine>): KeptLine => ({ moment: line.done ? null : told(savedMoment(null, false, line.attachments.some(readFirst))), done: false, ...line, beat: beats.current += 1 });
+  const fresh = (line: KeptSave & Partial<KeptLine>): KeptLine => ({ moment: line.done ? null : told(savedMoment(null, false, line.attachments.some(readFirst))), done: false, savedAt: Date.now() - (line.waited ?? 0), ...line, beat: beats.current += 1 });
 
-  const put = useCallback((line: KeptSave & Partial<KeptLine>) => change(lines => {
+  const met = useVisitRef(state.visit, 'kept met', () => new Set<string>());
+  const put = useCallback((line: KeptSave & Partial<KeptLine>) => { met.current.add(line.id); change(lines => {
     const last = lines.filter(row => stands(row) && row.id !== line.id && row.owner === line.owner && !row.late).at(-1), now = fresh(line);
     /* One they saved just before, not answered yet: what it is has still to be heard. */
     const owed = lines.filter(row => waits(row) && (!row.after || row.owed) && row.id !== line.id && row.owner === line.owner).map(row => ({ ...row, after: true as const, owed: true as const }));
     return [now, ...(last && !stands(now) ? [{ ...last, after: true as const, before: true as const }] : []), ...owed];
-  }), [change]);
-  const join = useCallback((line: KeptSave) => change(lines => [...lines.filter(row => row.id !== line.id && (stands(row) || waits(row))), fresh({ ...line, after: true })]), [change]);
+  }); }, [change, met]);
+  const join = useCallback((line: KeptSave) => { met.current.add(line.id); change(lines => [...lines.filter(row => row.id !== line.id && (stands(row) || waits(row))), fresh({ ...line, after: true })]); }, [change, met]);
+  /** Said here already, or being looked for. */
+  const knows = useCallback((id: string) => met.current.has(id), [met]);
   /** Whether a line is being read or awaited: nothing that comes by itself is said over it. */
   const holds = useCallback(() => now.current.some(row => stands(row) || waits(row)), []);
   const seen = useCallback((id: string, day: string) => {
@@ -89,16 +93,20 @@ export function useKeptLines(state: { visit?: HomeVisit; owner: string | null; p
   const lines = useMemo(() => all.filter(row => row.owner === state.owner), [all, state.owner]);
   /** One at a time, in order. */
   const looking = state.online ? lines.find(waits) ?? null : null;
-  /** The newest saving of their own just now that has no answer yet. */
-  const unanswered = state.online ? Math.max(0, ...lines.filter(row => waits(row) && (!row.after || row.owed)).map(row => row.beat)) : 0;
+  /** The newest saving of their own just now that has no answer yet. One saved before it holds home for as long as one save
+      may, counted from its own saving, unless its words hurt: four that were never answered held it for four minutes. */
+  const unanswered = state.online ? Math.max(0, ...lines.filter(row => waits(row) && (!row.after || row.owed && (isHard(row.own) || Date.now() - (row.savedAt ?? 0) < REACTION_WAIT_MS))).map(row => row.beat)) : 0;
+  /** The last of theirs that is still being looked for, whatever stands. */
+  const last = lines.filter(waits).reduce<KeptLine | null>((newer, row) => newer && newer.beat > row.beat ? newer : row, null), unread = last?.id ?? null, unreadAt = last?.savedAt ?? null;
   const beat = looking?.beat ?? null;
   useEffect(() => {
     const line = now.current.find(row => row.beat === beat);
     if (!line) return undefined;
     let live = true;
-    const media = hasMedia(line);
+    line.from ??= Date.now() - (line.waited ?? 0);
+    const media = hasMedia(line), gone = Math.max(0, Date.now() - line.from);
     void (async () => {
-      let answer: SaveReaction | null = null, waited = 0, misses = 0, stands = line.moment, since = { waited, at: Date.now() };
+      let answer: SaveReaction | null = null, waited = gone, misses = 0, stands = line.moment, since = { waited, at: Date.now() };
       const show = async (over: boolean) => {
         const next = told(savedMoment(answer, over, media, waited));
         if (!sameSaying(stands, next)) {
@@ -114,7 +122,7 @@ export function useKeptLines(state: { visit?: HomeVisit; owner: string | null; p
       };
       for (const wait of [...reactionLooks(media), null]) {
         try { answer = await ask(line.id); misses = 0; } catch { misses += 1; }
-        if (!live || wait === null || misses === MISSES || answer && (momentSettled(answer) || lookedEnough(answer, waited))) break;
+        if (!live || wait === null || waited >= REACTION_WAIT_MS || misses === MISSES || answer && (momentSettled(answer) || lookedEnough(answer, waited))) break;
         await show(false);
         if (!live) return;
         await new Promise(resolve => window.setTimeout(resolve, wait));
@@ -128,5 +136,5 @@ export function useKeptLines(state: { visit?: HomeVisit; owner: string | null; p
 
   /** What stands, each thing said once. */
   const standing = useMemo(() => lines.filter(stands).filter((row, at, rows) => rows.findIndex(other => other === row || sameWords(momentSays(other.moment!), momentSays(row.moment!))) === at), [lines]);
-  return { lines, standing, looking, unanswered, /** The one "Saved" is about. */ newest: lines.find(row => !row.after) ?? null, put, join, holds, seen, passDay, changed, look, pressedOn };
+  return { lines, standing, looking, unread, unreadAt, unanswered, /** The one "Saved" is about. */ newest: lines.find(row => !row.after) ?? null, put, join, knows, holds, seen, passDay, changed, look, pressedOn };
 }

@@ -17,7 +17,7 @@ import type { getDb } from "../lib/db.js";
 import { humanSessionsOnly, type AuthEnv } from "../lib/middleware.js";
 import { together } from "../lib/together.js";
 import { cohortSpendHold } from "../lib/cohort-spend.js";
-import { homeIsStill, newestHardAt, savedSomethingHard } from "../lib/still-days.js";
+import { homeIsStill, newestOfTheirs, savedSomethingHard } from "../lib/still-days.js";
 import { PAIR_PLAYED_MAX, readPairToFind } from "../lib/save-pair.js";
 import { resolveTargetProfile } from "./inspirations-tenancy.js";
 import { profileQuerySchema, uuidSchema } from "./inspirations-validation.js";
@@ -42,7 +42,8 @@ export function registerPairRoutes(routes: Hono<AuthEnv>, getDatabase: typeof ge
     return c.json({ pair: await readPairToFind(db, target.profileId, day, query.data.exclude ?? []) }, 200);
   });
   /* Whether home asks for nothing just now (`lib/still-days.ts`). Yes or no, and never why.
-     `calm`: it opens on none of what WAKA thought, until they press; `ago` is how long, so that a press answers only what was there. `later`: it goes on as it is, and only leaves asking for more of theirs to another day. `hello`: a new chat only greets. */
+     `calm`: it opens on none of what WAKA thought, until they press; `ago` is how long, so that a press answers only what was there. `later`: it goes on as it is, and only leaves asking for more of theirs to another day. `hello`: a new chat only greets.
+     `unread`: the save they made just now has not been read yet, and for how much longer home stays with it. */
   routes.get("/still", humanSessionsOnly, async (c) => {
     c.header("Cache-Control", "private, no-store");
     const query = profileQuerySchema.safeParse(c.req.query());
@@ -50,9 +51,9 @@ export function registerPairRoutes(routes: Hono<AuthEnv>, getDatabase: typeof ge
     const db = getDatabase(), session = c.get("session"), target = await resolveTargetProfile(db, session, query.data.profile, "read");
     if (!target.ok) return c.json(target.body, target.status);
     if (target.profileId !== session.profile.id) return c.json({ still: false }, 200);
-    const [still, later, calm, hold] = await together(() => homeIsStill(db, target.profileId), () => savedSomethingHard(db, target.profileId), () => newestHardAt(db, target.profileId),
+    const [still, later, { hardAt: calm, unread }, hold] = await together(() => homeIsStill(db, target.profileId), () => savedSomethingHard(db, target.profileId), () => newestOfTheirs(db, target.profileId),
       () => cohortSpendHold(db, session.account.id, now()));
     /* `resting`: nothing new is written for them just now. For this person alone, and never why. */
-    return c.json({ still, ...(calm && !still ? { calm: true, ago: Math.max(0, Date.now() - calm.getTime()) } : {}), ...(later && !still ? { later: true, ...(later === "only" ? { hello: true } : {}) } : {}), ...(hold && !still ? { resting: true } : {}) }, 200);
+    return c.json({ still, ...(calm && !still ? { calm: true, ago: Math.max(0, Date.now() - calm.getTime()) } : {}), ...(later && !still ? { later: true, ...(later === "only" ? { hello: true } : {}) } : {}), ...(hold && !still ? { resting: true } : {}), ...(unread && !still ? { unread } : {}) }, 200);
   });
 }

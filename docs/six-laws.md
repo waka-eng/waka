@@ -6673,7 +6673,11 @@ save has its answer, home says of it and of nothing else: no older line, no dot,
 rest is at its dots, or home is still, with nothing between. It is one place now (`lib/save-first`), not a list in each
 thing that waits. A save that waits for the network, and pictures coming in, can be pressed past. **Held by**
 `save-answers-first` (everything that waits against every way a save comes in, and every frame looked at).
-**Look next** at a page loaded again while a save is being read: home does not know then that it was saved just now.
+**Then the page loaded again** (the same day): home did not know that something had just been saved, and asked the older
+question. The device remembers which save it was, for a minute, and the server says so with what home asks at every opening,
+so a second phone hears of it too (`lib/unread-save`): that a save is new, never what it is. What they keep from their day
+and add from a list is answered so as well. **Look next** at a second phone on a slow line: until that answer is in, home
+stands as it did.
 
 ### It said "저장했어요", and their words were in no save (walked, 2026-12-31)
 

@@ -10,7 +10,8 @@
  * `lib/api` supplies the claim queue, the basket, the save and the two
  * basket decisions and `createFeedback`, because those are the seams a candidate arrives and
  * leaves through, and each press here is only checkable if they are
- * observable. `lib/auth-context` supplies the viewer. `helpers/render-home`
+ * observable; and what is heard of a save they kept (nothing), as `lib/api/still` says these are
+ * ordinary days. `lib/auth-context` supplies the viewer. `helpers/render-home`
  * and `helpers/canvas-stub` replace time, frames, randomness and drawing.
  * Every case presses a real control and asserts what reached the server.
  */
@@ -19,6 +20,9 @@ import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { installCanvasStub, setViewport } from "./helpers/canvas-stub";
 import { apiMockFrom, dataMockFrom, diveIntoReview, mountWorld, VIEWER_ID, type MountedWorld } from "./helpers/render-home";
 import { createFeedback, createInspiration, declineHarvest, keepHarvest, listClaims, listHarvest, updateInspiration, fetchPrinciples } from "../src/lib/api";
+import { fetchSaveReaction } from "../src/lib/api";
+import { fetchStill } from "../src/lib/api/still";
+import { forgetStill, mayBeStill } from "../src/lib/still-days";
 import { SLIP_LEAVE_MS as LEAVE_MS } from "../src/components/ClaimSlip";
 
 const FACTS = { inspirations: [{ id: "kept-1", text: "An original capture", daysAgo: 3 }], groups: [] };
@@ -45,7 +49,9 @@ vi.mock("../src/lib/api", async (original) => ({
   declineHarvest: vi.fn(),
   updateInspiration: vi.fn(),
   fetchPrinciples: vi.fn(async () => []),
+  fetchSaveReaction: vi.fn(async () => ({ phase: "none" })),
 }));
+vi.mock("../src/lib/api/still", () => ({ fetchStill: vi.fn(async () => false) }));
 vi.mock("../src/lib/auth-context", async (original) => ({
   ...await original<typeof import("../src/lib/auth-context")>(),
   useOptionalAuth: () => ({ status: "authenticated", account: { id: "a", email: "owner@example.test" },
@@ -61,7 +67,7 @@ beforeAll(() => {
   installCanvasStub(); setViewport(1280, 900);
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 });
-afterEach(() => { world?.unmount(); vi.clearAllMocks(); });
+afterEach(() => { world?.unmount(); vi.clearAllMocks(); localStorage.clear(); forgetStill(); });
 
 const button = (label: string) => {
   /* A reason row carries its explaining line too, so a row is found by its
@@ -77,6 +83,8 @@ const button = (label: string) => {
 /* What the bubble is asking about: a pick's words, or a reading. */
 const statement = () => (world.container.querySelector(".jar-pick-slip .waka-ask-words")?.textContent ?? "").replace(/^“|”$/g, "");
 const leaves = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, LEAVE_MS + 30)); });
+/** The save they made of it has its answer. */
+const answered = async () => { await world.step(6); await act(async () => { await new Promise(done => setTimeout(done, 1_500)); }); await world.step(6); };
 
 async function withBasket(candidates: Array<typeof CANDIDATE>, claims: Array<typeof CLAIM> = [], byItsLink = false) {
   vi.mocked(listHarvest).mockResolvedValue(candidates as never);
@@ -97,7 +105,11 @@ it('offers at most five reviews total, with agent picks before readings',async()
   // Two picks leave three reading slots; the sixth queued item stays out.
   expect(listClaims).toHaveBeenCalledWith({limit:5});
   await act(async()=>button('Save').click());await leaves();
+  await answered();await diveIntoReview(world.container,world.step);expect(statement()).toBe(SECOND.text);
   await act(async()=>button('Save').click());await leaves();
+  /* What they kept is answered first (2026-12-31, `lib/save-first`); what WAKA thinks of earlier saves is a press away. */
+  expect(world.container.querySelector('.jar-pick'),'a reading stood where Saved belongs').toBeNull();
+  await answered();await diveIntoReview(world.container,world.step);
   for(const claim of claims.slice(0,3)){
     expect(statement()).toContain(claim.statement);
     await act(async()=>button('Yes').click());await leaves();
@@ -175,7 +187,10 @@ it("keeps it as an ordinary save, keyed to the candidate so a retry cannot make 
   expect(createInspiration).toHaveBeenCalledWith({ text: CANDIDATE.text }, expect.objectContaining({ requestId: CANDIDATE.id, profile: VIEWER_ID }));
   expect(keepHarvest).toHaveBeenCalledWith(CANDIDATE.id, "cccccccc-cccc-4ccc-8ccc-cccccccccccc");
   await leaves();
-  expect(statement(), "the reading comes up once the basket is empty").toBe(CLAIM.statement);
+  expect(world.container.querySelector(".jar-pick"), "a reading stood where Saved belongs").toBeNull();
+  expect(world.container.querySelector(".jar-char-bubble")?.textContent).toContain("Saved");
+  await answered(); await diveIntoReview(world.container, world.step);
+  expect(statement(), "the reading comes up once what they kept is answered").toBe(CLAIM.statement);
 });
 
 it("asks why not, and files the reason with the decline", async () => {
@@ -317,3 +332,22 @@ it("closes the why panel on Escape, and keeps the sitting", async () => {
   expect(why(), "Escape left the why panel up").toBeNull();
   expect(world.container.querySelector('.waka-under [data-answer="later"]'), "Escape ended the sitting under the why panel").not.toBeNull();
 });
+
+/* ═══ KEPT, IT IS A SAVE OF THEIRS (2026-12-31, `lib/save-first`) ═══ While what they kept is read, a pattern made of
+   earlier saves came up next in the same bubble. In a sitting the next thing picked from their day
+   still comes: it is no thought about them. */
+it("a grief they kept from their day: no pattern comes while it is being read, and then home is still", async () => {
+  let still: false | "later" | "calm" = "later"; vi.mocked(fetchStill).mockImplementation(async () => still);
+  let read = false; vi.mocked(fetchSaveReaction).mockImplementation(async () => { if (!read) return { phase: "pending", candidates: [] } as never; mayBeStill(VIEWER_ID); return { phase: "none", still: true } as never; });
+  try {
+    await withBasket([{ ...CANDIDATE, text: "Her shoes are still by the door." }, SECOND], [CLAIM]);
+    await act(async () => button("Save").click()); await leaves(); await world.step(6);
+    const pattern = () => world.container.textContent!.includes(CLAIM.statement); expect(pattern()).toBe(false);
+    if (world.container.querySelector(".jar-pick")) { expect(statement()).toBe(SECOND.text); await act(async () => button("Save").click()); await leaves(); await world.step(6); }
+    for (let turn = 0; turn < 3; turn += 1) { await act(async () => world.container.querySelector<HTMLButtonElement>(".jar-char-press")!.click()); await answered(); expect(pattern(), "asked while what they kept was being read").toBe(false); }
+    expect(world.container.querySelector(".jar-char-bubble")?.textContent).toMatch(/Saved|Small doors|shoes/);
+    read = true; still = "calm"; for (let turn = 0; turn < 6; turn += 1) { await answered(); expect(pattern()).toBe(false); }
+    await act(async () => world.container.querySelector<HTMLButtonElement>(".jar-char-press")!.click()); await answered();
+    expect(world.container.querySelector(".jar-char-bubble")?.textContent).toBe("I’m here."); expect(pattern()).toBe(false);
+  } finally { vi.mocked(fetchStill).mockImplementation(async () => false); vi.mocked(fetchSaveReaction).mockImplementation(async () => ({ phase: "none" }) as never); }
+}, 60_000);

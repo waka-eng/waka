@@ -28,6 +28,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 
 import { fetchStill } from './api/still';
+import { forgetUnread, tookUnread, turnedToUnread } from './unread-save';
 import { readProfileText, writeProfileText, type ProfileStorageScope } from './profile-storage';
 
 /** `another`: home goes on, and asks for more of theirs another day. `greets`: and a new chat says hello, no more. */
@@ -81,11 +82,11 @@ export function wordsLanded(): void { landed = ++turn; }
 export function wordsChanged(): void { for (const profile of [...newest.keys()]) askStill(profile, null, true, Date.now()); }
 /** `since`: when home was come back to, if that is why it is asked. `own`: when they did what it is asked for. */
 function askStill(profile: string, since: number | null = null, again = true, own: number | null = since, tries = 0): void {
-  const mine = ++turn, isNewest = () => newest.get(profile) === mine;
+  const mine = ++turn, asked = Date.now(), isNewest = () => newest.get(profile) === mine;
   newest.set(profile, mine); waiting.add(profile); asks.set(profile, 'asking'); tell();
   void fetchStill(profile).then(is => {
     if (!isNewest()) return;
-    asks.delete(profile); heardStill(profile, is, since, own);
+    asks.delete(profile); tookUnread(profile, asked, since === null ? 'else' : reads.has(profile) && (own === null || Date.now() - own > WAIT_MS) ? 'under' : 'opens'); heardStill(profile, is, since, own);
   }, () => {
     if (!isNewest()) return;
     waiting.delete(profile); if (!again) { asks.set(profile, 'failed'); tell(); }
@@ -96,6 +97,7 @@ function askStill(profile: string, since: number | null = null, again = true, ow
   });
 }
 const lookedAway = (profile: string) => {
+  turnedToUnread(profile);
   const said = waits.get(profile);
   if (said !== undefined) { reads.delete(profile); heardStill(profile, said); return; }
   const is = late.delete(profile), quiet = lateCalm.delete(profile);
@@ -108,6 +110,7 @@ function askedInVain(profile: string): boolean { if (asks.get(profile) !== 'fail
 /** They pressed WAKA for the next line: what came too late to be put under their eyes may stand now, and danger does, with the way to
     somebody. Where no question was answered since home opened, it is asked again. */
 export function turnedLine(profile: string): void {
+  turnedToUnread(profile);
   if (late.delete(profile)) { still.add(profile); tell(); } else if (!askedInVain(profile)) unanswered(profile, Date.now());
 }
 /** Asked by nobody's doing, with home standing: what it says is late, and is put under nobody's eyes. */
@@ -127,7 +130,7 @@ export function mayBeStill(profile: string): void {
 }
 /** One of theirs has been read since: whether more may be asked for is asked again (`savedSomethingHard`). */
 export function newestRead(profile: string): void { if (another.has(profile) && !waiting.has(profile)) askStill(profile); }
-export function forgetStill(): void { still.clear(); another.clear(); greets.clear(); calm.clear(); lateCalm.clear(); reads.clear(); waits.clear(); newest.clear(); waiting.clear(); asks.clear(); heardAt.clear(); late.clear(); tell(); }
+export function forgetStill(): void { still.clear(); another.clear(); greets.clear(); calm.clear(); lateCalm.clear(); reads.clear(); waits.clear(); newest.clear(); waiting.clear(); asks.clear(); heardAt.clear(); late.clear(); forgetUnread(); tell(); }
 
 type Place = { open: unknown; conversationId: unknown; compose: boolean; sharePrinciple: boolean; principleId: unknown; inspirationId: string | null };
 /** Where it is asked: at home, and on the pages of what WAKA thought. */

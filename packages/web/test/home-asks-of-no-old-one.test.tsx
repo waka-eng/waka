@@ -75,7 +75,8 @@ it('asks what was picked, then what WAKA reads, and none of them between or afte
   world = await mountWorld(FACTS); await diveIntoReview(world.container, world.step);
   const seen: string[] = [];
   for (let turn = 0; turn < 9 && card(); turn += 1) { seen.push(card()!.textContent ?? ''); expect(lifted()).toBe(false); await press(world.container.querySelector<HTMLButtonElement>('.waka-under [data-answer="yes"]')!);
-    if (!card()) for (let look = 0; look < 4 && !card(); look += 1) await press(creature()); }
+    /* What they kept is answered before WAKA asks of anything older (2026-12-31, `lib/save-first`). */
+    if (!card()) for (let look = 0; look < 14 && !card(); look += 1) await press(creature()); }
   expect(seen[0]).toContain(pick.text); expect(seen[1]).toContain(claim(1).statement);
   expect(seen, 'five at the most, all of them these').toHaveLength(5);
   expect(asked.filter(url => url.includes('/inspiration-relevance'))).toEqual([]);
