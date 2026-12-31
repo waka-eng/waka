@@ -13,7 +13,8 @@ import type { Shape } from '../lib/line-answers';
 
 /** The body's own outline (`bodyPath` at the owner's shape), about its middle, one across. */
 const BODY = 'M-.43 .105C-.43-.464 .378-.494 .43 .06C.447 .269 .258 .404 .017 .404C-.275 .404-.447 .284-.43 .105Z';
-const LIT = 'url(#waka-face-light)', LIGHT = '#fbf4e6', INK = '#2b2822';
+/* Every face brings the same light and the first on the page is used: were that one ever `display: none`, all the bodies went. */
+const LIT = 'url(#waka-face-light) #ece4d5', LIGHT = '#fbf4e6', INK = '#2b2822';
 type Eyes = 'open' | 'wide' | 'glad' | 'shut';
 /** Where it stands and how it is bent, its eyes with it. `e`: where they look. */
 const waka = (eyes: Eyes, [x, y, turn = 0, lean = 0, wide = 1, tall = 1]: number[], [ex, ey, gap = 5.6]: number[]) =>

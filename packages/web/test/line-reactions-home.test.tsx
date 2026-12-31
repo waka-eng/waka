@@ -17,6 +17,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { forgetChatSubjects } from '../src/lib/chat-subjects';
 import { noteTried } from '../src/lib/note-tried';
 import { forgetStill, wordsChanged } from '../src/lib/still-days';
+import '../src/character/answers';
+import { BodyPlayer } from '../src/character/gesture';
 import { onWakaFeels } from '../src/lib/waka-feels';
 import { heardResting } from '../src/lib/resting';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
@@ -127,6 +129,25 @@ it('WAKA becomes what they pressed, at the press; taken back it does nothing, le
   } finally { away(); }
 });
 
+it('home goes quiet while WAKA acts it out: it is itself again, and the face on its way is gone (2026-12-31)', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] }); world = await mountWorld(FACTS); await settle();
+  const plays = vi.spyOn(BodyPlayer.prototype, 'play'), lands = vi.spyOn(BodyPlayer.prototype, 'settle');
+  try {
+    /* No frame is drawn in between: the move is not over. */
+    await act(async () => five().find(node => node.dataset.feel === 'no')!.click());
+    expect(plays.mock.calls.map(call => call[0])).toContain('no'); lands.mockClear();
+    API.still.mockResolvedValue(true); await act(async () => { wordsChanged(); }); await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(mark()).toBeUndefined(); expect(lands, 'it went on acting out a thought that is not there').toHaveBeenCalled();
+  } finally { plays.mockRestore(); lands.mockRestore(); }
+});
+it('on a phone on its side the face is not on the bubble before WAKA has been it (2026-12-31)', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] }); world = await mountWorld(FACTS); await settle();
+  const seen: Array<{ who: string; delay?: number; fill?: string }> = [], was = Object.getOwnPropertyDescriptor(Element.prototype, 'animate')!;
+  const at = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) { return this.matches('.jar-char-bubble-body') ? new DOMRect(290, 100, 380, 90) : new DOMRect(0, 0, 0, 0); });
+  Object.defineProperty(Element.prototype, 'animate', { ...was, value(this: Element, _: unknown, how: KeyframeAnimationOptions) { seen.push({ who: this.getAttribute('class') ?? '', delay: how.delay, fill: how.fill }); return { cancel() {}, finished: Promise.resolve() }; } });
+  try { await feel('moved'); const face = seen.filter(one => /waka-face/.test(one.who)); expect(face).toHaveLength(1); expect(face[0]!.delay).toBeGreaterThan(700); expect(face[0]!.fill).toBe('backwards'); }
+  finally { Object.defineProperty(Element.prototype, 'animate', was); at.mockRestore(); }
+});
 it('that day and the next: WAKA says that it is here, and no thought of theirs stands; not one of the five, no row, not what they chose for today', async () => {
   world = await mountWorld(FACTS); STATE.reaction = { kind: 'try', at: new Date(Date.now()).toISOString(), days: [], tried: { id: 'talk-2', said: 'Phone off at nine' } }; world.unmount();
   world = await mountWorld(FACTS); await settle(); expect(world.container.textContent).toContain('Today: Phone off at nine'); world.unmount();

@@ -737,8 +737,8 @@ export interface SimApi {
   read: (on: boolean) => void;
   /** What was not saved, held out to them; null once there is none. */
   offer: (thing: HTMLCanvasElement | null) => void;
-  /** They answered, and it becomes what they felt. */
-  feel: (feeling: Feeling) => void;
+  /** They answered, and it becomes what they felt; null, and it is itself again. */
+  feel: (feeling: Feeling | null) => void;
   /** Its secret: one shape with its whole body, held until null brings it back. */
   shape: (kind: Shape | null) => void;
   /** The world stands still, eyes open, on one drawn frame; off, it goes on from there. */
@@ -2022,7 +2022,8 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
       thing: null as HTMLCanvasElement | null,
       /** The large shape that stands drawn: where, and how. */
       heldAs: "",
-      /** Its bubble, while it is behind it: asked where it is at every frame. */
+      /** What it became last (`SimApi.feel`). */
+      felt: null as Feeling | null,
       /** Waiting on the moves to land (`settleMoves`). */
       landed: [] as Array<{ tell: () => void; backstop: number }>,
       /* THE GLOW'S HAND OVERS (`SimApi.settleIn` / `settleOut`): a ramp of
@@ -6221,6 +6222,9 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
         wake();
       },
       feel: (feeling) => {
+        const was = companion.felt;
+        companion.felt = feeling;
+        if (!feeling) { if (was && companion.body.kind === was) { companion.body.settle(performance.now()); wake(); } return; }
         companion.body.play(feeling, performance.now());
         if (GLAD.has(feeling)) companion.flare = Math.max(companion.flare, 0.72);
         wake();

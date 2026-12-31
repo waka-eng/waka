@@ -152,8 +152,8 @@ function FeltMark({ kind, to, locale, from, beside, unheard, waits, onTakeBack }
     if (prefersStillness() || typeof node.animate !== 'function') return;
     /* Off WAKA's shoulder as a light, which has its face again once it is clear of WAKA; to the side, past the end of the words, and then up: round them and never over them. */
     const is = face.getBoundingClientRect(), bubble = place!.getBoundingClientRect(), out = Math.min(waka.x + ROUND_PX, bubble.right - 5) - is.x - is.width / 2, x = waka.x + SHOULDER.x - is.x - is.width / 2, y = waka.y - SHOULDER.y - is.y - is.height / 2, when = { duration: 600, delay: OUT_AT_MS, fill: 'backwards' as const, easing: scriptEasing('settle') };
-    /* On a phone on its side the words are between WAKA and the corner: there it is only seen to be there. */
-    if (waka.x < bubble.left && bubble.width) return;
+    /* On a phone on its side the words are between WAKA and the corner: there it is only seen to be there, with its ground and its word, once WAKA has been it. */
+    if (waka.x < bubble.left && bubble.width) { face.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, delay: OUT_AT_MS + 500, fill: 'backwards', easing: scriptEasing('settle') }); return; }
     node.animate([{ translate: `${x}px 0` }, { translate: `${out}px 0`, offset: 0.45 }, { translate: `${out}px 0`, offset: 0.8 }, { translate: '0 0' }], when);
     face.animate([{ translate: `0 ${y}px`, scale: 1.4, opacity: 0, filter: 'blur(6px)' }, { translate: `0 ${y}px`, opacity: 0.9, filter: 'blur(6px)', offset: 0.25 }, { translate: `0 ${y * 0.85}px`, filter: 'blur(0)', offset: 0.5 }, { translate: '0 0', scale: 1, opacity: 1, filter: 'blur(0)' }], when);
   }, [place, from, beside]);

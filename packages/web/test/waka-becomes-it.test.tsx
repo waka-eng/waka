@@ -63,6 +63,9 @@ describe('the pose is the face', () => {
 
 it('a hand in front is the hand at its side', () => { expect(NEAR.lit).toEqual(NUB_LIT); expect(NEAR.dim).toEqual(NUB_DIM); expect(NEAR.r).toBeCloseTo(NUB_R_LIT * 1.12, 6); });
 
+it('a face keeps its body where the light of the first face is not drawn', () => {
+  for (const kind of SEVEN) expect(renderToStaticMarkup(<Face of={kind} />)).not.toMatch(/fill="url\([^)]*\)"/);
+});
 it('they stand on one line', () => {
   expect(css, 'one of them stands lower than the others').not.toMatch(/\.waka-feel-one:is\(\[data-at[^{]*\{ --y/);
 });

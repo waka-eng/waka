@@ -1635,7 +1635,8 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const calmNow = opensCalm && !saysHere && calmPassed.current !== savesMade.current;
   const stillDays = saysHere || stillHeld || calmNow;
   /* A picture is of home as it stands: heard while one is made, it is put away. */
-  useEffect(() => { if (stillDays || saysLate) setPicturing(false); }, [stillDays, saysLate]);
+  /* Nor does WAKA go on acting out what they pressed a moment before. */
+  useEffect(() => { if (stillDays || saysLate) { setPicturing(false); simApiRef.current?.feel(null); } }, [stillDays, saysLate]);
   /* A question or a suggestion is never the first thing it says (`lib/home-lines`). */
   /* WHAT WAS TAKEN BACK ON ANOTHER DEVICE GOES FROM THIS ONE (2026-12-30). A newer reading that merely lacks a
      line says nothing of it. The line's own reading does: read again, it leaves out what they said no to, what
