@@ -6779,3 +6779,12 @@ When only the signals could not be read, home drew none, as for somebody who has
 a failed read shown as an empty one.** It asks again by itself until they are there, and no page answers with less than
 there is when its connection fails: whole, or an error. **Held by** `home-load-retry`, `whole-or-failed`. **Look next** at
 any other `catch` on a page that sets an empty list.
+
+### Nothing is measured once, again: the save button's own words were cut (2026-12-31)
+
+"영감 저장" on home read "영감 …" at 320, 360, 375 and 376 wide, for two days, on main. The bar's pads and
+glyphs had been given a width at each size of phone, measured for "저장하기" at 55px; then the word became
+one of 69 and nobody measured again. No number was put right for the new word: the room beside it now
+shrinks by itself before the word does, and `test/save-button-whole.test.ts` adds the bar up from the
+stylesheet at every width a phone has, at every size of text. New words there have to be measured and
+written into it.
