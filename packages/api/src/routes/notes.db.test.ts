@@ -18,11 +18,12 @@
  * Korean and English.
  */
 import { Hono, type MiddlewareHandler } from 'hono';
-import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
 import type { AuthEnv } from '../lib/middleware.js';
 import type { AuthenticatedSession } from '../lib/session.js';
+import { createInspirationsRoutes } from './inspirations.js';
 import { createNoteRoutes } from './notes.js';
 
 let t: TestDatabase;
@@ -272,4 +273,29 @@ it('what one person\'s page sends is never written, read or saved as the person 
   expect((await call(other, 'GET', `/${body.note.id}/export${as}`)).status).toBe(409);
   expect(await heldText(other, momentId)).toBeUndefined();
   expect((await call(writer, 'GET', `/${body.note.id}/export${as}`)).status).toBe(200);
+});
+
+/* 2026-12-31: it stood in their own list as an empty note. */
+it('a moment with no words is named in their list: its talk and when it was pressed; a saved line is not', async () => {
+  vi.stubEnv('WAKA_COHORTS', '1');
+  const me = await seedPerson(), other = await seedPerson(), moment = await seedCohort([me, other]);
+  const note = await (await call(me, 'PUT', `/moment/${moment}`, { text: `${KEPT}\n` })).json() as { note: { id: string } };
+  const pressed = new Date(Date.now() - 120_000).toISOString();
+  const words = await (await call(me, 'POST', `/${note.note.id}/marks`, { lineStart: 0, lineEnd: 0 })).json() as { inspirationId: string };
+  const bare = await (await call(me, 'POST', `/${note.note.id}/marks`, { lineStart: 1, lineEnd: 1, markedAt: pressed })).json() as { inspirationId: string };
+  const list = async (person: Person) => {
+    const auth: MiddlewareHandler<AuthEnv> = async (c, next) => { c.set('session', person.session); await next(); };
+    const app = new Hono<AuthEnv>(); app.route('/api/inspirations', createInspirationsRoutes({ getDatabase: () => t.db as never, authMiddleware: auth }));
+    return new Map(((await (await app.request('/api/inspirations')).json()) as { inspirations: Array<{ id: string; fromProgram?: unknown }> }).inspirations.map((row) => [row.id, row.fromProgram]));
+  };
+  const mine = await list(me);
+  expect(mine.get(bare.inspirationId)).toEqual({ key: moment, title: '첫 talk: Founders', at: pressed });
+  expect(mine.has(words.inspirationId)).toBe(true); expect(mine.get(words.inspirationId)).toBeUndefined();
+  expect((await list(other)).size).toBe(0);
+  /* Off the schedule it is still where it was pressed; out of the program, nothing of it is named. */
+  await t.sql`UPDATE group_moments SET removed_at = now() WHERE id = ${moment}`;
+  expect((await list(me)).get(bare.inspirationId)).toMatchObject({ key: moment });
+  await t.sql`DELETE FROM group_members WHERE profile_id = ${me.profileId}`;
+  expect((await list(me)).get(bare.inspirationId)).toBeUndefined();
+  vi.unstubAllEnvs();
 });

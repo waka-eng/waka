@@ -369,3 +369,33 @@ it('goes from any page once the talk is closed, and never as somebody else', asy
   localStorage.setItem('waka.auth.viewer', JSON.stringify({ profile: { id: 'profile-a' } }));
   await flushTalkNotes(scope); expect(server.sent).toEqual(['닫고 나간 메모']);
 });
+
+/* ═══ 2026-12-31: A LINE, ENTER, "이 순간 저장": IT SAID "저장했어요" AND THEIR WORDS WERE IN NO SAVE. ═══ */
+const act_ = () => host.querySelector<HTMLElement>('[data-act="mark"]')!;
+const later = (ms = 5_000) => { const now = performance.now(); vi.spyOn(performance, 'now').mockReturnValue(now + ms); };
+it('a line and then Enter: the press saves the line, and says so before it', async () => {
+  await open(); await type('옆자리 사람은 매일 첫차를 탄대\n'); caretAtEnd();
+  expect(act_().textContent).toBe('이 줄 저장');
+  await press('mark');
+  expect(server.marks).toEqual([[0, 0]]);
+  expect([...host.querySelectorAll('[data-lit] li')].map((li) => li.textContent)).toEqual(['옆자리 사람은 매일 첫차를 탄대']);
+  /* A thumb that landed twice; and then, meant: there is nothing new, so it is the moment. */
+  expect(act_().textContent).toBe('이 순간 저장');
+  await press('mark'); expect(server.marks).toEqual([[0, 0]]);
+  later(); await press('mark'); expect(server.marks).toEqual([[0, 0], [1, 1]]);
+});
+it('the same words written twice are two saves, and one of them is never saved twice', async () => {
+  await open(); await type('첫차 first train\n'); caretAtEnd(); await press('mark');
+  await type('첫차 first train\n첫차 first train\n'); caretAtEnd(); await press('mark');
+  expect(server.marks).toEqual([[0, 0], [1, 1]]);
+});
+it('with no network: the line waits once, is not called saved, and a second press is the moment', async () => {
+  await open(); await type('지하 강의실 underground\n'); caretAtEnd(); server.up = false;
+  await press('mark'); later(); await press('mark');
+  expect(stored('weekNoteMarks').map((one: { expected: string }) => one.expected)).toEqual(['지하 강의실 underground', '']);
+  await act(async () => { field().focus(); field().setSelectionRange(2, 2); field().dispatchEvent(new KeyboardEvent('keyup', { bubbles: true })); });
+  expect(act_().getAttribute('aria-disabled')).toBe('true'); expect(act_().textContent, 'said to be saved, and it is not').toBe('이 줄 저장');
+  later(10_000); await press('mark'); expect(stored('weekNoteMarks')).toHaveLength(2);
+  server.up = true; await act(async () => { window.dispatchEvent(new Event('online')); }); await settle();
+  expect(server.marks).toEqual([[0, 0], [1, 1]]); expect(act_().textContent).toBe('저장했어요');
+});

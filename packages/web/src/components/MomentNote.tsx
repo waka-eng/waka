@@ -6,7 +6,8 @@
  * nothing; the phone's copy wins on opening only while it has not been sent.
  * "Save this line" marks the line under the caret (or the selected lines):
  * those words, and only those, become a save, in the cohort under this talk
- * when the page's "In the cohort" is on, private otherwise. With nothing typed, the save
+ * when the page's "In the cohort" is on, private otherwise. On an empty line it is
+ * the last line they wrote (`linesToSave`); with nothing new written, the save
  * holds only the time. Marked lines are lit; the rest stay the student's
  * own. One press downloads the whole note as Markdown.
  *
@@ -27,12 +28,14 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 
 import { noteExportPath, type ApiMomentNote } from "../lib/api/notes";
 import { t, type SupportedLocale } from "../lib/i18n";
-import { linesAt, litLines } from "../lib/note-lines";
+import { linesAt, linesToSave, litLines } from "../lib/note-lines";
 import { profileStorageKey, type ProfileStorageScope } from "../lib/profile-storage";
-import { heardFromTab, keepTalkMark, keepTalkText, NOTE_MAX_CHARS, openTalk, sendTalk, talkMarks, talkText, talkUnkept, watchTalkNotes } from "../lib/talk-notes";
+import { heardFromTab, keepTalkMark, keepTalkText, linesOf, NOTE_MAX_CHARS, openTalk, sendTalk, talkMarks, talkText, talkUnkept, watchTalkNotes } from "../lib/talk-notes";
 import { textLang } from "../lib/text-lang";
 
 export const NOTE_SEND_PAUSE_MS = 800;
+/** Two presses closer than this, with nothing typed between them, are one. */
+const NOTE_ONE_PRESS_MS = 700;
 /** How often a note that could not be sent is tried again while it is on screen. */
 export const NOTE_AGAIN_MS = 30_000;
 
@@ -50,6 +53,9 @@ export function MomentNote({ scope, momentId, groupId, locale, focus = false, in
   /** A saved line says so by lighting; one with no words to light says it in words. */
   const [kept, setKept] = useState<false | "lit" | "said">(false);
   const [notKept, setNotKept] = useState(false);
+  /* Counts nothing they see: what waits to be sent is read again. */
+  const [, setOnItsWay] = useState(0);
+  const pressed = useRef({ at: -Infinity, words: "" });
   const [touched, setTouched] = useState(focus);
   const field = useRef<HTMLTextAreaElement>(null);
   const timer = useRef<number | null>(null);
@@ -100,7 +106,7 @@ export function MomentNote({ scope, momentId, groupId, locale, focus = false, in
         landed.current?.(mark.inCohort);
       }
       if (news.kind === "line-refused") setNotKept(true);
-      if (news.kind === "rests") state();
+      if (news.kind === "rests") { state(); setOnItsWay((was) => was + 1); }
     });
     void openTalk(scope, momentId).then((found) => {
       if (!alive) return;
@@ -159,18 +165,30 @@ export function MomentNote({ scope, momentId, groupId, locale, focus = false, in
     setAt((was) => (was.lineStart === next.lineStart && was.lineEnd === next.lineEnd ? was : next)); };
   useEffect(place, [text, read]);
 
+  /** Lines that are a save, or are on their way to be one. */
+  const saved = (words: string) => {
+    const lines = note ? litLines(note.text, note.marks, words) : new Set<number>();
+    for (const one of talkMarks(scope, momentId)) {
+      const found = one.expected ? linesOf(words, one) : null;
+      for (let line = found?.lineStart ?? 0; found && line <= found.lineEnd; line += 1) lines.add(line);
+    }
+    return lines;
+  };
   const mark = async () => {
     const area = field.current;
     /* The field, not the last change event: a tap while Korean is still
        being composed must keep the syllable on screen (E5). */
     const words = area?.value ?? text;
     if (words !== text) change(words);
-    const lines = linesAt(words, area?.selectionStart ?? 0, area?.selectionEnd ?? 0);
+    /* A thumb that lands twice saves once: the second would be a moment nobody meant. */
+    if (performance.now() - pressed.current.at < NOTE_ONE_PRESS_MS && pressed.current.words === words) return;
+    pressed.current = { at: performance.now(), words };
+    const { words: _, ...lines } = linesToSave(words, linesAt(words, area?.selectionStart ?? 0, area?.selectionEnd ?? 0), saved(words));
     const expected = words.split("\n").slice(lines.lineStart, lines.lineEnd + 1).join("\n").trim();
     setKept(false); setNotKept(false);
     /* On the phone first: a mark made with no network is sent when it returns. */
     keepTalkMark(scope, momentId, { clientMarkId: newId(), ...lines, expected, inCohort: inCohort && Boolean(expected), at: new Date().toISOString(), ...(groupId ? { groupId } : {}) });
-    onMarked?.();
+    onMarked?.(); setOnItsWay((was) => was + 1);
     await send();
   };
 
@@ -188,9 +206,11 @@ export function MomentNote({ scope, momentId, groupId, locale, focus = false, in
 
   /* A SAVED LINE IS NOT OFFERED AGAIN (2026-12-29): with the caret on one, or on
      nothing but saved ones, the act says it is done. A line with nothing on it is
-     the moment, as an empty note is. */
-  const here = lines.map((line, n) => ({ line, n })).filter(({ line, n }) => n >= at.lineStart && n <= at.lineEnd && line.trim());
-  const done = here.length > 0 && here.every(({ n }) => lit.has(n));
+     the last one they wrote, and the moment where that is saved already, as an empty
+     note is. One still on its way is not said to be saved, and not saved twice. */
+  const had = saved(text), takes = linesToSave(text, at, had);
+  const here = takes.words ? lines.map((line, n) => ({ line, n })).filter(({ line, n }) => n >= takes.lineStart && n <= takes.lineEnd && line.trim()) : [];
+  const done = here.length > 0 && here.every(({ n }) => had.has(n)), isSaved = done && here.every(({ n }) => lit.has(n));
   /* Hide "Save this moment" on an untouched empty field so the note doesn't
      offer to save something before the person has interacted with it. Space is
      reserved by `.waka-moment-note-row` min-height so nothing shifts. */
@@ -219,7 +239,7 @@ export function MomentNote({ scope, momentId, groupId, locale, focus = false, in
         </div>
       <div className="waka-moment-note-row">
         {showMarkAction ? (
-          <button type="button" className="waka-moment-note-act" data-act="mark" aria-disabled={done || undefined} onMouseDown={(event) => event.preventDefault()} onClick={() => { if (!done) void mark(); }}>{say(done ? "weekMarked" : here.length ? "weekMark" : "weekMarkMoment")}</button>
+          <button type="button" className="waka-moment-note-act" data-act="mark" aria-disabled={done || undefined} onMouseDown={(event) => event.preventDefault()} onClick={() => { if (!done) void mark(); }}>{say(isSaved ? "weekMarked" : here.length ? "weekMark" : "weekMarkMoment")}</button>
         ) : null}
         {/* the choice is about the line being saved: beside a saved one it would say what that one is, wrongly */}
         {here.length && !done ? beside : null}

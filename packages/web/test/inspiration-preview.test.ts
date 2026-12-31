@@ -1,7 +1,7 @@
 /** WHAT THIS MOCKS, AND WHY (gate G6): nothing. The same label builder is
  * used by the ground, newly saved detail and search results. */
 import { expect, it } from 'vitest';
-import {inspirationPreview, shownPreview,linkCalls,besideAddress} from '../src/lib/inspiration-preview';
+import {calledOnList,inspirationPreview, shownPreview,linkCalls,besideAddress} from '../src/lib/inspiration-preview';
 it('preserves authored text rather than replacing it with a model reading',()=>{
   expect(inspirationPreview('My own words',[{type:'image',label:'private-file.png'}])).toBe('My own words');
 });
@@ -51,4 +51,16 @@ it('leaves an address that is what the sentence says, and never empties one', ()
   const at = 'https://example.test/a';
   for (const text of [`제일 좋은 곳은 ${at}`, `나중에 읽을 것:\n${at}`, `Read this at ${at}`, `The best one is ${at}.`, `${at} 에서 봤다`, `${at}에서 봤다`, `${at} is the whole idea`,
     `어제 ${at} 읽고 잤다`, at, '주소가 없는 말', '', '  들여 쓴 말 ']) expect(besideAddress(text), text).toBe(text);
+});
+
+/* 2026-12-31: a moment saved in a talk stood in 내 영감 as "빈 메모". */
+it('a moment with no words says when it was pressed, and its session where no name stands over it', () => {
+  const save = { preview: 'Inspiration', attachments: [], fromProgram: { title: '작은 배로 시작하기', at: new Date(2026, 11, 31, 14, 15).toISOString() } };
+  expect(calledOnList('ko-KR', save)).toBe('오후 2:15에 저장한 순간');
+  expect(calledOnList('ko-KR', save, true)).toBe('작은 배로 시작하기 · 오후 2:15에 저장한 순간');
+  expect(calledOnList('en-US', save, true)).toBe('작은 배로 시작하기 · Saved moment, 2:15 PM');
+  expect(calledOnList('ko-KR', { ...save, fromProgram: undefined })).toBe('저장한 순간');
+  /* Words or a picture put into it later are what it is called by. */
+  expect(calledOnList('ko-KR', { ...save, preview: '옆자리 사람' })).toBe('옆자리 사람');
+  expect(calledOnList('ko-KR', { ...save, preview: 'Photo', attachments: [{ type: 'image', label: 'a.jpg' }] })).toBe('사진');
 });

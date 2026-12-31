@@ -1,5 +1,6 @@
 import type { ApiAttachmentSummary } from './api';
-import { t, type SupportedLocale } from './locales';
+import { formatMessage, t, type SupportedLocale } from './locales';
+import { timeOf } from './words';
 
 /* Letters after an address with no space are theirs, unless they follow a path mark. */
 const ADDRESS = /(?:https?:\/\/|\bwww\.)[^\s<>"'가-힣]+(?:(?<=[/=_-])[가-힣][^\s<>"']*)?/giu;
@@ -115,4 +116,13 @@ export function shownPreview(locale: SupportedLocale, preview: string, attachmen
   const parts = preview.split(' · ').map(part => KIND.exec(part));
   if (!parts.length || parts.some(part => !part)) return preview;
   return parts.map(part => t(locale, WORD[(part![1] ?? part![2])!.toLowerCase() as keyof typeof WORD])).join(' · ');
+}
+
+/** The same, of a save on a list: a moment saved with no words says when it was
+    pressed. `alone`: no name of the session stands over it, so that is said too. */
+export function calledOnList(locale: SupportedLocale, save: { preview: string; attachments: readonly Pick<ApiAttachmentSummary, 'type' | 'label'>[]; fromProgram?: { title: string; at?: string } }, alone = false): string {
+  const from = save.fromProgram;
+  if (!from?.at || save.attachments.length || save.preview !== 'Inspiration') return shownPreview(locale, save.preview, save.attachments);
+  const said = formatMessage(locale, 'worldSavePreviewMoment', { time: timeOf(Date.parse(from.at), locale) });
+  return alone ? `${from.title} · ${said}` : said;
 }
