@@ -14,7 +14,7 @@
  * once it says something else, by them on another device or because the send had landed
  * after all, they answer nothing and are not offered.
  */
-import { useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
 
 import { orStalled } from './or-stalled';
 import { profileStorageKey, readProfileText, writeProfileText, type ProfileStorageScope } from './profile-storage';
@@ -96,6 +96,13 @@ export function wordsSeen(scope: ProfileStorageScope | null, about: string): voi
 export function wordsDidNotGo(scope: ProfileStorageScope | null, about: string, sent: string): void {
   const left = readTyped(scope, about);
   if (left && left.text.trim() === sent.trim()) { keepRow(scope, about, { ...left, unsent: true }); tell(); }
+}
+/** Refused with their field in front of them, and then the page was left (2026-12-31: the refusal came as they pressed back,
+    and nobody was told). What is given here is told as the page goes, if the words are still the ones that were sent. */
+export function useRefusedHere(scope: ProfileStorageScope | null): (about: string, sent: string) => void {
+  const refused = useRef(new Map<string, string>()), whose = useRef(scope); whose.current = scope;
+  useEffect(() => { const those = refused.current; return () => { those.forEach((sent, about) => wordsDidNotGo(whose.current, about, sent)); those.clear(); }; }, []);
+  return useCallback((about, sent) => { refused.current.set(about, sent); }, []);
 }
 const kept = (scope: ProfileStorageScope | null): string[] => {
   const start = profileStorageKey(scope, TYPED_ANSWER_PREFIX);

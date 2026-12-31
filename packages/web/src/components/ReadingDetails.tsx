@@ -5,7 +5,7 @@ import { fetchTopOfMind, updateTopOfMindEntry, type ApiTopOfMindEntry } from '..
 import { useOptionalAuth } from '../lib/auth-context';
 import { orStalled } from '../lib/or-stalled';
 import { t, type SupportedLocale } from '../lib/locales';
-import { keepTyped, lineKey, readTyped, wordsDidNotGo, wordsSeen, wordsWent } from '../lib/typed-answers';
+import { keepTyped, lineKey, readTyped, useRefusedHere, wordsDidNotGo, wordsSeen, wordsWent } from '../lib/typed-answers';
 
 /** What a line says now: their own words where they put it right. */
 const says = (line: ApiTopOfMindEntry) => line.closer?.trim() || line.body;
@@ -42,7 +42,7 @@ export default function ReadingDetails({ text, locale, actions, foot, onClose, o
   const field = useRef<HTMLTextAreaElement>(null);
   /* Written at the end of the sentence, not before it. */
   useEffect(() => { const at = field.current; if (at) { at.focus({ preventScroll: true }); at.setSelectionRange(at.value.length, at.value.length); } }, []);
-  const alive = useRef(true);
+  const alive = useRef(true), refusedHere = useRefusedHere(scope);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   useEffect(() => {
     const abort = new AbortController(); setLoading(true); setFailed(false);
@@ -73,6 +73,7 @@ export default function ReadingDetails({ text, locale, actions, foot, onClose, o
       const there = now?.entries.filter(item => !item.dismissed).map(says);
       if (there?.includes(sent) && (!alive.current || written.current.trim() === sent)) stands();
       else if (!alive.current) { if (there && !there.includes(text)) { wordsWent(scope, about, sent); actions.onUpdated(); } else wordsDidNotGo(scope, about, sent); }
+      else if (!there || there.includes(text)) refusedHere(about, sent);
     }
   };
   const lost = !loading && !entry;

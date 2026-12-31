@@ -93,6 +93,7 @@ it('keeps its name on the page of what it came from (walked, 2026-12-31)', async
 });
 
 /** Home opened again: back from the background. */
+const waka = async () => { await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-press')!.click()); await settle(); };
 const reopen = async () => { await act(async () => { document.dispatchEvent(new Event('visibilitychange')); }); await settle(); };
 
 it('asks one sentence at a time in the bubble, and the next only on a later opening of home', async () => {
@@ -107,7 +108,8 @@ it('asks one sentence at a time in the bubble, and the next only on a later open
   expect(createFeedback).toHaveBeenCalledWith(expect.objectContaining({ targetType: 'principle', targetId: 'a', value: 'true' }));
   expect(askedOnHome(), 'the next question came up right after the answer').toEqual([]);
 
-  await reopen();
+  /* 2026-12-31: what stood when they looked away stands until they press, the ask for screenshots too; their next presses go past it, to the held one, and round to the next sentence. */
+  await reopen(); expect(askedOnHome(), 'it took the place of what they were reading').toEqual([]); await waka(); await waka();
   expect(askedOnHome()).toEqual(['b']);
 });
 
@@ -131,7 +133,7 @@ it('after a yes the bubble keeps the sentence for one optional press, then the v
   expect(onward()).toEqual({ says: 'Sentence sharp.', rows: ['Talk about this'] });
   await elsewhere();
   expect(askedOnHome()).toEqual([]);
-  await reopen();
+  await reopen(); expect(askedOnHome()).toEqual([]); await waka(); await waka();
   expect(askedOnHome()).toEqual(['a']);
 });
 

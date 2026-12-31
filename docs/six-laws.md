@@ -6618,3 +6618,14 @@ corner. A no is given as kindly as a yes, and is not sad. **Held by** `waka-beco
 **What fooled us:** every pressed button springs back by itself, and that spring took the place of the pressed face's own
 way in, so for a while the two they did *not* press went into WAKA. It passed every test, and only a film of it, frame by
 frame, showed it. **Look next** at "해 봤어요?", whose answers have WAKA's moves and are words alone.
+
+### The world never moves unless the user moved it, again: a question went from under the finger (walked, 2026-12-31)
+
+A first save, a press of WAKA, "캡처나 카톡에 적어 둔 메모도 있죠?" with 사진, 메모 and 나중에, and seconds later a guess with its faces
+in the same place, 4 times of 4. A guess waited for a thought and for two kinds of question; it did not know of this one.
+**The class: each thing that arrives keeping its own list of what it may not interrupt.** Now the place itself is held:
+whatever stands first with something to press stays until they press or answer, and a guess or a reading that comes for it
+waits on one dot. Looking away and back is no press. Of two corrections, the one still being thought over keeps a dot too,
+words refused as their page is left are told on the bar, and in the days after danger a chat they open offers no question
+to press. **Held by** `stay-on-this-one` (every such question against everything that comes), `words-outlive-a-press`,
+`chat-from-line`, `calm-home`. **Look next** at a resting sentence with nothing to press: a guess may still take its place.
