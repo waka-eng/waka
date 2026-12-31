@@ -143,7 +143,8 @@ export function pagesAhead(budget = HELLO_BUDGET): Plugin {
            here: beside them they took the line for half a second, and a word can
            be read in the device's own face until then. */
         const faces: string[] = []; // addresses as they stand in the document, some still for the bundler to fill in
-        const slim = html.replace(/[ \t]*<link\b[^>]*\bas="font"[^>]*>\n?/g, (link) => { faces.push(/\bhref="([^"]+)"/.exec(link)![1]!); return ''; });
+        /* The document's notes are for whoever changes it: a newcomer's phone was sent them all. */
+        const slim = html.replace(/[ \t]*<!--[\s\S]*?-->\n?/g, '').replace(/[ \t]*<link\b[^>]*\bas="font"[^>]*>\n?/g, (link) => { faces.push(/\bhref="([^"]+)"/.exec(link)![1]!); return ''; });
         const sheet = Object.values(bundle).find((one) => one.type === 'asset' && one.names.includes(FACES));
         if (!sheet) throw new Error(`pages-ahead: ${FACES} is not a file of its own any more`);
         faces.unshift(`/${sheet.fileName}`);

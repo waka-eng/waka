@@ -20,8 +20,8 @@ export interface ApiPushAvailability {
   registeredDevices: number;
 }
 
-/** "off": this server cannot reach this kind of phone, or has no such place. */
-export async function fetchPushAvailability(platform: PushDevicePayload['platform']): Promise<ApiPushAvailability | 'off'> {
+/** "off": this server cannot reach this kind of phone, or has no such place. "error": it was not reached; ask again later. */
+export async function fetchPushAvailability(platform: PushDevicePayload['platform']): Promise<ApiPushAvailability | 'off' | 'error'> {
   try {
     const res = await getJson<Partial<ApiPushAvailability>>(
       `${apiPath('/devices/push')}?platform=${platform}`,
@@ -36,7 +36,7 @@ export async function fetchPushAvailability(platform: PushDevicePayload['platfor
     };
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) return 'off';
-    return { available: false, offer: false, peopleEnabled: false, registeredDevices: 0 };
+    return 'error';
   }
 }
 

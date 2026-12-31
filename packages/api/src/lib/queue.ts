@@ -483,6 +483,8 @@ async function enqueueKeyedJob(input: {
    * otherwise a pending row's time never moves, so no ask pulls it earlier
    * than a retry backoff, a hold or a budget deferral. */
   pullEarlier?: boolean;
+  /** Caller is already waking the worker separately; do not send a second wake. */
+  skipWake?: boolean;
 }, transaction?: Pick<ReturnType<typeof getDb>, "execute">): Promise<EnqueueResult> {
   const rerunAt = input.rerunAfterMs === undefined ? null
     : sql`now() + (${input.pullEarlier ? 0 : input.rerunAfterMs} || ' milliseconds')::interval`;
@@ -536,8 +538,12 @@ async function enqueueKeyedJob(input: {
   if (!job) throw new Error(`Failed to enqueue ${input.type} job`);
 
   // A transaction caller persists atomically and leaves waking to the normal
-  // post-commit worker tick. Never publish a wake for uncommitted job rows.
-  if (!transaction) {
+  // post-commit worker tick. Never publish a wake for uncommitted job rows,
+  // and skip redundant wakes for an already-present future-dated job.
+  const futureExisting = Boolean(
+    input.runAfter && input.runAfter.getTime() > Date.now() + 5_000 && !job.created,
+  );
+  if (!transaction && !input.skipWake && !futureExisting) {
     if (shouldAutoDrainBackgroundJobs()) scheduleBackgroundJobDrain();
     else await wakeBackgroundWorker();
   }
@@ -882,10 +888,15 @@ export async function enqueuePodSteps(organizerProfileId: string, groupId: strin
 
 /** Tonight's line (plan F1), asked for by a save: one job an evening, due at
  * that evening where the cohort is, however many saves ask. */
-export async function enqueueTonightLine(profileId: string, savedAt = new Date()): Promise<void> {
+export async function enqueueTonightLine(
+  profileId: string,
+  savedAt = new Date(),
+  options: { skipWake?: boolean } = {},
+): Promise<void> {
   for (const { groupId, evening, due } of await tonightDue(getDb(), profileId, savedAt)) {
     await enqueueKeyedJob({ profileId, type: "write_tonight_line", payload: { groupId, evening, due: due.toISOString() },
-      idempotencyKey: `write_tonight_line:${profileId}:${groupId}:${evening}`, runAfter: due, maxAttempts: 1 });
+      idempotencyKey: `write_tonight_line:${profileId}:${groupId}:${evening}`, runAfter: due, maxAttempts: 1,
+      ...(options.skipWake ? { skipWake: true } : {}) });
   }
 }
 
@@ -2610,6 +2621,22 @@ async function settleRetiredGroupWorkInPlace(jobId: string, now: Date): Promise<
       AND ${retiredGroupWork(sql`job`)}
     RETURNING job.id`);
   return (rows as unknown as unknown[]).length > 0;
+}
+
+/** True when hosted Lambda worker claim slots are currently saturated by live
+ * running jobs, so idle surplus enqueue workers can exit without storming
+ * EventBridge Scheduler with redundant wake-repair calls. */
+export async function hostedLiveClaimsAtCapacity(now = new Date()): Promise<boolean> {
+  if (!process.env.AWS_LAMBDA_FUNCTION_NAME) return false;
+  const nowIso = now.toISOString();
+  const rows = await getDb().execute<{ full: boolean }>(sql`
+    SELECT (
+      SELECT count(*) FROM background_jobs live
+      WHERE live.status = 'running'::background_job_status
+        AND live.locked_at >= ${nowIso}::timestamptz - (${STALE_LOCK_SECONDS} || ' seconds')::interval
+    ) >= ${HOSTED_LIVE_CLAIM_LIMIT}::int AS full
+  `);
+  return (rows as unknown as Array<{ full?: boolean }>)[0]?.full === true;
 }
 
 /**

@@ -33,6 +33,7 @@ vi.mock("../src/lib/api/admin-analytics", () => ({
 }));
 
 import { AdminPush } from "../src/components/admin/AdminPush";
+import { fetchAdminAnalyticsStatus } from "../src/lib/api/admin-analytics";
 import { ApiError } from "../src/lib/api/http";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -111,6 +112,7 @@ beforeEach(() => {
     androidDevices: 6,
     tooFew: false,
     notSentNow: 6,
+    nobodyNow: false,
   });
   mocks.send.mockResolvedValue({
     duplicate: false,
@@ -128,7 +130,6 @@ beforeEach(() => {
       targetedProfiles: 16,
       targetedDevices: 18,
       state: "sent",
-      prunedDevices: 0,
       notSentNow: 6,
       createdAt: "2027-01-12T17:45:00Z",
     },
@@ -229,7 +230,7 @@ describe("AdminPush studio", () => {
 
   it("says that a small number is held back, and never which", async () => {
     const { send } = await mocks.send();
-    mocks.preview.mockResolvedValue({ tooFew: false, targetedProfiles: 16, targetedDevices: 18, iosDevices: null, androidDevices: null, notSentNow: null });
+    mocks.preview.mockResolvedValue({ tooFew: false, targetedProfiles: 16, targetedDevices: 18, iosDevices: null, androidDevices: null, notSentNow: null, nobodyNow: false });
     mocks.overview.mockResolvedValue({ ...SAMPLE_OVERVIEW, totals: { totalDevices: 18, iosDevices: null, androidDevices: null, reachablePeople: 16 }, recent: [{ ...send, notSentNow: null }] });
     await renderPush("ko-KR");
     expect(host.querySelector("[data-push-reach-line]")?.textContent).toContain("밤이거나 시간을 모르는 사람: 비공개");
@@ -238,8 +239,27 @@ describe("AdminPush studio", () => {
     expect(host.textContent, "a word where a number was to stand").not.toMatch(/null|NaN|비공개[대명]/);
   });
 
+  it("gives no number where a small program is among those chosen, and still sends", async () => {
+    mocks.preview.mockResolvedValue({ tooFew: false, targetedProfiles: null, targetedDevices: null, iosDevices: null, androidDevices: null, notSentNow: null, nobodyNow: false });
+    mocks.overview.mockResolvedValue({ ...SAMPLE_OVERVIEW, totals: { totalDevices: null, iosDevices: null, androidDevices: null, reachablePeople: null } });
+    await renderPush("ko-KR"); await write(); await press("review-send-push");
+    expect(host.querySelector("[data-push-reach-line]")?.textContent).toBe("대상: 고른 프로그램에서 알림을 켠 사람");
+    expect(host.querySelector("[data-push-confirm]")?.textContent).toContain("지금 보낼까요?");
+    expect(host.querySelector("[data-push-confirm]")?.textContent).not.toMatch(/\d/);
+    expect(host.querySelector("[data-push-total-devices]"), "the whole, less the large one").toBeNull();
+    expect(host.querySelector<HTMLButtonElement>('[data-act="confirm-send-push"]')!.disabled).toBe(false);
+  });
+
+  it("the box in the rail is never green and empty: nothing before it is known, and why when it is not", async () => {
+    await renderPush("ko-KR");
+    expect(host.querySelector('[data-admin-status="waiting"]')).not.toBeNull(); expect(host.querySelector('[data-admin-status="ok"]')).toBeNull();
+    vi.mocked(fetchAdminAnalyticsStatus).mockRejectedValueOnce(new TypeError("no way through")); await act(async () => root.unmount()); root = createRoot(host);
+    await renderPush("ko-KR");
+    expect(host.querySelector('[data-admin-status="failed"]')?.textContent).toBe("상태를 불러오지 못했어요.");
+  });
+
   it("does not offer to send to fewer than five", async () => {
-    mocks.preview.mockResolvedValue({ tooFew: true, targetedProfiles: null, targetedDevices: null, iosDevices: null, androidDevices: null, notSentNow: null });
+    mocks.preview.mockResolvedValue({ tooFew: true, targetedProfiles: null, targetedDevices: null, iosDevices: null, androidDevices: null, notSentNow: null, nobodyNow: false });
     await renderPush("ko-KR"); await write();
     expect(host.querySelector("[data-push-reach-line]")?.textContent).toContain("다섯 명");
     expect(host.querySelector<HTMLButtonElement>('[data-act="review-send-push"]')!.disabled).toBe(true);
@@ -258,7 +278,7 @@ describe("AdminPush studio", () => {
   });
 
   it("does not offer to send when it is night for everybody", async () => {
-    mocks.preview.mockResolvedValue({ tooFew: false, targetedProfiles: 16, targetedDevices: 18, iosDevices: 12, androidDevices: 6, notSentNow: 16 });
+    mocks.preview.mockResolvedValue({ tooFew: false, targetedProfiles: 16, targetedDevices: 18, iosDevices: 12, androidDevices: 6, notSentNow: 16, nobodyNow: true });
     await renderPush("ko-KR"); await write();
     expect(host.querySelector("[data-push-reach-line]")?.textContent).toContain("아무에게도 가지 않아요");
     expect(host.querySelector<HTMLButtonElement>('[data-act="review-send-push"]')!.disabled).toBe(true);
@@ -271,5 +291,23 @@ describe("AdminPush studio", () => {
       await press("confirm-send-push");
       expect(host.querySelector("[data-push-error]")?.textContent).toContain(why);
     }
+  });
+
+  it("clears stale reach preview and disables send when reach preview fails", async () => {
+    await renderPush("en-US");
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-push-preset="list"]')!.click();
+    });
+    expect(host.querySelector<HTMLButtonElement>('[data-act="review-send-push"]')!.disabled).toBe(false);
+
+    mocks.preview.mockRejectedValueOnce(new ApiError({ status: 500, message: "Boom" }));
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-audience-mode="all"]')!.click();
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(host.querySelector("[data-push-reach-line]")?.textContent).not.toContain("16 phones");
+    expect(host.querySelector<HTMLButtonElement>('[data-act="review-send-push"]')!.disabled).toBe(true);
   });
 });

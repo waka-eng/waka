@@ -234,23 +234,25 @@ async function loadEntries(
   forOthers = false,
   /** Home checks the reading on its screen every half minute: how they felt goes with it, or their face goes from the page. */
   felts = forHome && !forOthers,
-): Promise<{ entries: TopOfMindEntryView[]; supportChanged: boolean; felt?: FeltElsewhere }> {
+): Promise<{ entries: TopOfMindEntryView[]; supportChanged: boolean; hasHiddenLines: boolean; felt?: FeltElsewhere }> {
   const entryRows = rows ?? await entriesOf(db, topOfMindId);
 
   const selected = includeDismissed
     ? entryRows
     : entryRows.filter((row) => row.dismissedAt === null);
   /* Asked of every line here at once, whether or not it ends up said: which
-     still stand, which are hidden, and what a press on each opens. */
+     still stand, which are hidden, and what a press on each opens. Fetch
+     `saidNo` once and reuse it across `hiddenLineIds` and `earlierStatements`
+     rather than repeating the 9-branch UNION ALL four times per Home load. */
   const subjects = selected.map((row) => ({ kind: "top_of_mind_entry" as const, id: row.id, text: row.body }));
-  const [projected, hidden, old, openings, chats, theirs, no, felt] = await together(
+  const no = includeWithheld ? [] : await saidNo(db, profileId);
+  const [projected, hidden, old, openings, chats, theirs, felt] = await together(
     () => projectPersonalEntries(db, profileId, selected, includeWithheld, true),
-    () => includeWithheld ? new Set<string>() : hiddenLineIds(db, profileId, selected),
+    () => includeWithheld ? new Set<string>() : hiddenLineIds(db, profileId, selected, new Date(), { refused: no }),
     () => includeWithheld ? new Set<string>() : notBehindIds(db, profileId, selected),
     () => readStandingOpenings(db, profileId, subjects.map((row) => openingSubjectHash(row.kind, row.id, row.text))),
     () => standingChatFor(db, profileId, subjects),
     () => theirWordsFor(db, profileId, selected),
-    () => includeWithheld ? [] : saidNo(db, profileId),
     () => felts ? readLineReactions(db, profileId) : new Map() as Awaited<ReturnType<typeof readLineReactions>>);
   const reactionTo = (body: string) => { const one = felt.get(body); return one ? { reaction: asFelt(one) } : {}; };
   /* A line WAKA wrote under the old rule, or with an English word left in
@@ -261,7 +263,7 @@ async function loadEntries(
   /* Home is told which it does not show behind the first; whoever else they let in is not told the line. */
   const unshown = forOthers ? butTheFirst(saidNow, old) : new Set<string>();
   const visible = saidNow.filter((row) => !unshown.has(row.id));
-  if (visible.length === 0) return { entries: [], supportChanged: projected.supportChanged };
+  if (visible.length === 0) return { entries: [], supportChanged: projected.supportChanged, hasHiddenLines: hidden.size > 0 };
 
   const citationRows=projected.citations;
 
@@ -315,7 +317,7 @@ async function loadEntries(
   const said = answers ? [...no.map((row) => row.words), ...answers.corrected.map((row) => row.after)] : [];
   const heldHere = !stands || visible.some((row) => row.id === stands) || [...states.values()].some((row) => row.id === stands) || right?.id === stands;
   const [earliers, principlesHeld, held, guesses] = turns ? await together(
-    () => earlierStatements(db, profileId, standing, said, new Date(), [...(heldHere ? [] : [stands!]), ...keptByReaction(felt, "line")]), () => confirmedPrinciples(db, profileId, standing, said, stands, keptByReaction(felt, "principle")),
+    () => earlierStatements(db, profileId, standing, said, new Date(), [...(heldHere ? [] : [stands!]), ...keptByReaction(felt, "line")], false, no), () => confirmedPrinciples(db, profileId, standing, said, stands, keptByReaction(felt, "principle")),
     () => standingSignals(db, profileId, [...new Set([...(heldHere ? [] : [stands!]), ...keptByReaction(felt, "pattern")])], standing[0]!),
     () => feltGuesses(db, profileId, felt, no)) : [[], [], [], []];
   const refusedHeld = await refusedSignals(db, profileId, held.map((row) => row.id));
@@ -368,7 +370,7 @@ async function loadEntries(
     ...guesses.filter((row) => !standing.includes(row.body)).map((row) => ({ guessId: row.id, text: row.body, ...(felts && row.does ? { does: row.does } : {}), ...reactionTo(row.body), ...chatAt(row.id), saveIds: row.inspirationIds, ...inCommon(undefined), groundSaves: [] })),
     ...principlesHeld.map((row) => ({ principleId: row.id, text: row.statement, ...reactionTo(row.statement), ...inCommon(undefined), groundSaves: [] }))];
   const elsewhere = felt.size ? await feltElsewhere(db as WakaDb, profileId, felt, no) : null;
-  return { supportChanged: projected.supportChanged, ...(elsewhere ? { felt: elsewhere } : {}), entries: visible.map((row, index) => ({
+  return { supportChanged: projected.supportChanged, hasHiddenLines: hidden.size > 0, ...(elsewhere ? { felt: elsewhere } : {}), entries: visible.map((row, index) => ({
     opening: openingFor(row),
     chatId: chats.get(row.id) ?? null,
     id: row.id,
@@ -408,6 +410,11 @@ export async function getTopOfMindVersion(db: WakaDb, input: { profileId: string
   return readProfileArtifact(db, input);
 }
 
+/** Non-serialized side channel from `readProfileArtifact` to `GET /` so
+ * `askForHiddenLineRewrite` skips re-running `hiddenLiveLines` (and `saidNo`)
+ * when the read already established whether live lines are hidden. */
+const liveHiddenLinesPresence = new WeakMap<TopOfMindView, boolean>();
+
 async function readProfileArtifact(db: WakaDb, input: { profileId: string; artifactId?: string; includeDismissed?: boolean; stands?: string; forOthers?: boolean; own?: boolean }): Promise<TopOfMindView | null> {
   // The token and its projected data must come from one snapshot. Stamping
   // an old projection with a newer token would defeat client stale-read guards.
@@ -431,7 +438,8 @@ async function readProfileArtifact(db: WakaDb, input: { profileId: string; artif
     () => entriesOf(tx, sql`(${tx.select({ id: topOfMinds.id }).from(topOfMinds).where(which).limit(1)})`));
   if (!revision || !artifact) return null;
 
-  return {
+  const { hasHiddenLines, ...loaded } = await loadEntries(tx, input.profileId, artifact.id, input.includeDismissed === true, false, entryRows, !input.artifactId, input.stands, input.forOthers === true, input.own);
+  const view: TopOfMindView = {
     id: artifact.id,
     version: artifact.version,
     reason: artifact.reason,
@@ -439,8 +447,10 @@ async function readProfileArtifact(db: WakaDb, input: { profileId: string; artif
     contentUpdatedAt: new Date(artifact.contentUpdatedAt ?? artifact.createdAt).toISOString(),
     profileId: input.profileId,
     generationRevision: revision.revision.toString(),
-    ...await loadEntries(tx, input.profileId, artifact.id, input.includeDismissed === true, false, entryRows, !input.artifactId, input.stands, input.forOthers === true, input.own),
+    ...loaded,
   };
+  if (!input.artifactId) liveHiddenLinesPresence.set(view, hasHiddenLines);
+  return view;
   });
 }
 
@@ -673,7 +683,13 @@ export function createTopOfMindRoutes(
        answers (`asked-before.ts`): their own session only, read apart from the
        reading so no other reader of it can carry it, and never at its cost. */
     const looksBack = topOfMind !== null && theirOwn && askedBeforeAvailable();
-    const [, , asked] = await together(receipt, () => topOfMind && theirOwn ? (deps.askForRewrite ?? askForHiddenLineRewrite)(db, scope.profileId).catch((error: unknown) => {
+    const knownHasHidden = topOfMind ? liveHiddenLinesPresence.get(topOfMind) : undefined;
+    const [, , asked] = await together(receipt, () => topOfMind && theirOwn ? (deps.askForRewrite ?? askForHiddenLineRewrite)(
+      db,
+      scope.profileId,
+      undefined,
+      knownHasHidden !== undefined ? { hasHidden: knownHasHidden } : undefined,
+    ).catch((error: unknown) => {
       console.warn("[top-of-mind] rewrite of a hidden line not asked for", { profileId: scope.profileId, error: safeErrorDiagnostic(error) });
     }) : null, () => looksBack ? readAsked(db, scope.profileId).catch((error: unknown) => {
       console.warn("[top-of-mind] an old question not read", { profileId: scope.profileId, error: safeErrorDiagnostic(error) });

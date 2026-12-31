@@ -75,6 +75,7 @@ interface OutboxEntry {
   input?: CreateInspirationRequest; arrivedVia?: Door; fromMoment?: string;
   sent?: true; tries?: number; among?: WaitingSave["among"]; refused?: true; inspirationId?: string;
   thought?: WaitingThought;
+  /** What was written beside its files, whose draft is not read in a moment (`outbox-help`). */ words?: string;
 }
 
 function key(scope: ProfileStorageScope): string {
@@ -133,6 +134,8 @@ export function outboxTryFailed(scope: ProfileStorageScope): void {
 export function weekOutboxWaiting(scope: ProfileStorageScope, own = false): number {
   return read(scope).filter((row) => !row.refused && !(own && row.among)).length;
 }
+/** What they wrote in what waits, of their own just now: read by `outbox-help`, and not here, since every page of the app has this file. */
+export const wordsWaiting = (scope: ProfileStorageScope): string[] => read(scope).flatMap((row) => row.refused || row.among ? [] : [row.input?.text ?? row.words, row.thought?.answer]).filter((text): text is string => Boolean(text));
 /** Broadcasted item ids whose save is currently queued in the outbox (excluding refused). */
 export function listItemsWaiting(scope: ProfileStorageScope): Set<string> {
   const ids = new Set<string>();
@@ -194,7 +197,7 @@ export async function enqueueWeekSaves(scope: ProfileStorageScope, pieces: Waiti
       ...(piece.arrivedVia ? { arrivedVia: piece.arrivedVia } : {}), ...(piece.fromMoment ? { fromMoment: piece.fromMoment } : {}), ...(piece.sent ? { input: piece.sent.input, sent: true as const } : {}), ...(piece.inspirationId ? { inspirationId: piece.inspirationId } : {}), ...(piece.thought ? { thought: piece.thought } : {}), ...(piece.refused ? { refused: true as const } : {}), ...(piece.among ? { among: piece.among } : {}) };
     if (piece.media.some((item) => item.blob)) {
       const draft = { ...newInspirationDraft(piece.text), media: piece.media.map(({ uploadError: _, ...item }) => item), revision: 1, queued: true as const };
-      try { await writeInspirationDraft(scope, draft, 0); entry.draftId = draft.id; }
+      try { await writeInspirationDraft(scope, draft, 0); entry.draftId = draft.id; if (piece.text.trim()) entry.words = piece.text; }
       /* Its files are already with the server and the device has no space for
          a second copy: the save can still go. */
       catch (error) { if (!entry.input) throw error; }

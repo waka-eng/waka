@@ -130,6 +130,12 @@ it('adds a line with one press, says so where it stood, and tells no one before 
   expect(onAdded).toHaveBeenCalledWith('b');
   expect([...host.querySelectorAll('[data-line]')].map((node) => node.getAttribute('data-line')), 'a row moved').toEqual(before);
 });
+it('a line added that home would answer with the way to somebody has it under it, with no network too; another has not', async () => {
+  net.lines = [line('b', 'm2', { body: 'I do not want to wake up' }), line('c', 'm2', { position: 1 })];
+  net.save.mockImplementation(async ({ item }: { item: { id: string } }) => { net.waiting = new Set([...net.waiting, item.id]); return { kind: 'waiting' }; });
+  await show(); await press('[data-shelf="g1"]'); await press('[data-line="c"] button'); await press('[data-line="b"] button');
+  expect(row('b')!.querySelector('[data-help-here]')?.textContent).toBe('See who you can call'); expect(row('c')!.querySelector('[data-help-here]')).toBeNull();
+});
 it('takes the press back when the server refuses it, and says so under that row', async () => {
   net.save.mockRejectedValue(new Error('no'));
   await show(); await press('[data-shelf="g1"]'); await press('[data-line="b"] button');

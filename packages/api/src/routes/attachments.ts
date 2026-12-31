@@ -139,7 +139,8 @@ const finalizeLinkSchema = z.object({
     .trim()
     .min(1, "url is required")
     .max(2048, "url is too long")
-    .url("url must be a valid URL"),
+    .url("url must be a valid URL")
+    .refine((v) => /^https?:\/\//i.test(v), "url must use http or https"),
 }).strict();
 
 /**
@@ -156,7 +157,8 @@ const finalizeRemoteImageSchema = z.object({
     .trim()
     .min(1, "url is required")
     .max(2048, "url is too long")
-    .url("url must be a valid URL"),
+    .url("url must be a valid URL")
+    .refine((v) => /^https?:\/\//i.test(v), "url must use http or https"),
   contentType: z
     .string()
     .trim()
@@ -270,6 +272,56 @@ function safeExtension(filename: string): string {
   if (dot < 0 || dot === filename.length - 1) return "";
   const raw = filename.slice(dot + 1).toLowerCase();
   return /^[a-z0-9]{1,16}$/.test(raw) ? `.${raw}` : "";
+}
+
+const PREVIEW_IMAGE_WINDOW_MS = 60_000;
+const MAX_PREVIEW_IMAGE_PER_MINUTE = 30;
+const MAX_PREVIEW_INFLIGHT_PER_ACCOUNT = 3;
+const MAX_PREVIEW_RATE_BUCKETS = 2_000;
+const previewImageWindows = new Map<string, number[]>();
+const previewImageInFlight = new Map<string, number>();
+
+function takePreviewImageSlot(
+  accountId: string,
+  nowMs = Date.now(),
+): { ok: true; release: () => void } | { ok: false; retryAfterSeconds: number } {
+  const active = previewImageInFlight.get(accountId) ?? 0;
+  if (active >= MAX_PREVIEW_INFLIGHT_PER_ACCOUNT) {
+    return { ok: false, retryAfterSeconds: 2 };
+  }
+  const cutoff = nowMs - PREVIEW_IMAGE_WINDOW_MS;
+  if (previewImageWindows.size >= MAX_PREVIEW_RATE_BUCKETS) {
+    for (const [key, times] of previewImageWindows) {
+      const fresh = times.filter((t) => t > cutoff);
+      if (fresh.length) previewImageWindows.set(key, fresh);
+      else previewImageWindows.delete(key);
+    }
+  }
+  const recent = (previewImageWindows.get(accountId) ?? []).filter((t) => t > cutoff);
+  if (recent.length >= MAX_PREVIEW_IMAGE_PER_MINUTE) {
+    previewImageWindows.set(accountId, recent);
+    const retryAfterSeconds = Math.max(1, Math.ceil((recent[0]! + PREVIEW_IMAGE_WINDOW_MS - nowMs) / 1000));
+    return { ok: false, retryAfterSeconds };
+  }
+  recent.push(nowMs);
+  previewImageWindows.set(accountId, recent);
+  previewImageInFlight.set(accountId, active + 1);
+  let released = false;
+  return {
+    ok: true,
+    release: () => {
+      if (released) return;
+      released = true;
+      const cur = previewImageInFlight.get(accountId) ?? 1;
+      if (cur <= 1) previewImageInFlight.delete(accountId);
+      else previewImageInFlight.set(accountId, cur - 1);
+    },
+  };
+}
+
+export function resetPreviewImageLimiterForTests(): void {
+  previewImageWindows.clear();
+  previewImageInFlight.clear();
 }
 
 /** Every uploaded object lives under the uploading profile, and only there. */
@@ -482,12 +534,18 @@ attachmentsRoutes.get('/:attachmentId/details', async c => {
 attachmentsRoutes.get('/:attachmentId/preview-image', async c => {
   const allowed = await previewAccess(c); if (allowed instanceof Response) return allowed;
   if (allowed.row.type !== 'link' || !allowed.row.previewImageUrl) return c.json({ error: 'Preview image unavailable' }, 404);
+  const slot = takePreviewImageSlot(c.get('session').profile.accountId);
+  if (!slot.ok) {
+    c.header('Retry-After', String(slot.retryAfterSeconds));
+    return c.json({ error: 'Too many preview requests. Try again shortly.' }, 429);
+  }
   try {
     const image = await (deps.previewImage ?? fetchLinkPreviewImage)(allowed.row.previewImageUrl);
     c.header('Content-Type', image.contentType); c.header('X-Content-Type-Options', 'nosniff');
     c.header('Content-Security-Policy', "default-src 'none'; sandbox");
     return c.body(new Uint8Array(image.bytes).buffer);
   } catch { return c.json({ error: 'Preview image unavailable' }, 404); }
+  finally { slot.release(); }
 });
 attachmentsRoutes.post('/:attachmentId/analysis/retry', async c => {
   const allowed = await previewAccess(c, true); if (allowed instanceof Response) return allowed;

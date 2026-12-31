@@ -23,9 +23,15 @@ import { hiddenLiveLines } from './hidden-lines.js';
 import { LINE_BAR_SINCE } from './line-bar.js';
 import { enqueueTopOfMindRefresh, wakeCommittedBackgroundJobs } from './queue.js';
 
-export async function askForHiddenLineRewrite(db: ReturnType<typeof getDb>, profileId: string, now = new Date()): Promise<'asked' | 'skipped'> {
+export async function askForHiddenLineRewrite(
+  db: ReturnType<typeof getDb>,
+  profileId: string,
+  now = new Date(),
+  options?: { hasHidden?: boolean },
+): Promise<'asked' | 'skipped'> {
   if (now.getTime() < LINE_BAR_SINCE.getTime()) return 'skipped';
-  if (!(await hiddenLiveLines(db, profileId, now)).length || await profileIsGuest(db, profileId)) return 'skipped';
+  const hasHidden = options?.hasHidden !== undefined ? options.hasHidden : (await hiddenLiveLines(db, profileId, now)).length > 0;
+  if (!hasHidden || await profileIsGuest(db, profileId)) return 'skipped';
   const job = await db.transaction(async tx => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`waka.hidden-line-rewrite:${profileId}`}, 0))`);
     const [written] = await tx.select({ id: topOfMinds.id }).from(topOfMinds)

@@ -140,6 +140,11 @@ export function dictationErrorKey(
   return "worldComposerDictateFailed";
 }
 
+export interface DictationMeter {
+  seconds: number | null;
+  activity: number;
+}
+
 export interface Dictation {
   listening: boolean;
   /** Paused by the person: the microphone is off, the listening view stays. */
@@ -148,13 +153,21 @@ export interface Dictation {
   transcribing: boolean;
   /** Listening, paused, or transcribing: the listening view is up. */
   active: boolean;
-  /** Elapsed seconds of the current audio recording, or null in legacy live-engine mode. */
+  /** Elapsed seconds of the current audio recording (initial 0), or null in legacy live-engine mode.
+      Live ticking updates flow through `subscribeMeter` so parent pages (e.g. Home) do not re-render every second. */
   seconds: number | null;
-  /** True once audio recording is underway (or has captured audio), so Save/Done can end & transcribe. */
+  /** True once audio recording is underway (or retained for retry), so Save/Done can end & transcribe. */
   hasAudio: boolean;
   /** Gently increments as voice activity is detected so WAKA can lean in while listening. */
   activity: number;
+  /** Subscribe to live seconds and voice-activity updates without re-rendering the hook's host. */
+  subscribeMeter: (listener: () => void) => () => void;
+  getMeterSnapshot: () => DictationMeter;
   error: DictationErrorCode;
+  /** True when a transient transcription failure retained the recorded audio for 1-tap retry. */
+  canRetry: boolean;
+  /** Re-submits retained recorded audio after a transient transcription failure. */
+  retry: () => void;
   /** True only when the legacy browser SpeechRecognition engine refused (e.g. Siri off). */
   engineRefused: boolean;
   start: () => void;
@@ -199,20 +212,63 @@ function withTheRest(now: string, wrote: string, whole: string): string {
   return rest ? `${now}${/\s$/.test(now) ? "" : " "}${rest}` : now;
 }
 
-/** Optional lightweight RMS detector so WAKA gently reacts as speech arrives. */
-function startVoiceMeter(stream: MediaStream, onVoice: () => void): (() => void) | null {
+const NON_RETRYABLE_TRANSCRIPTION_CODES = new Set([
+  "audio_daily_limit",
+  "transcription_unconfigured",
+  "transcription_provider_invalid",
+  "audio_empty",
+  "audio_too_long",
+  "audio_too_large_to_transcribe",
+  "audio_format_mismatch",
+  "audio_unreadable",
+  "audio_duration_unknown",
+  "transcription_blocked",
+]);
+
+function isRetryableTranscriptionFailure(reason: unknown): boolean {
+  if (reason instanceof ApiError && reason.code && NON_RETRYABLE_TRANSCRIPTION_CODES.has(reason.code)) {
+    return false;
+  }
+  return true;
+}
+
+/** Create and unlock AudioContext inside the tap gesture so iOS WKWebView does
+    not leave it permanently suspended when `getUserMedia` resolves asynchronously. */
+function createUnlockedAudioContext(): AudioContext | null {
   try {
     const AudioCtx =
       window.AudioContext ??
       (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (typeof AudioCtx !== "function") return null;
     const ctx = new AudioCtx();
+    if (ctx.state === "suspended") {
+      void ctx.resume().catch(() => undefined);
+    }
+    return ctx;
+  } catch {
+    return null;
+  }
+}
+
+/** Optional lightweight RMS detector so WAKA gently reacts as speech arrives. */
+function startVoiceMeter(
+  stream: MediaStream,
+  existingCtx: AudioContext | null,
+  onVoice: () => void,
+): (() => void) | null {
+  const ctx = existingCtx ?? createUnlockedAudioContext();
+  if (!ctx) return null;
+  try {
+    if (ctx.state === "suspended") {
+      void ctx.resume().catch(() => undefined);
+    }
     const source = ctx.createMediaStreamSource(stream);
     const analyser = ctx.createAnalyser();
     analyser.fftSize = 256;
     source.connect(analyser);
     const samples = new Uint8Array(analyser.fftSize);
     const timer = window.setInterval(() => {
+      if (ctx.state !== "running") return;
       analyser.getByteTimeDomainData(samples);
       let sum = 0;
       for (let i = 0; i < samples.length; i += 1) {
@@ -228,6 +284,7 @@ function startVoiceMeter(stream: MediaStream, onVoice: () => void): (() => void)
       void ctx.close().catch(() => undefined);
     };
   } catch {
+    void ctx.close().catch(() => undefined);
     return null;
   }
 }
@@ -253,9 +310,23 @@ export function useDictation(
   const [transcribing, setTranscribing] = useState(false);
   const [seconds, setSeconds] = useState<number | null>(null);
   const [hasAudio, setHasAudio] = useState(false);
-  const [activity, setActivity] = useState(0);
+  const [canRetry, setCanRetry] = useState(false);
   const [error, setError] = useState<DictationErrorCode>("");
   const [engineRefused, setEngineRefused] = useState(false);
+
+  const meterSnapshotRef = useRef<DictationMeter>({ seconds: null, activity: 0 });
+  const meterListenersRef = useRef<Set<() => void>>(new Set());
+  const notifyMeter = useCallback((next: DictationMeter) => {
+    const prev = meterSnapshotRef.current;
+    if (prev.seconds === next.seconds && prev.activity === next.activity) return;
+    meterSnapshotRef.current = next;
+    meterListenersRef.current.forEach((listener) => listener());
+  }, []);
+  const subscribeMeter = useCallback((listener: () => void) => {
+    meterListenersRef.current.add(listener);
+    return () => { meterListenersRef.current.delete(listener); };
+  }, []);
+  const getMeterSnapshot = useCallback(() => meterSnapshotRef.current, []);
 
   const heldRef = useRef(false);
   const transcribingRef = useRef(false);
@@ -270,9 +341,12 @@ export function useDictation(
   const streamRef = useRef<MediaStream | null>(null);
   const clearTrackRef = useRef<(() => void) | null>(null);
   const clockRef = useRef<number>(0);
+  const pendingAudioCtxRef = useRef<AudioContext | null>(null);
   const meterStopRef = useRef<(() => void) | null>(null);
   const transcribeAbortRef = useRef<AbortController | null>(null);
-  const inFlightTranscribeRef = useRef<Promise<"ok" | "empty" | "error" | "stale"> | null>(null);
+  const inFlightSettleRef = useRef<Promise<"ok" | "empty" | "error" | "stale"> | null>(null);
+  const promoteToFinishRef = useRef(false);
+  const pendingRetryBlobRef = useRef<{ blob: Blob; mimeType: string } | null>(null);
 
   /** The words that were in the note when the microphone opened (updated after each Pause segment). */
   const base = useRef("");
@@ -291,6 +365,10 @@ export function useDictation(
     clockRef.current = 0;
     meterStopRef.current?.();
     meterStopRef.current = null;
+    if (pendingAudioCtxRef.current) {
+      void pendingAudioCtxRef.current.close().catch(() => undefined);
+      pendingAudioCtxRef.current = null;
+    }
     clearTrackRef.current?.();
     clearTrackRef.current = null;
     streamRef.current?.getTracks().forEach((track) => track.stop());
@@ -298,6 +376,7 @@ export function useDictation(
   }, []);
 
   const resetUi = useCallback(() => {
+    notifyMeter({ seconds: null, activity: 0 });
     if (!mounted.current) return;
     setListening(false);
     heldRef.current = false;
@@ -306,102 +385,144 @@ export function useDictation(
     setTranscribing(false);
     setSeconds(null);
     setHasAudio(false);
-    setActivity(0);
-  }, []);
+    setCanRetry(false);
+  }, [notifyMeter]);
 
   const transcribeRecordedBlob = useCallback(
     async (
       blob: Blob,
       mimeType: string,
       mine: number,
-      stayPaused: boolean,
+      shouldStayPaused: () => boolean,
     ): Promise<"ok" | "empty" | "error" | "stale"> => {
-      let work!: Promise<"ok" | "empty" | "error" | "stale">;
-      work = (async (): Promise<"ok" | "empty" | "error" | "stale"> => {
+      if (run.current !== mine) return "stale";
+      transcribingRef.current = true;
+      if (mounted.current) {
+        setTranscribing(true);
+        setListening(false);
+        setCanRetry(false);
+        setError("");
+      }
+      const controller = new AbortController();
+      transcribeAbortRef.current = controller;
+      try {
+        const transcript = await transcribeSpokenAudio(
+          blob,
+          blob.type || mimeType,
+          controller.signal,
+        );
         if (run.current !== mine) return "stale";
-        transcribingRef.current = true;
-        if (mounted.current) {
-          setTranscribing(true);
-          setListening(false);
+        pendingRetryBlobRef.current = null;
+        const clean = transcript.trim();
+        if (clean) {
+          const next = joinSpoken(base.current, clean);
+          base.current = next;
+          write.current(next);
         }
-        const controller = new AbortController();
-        transcribeAbortRef.current = controller;
-        try {
-          const transcript = await transcribeSpokenAudio(
-            blob,
-            blob.type || mimeType,
-            controller.signal,
-          );
-          if (run.current !== mine) return "stale";
-          const clean = transcript.trim();
-          if (clean) {
-            const next = joinSpoken(base.current, clean);
-            base.current = next;
-            write.current(next);
+        const stayPaused = shouldStayPaused();
+        if (mounted.current) {
+          transcribingRef.current = false;
+          setTranscribing(false);
+          setHasAudio(false);
+          setCanRetry(false);
+          if (stayPaused) {
+            heldRef.current = true;
+            setHeld(true);
+          } else {
+            heldRef.current = false;
+            setHeld(false);
+            setSeconds(null);
+            notifyMeter({ seconds: null, activity: 0 });
+            modeRef.current = "none";
           }
-          if (mounted.current) {
+        }
+        return clean ? "ok" : "empty";
+      } catch (reason) {
+        if (run.current !== mine || (reason instanceof DOMException && reason.name === "AbortError")) {
+          return "stale";
+        }
+        if (mounted.current) {
+          if (reason instanceof ApiError && reason.code === "transcription_unconfigured") {
+            serverUnavailable = true;
+          }
+          const isLimit = reason instanceof ApiError && reason.code === "audio_daily_limit";
+          const retryable = isRetryableTranscriptionFailure(reason);
+          setError(isLimit ? "dictation-limit" : "dictation-failed");
+          setEngineRefused(false);
+          if (retryable) {
+            // Keep the captured Blob and hold ListeningView open so shaky Wi-Fi
+            // never destroys a spoken reflection; 1-tap Try again or Save retries it.
+            pendingRetryBlobRef.current = { blob, mimeType };
             transcribingRef.current = false;
             setTranscribing(false);
-            setHasAudio(false);
-            if (stayPaused) {
-              heldRef.current = true;
-              setHeld(true);
-            } else {
-              heldRef.current = false;
-              setHeld(false);
-              setSeconds(null);
-              setActivity(0);
-              modeRef.current = "none";
-            }
-          }
-          return clean ? "ok" : "empty";
-        } catch (reason) {
-          if (run.current !== mine || (reason instanceof DOMException && reason.name === "AbortError")) {
-            return "stale";
-          }
-          if (mounted.current) {
-            if (reason instanceof ApiError && reason.code === "transcription_unconfigured") {
-              serverUnavailable = true;
-            }
-            const isLimit = reason instanceof ApiError && reason.code === "audio_daily_limit";
-            setError(isLimit ? "dictation-limit" : "dictation-failed");
-            setEngineRefused(false);
+            setListening(false);
+            heldRef.current = true;
+            setHeld(true);
+            setHasAudio(true);
+            setCanRetry(true);
+          } else {
+            pendingRetryBlobRef.current = null;
             resetUi();
             modeRef.current = "none";
           }
-          return "error";
-        } finally {
-          if (transcribeAbortRef.current === controller) {
-            transcribeAbortRef.current = null;
-          }
-          if (inFlightTranscribeRef.current === work) {
-            inFlightTranscribeRef.current = null;
-          }
         }
-      })();
-      inFlightTranscribeRef.current = work;
-      return work;
+        return "error";
+      } finally {
+        if (transcribeAbortRef.current === controller) {
+          transcribeAbortRef.current = null;
+        }
+      }
     },
-    [resetUi],
+    [notifyMeter, resetUi],
   );
 
   const settleAudioRecording = useCallback(
     async (stayPaused: boolean, reportEmptyWhenBlank: boolean): Promise<"ok" | "empty" | "error" | "stale"> => {
+      // Join an already-running stopAndRead -> transcribe pipeline synchronously
+      // so tapping Save/Done while Pause/limit is settling never drops the audio.
+      if (inFlightSettleRef.current) {
+        if (!stayPaused) promoteToFinishRef.current = true;
+        return inFlightSettleRef.current;
+      }
+
       const active = recordingRef.current;
       recordingRef.current = null;
       startingAudioRef.current = false;
+
       if (!active) {
-        if (inFlightTranscribeRef.current) {
-          const outcome = await inFlightTranscribeRef.current;
-          if (!stayPaused && outcome !== "stale" && mounted.current) {
-            heldRef.current = false;
-            setHeld(false);
-            setSeconds(null);
-            setHasAudio(false);
-            setActivity(0);
-            modeRef.current = "none";
-          }
-          return outcome;
+        const retryable = pendingRetryBlobRef.current;
+        if (retryable) {
+          const mine = run.current;
+          promoteToFinishRef.current = !stayPaused;
+          let settlePromise!: Promise<"ok" | "empty" | "error" | "stale">;
+          settlePromise = (async () => {
+            try {
+              const outcome = await transcribeRecordedBlob(
+                retryable.blob,
+                retryable.mimeType,
+                mine,
+                () => stayPaused && !promoteToFinishRef.current,
+              );
+              const keepPaused = stayPaused && !promoteToFinishRef.current;
+              if (
+                !keepPaused &&
+                outcome === "empty" &&
+                reportEmptyWhenBlank &&
+                mounted.current &&
+                read.current().trim() === before.current.trim()
+              ) {
+                setError("dictation-empty");
+              }
+              return outcome;
+            } finally {
+              if (inFlightSettleRef.current === settlePromise) {
+                inFlightSettleRef.current = null;
+                promoteToFinishRef.current = false;
+              }
+            }
+          })();
+          inFlightSettleRef.current = settlePromise;
+          return settlePromise;
         }
         releaseAudioHardware();
         if (!stayPaused) {
@@ -416,6 +537,7 @@ export function useDictation(
       }
 
       const mine = active.mine;
+      promoteToFinishRef.current = !stayPaused;
       if (mounted.current) {
         setListening(false);
         if (stayPaused) {
@@ -424,39 +546,52 @@ export function useDictation(
         }
       }
 
-      const blob = await active.stopAndRead();
-      if (run.current !== mine) return "stale";
+      let settlePromise!: Promise<"ok" | "empty" | "error" | "stale">;
+      settlePromise = (async (): Promise<"ok" | "empty" | "error" | "stale"> => {
+        try {
+          const blob = await active.stopAndRead();
+          if (run.current !== mine) return "stale";
 
-      if (!blob || blob.size === 0) {
-        if (stayPaused) {
-          if (mounted.current) {
-            setHasAudio(false);
-            heldRef.current = true;
-            setHeld(true);
+          const keepPaused = () => stayPaused && !promoteToFinishRef.current;
+          if (!blob || blob.size === 0) {
+            if (keepPaused()) {
+              if (mounted.current) {
+                setHasAudio(false);
+                heldRef.current = true;
+                setHeld(true);
+              }
+              return "empty";
+            }
+            if (mounted.current) {
+              if (reportEmptyWhenBlank && !read.current().trim()) {
+                setError("dictation-empty");
+              }
+              resetUi();
+              modeRef.current = "none";
+            }
+            return "empty";
           }
-          return "empty";
-        }
-        if (mounted.current) {
-          if (reportEmptyWhenBlank && !read.current().trim()) {
+
+          const outcome = await transcribeRecordedBlob(blob, active.mimeType, mine, keepPaused);
+          if (
+            !keepPaused() &&
+            outcome === "empty" &&
+            reportEmptyWhenBlank &&
+            mounted.current &&
+            read.current().trim() === before.current.trim()
+          ) {
             setError("dictation-empty");
           }
-          resetUi();
-          modeRef.current = "none";
+          return outcome;
+        } finally {
+          if (inFlightSettleRef.current === settlePromise) {
+            inFlightSettleRef.current = null;
+            promoteToFinishRef.current = false;
+          }
         }
-        return "empty";
-      }
-
-      const outcome = await transcribeRecordedBlob(blob, active.mimeType, mine, stayPaused);
-      if (
-        !stayPaused &&
-        outcome === "empty" &&
-        reportEmptyWhenBlank &&
-        mounted.current &&
-        read.current().trim() === before.current.trim()
-      ) {
-        setError("dictation-empty");
-      }
-      return outcome;
+      })();
+      inFlightSettleRef.current = settlePromise;
+      return settlePromise;
     },
     [releaseAudioHardware, resetUi, transcribeRecordedBlob],
   );
@@ -468,8 +603,11 @@ export function useDictation(
       mounted.current = false;
       run.current += 1;
       startingAudioRef.current = false;
+      promoteToFinishRef.current = false;
+      pendingRetryBlobRef.current = null;
       transcribeAbortRef.current?.abort();
       transcribeAbortRef.current = null;
+      inFlightSettleRef.current = null;
       const active = recordingRef.current;
       recordingRef.current = null;
       if (active && active.recorder.state !== "inactive") {
@@ -484,9 +622,11 @@ export function useDictation(
   const abort = useCallback(() => {
     run.current += 1;
     startingAudioRef.current = false;
+    promoteToFinishRef.current = false;
+    pendingRetryBlobRef.current = null;
     transcribeAbortRef.current?.abort();
     transcribeAbortRef.current = null;
-    inFlightTranscribeRef.current = null;
+    inFlightSettleRef.current = null;
     const active = recordingRef.current;
     recordingRef.current = null;
     if (active && active.recorder.state !== "inactive") {
@@ -500,10 +640,10 @@ export function useDictation(
   }, [releaseAudioHardware, resetUi]);
 
   const stop = useCallback(() => {
-    if (modeRef.current === "audio" || recordingRef.current || startingAudioRef.current || transcribingRef.current) {
-      /* If the user presses Escape while transcribing is already in flight, cancel cleanly
-         so they are never stuck waiting on a slow network request. */
-      if (transcribingRef.current && !recordingRef.current) {
+    if (modeRef.current === "audio" || recordingRef.current || startingAudioRef.current || transcribingRef.current || inFlightSettleRef.current) {
+      /* If the user presses Escape while transcribing is already in flight, or
+         after a retryable error is displayed, exit cleanly rather than trapping them. */
+      if ((transcribingRef.current || pendingRetryBlobRef.current) && !recordingRef.current) {
         abort();
         return;
       }
@@ -526,14 +666,21 @@ export function useDictation(
      the listening. In Gemini mode, awaits stopping the recorder and receiving
      the transcript so the words are in the note before saving. */
   const finish = useCallback(async (): Promise<boolean> => {
-    if (modeRef.current === "audio" || recordingRef.current || startingAudioRef.current || transcribingRef.current) {
+    if (
+      modeRef.current === "audio" ||
+      recordingRef.current ||
+      startingAudioRef.current ||
+      transcribingRef.current ||
+      inFlightSettleRef.current ||
+      pendingRetryBlobRef.current
+    ) {
       if (startingAudioRef.current && !recordingRef.current) {
         abort();
         return false;
       }
       const outcome = await settleAudioRecording(false, true);
-      run.current += 1;
       if (outcome === "error" || outcome === "stale") return false;
+      run.current += 1;
       return read.current().trim().length > 0;
     }
     const live = session.current;
@@ -551,15 +698,17 @@ export function useDictation(
   const startAudioRecording = useCallback(() => {
     const mimeType = supportedRecordingType();
     if (!mimeType || !navigator.mediaDevices?.getUserMedia) return;
-    if (recordingRef.current || startingAudioRef.current || transcribingRef.current) return;
+    if (recordingRef.current || startingAudioRef.current || transcribingRef.current || inFlightSettleRef.current) return;
 
     const mine = ++run.current;
     const current = () => run.current === mine && mounted.current;
+    pendingRetryBlobRef.current = null;
     base.current = read.current();
     if (!heldRef.current) before.current = base.current;
     modeRef.current = "audio";
     startingAudioRef.current = true;
     setError("");
+    setCanRetry(false);
     setEngineRefused(false);
     heldRef.current = false;
     setHeld(false);
@@ -567,14 +716,25 @@ export function useDictation(
     transcribingRef.current = false;
     setSeconds(0);
     setHasAudio(false);
-    setActivity(0);
+    notifyMeter({ seconds: 0, activity: 0 });
     setListening(true);
+
+    // Unlock AudioContext synchronously inside the tap gesture for iOS WKWebView.
+    if (pendingAudioCtxRef.current) {
+      void pendingAudioCtxRef.current.close().catch(() => undefined);
+    }
+    const unlockedCtx = createUnlockedAudioContext();
+    pendingAudioCtxRef.current = unlockedCtx;
 
     void navigator.mediaDevices.getUserMedia({ audio: true }).then(
       (stream) => {
         startingAudioRef.current = false;
         if (!current()) {
           stream.getTracks().forEach((track) => track.stop());
+          if (pendingAudioCtxRef.current === unlockedCtx) {
+            void unlockedCtx?.close().catch(() => undefined);
+            pendingAudioCtxRef.current = null;
+          }
           return;
         }
         try {
@@ -660,11 +820,23 @@ export function useDictation(
           };
 
           recordingRef.current = activeRecording;
-          recorder.start(1000);
+          // iOS Safari/WKWebView produces cleaner non-fragmented MP4 containers
+          // when `recorder.start()` is called without a timeslice.
+          if (mimeType.includes("mp4")) {
+            recorder.start();
+          } else {
+            recorder.start(1000);
+          }
           setHasAudio(true);
 
-          meterStopRef.current = startVoiceMeter(stream, () => {
-            if (current()) setActivity((count) => count + 1);
+          if (pendingAudioCtxRef.current === unlockedCtx) {
+            pendingAudioCtxRef.current = null;
+          }
+          meterStopRef.current = startVoiceMeter(stream, unlockedCtx, () => {
+            if (current()) {
+              const prev = meterSnapshotRef.current;
+              notifyMeter({ seconds: prev.seconds, activity: prev.activity + 1 });
+            }
           });
 
           const startedAt = performance.now();
@@ -674,7 +846,11 @@ export function useDictation(
               return;
             }
             const elapsed = Math.floor((performance.now() - startedAt) / 1000);
-            setSeconds(Math.min(elapsed, MAX_RECORDING_SECONDS));
+            const clamped = Math.min(elapsed, MAX_RECORDING_SECONDS);
+            const prev = meterSnapshotRef.current;
+            if (prev.seconds !== clamped) {
+              notifyMeter({ seconds: clamped, activity: prev.activity });
+            }
             if (elapsed >= MAX_RECORDING_SECONDS && recordingRef.current?.recorder === recorder) {
               void settleAudioRecording(true, false);
             }
@@ -702,7 +878,7 @@ export function useDictation(
         modeRef.current = "none";
       },
     );
-  }, [releaseAudioHardware, resetUi, settleAudioRecording]);
+  }, [notifyMeter, releaseAudioHardware, resetUi, settleAudioRecording]);
 
   const startSpeechFallback = useCallback(() => {
     const Engine = engine();
@@ -786,9 +962,9 @@ export function useDictation(
     }
   }, [startAudioRecording, startSpeechFallback]);
 
-  /* PAUSE, RESUME AND DISCARD. In Gemini audio mode, Pause stops the mic and
-     transcribes what was said so far into the view so the user can read or mend
-     it right away, then tap Resume to add more or Save/Done to keep it. */
+  /* PAUSE, RESUME, RETRY AND DISCARD. In Gemini audio mode, Pause stops the mic
+     and transcribes what was said so far into the view so the user can read or
+     mend it right away, then tap Resume to add more or Save/Done to keep it. */
   const pause = useCallback(() => {
     if (modeRef.current === "audio" || recordingRef.current || startingAudioRef.current) {
       if (startingAudioRef.current && !recordingRef.current) {
@@ -810,8 +986,34 @@ export function useDictation(
     setHeld(true);
   }, [releaseAudioHardware, settleAudioRecording]);
 
+  /* Screen lock, app switch, or incoming call pauses recording cleanly so the
+     microphone is released and spoken audio is preserved instead of wedging. */
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.hidden && (recordingRef.current || startingAudioRef.current)) {
+        pause();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, [pause]);
+
+  const retry = useCallback(() => {
+    if (transcribingRef.current || inFlightSettleRef.current || !pendingRetryBlobRef.current) return;
+    void settleAudioRecording(true, false);
+  }, [settleAudioRecording]);
+
   const resume = useCallback(() => {
-    if (transcribingRef.current) return;
+    if (transcribingRef.current || inFlightSettleRef.current) return;
+    if (!canRecordSpeech() && !engine()) {
+      // Never silently dismiss ListeningView when resuming offline without a fallback engine.
+      setError("dictation-failed");
+      heldRef.current = true;
+      setHeld(true);
+      return;
+    }
+    pendingRetryBlobRef.current = null;
+    setCanRetry(false);
     start();
     heldRef.current = false;
     setHeld(false);
@@ -830,8 +1032,12 @@ export function useDictation(
     active: listening || held || transcribing,
     seconds,
     hasAudio,
-    activity,
+    activity: meterSnapshotRef.current.activity,
+    subscribeMeter,
+    getMeterSnapshot,
     error,
+    canRetry,
+    retry,
     engineRefused,
     start,
     stop,

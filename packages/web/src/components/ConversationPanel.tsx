@@ -110,6 +110,8 @@ import {useFieldGrows} from '../lib/use-field-grows';
 import {useLongWords} from '../lib/long-words';
 import {ApiError,fetchPrinciples,type ApiPrinciple} from '../lib/api';
 import {createInspiration} from '../lib/api/inspirations';
+import {helpIn} from '../lib/help-heard';
+import {HelpHere} from './HelpHere';
 import {t,type SupportedLocale} from '../lib/locales';
 import {anotherAccountHere} from '../lib/whose-session';
 import {readConversationDrafts,leftUnsent,storeConversationDraft,clearConversationDraft,moveToNewChat,type MovedToNewChat,type ConversationDraft as Draft,type ConversationDraftAttachment,type StoredConversationDraft} from '../lib/conversation-drafts';
@@ -1484,6 +1486,8 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
                 {message.role==='user'&&(message.id===lastOwnId||keptWords[message.id])&&!pressedAsks.has(message.content.trim())&&(!conversation?.still||keptWords[message.id])?<button type="button" className="chat-keep-words" data-kept={keptWords[message.id]==='saved'?'1':undefined}
                   aria-label={say(keptWords[message.id]==='saved'?'worldChatWordsSaved':'worldChatSaveWords')} aria-pressed={keptWords[message.id]==='saved'} disabled={keptWords[message.id]==='saving'}
                   onClick={()=>void keepWords(message)}>{say(keptWords[message.id]==='saved'?'worldChatWordsSaved':'worldSave')}</button>:null}
+                {/* Saved before it is answered, or where the talk went on: home, which has the way to somebody, is under this page. */}
+                {keptWords[message.id]==='saved'&&helpIn(message.content)?<HelpHere help={helpIn(message.content)!} locale={locale}/>:null}
                 {/* AND THEY SAY WHOSE THEY ARE (founder, 2026-12-28: "이것들이 inspiration인것도 티가 하나도 안 나고"): home's words and mark for the same thing. */}
                 {usedSaves(message).length?<div className="chat-used"><p className="chat-used-caption"><HomeActionIcon kind="saves"/>{say('worldBarSaves')}</p><ul className="chat-used-saves">{usedSaves(message).map(row=><li key={row.id}>
                   <button type="button" className="chat-save-card" disabled={!onOpenSave} onClick={()=>onOpenSave?.(row.id)}>{row.photoId?<SavedPhoto id={row.photoId} small/>:null}<span className={row.photoId?'sr-only':undefined}>{shownPreview(locale,row.preview??'')}</span></button></li>)}</ul></div>:null}

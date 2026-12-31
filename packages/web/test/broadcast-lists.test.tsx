@@ -312,6 +312,18 @@ it("ListReader opens straight in One-by-one with only Save, Add a thought, and P
   expect(onDone).toHaveBeenCalledTimes(1);
 });
 
+it("ListReader has the way to somebody once a thought that says so is saved, with no network too, and it stays for the next card", async () => {
+  mocks.createInspiration.mockRejectedValueOnce(new ApiError({ status: 0, message: "Offline" }));
+  await act(async () => { root.render(<ListReader scope={scope} cards={toCards(cohortList)} locale="en-US" />); }); await flush();
+  await act(async () => { host.querySelector<HTMLButtonElement>('[data-act="add-note"]')!.click(); });
+  setControlValue(host.querySelector<HTMLTextAreaElement>(".waka-bl-reflection-field")!, "I want to die");
+  expect(host.querySelector("[data-help-here]")).toBeNull();
+  await act(async () => { host.querySelector<HTMLButtonElement>('[data-act="save-with-note"]')!.click(); }); await flush();
+  expect(host.querySelector("[data-help-here]")?.textContent).toBe("See who you can call");
+  await act(async () => { host.querySelector<HTMLButtonElement>('[data-act="save-item"]')!.click(); }); await flush();
+  expect(host.querySelector("[data-help-here]")).not.toBeNull();
+});
+
 it("ListReader wraps to earlier undecided cards when starting on the last card", async () => {
   await act(async () => {
     root.render(
