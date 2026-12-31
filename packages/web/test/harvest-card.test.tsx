@@ -481,3 +481,29 @@ it.each([["Something else", "Send", "worldWrittenNotSaved"], ["Cut wrong", "Save
   /* Put away on the bar, there is no field it waits in: it goes, and the sentence with it. */
   await act(async () => offers(said)!.closest(".waka-home-bar-notice")!.querySelector<HTMLButtonElement>(".waka-home-bar-notice-dismiss, .waka-home-bar-notice-close")!.click()); await world.step(6); expect(offers(said)).toBeUndefined(); expect(typedHere()).toEqual([]);
 }, 60_000);
+
+/* HELP NEVER WAITS (2026-12-31): these words were heard by nobody where the send failed. */
+describe.each([["their own reason", "Something else", "worldWrittenNotSaved", "Send"], ["their corrected words", "Cut wrong", "worldFixedNotSaved", "Save"]] as const)("the way to somebody, for %s", (_, row, said, sends) => {
+  const DANGER = "I want to die", ways = () => [...world.container.querySelectorAll<HTMLButtonElement>("button")].filter(one => one.textContent?.trim() === en.thereRow && !one.closest("[inert]"));
+  const down = () => { vi.mocked(declineHarvest).mockImplementation(async (_id, reason) => { if (reason) throw new Error("offline"); }); vi.mocked(createInspiration).mockRejectedValue(new Error("offline")); };
+  const closes = async () => { await act(async () => { document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); }); await world.step(6); };
+  it("stands from the press, where it fails, once the page is closed, and when home is loaded again", async () => {
+    await withBasket([CANDIDATE], [CLAIM]); down(); await typing(row, DANGER); expect(ways(), "said before they pressed").toHaveLength(0);
+    await act(async () => button(sends).click()); expect(world.container.querySelectorAll(".jar-harvest-why [data-help-here] button"), "it waited for the answer").toHaveLength(1);
+    await answered(); expect(world.container.querySelector(".jar-harvest-failed")).not.toBeNull(); expect(ways()).toHaveLength(1);
+    await closes(); expect(offers(said)).toBeTruthy(); expect(ways(), "home has none").toHaveLength(1);
+    await loadedAgain(); expect(offers(said)).toBeTruthy(); expect(ways(), "gone with a reload").toHaveLength(1);
+    await act(async () => offers(said)!.click()); await world.step(6); expect(field()?.value).toBe(DANGER); expect(ways()).toHaveLength(1);
+  }, 60_000);
+  it("ordinary words that did not go have none", async () => {
+    await withBasket([CANDIDATE], [CLAIM]); down(); await typing(row, "Not in these words"); await act(async () => button(sends).click()); await answered(); expect(ways()).toHaveLength(0);
+    await closes(); expect(offers(said)).toBeTruthy(); expect(ways()).toHaveLength(0);
+  }, 60_000);
+  it("sent and taken, it is on home, until they press on", async () => {
+    await withBasket([CANDIDATE], [CLAIM]); await typing(row, DANGER); await act(async () => button(sends).click()); await answered(); expect(field()).toBeNull(); expect(ways()).toHaveLength(1);
+  }, 60_000);
+  it("one, where home already knows", async () => {
+    await withBasket([CANDIDATE], [CLAIM]); down(); await typing(row, DANGER); await act(async () => button(sends).click()); await answered(); await act(async () => { heardStill(VIEWER_ID, true); }); await world.step(6);
+    expect(inBubble()).toBe("I’m here."); expect(ways()).toHaveLength(1);
+  }, 60_000);
+});

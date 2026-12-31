@@ -21,8 +21,10 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { takeCarriedFocus } from "./ClaimSlip";
+import { HelpHere } from "./HelpHere";
 
 import type { HarvestReason } from "../lib/api";
+import { helpIn, orHeard, type Help } from "../lib/help-heard";
 import { t, type SupportedLocale } from "../lib/locales";
 import type { ProfileStorageScope } from "../lib/profile-storage";
 import { keepTyped, readTyped, wordsDidNotGo } from "../lib/typed-answers";
@@ -62,9 +64,13 @@ export function HarvestReasons({ id, text, scope, locale, busy, failed, onReason
     const about = `${kind}:${id}`; keepTyped(scope, about, typed.trim() ? { text: typed, over: text } : null); wordsDidNotGo(scope, about, typed);
   };
   const landed = (has: boolean) => { if (has) for (const kind of ['why', 'whyFixed']) if (readTyped(scope, `${kind}:${id}`)) keepTyped(scope, `${kind}:${id}`, null); };
-  const answer = (reason?: HarvestReason, note?: string) => { if (note) hold('why', note); void onReason(reason, note).then(landed); };
+  /* THE WAY TO SOMEBODY DOES NOT WAIT FOR THE SEND (2026-12-31): heard as it is pressed, and in what is given back here.
+     It had none where the send failed. Once the page closes, home has it (`typedHelp`). */
+  const [help, setHelp] = useState<Help | null>(() => helpIn(left.why ?? "", left.fixed ?? "")), [stood] = useState(help !== null);
+  const hear = (typed: string) => { const now = helpIn(typed); if (now) setHelp((was) => orHeard(was, now)); };
+  const answer = (reason?: HarvestReason, note?: string) => { if (note) { hold('why', note); hear(note); } void onReason(reason, note).then(landed); };
   /* Sent as it was, it is held too: the server has let go of the sentence. */
-  const keepFixed = () => { hold('whyFixed', words.trim()); void onKeepFixed(words.trim()).then(landed); };
+  const keepFixed = () => { hold('whyFixed', words.trim()); hear(words.trim()); void onKeepFixed(words.trim()).then(landed); };
   const [fixing, setFixing] = useState(left.fixed !== undefined);
   const [words, setWords] = useState(left.fixed ?? text);
   /* THEIR OWN ANSWER. Founder, 2026-10-15: "let user provide their own
@@ -161,6 +167,7 @@ export function HarvestReasons({ id, text, scope, locale, busy, failed, onReason
         </>
       )}
       {failed ? <p className="jar-harvest-failed" role="alert">{say("worldHarvestFailed")}</p> : null}
+      {help ? <HelpHere help={help} stood={stood} locale={locale} /> : null}
     </div>
   );
 }

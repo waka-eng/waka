@@ -13,6 +13,8 @@ export const ConversationPanel = latePiece(() => import('./ConversationPanel').t
 export const SavesOverlay = latePiece(() => import('./SavesOverlay').then(m => m.SavesOverlay), { name: 'the list', leave: p => p.onBack });
 export const LinePage = latePiece(() => import('./LinePage').then(m => m.LinePage), { name: 'the line', leave: p => p.onBack });
 export const SomebodyThere = latePiece(() => import('./SomebodyThere').then(m => m.SomebodyThere), { name: 'where somebody answers', leave: p => p.onBack });
+/** The way to somebody, on a page of home's and beside a field in it. Brought with the page it opens: there may be no network when it is needed. */
+export const HelpHere = latePiece(() => import('./HelpHere').then(m => m.HelpHere), { name: 'the way to somebody', place: 'inside' });
 export const PastThoughts = latePiece(() => import('./PastThoughts').then(m => m.PastThoughts), { name: 'what was on their mind', leave: p => p.onBack });
 /** Home keeps Principles standing until its creature has walked home. With no page there is no walk, so it is over. */
 export const PrinciplesOverlay = latePiece(() => import('./PrinciplesOverlay').then(m => m.PrinciplesOverlay), { name: 'principles', leave: p => p.onClose,
@@ -51,7 +53,7 @@ export const wakaHands: { current: typeof import('../lib/give-to-waka') | null }
 export const bringHands = () => import('../lib/give-to-waka').then(hands => wakaHands.current = hands);
 
 /** In the order they are asked for: what is pressed most, first. */
-const PIECES = [SomebodyThere, InspirationComposer, ConversationPanel, SavesOverlay, LinePage, PrinciplesOverlay, SettingsPanel, ConversationsOverlay, InspirationAttachments, HomePicture, ShareSheet, PairShare, ThenNowShare, PrincipleShare, PastThoughts, HarvestReasons];
+const PIECES = [SomebodyThere, HelpHere, InspirationComposer, ConversationPanel, SavesOverlay, LinePage, PrinciplesOverlay, SettingsPanel, ConversationsOverlay, InspirationAttachments, HomePicture, ShareSheet, PairShare, ThenNowShare, PrincipleShare, PastThoughts, HarvestReasons];
 
 /** Bring every one, quietly. A failure is nobody's news until a page is pressed, except that a phone
     whose network was gone asks again when it is back. Resolves when all have settled. */

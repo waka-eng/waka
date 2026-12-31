@@ -110,6 +110,9 @@ const kept = (scope: ProfileStorageScope | null): string[] => {
   if (!start) return [];
   try { return [...new Set([...Object.keys(localStorage), ...unkept.keys()])].filter(key => key.startsWith(start)).map(key => key.slice(start.length)).sort(); } catch { return []; }
 };
+/** Their own words that wait on this device: what they put over a sentence, wrote where nothing stood, or meant for somebody. */
+export const typedTexts = (scope: ProfileStorageScope | null, of: (about: string) => boolean = about => /^(line|guess|save|pair|reword|heard|why|whyFixed|principle|people|peopleLine):/.test(about)): string[] =>
+  kept(scope).filter(of).flatMap(about => { const left = readTyped(scope, about); return left ? [left.text, ...(about.startsWith('principle:') && left.over ? [left.over] : [])] : []; });
 /** Of these, only `about` can still be answered: what the others were put over is not there any more. */
 export function onlyTyped(scope: ProfileStorageScope | null, start: string, about: string): void {
   for (const one of kept(scope)) if (one.startsWith(start) && one !== about) keepTyped(scope, one, null);

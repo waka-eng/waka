@@ -6805,6 +6805,11 @@ two days over them (`rowAlone`); one sign of harm, or anything the list does not
 harmless, and whatever nobody thought of has all the care.
 **And the lists are heavy:** what waits to be sent is in every page's first file, and brought 55 KB of them along. They come with home, from the
 start, and with no page that cannot need them (`outbox-help`, held by `week-outbox`).
+**And what is said back to WAKA** (the same day): "죽고 싶어" typed on "이건 왜 아니에요?", under "조금 달라요", over a principle, over a line or
+over what a recording says was read for this by nobody, whether it was sent or not; only saves and chats were. It is heard as it is
+pressed now, beside the field (`HelpHere`) or under WAKA on home, stays while home says that the words did not go, and is heard again as
+home is opened with them still on the device. Sent, it stands until the next press. **Held by** `harvest-card`, `reading-not-quite`,
+`hunch-bubble`, `principle-question-home`, `home-navigation`, `words-outlive-a-press`.
 **Look next** at any new page with a Save on it, and at many notes brought in at once, which say nothing of any one of them.
 **Seen beside it, and not by any test:** after about one save in three a second WAKA stood behind the first for three
 seconds. The one that stands in until home's own is drawn waited to be told of it, and home's own had never gone (`until-drawn`).

@@ -5,6 +5,8 @@ import { fetchTopOfMind, updateTopOfMindEntry, type ApiTopOfMindEntry } from '..
 import { useOptionalAuth } from '../lib/auth-context';
 import { orStalled } from '../lib/or-stalled';
 import { t, type SupportedLocale } from '../lib/locales';
+import { helpIn, orHeard, type Help } from '../lib/help-heard';
+import { HelpHere } from './HelpHere';
 import { keepTyped, lineKey, readTyped, useRefusedHere, wordsDidNotGo, wordsSeen, wordsWent } from '../lib/typed-answers';
 
 /** What a line says now: their own words where they put it right. */
@@ -34,6 +36,8 @@ export default function ReadingDetails({ text, locale, actions, foot, onClose, o
   const about = `reword:${lineKey(text)}`;
   const [words, setWords] = useState(() => readTyped(scope, about)?.text ?? text), written = useRef(words); written.current = words;
   const type = (next: string) => { setWords(next); setNotSaved(false); keepTyped(scope, about, next !== text ? { text: next } : null); };
+  /* Beside their words from the press on, whether they go or not; they stood here as the page opened. */
+  const [help, setHelp] = useState<Help | null>(() => words !== text ? helpIn(words) : null), [stood] = useState(help !== null);
   /* Said on the bar no more: they are in front of them. */
   useEffect(() => wordsSeen(scope, about), []); // eslint-disable-line react-hooks/exhaustive-deps
   const letGo = () => { keepTyped(scope, about, null); onClose(); };
@@ -60,6 +64,7 @@ export default function ReadingDetails({ text, locale, actions, foot, onClose, o
     if (!entry || busy || !words.trim()) return;
     const sent = words.trim(), finish = actions.onMutation?.();
     const stands = () => { wordsWent(scope, about, sent); if (alive.current) { setBusy(false); onSaved?.(sent); } actions.onUpdated(); if (alive.current) onClose(); };
+    const heard = helpIn(sent); if (heard) setHelp(was => orHeard(was, heard));
     setBusy(true); setNotSaved(false); refusedHere(about, null);
     try {
       await orStalled(updateTopOfMindEntry(entry.id, { body: sent }, { profile: actions.profileId }));
@@ -85,6 +90,7 @@ export default function ReadingDetails({ text, locale, actions, foot, onClose, o
       : lost ? failed ? <button type="button" className="waka-line-ask" onClick={() => setRetry(n => n + 1)}>{t(locale, 'worldRetry')}</button> : null
       : <button type="button" className="waka-line-ask" disabled={busy || !entry || !words.trim()} onClick={() => void write()}>{t(locale, 'worldSave')}</button>}
     <button type="button" className="waka-line-aside" disabled={busy} onClick={asks ? letGo : leave}>{t(locale, asks ? 'worldReadingDiscard' : 'worldCancel')}</button>
+    {help ? <HelpHere help={help} stood={stood} locale={locale} /> : null}
   </>;
   /* The sentence as it is typed is what the bubble is as tall as; the field lies on it. */
   return <>
