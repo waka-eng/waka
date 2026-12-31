@@ -273,7 +273,7 @@ it('and the queue waits with it: no try spent, no notice, and one payment when i
   const job = async () => (await t.sql`SELECT status::text, attempts, last_error, run_after FROM background_jobs WHERE type = 'write_tonight_line'`)[0]!;
   expect(await drainBackgroundJobs({ limit: 5 })).toMatchObject({ held: 1, failed: 0 });
   expect(await job()).toMatchObject({ status: 'pending', attempts: 0, last_error: null }); expect(new Date((await job()).run_after as string)).toEqual(new Date(due.getTime() + 20 * 60_000));
-  await t.sql`UPDATE background_jobs SET status = 'succeeded' WHERE type = 'derive_signals'`; await t.sql`UPDATE background_jobs SET run_after = now() WHERE type = 'write_tonight_line'`;
+  await t.sql`UPDATE background_jobs SET status = 'succeeded' WHERE type = 'derive_signals'`; await t.sql`UPDATE background_jobs SET run_after = now() - interval '1 second' WHERE type = 'write_tonight_line'`;
   answers = [good, good]; expect(await drainBackgroundJobs({ limit: 5 })).toMatchObject({ succeeded: 1 }); expect(await drainBackgroundJobs({ limit: 5 })).toMatchObject({ claimed: 0 });
   expect(given).toHaveLength(1); expect(await t.sql`SELECT 1 FROM tonight_lines WHERE body IS NOT NULL`).toHaveLength(1);
 });

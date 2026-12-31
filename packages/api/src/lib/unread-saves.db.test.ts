@@ -204,10 +204,13 @@ it.each([
 }, 40_000);
 
 it('counts only the days the provider answered against its one more try', async () => {
-  const save = await saved(); await ends(save.jobId, 'malformed_model_output', 'exhausted');
-  expect(await bringBackUnread(getDb(), day(1))).toBe(1); await ends(save.jobId, 'provider_http_503', 'exhausted', 1);
-  expect(await bringBackUnread(getDb(), day(2))).toBe(1); await ends(save.jobId, 'malformed_model_output', 'exhausted', 2);
-  expect(await bringBackUnread(getDb(), day(3))).toBe(0);
+  const down = ['provider_http_503', 'exhausted'] as const, bad = ['malformed_model_output', 'exhausted'] as const;
+  /* Whichever came first, one more try after an answer that could not be used, and no second. */
+  for (const [order, tries] of [[[bad, down, bad], [1, 1, 0]], [[down, bad, bad], [1, 1, 0]]] as const) {
+    const save = await saved(), back: number[] = [];
+    for (const [n, how] of order.entries()) { await ends(save.jobId, how[0], how[1], n); back.push(await bringBackUnread(getDb(), day(n + 1))); }
+    expect(back).toEqual(tries);
+  }
 });
 
 it.each(['the reader', 'the index'])('is read once there is credit again, refused by %s before', async who => {
