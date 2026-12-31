@@ -233,8 +233,8 @@
   /* An older one that was not there as the page opened comes under WAKA: over it, it sent WAKA down behind the bar while
      they were writing (2026-12-31). */
   .waka-over-one[data-note][data-beside][data-has]:not([data-has="two"]) .waka-became-two { position: absolute; top: 100%; inset-inline: 0; padding-bottom: calc(var(--bar-height) + var(--bar-bottom) + var(--sp-16)); }
-  /* While they write, only the edge of its light was over the bar. */
-  .waka-over-one[data-note][data-beside][data-has]:not([data-has="two"], :has(.waka-note-bar--looking)) .waka-became-two > .waka-line-light { visibility: hidden; }
+  /* It waits while they write: only the edge of it was over the bar, a light and half a line. */
+  .waka-over-one[data-note][data-beside][data-has]:not([data-has="two"], :has(.waka-note-bar--looking)) .waka-became-two { visibility: hidden; }
   /* A press to write opens the field over WAKA: the picture and WAKA stay as high as they were, until the words need it. */
   .waka-over-one[data-note][data-beside][style*="--pair-left"] > .waka-note-two { grid-template-columns: var(--seen-wide) minmax(0, var(--wakas)); justify-content: start; padding-inline-start: var(--pair-left); }
   .waka-over-one[data-note][data-beside][style*="--under-waka"] .waka-note-said:not(:has(.waka-became-word)) { min-height: var(--says-high); }
