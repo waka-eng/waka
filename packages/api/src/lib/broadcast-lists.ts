@@ -658,8 +658,8 @@ function twinsOf<Row extends {
   return ordered;
 }
 
-/** Safety ceiling on items read for a student's feed / program lines view. */
-const BROADCAST_FEED_LIMIT = 400;
+/** Only against a runaway: a month of sessions must fit, or the first ones leave a person's program unseen. */
+const BROADCAST_FEED_LIMIT = 10_000;
 
 /**
  * Flat feed of unconfirmed (`shared`) and passed (`archived`) broadcasted items

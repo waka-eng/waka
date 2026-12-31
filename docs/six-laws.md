@@ -6808,3 +6808,12 @@ start, and with no page that cannot need them (`outbox-help`, held by `week-outb
 **Look next** at any new page with a Save on it, and at many notes brought in at once, which say nothing of any one of them.
 **Seen beside it, and not by any test:** after about one save in three a second WAKA stood behind the first for three
 seconds. The one that stands in until home's own is drawn waited to be told of it, and home's own had never gone (`until-drawn`).
+
+### Nothing is measured once, again: the save button's own words were cut (2026-12-31)
+
+"영감 저장" on home read "영감 …" at 320, 360, 375 and 376 wide, for two days, on main. The bar's pads and
+glyphs had been given a width at each size of phone, measured for "저장하기" at 55px; then the word became
+one of 69 and nobody measured again. No number was put right for the new word: the room beside it now
+shrinks by itself before the word does, and `test/save-button-whole.test.ts` adds the bar up from the
+stylesheet at every width a phone has, at every size of text. New words there have to be measured and
+written into it.
