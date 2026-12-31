@@ -1,6 +1,7 @@
 import { isMobileBuild, platformServices } from '../platform';
 import { NativeSession } from '../platform/session';
 import { checkedNativeApiOrigin } from '../platform/api-origin';
+import { beforeAi } from '../ai-yes';
 import { askedAhead } from './asked-ahead';
 import { onceMore } from './once-more';
 
@@ -99,6 +100,7 @@ export async function apiFetch(url: string, init: RequestInit = {}): Promise<Res
     parsed.username || parsed.password || parsed.hash || !parsed.pathname.startsWith('/api/')) {
     throw new Error('Native credentials may only reach the configured WAKA API.');
   }
+  await beforeAi(url, init.method);
   const publicAuth = ['/api/auth/login', '/api/auth/signup', '/api/auth/mobile/exchange'].includes(parsed.pathname);
   const version = nativeSession.version, token = publicAuth ? null : await nativeSession.read();
   if (version !== nativeSession.version) throw new Error('Account changed before the request started.');

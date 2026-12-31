@@ -29,6 +29,7 @@
  *   - `useAuth()`        → full context (viewer, loading, login, signup, ...)
  */
 
+import { answerAi } from "./ai-yes";
 import {
   createContext,
   useCallback,
@@ -175,6 +176,7 @@ export function hasSignedInHere(): boolean {
 /** An erased account is not coming back: "Good to see you again" right after
  * the delete read as if nothing had been deleted (rehearsal, 2026-12-28). */
 export function forgetSignedInHere(): void {
+  answerAi(false);
   try { window.localStorage.removeItem(SEEN_KEY); window.localStorage.removeItem(STORAGE_KEY); } catch { /* a blocked store remembers nobody */ }
 }
 
@@ -630,6 +632,7 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
       // server round trip. A failed secure write must not claim successful logout.
       pressedSignOut = true;
       try { await apiLogout(); } catch (failed) { pressedSignOut = viewerRef.current === null; if (aliveRef.current && leaving && viewerRef.current?.account.id === leaving.accountId) setSignOutFailed(true); throw failed; }
+      answerAi(false);
       await clearUnsentDrafts(leaving);
       return;
     }

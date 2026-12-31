@@ -79,6 +79,7 @@ jobs:
       - name: Make the app's pages
         env:
           ANDROID_GOOGLE_SERVICES: ${{ secrets.ANDROID_GOOGLE_SERVICES }}
+          WAKA_ASK_AI: ${{ vars.WAKA_ASK_AI }}
           WAKA_PUSH_READY: ${{ contains(vars.WAKA_PUSH_READY, 'android') && 'android' || '' }}
         run: |
           set -euo pipefail

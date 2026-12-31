@@ -27,5 +27,5 @@ it('its creature is drawn in the commit that puts it there, before anything is p
 it('every page that comes later is waited for with that screen, home above all', () => {
   const main = readFileSync(resolve(__dirname, '../src/main.tsx'), 'utf8');
   expect(main.match(/<Suspense fallback=\{<LoadingHome \/>\}>\s*<HomePage \/>/g)).toHaveLength(2);
-  const empty = main.split('\n').filter((line) => line.includes('fallback={null}')); expect(empty.every((line) => line.includes('MobileChecks'))).toBe(true);
+  const empty = main.split('\n').filter((line) => line.includes('fallback={null}')); expect(empty.every((line) => line.includes('MobileChecks') || line.includes('<AiAsk />')), 'neither of the two is a page').toBe(true);
 });

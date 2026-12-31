@@ -49,5 +49,7 @@ export function publicBuildEnvironment(target) {
     VITE_API_URL: target.apiOrigin, VITE_PUBLIC_WEB_URL: target.webOrigin,
     VITE_APP_ENVIRONMENT: target.environment, VITE_APP_ID: target.appId,
     VITE_MOBILE_DIAGNOSTICS: target.diagnostics ? '1' : '0', VITE_PUSH_PLATFORMS: pushPlatforms(),
+    // The question before anything goes to an AI company (App Review 5.1.2). Off until its words are decided.
+    VITE_ASK_AI: process.env.WAKA_ASK_AI === '1' ? '1' : '',
   };
 }

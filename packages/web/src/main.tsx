@@ -152,6 +152,7 @@ const openWelcome = () => import("./components/onboarding/Welcome");
 const WelcomePage = comesAlone(() => openWelcome().then((module) => ({ default: module.Welcome })));
 const PublicProfilePage = lazy(() => import("./pages/PublicProfile"));
 const LegalDocument = lazy(() => import("./pages/LegalDocument"));
+const AiAsk = import.meta.env.VITE_BUILD_TARGET === 'mobile' && import.meta.env.VITE_ASK_AI === '1' ? lazy(() => import('./components/AiAsk').then(page => ({ default: page.AiAsk }))) : null;
 const Support = lazy(() => import("./pages/Support"));
 const MobileChecks = import.meta.env.VITE_BUILD_TARGET === 'mobile' && import.meta.env.VITE_MOBILE_DIAGNOSTICS === '1' ? lazy(() => import('./pages/MobileChecks')) : null;
 
@@ -280,6 +281,7 @@ else void standUp(root, () => (
       */}
       <AuthProvider>
         <MobileShell />
+        {AiAsk && <Suspense fallback={null}><AiAsk /></Suspense>}
         <ThroughTheHello />
         <WeekOutboxFlush />
         <ArchiveRecordingBoundary>

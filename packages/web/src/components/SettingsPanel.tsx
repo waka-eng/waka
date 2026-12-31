@@ -3,6 +3,7 @@ import { useAgainByItself } from "../lib/again-by-itself";
 import { bookmarkletHref } from "../lib/bookmarklet";
 
 import { changePassword, fetchCurrentViewer } from "../lib/api/auth";
+import { answerAi, askAboutAi, asksAboutAi, mayGoToAi } from "../lib/ai-yes";
 import { ApiError, neverHeard } from "../lib/api/http";
 import { isMobileBuild, platformServices } from "../lib/platform";
 import { fetchProfiles, type ApiOwnedProfile } from "../lib/api/profiles";
@@ -143,6 +144,7 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
     props.onBackHandler?.(() => stepUpRef.current());
     return () => props.onBackHandler?.(null);
   }, []);
+  const [ai, setAi] = useState(mayGoToAi);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   /* ═══ THE PASSWORD, ONCE MORE, BEFORE THE ONE ACT WITH NO UNDO (G17) ═══
@@ -226,6 +228,12 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
             : row("trash", say("worldDeletedShelf"))}
           {row("data", say("profileExportPrepare"))}
         </SettingsGroup>
+        {/* The yes can be taken back where it can be found (`lib/ai-yes.ts`; only in an app that asks). */}
+        {asksAboutAi ? <SettingsGroup>
+          <button type="button" className="waka-settings-row" data-settings-ai aria-pressed={ai} onClick={() => { if (ai) { answerAi(false); setAi(false); } else void askAboutAi().then(setAi); }}>
+            <span>{say("aiAskSetting")}</span><RowState>{say(ai ? "settingsOn" : "settingsOff")}</RowState>
+          </button>
+        </SettingsGroup> : null}
         {props.inProgram ? (
           <SettingsGroup>
             <button type="button" className="waka-settings-row" data-settings-program onClick={() => { props.onClose(); props.inProgram!.onOpen(); }}>

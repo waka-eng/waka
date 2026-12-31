@@ -28,6 +28,7 @@ Two things, and neither happens by itself.
 | `WAKA_TELL_PHONES_PRODUCTION`, `WAKA_TELL_PHONES_DEVELOPMENT` | variable | which phones that server tells: `ios`, `android` or `ios,android` |
 | `WAKA_PUSH_READY` | variable | which apps may ask to tell people: the same words. Set it last |
 
+| `WAKA_ASK_AI` | variable | `1`: the next app asks before anything is sent to an AI company (App Review 5.1.2). Its words are a draft: set it once the founder has read them |
 ## 한국어
 
 화면의 메뉴 이름은 가끔 바뀌어요. 똑같은 말이 안 보이면 가장 비슷한 걸 고르세요.
@@ -137,6 +138,14 @@ Settings → Billing을 봐요. 값은 GitHub의 [요금표](https://docs.github
 곳에서 그 열쇠를 지우고 새로 만들어요.
 
 ## English
+
+**AI 회사에 보내기 전에 묻기.** `WAKA_ASK_AI`(Variables)에 `1`을 넣고 앱을 다시 만들면, 처음
+저장하거나 물을 때 앱이 먼저 물어요. 문구가 아직 초안이라, 읽어 본 다음에 켜요.
+
+**누가 언제 받나요.** 폰에서 알림을 허락한 사람만, 그 폰이 있는 곳의 아침 9시부터 밤 10시
+사이에만 받아요. 그 밖의 시간에 보낸 것은 아침까지 두지 않고 버려요. 위험한 말을 했거나 가장
+최근 저장이 힘든 이야기인 사람에게는 이틀 동안 보내지 않아요. 보내는 사람은 몇 명이 받았는지만
+알고, 다섯 명보다 적게 보냈다면 그것도 알 수 없어요.
 
 Menus get renamed now and then. If a word here is not on the screen, take the closest.
 
