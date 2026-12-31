@@ -2039,7 +2039,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   reviewingRef.current = reviewing;
   otherLayerOpenRef.current = mouthOpen || reviewing || panelOpen || Boolean(viewNavigation.view?.open);
   /** A candidate that was swiped away and is being asked "why not". */
-  const [harvestWhy, setHarvestWhy] = useState<{ candidate: ApiHarvestCandidate; busy: boolean; failed: boolean } | null>(null);
+  const [harvestWhy, setHarvestWhy] = useState<{ candidate: ApiHarvestCandidate; busy: boolean; failed: boolean; fixed?: string } | null>(null);
   /** What the invitation counts: your agent's picks and WAKA's readings, both swiped the same way. */
   const toReview = harvestQueue.length + claimQueue.length;
   /* LEAVING A SITTING UNANSWERED: "Later", a press of the creature, Escape,
@@ -2298,7 +2298,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   /** Where bringing things in has got to: said below. */
   const [importRun, setImportRun] = useState<null | 'bringing' | 'reading'>(null);
   /* ═══ THEIR SAVE IS ANSWERED FIRST (2026-12-31, `lib/save-first`) ═══ */
-  const closeAfterSaveRef = useRef(false), [pressedSave, setPressedSave] = useState(false), [owedSaved, setOwedSaved] = useState(false), [keepsPick, setKeepsPick] = useState(false), hardWaits = useRef(false);
+  const closeAfterSaveRef = useRef(false), [pressedSave, setPressedSave] = useState(false), [owedSaved, setOwedSaved] = useState(false), /** How many picked from their day are on their way: one that was quicker does not let go of the one before it. */ [picksGoing, setPicksGoing] = useState(0), keepsPick = picksGoing > 0, hardWaits = useRef(false);
   const unreadNow = useUnreadSave(atWall.kind === 'self' ? storageScope : null), unreadHere = unreadNow && !kept.knows(unreadNow.id) && unreadNow.until > Date.now() ? unreadNow : null;
   const waitsSaid = charSay !== '' && (['weekWaiting', 'worldSendsItself', 'worldChatSending', 'worldImportBringing'] as const).some(key => t(locale, key) === charSay);
   if (!outbox.waiting && !pressedSave && !waitsSaid) hardWaits.current = false;
@@ -8318,12 +8318,16 @@ const RETRY_READ_LIMIT_MS = 20_000;
     }
   }, [storageScope?.profileId, say]);
   /** One picked from their day and kept is a save of theirs: home answers it before anything older (`lib/save-first`). */
-  const pickKept = (made: ApiInspiration) => {
+  const pickKept = (made: ApiInspiration, since: SincePress) => {
     if (!memoryScope || !readingMountedRef.current) return;
-    const detail = toInspirationDetail(made); savedHere.current(); savesAnswered.current = new Set([made.id]); setCharSay(say('worldBubbleKept'));
-    keptRef.current.put({ owner: `${memoryScope.accountId}:${memoryScope.profileId}`, id: made.id, text: detail.preview, own: made.text, attachments: detail.attachments }); setKeptSaves(n => n + 1);
+    const detail = toInspirationDetail(made), nothingIsRead = !somethingIsRead.current() || charSayRef.current === waitLineRef.current() && !(storageScope && weekOutboxWaiting(storageScope));
+    const line = { owner: `${memoryScope.accountId}:${memoryScope.profileId}`, id: made.id, text: detail.preview, own: made.text, attachments: detail.attachments };
+    /* They pressed on while it was kept: it is one more dot behind what they read. That it is being kept is nothing read. */
+    if (!since.here() && !nothingIsRead) { keptRef.current.join(line); return; }
+    savedHere.current(); savesAnswered.current = new Set([made.id]); since.say(say('worldBubbleKept'), nothingIsRead);
+    keptRef.current.put(line); setKeptSaves(n => n + 1);
   };
-  const pickGoes = useRef<Promise<ApiInspiration | null> | null>(null);
+  const pickGoes = useRef<{ made: Promise<ApiInspiration | null>; since: SincePress } | null>(null);
 
   /** Letting a candidate go, with or without a reason. The words are deleted
       on the server in the same write. On failure the question stays open
@@ -12260,7 +12264,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                 const candidate = harvestQueue[0]!;
                 harvestLeavingRef.current.add(candidate.id);
                 if (answer === 'keep') {
-                  pickGoes.current = keepCandidate(candidate, candidate.text);
+                  pickGoes.current = { since: sinceNow(), made: keepCandidate(candidate, candidate.text) };
                 } else {
                   /* LET GO NOW; THE REASON IS A SECOND, OPTIONAL THOUGHT.
                      The decline lands on the swipe, so a closed tab or an
@@ -12281,7 +12285,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                   return comesBack ? [candidate, ...rest] : rest;
                 });
                 /* Answered once the card has left: it is what they pressed, and stands until then. */
-                if (answer === 'keep' && pickGoes.current && !comesBack) { setKeepsPick(true); void pickGoes.current.then(made => { setKeepsPick(false); if (made) pickKept(made); }); }
+                if (answer === 'keep' && pickGoes.current && !comesBack) { const { made: goes, since } = pickGoes.current; setPicksGoing(n => n + 1); void goes.then(made => { setPicksGoing(n => n - 1); if (made) pickKept(made, since); }); }
                 /* Why not is a page of its own, and the sitting is what holds it. */
                 if (answer === 'not') { setReviewing(true); setHarvestWhy({ candidate, busy: false, failed: false }); }
               }}
@@ -13111,20 +13115,22 @@ const RETRY_READ_LIMIT_MS = 20_000;
               <HarvestReasons
                 key={harvestWhy.candidate.id}
                 text={harvestWhy.candidate.text}
+                fixed={harvestWhy.fixed}
                 locale={locale}
                 busy={harvestWhy.busy}
                 failed={harvestWhy.failed}
                 onReason={(reason, note) => { void letCandidateGo(harvestWhy.candidate, reason, note); }}
                 onKeepFixed={(words) => {
-                  const candidate = harvestWhy.candidate;
-                  setHarvestWhy({ candidate, busy: true, failed: false });
+                  const candidate = harvestWhy.candidate, since = sinceNow();
+                  setHarvestWhy({ candidate, busy: true, failed: false }); setPicksGoing(n => n + 1);
                   void keepCandidate(candidate, words, false).then((kept) => {
+                    setPicksGoing(n => n - 1);
                     /* Kept: the question is finished. Not kept: it stays
                        open with the corrected words and says so — the swipe
                        already declined it, so putting the original back in
                        the queue would only lose the edit. */
-                    if (kept) { setHarvestWhy(null); pickKept(kept); }
-                    else setHarvestWhy({ candidate, busy: false, failed: true });
+                    if (kept) { setHarvestWhy(null); pickKept(kept, since); }
+                    else { setReviewing(true); setHarvestWhy({ candidate, busy: false, failed: true, fixed: words }); }
                   });
                 }}
               />

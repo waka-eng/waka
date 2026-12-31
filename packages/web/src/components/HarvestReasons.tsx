@@ -33,9 +33,11 @@ const REASONS: Array<{ value: HarvestReason; key: Parameters<typeof t>[1]; hint:
   { value: "miscut", key: "worldHarvestMiscut", hint: "worldHarvestMiscutHint" },
 ];
 
-export function HarvestReasons({ text, locale, busy, failed, onReason, onKeepFixed }: {
+export function HarvestReasons({ text, fixed, locale, busy, failed, onReason, onKeepFixed }: {
   /** The sentence being let go, so the person can see which one this is. */
   text: string;
+  /** Their corrected words that were not kept: open to fix again, though the page was closed meanwhile. */
+  fixed?: string;
   locale: SupportedLocale;
   busy: boolean;
   failed: boolean;
@@ -46,8 +48,8 @@ export function HarvestReasons({ text, locale, busy, failed, onReason, onKeepFix
   onKeepFixed: (words: string) => void;
 }) {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
-  const [fixing, setFixing] = useState(false);
-  const [words, setWords] = useState(text);
+  const [fixing, setFixing] = useState(fixed !== undefined);
+  const [words, setWords] = useState(fixed ?? text);
   /* THEIR OWN ANSWER. Founder, 2026-10-15: "let user provide their own
      answers." The five reasons are guesses at the common cases; the sixth
      row opens a line to say it plainly. */

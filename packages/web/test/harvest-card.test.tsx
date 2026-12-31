@@ -351,3 +351,39 @@ it("a grief they kept from their day: no pattern comes while it is being read, a
     expect(world.container.querySelector(".jar-char-bubble")?.textContent).toBe("I’m here."); expect(pattern()).toBe(false);
   } finally { vi.mocked(fetchStill).mockImplementation(async () => false); vi.mocked(fetchSaveReaction).mockImplementation(async () => ({ phase: "none" }) as never); }
 }, 60_000);
+
+/* What was heard after a wait was said whatever stood there by then, and a press while it was being kept must not leave
+   "Sending" there for good. */
+it.each([["at once", false], ["with WAKA pressed meanwhile", true]] as const)("kept slowly, %s: it says that it is saved once it is, and home goes on", async (_, presses) => {
+  await withBasket([CANDIDATE]); let lands!: () => void; vi.mocked(createInspiration).mockImplementation(input => new Promise(done => { lands = () => done(SAVED(input.text ?? "") as never); }));
+  let read!: () => void; vi.mocked(fetchSaveReaction).mockImplementation(() => new Promise(done => { read = () => done({ phase: "none" } as never); }));
+  const bubble = () => world.container.querySelector(".jar-char-bubble")?.textContent ?? "", press = async () => { await act(async () => world.container.querySelector<HTMLButtonElement>(".jar-char-press")!.click()); await answered(); };
+  try {
+    await act(async () => button("Save").click()); await leaves(); await world.step(6); const sending = bubble(); expect(sending).not.toMatch(/Saved/); expect(sending).not.toBe("");
+    if (presses) { await press(); await press(); expect(bubble(), "a press took it away before it was in").toBe(sending); }
+    await act(async () => lands()); await world.step(6); expect(bubble()).toMatch(/^Saved/);
+    await act(async () => read()); await answered(); expect(bubble()).not.toBe(sending);
+  } finally { vi.mocked(fetchSaveReaction).mockImplementation(async () => ({ phase: "none" }) as never); }
+}, 60_000);
+/* The corrected words are kept from a page of its own, which can be closed before they are in: the next pattern came up, and "Saved" over it. */
+it.each([["kept", false], ["not kept", true]] as const)("a corrected one whose page is closed before it is %s: nothing earlier comes meanwhile", async (_, fails) => {
+  await withBasket([CANDIDATE], [CLAIM]); let ends!: () => void;
+  vi.mocked(createInspiration).mockImplementation(input => new Promise((done, not) => { ends = () => fails ? not(new Error("offline")) : done(SAVED(input.text ?? "") as never); }));
+  const bubble = () => world.container.querySelector(".jar-char-bubble")?.textContent ?? "", pattern = () => world.container.textContent!.includes(CLAIM.statement), area = () => world.container.querySelector<HTMLTextAreaElement>(".jar-harvest-fix textarea");
+  await act(async () => button("Not this").click()); await leaves(); await act(async () => button("Cut wrong").click());
+  await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(area(), "Ship it ugly."); area()!.dispatchEvent(new Event("input", { bubbles: true })); });
+  await act(async () => button("Save").click()); await act(async () => { await vi.waitFor(() => expect(ends).toBeTruthy()); });
+  await act(async () => { document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); }); await world.step(30);
+  expect(area()).toBeNull(); expect(pattern(), "a pattern came while it was being kept").toBe(false); expect(bubble()).not.toBe("");
+  await act(async () => ends()); await world.step(6);
+  if (fails) expect(area()?.value, "their corrected words are lost").toBe("Ship it ugly."); else expect(bubble()).toMatch(/^Saved/);
+}, 60_000);
+
+it("two kept, and the second is in before the first: a press brings nothing earlier until both are, and neither is said over it", async () => {
+  await withBasket([CANDIDATE, SECOND], [CLAIM], true); let lands!: () => void; vi.mocked(createInspiration).mockImplementation(async input => { if (input.text === CANDIDATE.text) await new Promise<void>(done => { lands = done; }); return { ...SAVED(input.text ?? ""), id: `made-${input.text!.length}` } as never; });
+  const bubble = () => world.container.querySelector(".jar-char-bubble")?.textContent ?? "", pattern = () => world.container.textContent!.includes(CLAIM.statement), press = async () => { await act(async () => world.container.querySelector<HTMLButtonElement>(".jar-char-press")!.click()); await answered(); };
+  await act(async () => button("Save").click()); await leaves(); await world.step(6); expect(statement()).toBe(SECOND.text);
+  await act(async () => button("Save").click()); await leaves(); await answered(); await press(); await press(); expect(pattern(), "the first is still being kept").toBe(false);
+  await act(async () => lands()); await answered(); expect(bubble()).toMatch(/Saved|Ship the ugly|Small doors/);
+  for (let turn = 0; turn < 4 && !pattern(); turn += 1) await press(); expect(pattern(), "it was lost").toBe(true);
+}, 60_000);
