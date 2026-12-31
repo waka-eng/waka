@@ -6489,3 +6489,10 @@ the bar's whole width (318 and 248), and what is pressed stands in a row under t
 always measured in the one line's place, so it cannot go back and forth over the same words. Six whole lines at the most,
 and an edge with more past it fades. The same on a desk, where the row took 40 percent. **Held by** `long-words`. **Look
 next** at home's answer bar, which is one line however much is written in it.
+
+### Law 4, again: the face had gone, and beside it that it had not (2026-12-31)
+
+"반응이 전해지지 않았어요" was said at the thought. Pressed on from, the bar offered to send it again, it went, and back at the
+thought the face stood with the old sentence under it. **The class: a failure said in two places and taken back in one.**
+The press that sends it again takes the sentence away everywhere; lost once more, it is said once more. **Held by**
+`line-reactions-home`. **Look next** at any other word that home says at a line and the bar says after it.

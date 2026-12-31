@@ -266,6 +266,18 @@ it('one that did not arrive after they had pressed on: the bar says so over what
   expect(API.react.mock.lastCall!.slice(0, 3)).toEqual(['entry', LINE, 'moved']); expect(all('.waka-home-bar-notice-open')).toHaveLength(0); expect(line()).toBe(TODO);
   await press(all('.jar-char-line-go')[0]!); await settle(4); expect(mark()!.dataset.felt).toBe('moved');
 });
+it('sent again from the bar and arrived, no line says any more that it did not (2026-12-31)', async () => {
+  API.react.mockRejectedValue(new Error('down')); STATE.second = TODO;
+  world = await mountWorld(FACTS); await settle();
+  await feel('moved'); await press(all('.jar-char-line-go')[1]!); await settle(60);
+  API.react.mockImplementation(async (_id: string, _line: string, kind: string) => ({ kind, at: new Date().toISOString(), days: [] }));
+  await press(all('.waka-home-bar-notice-open')[0]!); await settle(4);
+  await press(all('.jar-char-line-go')[0]!); await settle(4);
+  expect(mark()!.dataset.felt).toBe('moved'); expect(says() ?? '', 'the face stands, and beside it that it did not arrive').not.toContain('That didn’t reach me');
+  /* and one that is lost again says so again */
+  await press(mark()!); await settle(4); API.react.mockRejectedValue(new Error('down')); await feel('moved'); await settle(60);
+  expect(says()).toBe('That didn’t reach me. Press it again.');
+});
 it('offline there is nothing to press, and before there is a thought there is nothing to feel at', async () => {
   world = await mountWorld(FACTS); await settle();
   const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);

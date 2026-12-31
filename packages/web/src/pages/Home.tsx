@@ -1609,7 +1609,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const [feltFirst, setFeltFirst] = useState<{ profileId: string; felt: ApiFelt | null } | null>(null);
   const feltOwner = atWall.kind === 'self' ? storageScope?.profileId ?? null : null;
   const felt = useHeldFelt(topOfMind ? topOfMind.felt : feltFirst?.profileId === feltOwner ? feltFirst?.felt : null, feltOwner, { presses: presses.current, saves: savesMade.current, at: promptChoice.kind, visit: homeVisit });
-  const feltHere = useFeltHere(storageScope?.profileId ?? null, notes, (body, stands, again) => { if (stands?.kind !== 'no') refuseFelt(body, false); setFeltSays({ body, key: 'feelFailed' }); setFeltGone({ profile: storageScope?.profileId, body, again: () => { setFeltGone(null); again(); } }); }, felt.told, homeVisit, storageScope);
+  const feltHere = useFeltHere(storageScope?.profileId ?? null, notes, (body, stands, again) => { if (stands?.kind !== 'no') refuseFelt(body, false); setFeltSays({ body, key: 'feelFailed' }); setFeltGone({ profile: storageScope?.profileId, body, again: () => { setFeltGone(null); setFeltSays(was => was?.body === body ? null : was); again(); } }); }, felt.told, homeVisit, storageScope);
   const feltHereRef = useRef(feltHere); feltHereRef.current = feltHere;
   /* A no they left with the page is not said again when they are back, as when a page stood over home. */
   const noesNow = useRef(NONE_REFUSED); noesNow.current = feltHere.noes.length ? [...new Set([...refusedWords, ...feltHere.noes])] : refusedWords;
