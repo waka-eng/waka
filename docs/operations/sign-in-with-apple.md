@@ -30,6 +30,12 @@ Each step needs the one before it.
    appears on the site.
 6. Section 5: check it.
 
+**No iPhone build before the line below says `"native":true` on waka.im.** In the iPhone
+app Google is shown only beside Apple, so without it that app has a door with email only.
+
+**Once an iPhone app is out, never empty the variable.** People who have only Google would
+lose their way into it.
+
 **Never put the Services ID in the variable before it exists at Apple:** the button would
 be there and fail. Whether Apple tries the address when it is saved is not in its
 [help](https://developer.apple.com/help/account/identifiers/enable-app-capabilities/) and
@@ -96,6 +102,9 @@ group, so people of the development stage are not heard about.
 | Apple Account deleted (`account-deleted`) | the same |
 | relay mail switched off or on | nothing: WAKA sends no mail |
 
+This ends sessions only: agent keys and keeper keys that person made go on working until
+they are taken away.
+
 **Nothing saved is erased, and the account stays.** Apple's
 [page on these notices](https://developer.apple.com/documentation/signinwithapple/processing-changes-for-sign-in-with-apple-accounts)
 asks that our records follow the change. [TN3194](https://developer.apple.com/documentation/technotes/tn3194-handling-account-deletions-and-revoking-tokens-for-sign-in-with-apple)
@@ -127,7 +136,8 @@ which sets it on the API function only when it is present.
 `scripts/stage-env-policy.mjs` checks its shape before a deploy. For a manual
 deploy, export `WAKA_APPLE_CLIENT_IDS` with the same value before `sst deploy`.
 
-To turn Apple off on a stage, unset the variable and redeploy.
+To turn Apple off on a stage, unset the variable and redeploy. Not on the live site once an
+iPhone app is out (section 0): Google would go from that app with it.
 
 ## 5. Check it
 
