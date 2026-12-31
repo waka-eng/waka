@@ -66,7 +66,7 @@ interface Question extends Promise<unknown> {
 interface Connection { terminate(): void }
 interface Client {
   (...args: unknown[]): unknown;
-  options: { parsers: object; serializers: object; debug?: unknown };
+  options: { parsers: Record<string, unknown>; serializers: Record<string, unknown>; shared: { typeArrayMap: object }; debug?: unknown };
   unsafe(text: string, args?: unknown[], options?: object): Question;
   begin(...args: unknown[]): Promise<unknown>;
   savepoint(...args: unknown[]): Promise<unknown>;
@@ -112,6 +112,11 @@ export function answersToTheirAskers<T extends object = Sql>(make: (options: obj
   /** How often a kept statement was refused as stale. Twice means that a pooler in between goes on keeping the old one: from then on it is asked without being kept. */
   const refusals = new Map<string, number>();
 
+  /* What is changed there later reaches the lines that are open, as it would with the driver itself. */
+  for (const kind of ['parsers', 'serializers'] as const) maker.options[kind] = new Proxy(maker.options[kind], {
+    set(held, type: string, how) { held[type] = how; for (const line of lines) line.client.options[kind][type] = how; return true; },
+  });
+
   class Line {
     gone = false; opened = false; held = 0; reason: unknown; born = Date.now();
     waiting = new Map<object, Waiting>(); sockets: net.Socket[] = [];
@@ -128,6 +133,7 @@ export function answersToTheirAskers<T extends object = Sql>(make: (options: obj
       });
       const client = make({ max: 1, max_lifetime: null, onclose: () => this.end(lost(null)), ...(socket ? { socket } : {}) }) as Client;
       Object.assign(client.options.parsers, maker.options.parsers); Object.assign(client.options.serializers, maker.options.serializers);
+      client.options.shared.typeArrayMap = maker.options.shared.typeArrayMap;
       Object.defineProperty(client.options, 'debug', { get: () => maker.options.debug, configurable: true });
       const sample = client.unsafe(''); this.root = sample.handler; this.cancelRoot = sample.canceller!;
       /* A transaction's BEGIN is asked by the driver itself, and is the only place it names its connection. */
@@ -251,13 +257,15 @@ export function answersToTheirAskers<T extends object = Sql>(make: (options: obj
   function anywhere(query: Question, asked = 1): Question {
     if (!isQuestion(query)) return query;
     let at: Line | undefined, dropped = false;
+    /* As they were given: what is on its way may have been written another way. */
+    const values = query.args;
     query.handler = one => {
       if (one.args.includes(undefined)) { one.reject(unset()); return; }
       const { resolve, reject } = one;
       /* One more than there are lines, for a statement that is refused on a new one too. */
       const plain = asked <= max + 1 && !one.tagged && !one.forEachFn && !one.cursorFn && !one.onlyDescribe && !one.streaming;
       const again = plain ? (onlyReading = false) => {
-        const second = (on: Pick<Client, 'unsafe'>) => { const query = on.unsafe(one.strings[0]!, one.args, one.options); query.isRaw = one.isRaw; return query; };
+        const second = (on: Pick<Client, 'unsafe'>) => { const query = on.unsafe(one.strings[0]!, values, one.options); query.isRaw = one.isRaw; return query; };
         if (!onlyReading) { anywhere(second(maker), asked + 1).then(resolve, reject); return; }
         /* 25006: it was no read after all. It may have been done, so it is not said to have been refused. */
         begin(['read only', (inner: Client) => second(inner)], asked + 1).then(resolve, error => { reject(codeOf(error) === '25006' ? lost(null) : error); });

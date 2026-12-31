@@ -112,6 +112,11 @@ it('and through drizzle, whose rows come another way', async () => {
   expect(await yes()).toEqual([{ yes: true, said: 'said 2' }]); await client.unsafe('DEALLOCATE ALL');
   expect(await yes()).toEqual([{ yes: true, said: 'said 2' }]);
 });
+it('what drizzle changes after the first question reaches the line that is open, and a list goes as one', async () => {
+  const client = opened(1), at = async () => (await client.unsafe("SELECT '2026-12-31 00:00:00+00'::timestamptz AS at, $1::text AS again", [String(Math.random())], { prepare: false }))[0]!.at as unknown;
+  expect(await at()).toBeInstanceOf(Date); drizzle(client); expect(typeof await at()).toBe('string');
+  expect((await client`SELECT ${client.array(['a', 'b'])} AS list`)[0]).toEqual({ list: ['a', 'b'] });
+});
 it('a transaction whose line went is over: what it still asks is refused, and lands on nobody\'s line', async () => {
   const client = opened(1); let later!: (code: unknown) => void; const said = new Promise(done => { later = done; });
   await expect(client.begin(async tx => {
