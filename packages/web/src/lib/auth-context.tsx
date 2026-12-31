@@ -636,12 +636,20 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
       // Native invalidation is emitted after durable retirement, before the
       // server round trip. A failed secure write must not claim successful logout.
       pressedSignOut = true;
+      /* THEIR WORDS GO AS THE SESSION ENDS (2026-12-31), before the server is told and the
+         phone lets go of its notices: seconds in which the app may be closed, or somebody
+         else sign in. A sign-out that failed ends no session and clears nothing. */
+      let evicted: Promise<void> | undefined;
+      const forget = () => { evicted ??= clearUnsentDrafts(leaving, viewerRef.current !== null && viewerRef.current.account.id !== leaving?.accountId); };
+      window.addEventListener('waka:session-expired', forget);
       try { await apiLogout(); } catch (failed) { pressedSignOut = viewerRef.current === null; if (aliveRef.current && leaving && viewerRef.current?.account.id === leaving.accountId) setSignOutFailed(true); throw failed; }
+      finally { window.removeEventListener('waka:session-expired', forget); }
+      forget();
       // Unregister OS push & reset installation ID after durable retirement so
       // offline logout stops lock-screen delivery immediately without touching a
       // newer sign-in that arrived while logout was finishing.
       if (viewerRef.current === null) await unregisterNoticesForSignOut(leaving?.profileId ?? null);
-      await clearUnsentDrafts(leaving);
+      await evicted;
       return;
     }
     oweSignOut();
