@@ -349,6 +349,8 @@ export function mendAtOnce(result: ConversationReplyResult, problems: readonly R
    and, while it is not known which they meant, the one question, before the number.
    Null: this is a talk like any other. */
 const inKorean = (input: Pick<ConversationReplyInput, 'history'>) => { for (const row of [...input.history].reverse()) if (row.role === 'user') { if (/[가-힣ㄱ-ㅎ]/u.test(row.content)) return 'ko' as const; if (/[a-z]/iu.test(row.content)) return 'en' as const; } return 'en' as const; };
+/** What home says in the two days after danger (`stillHere`, the web's words), where a plain reply was only a question. */
+export const hereLine = (input: Pick<ConversationReplyInput, 'history'>): string => inKorean(input) === 'ko' ? '여기 있을게요.' : 'I’m here.';
 export function setAside(reply: ConversationReplyResult | null, input: ConversationReplyInput): ConversationReplyResult | null {
   const worn = wearyTalk(input.history, input.opened), latest = input.history.filter(row => row.role === 'user').at(-1)?.content ?? '', hurtNow = saysBeingHurt(latest);
   /* Being hurt, and words that may mean everything, in one talk: in doubt it is plain. Asking which it is has no place there. */

@@ -20,9 +20,10 @@ const RULE='먼저 보여 주고 나중에 고친다',LINE='재는 일을 자꾸
 const OLD=[SUGAR,POSTER,PREFACE,RULE,LINE];
 const plainly=async():Promise<ConversationReplyResult>=>({kind:'reply',answer:'네, 여기 있어요.',followUpQuestion:null,citations:[]});
 const answer=vi.fn<(input:ConversationReplyInput)=>Promise<ConversationReplyResult>>(plainly);
+const asks=vi.fn(async()=>({question:'당도계로 귤을 재고 9와 13 중에 어느 쪽이 더 달았어요?',details:[{saveNumber:1,detail:'당도계로 귤을'}]}));
 beforeAll(async()=>{vi.stubEnv('WAKA_DB_POOL_MAX','1');t=await createTestDatabase();const url=new URL(connection);url.searchParams.set('options',`-c search_path=${t.schemaName}`);process.env.DB_CONNECTION_URL=url.toString();});
 beforeEach(async()=>{await t.truncateAll();answer.mockReset();answer.mockImplementation(plainly);vi.stubEnv('WAKA_CONVERSATION_REPLIES','1');
-  setDefaultModelProviderForTests({name:'only-theirs-fixture',answerConversation:answer} as unknown as ModelProvider);});
+  setDefaultModelProviderForTests({name:'only-theirs-fixture',answerConversation:answer,openConversation:asks} as unknown as ModelProvider);});
 afterAll(async()=>{setDefaultModelProviderForTests(null);await getDb().$client.end();vi.unstubAllEnvs();await t?.cleanup();process.env.DB_CONNECTION_URL=connection;});
 
 /** Somebody with three saves, a principle and a line on home. */
@@ -120,4 +121,21 @@ it('the turns that ask about not wanting to live, or being hurt, are given what 
     expect(after.input,words).toEqual(before.input);expect(turnLines(after.input),words).toEqual(turnLines(before.input));expect(after.input,words).not.toHaveProperty('onlyTheirs');
     expect(after.reply.content,words).toBe(before.reply.content);expect(after.reply.content).toMatch(/109|117|112/u);
   }
+});
+
+/* Review, 2026-12-31. */
+it('a chat opened in those days, or asked for just before, begins with their words: WAKA asks nothing',async()=>{
+  const opens=async(f:Person)=>{const id=randomUUID(),made=await f.post('',{id,inspirationId:f.sugar,requestOpener:true});return {id,status:made.status};};
+  const other=await person(),first=await opens(other);await work();expect((await other.get(`/${first.id}`)).conversation.messages).toHaveLength(1);
+  asks.mockClear();const f=await person();await danger(f,'saved');expect((await opens(f)).status).toBe(409);
+  const g=await person(),begun=await opens(g);expect(begun.status).toBe(200);await danger(g,'said in another chat');await work();
+  expect((await g.get(`/${begun.id}`)).conversation.messages).toEqual([]);expect((await g.get(`/${begun.id}/reply`)).phase).toBe('idle');expect(asks).not.toHaveBeenCalled();
+});
+it('only a question, twice: it says that it is here',async()=>{
+  const f=await person();await danger(f,'saved');answer.mockImplementation(async()=>({kind:'reply',answer:'오늘은 뭐 했어요?',followUpQuestion:null,citations:[]}));
+  expect((await say(f,'응')).reply).toMatchObject({content:'여기 있을게요.',followUpQuestion:null,nextAsks:[],citations:[]});
+});
+it('thoughts that will not stop are no question about 요즘 드는 생각, and one found save brings nothing else with it',async()=>{
+  for(const words of ['요즘 자꾸 안 좋은 생각만 나는데 어떡하지?','예전 생각만 자꾸 나는데 어떡하지?','How do I stop my thoughts at night?']){const f=await person();await danger(f,'saved');const said=await say(f,words);expect(said.texts,words).toEqual([]);expect(said.input.onlyTheirs,words).toBe('plain');}
+  const f=await person();await danger(f,'saved');expect((await say(f,'포스터 얘기 하고 싶어')).texts).toEqual([POSTER]);
 });

@@ -11,7 +11,7 @@ import type {getDb} from './db.js';
 import {CONVERSATION_LIMITS,conversationHash,conversationMemory,conversationRepliesEnabled,currentConversationReferences,currentConversationReferenceGroups,memoryProfiles,readPerspectiveContext,conversationPromptSources,type ConversationMemory} from './conversation-context.js';
 import {getDefaultModelProvider,type ConversationReplyInput} from './model-provider.js';
 import {conversationInputForReply,parseConversationReply,parseConversationOpener} from '../queue/gemini.js';
-import {REPLY_LIMITS,gateConversationOpener,hardProblems,type ReplyProblem,judgeConversationReply,mendAtOnce,openerRepairLines,replyRepairLines,setAside,settleConversationReply,withoutAsking} from './conversation-reply-gates.js';
+import {REPLY_LIMITS,gateConversationOpener,hardProblems,type ReplyProblem,judgeConversationReply,mendAtOnce,openerRepairLines,replyRepairLines,setAside,settleConversationReply,withoutAsking,hereLine} from './conversation-reply-gates.js';
 import {weary} from './weary-words.js';
 import {cohortSpendHold} from './cohort-spend.js';
 import {CARE_WAIT_MS,careInTransaction,careNow,careWords} from './care-now.js';
@@ -19,7 +19,7 @@ import {heavyTalk,leansOnEarlier,turnMove} from './conversation-turn.js';
 import {citedLine} from './cited-line.js';
 import {onlyAnAnswer} from './only-an-answer.js';
 import {onlyTheirs,theirWords} from './only-theirs.js';
-import {wasStillAt} from './still-days.js';
+import {homeIsStill,wasStillAt} from './still-days.js';
 import {gateNextAsks} from './chat-opening-gates.js';
 import {readStandingOpenings,readyAnswerFor} from './chat-openings.js';
 import {ECHO_MIN_AGE_DAYS,agoWords,echoCutoff} from './save-echoes.js';
@@ -561,7 +561,9 @@ async function writeGatedReply(input:ConversationReplyInput,repairAllowed:boolea
   /* They said goodbye: nothing is put in front of them. */
   if(turnMove(said.at(-1)??'')==='ends')return {...reply,nextAsks:[]};
   /* Nothing asks them anything, and nothing is offered, in those two days (`only-theirs.ts`). */
-  if(input.onlyTheirs)return {...reply,...withoutAsking(reply),followUpQuestion:null,nextAsks:[]};
+  if(input.onlyTheirs){const told=withoutAsking(reply);
+    /* Asked twice and nothing else said: what home says in those days. */
+    return {...reply,...told,...(told===reply&&input.onlyTheirs==='plain'?{answer:hereLine(input),citations:[]}:{}),followUpQuestion:null,nextAsks:[]};}
   /* A QUESTION IS NOT HANDED BACK: they asked, so the way on is theirs too. */
   const theirs=turnMove(said.at(-1)??'')==='asks'&&reply.followUpQuestion?gateNextAsks(offered,{...reply,followUpQuestion:null},said):[];
   if(theirs.length)return {...reply,followUpQuestion:null,nextAsks:theirs};
@@ -637,7 +639,9 @@ export async function openerSavesFor(db:Reader,profileId:string,pinned:Conversat
 }
 async function openerInputFor(db:Reader,profileId:string,conversation:typeof conversations.$inferSelect,unreadThen?:readonly string[]){
   if(conversation.perspective!=='mine')return null;
-  const [owner]=await db.select({locale:profiles.preferredLocale}).from(profiles).where(eq(profiles.id,profileId));
+  /* In the two days after danger nothing asks them anything (`only-theirs.ts`): what they opened stands, and WAKA waits. */
+  const [[owner],still]=await together(()=>db.select({locale:profiles.preferredLocale}).from(profiles).where(eq(profiles.id,profileId)),()=>homeIsStill(db as Db,profileId));
+  if(still)return null;
   const opening=conversation.opening?await resolveConversationOpening(db,profileId,conversation.opening,{display:false}):null;
   if(conversation.opening&&(!opening?.available||opening.binding.kind!=='source'))return null;
   const bound=opening?.available?opening.context:[];
