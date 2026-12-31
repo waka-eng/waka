@@ -251,13 +251,13 @@ export async function fetchBroadcastFeed(signal?: AbortSignal): Promise<ApiReade
   }
 }
 
-/** GET /api/lists/lines — every standing line of the programs this person is in, added or not. */
-export async function fetchProgramLines(signal?: AbortSignal): Promise<ApiProgramLine[]> {
+/** GET /api/lists/lines — every standing line of the programs this person is in, added or not. `emptied`: sessions whose every line was taken down. */
+export async function fetchProgramLines(signal?: AbortSignal): Promise<{ lines: ApiProgramLine[]; emptied: string[] }> {
   try {
-    const body = await getJson<{ lines?: ApiProgramLine[] }>(apiPath("/lists/lines"), "Failed to load the program's lines", signal);
-    return Array.isArray(body.lines) ? body.lines : [];
+    const body = await getJson<{ lines?: ApiProgramLine[]; emptied?: string[] }>(apiPath("/lists/lines"), "Failed to load the program's lines", signal);
+    return { lines: Array.isArray(body.lines) ? body.lines : [], emptied: Array.isArray(body.emptied) ? body.emptied : [] };
   } catch (error) {
-    if (error instanceof ApiError && (error.status === 404 || error.status === 403)) return [];
+    if (error instanceof ApiError && (error.status === 404 || error.status === 403)) return { lines: [], emptied: [] };
     throw error;
   }
 }

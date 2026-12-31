@@ -869,6 +869,22 @@ export async function readProgramLinesForProfile(
   }));
 }
 
+/**
+ * The sessions of the programs this person is in that had a line once and have
+ * none now: every one was taken down. Nothing is said of what it was; only
+ * that nothing has come yet is not said of them (2026-12-31).
+ */
+export async function readEmptiedSessions(db: Db, input: { profileId: string; cohortsOn: boolean }, lines: readonly ReaderProgramLine[]): Promise<string[]> {
+  if (!input.cohortsOn) return [];
+  const cohortIds = [...(await listSeatedCohorts(db, input.profileId)).keys()];
+  if (!cohortIds.length) return [];
+  const had = await db.selectDistinct({ id: groupMoments.id }).from(broadcastLists)
+    .innerJoin(groupMoments, and(eq(groupMoments.id, broadcastLists.groupMomentId), eq(groupMoments.groupId, broadcastLists.groupId), isNull(groupMoments.removedAt)))
+    .where(and(isNotNull(broadcastLists.publishedAt), eq(broadcastLists.audience, 'cohort'), inArray(broadcastLists.groupId, cohortIds)));
+  const stands = new Set(lines.map((line) => line.momentId));
+  return had.map((moment) => moment.id).filter((id) => !stands.has(id));
+}
+
 /** Where a save came from in a program: its session, or the list where no session is named. */
 export interface SaveFromProgram { key: string; title: string; /** The words of it that reached them. */ pressed?: string }
 

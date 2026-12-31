@@ -6690,3 +6690,12 @@ two round buttons stood on the first line of theirs. No test had failed, and a l
 until there was a picture. **The class: a place chosen for one column, kept when there are two.** What stood beside WAKA's
 feet, or in the middle of the foot, was measured in a column that is the whole window. **Held by** `theirs-in-place`.
 **Look next** at 667x375 with a long thought, where WAKA's feet and what is under them are behind the bar until they scroll.
+
+### What it says is what is true, and all of it can be read (2026-12-31)
+
+From a walk of every page, not from the founder. A line under the organizer's phrases promised students a way to save one
+piece, which no screen gives them. A line taken down while a student saved it went from "저장했어요" to "아직 없어요" though it was
+saved. And with the text at 200%, what waits under WAKA stood in the middle of WAKA's own sentence, and another was cut
+through a line. **The class: a page that says what we plan, or what the list holds, in place of what happened to them.** The
+line stays where they pressed it and says it was taken down and is in 내 영감; what goes on under the foot goes out softly.
+**Held by** `program-days`, `longer-than-the-window`. **Look next** at every other line that is read again while it is open.

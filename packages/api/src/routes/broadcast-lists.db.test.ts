@@ -994,6 +994,26 @@ describe('every line of the programs somebody is in (GET /api/lists/lines)', () 
     expect((await from(member)).map((row) => [row.id, row.fromProgram]), 'the save went with the seat, or kept its name').toEqual([[inspiration.id, undefined]]);
   });
 
+  /* 2026-12-31: a line taken down while it was read left its session saying that nothing had come yet. */
+  it('names the sessions whose every line was taken down, and only those', async () => {
+    const { org, groupId, joinCode, momentId } = await setupCohort('Taken down');
+    const member = await joinMember('Member', joinCode), outsider = await seedPerson('Outside');
+    const read = async (who: Person) => (await (await appFor(who).request('/api/lists/lines')).json()) as { lines: Array<{ id: string }>; emptied: string[] };
+    expect((await read(member)).emptied, 'nothing ever came').toEqual([]);
+const made = await appFor(org).request(`/api/groups/${groupId}/lists`, json({ title: 'Said there', groupMomentId: momentId,
+      items: [{ kind: 'text', body: 'Start with one shop.' }, { kind: 'text', body: 'Close on time.' }] }));
+    const { list } = await made.json() as { list: { id: string; revision: number } };
+    expect((await read(member)).emptied, 'a draft is nothing that came').toEqual([]);
+    expect((await appFor(org).request(`/api/groups/${groupId}/lists/${list.id}/publish`, json({ expectedRevision: list.revision }))).status).toBe(200);
+    const { lines, emptied } = await read(member);
+    expect([lines.length, emptied]).toEqual([2, []]);
+    await t.sql`UPDATE broadcast_items SET removed_at = now() WHERE id = ${lines[0]!.id}`;
+    expect((await read(member)).emptied).toEqual([]);
+    await t.sql`UPDATE broadcast_items SET removed_at = now() WHERE id = ${lines[1]!.id}`;
+    expect(await read(member)).toEqual({ lines: [], emptied: [momentId] });
+    expect(await read(outsider)).toEqual({ lines: [], emptied: [] });
+  });
+
   it('one line sent to two programs is one add for somebody in both', async () => {
     const first = await setupCohort('First'), second = await setupCohort('Second', first.org);
     const member = await joinMember('Both', first.joinCode), admin = await seedPerson('Admin', { email: ADMIN_EMAIL, verified: true });

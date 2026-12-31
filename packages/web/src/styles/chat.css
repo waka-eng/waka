@@ -1796,6 +1796,8 @@
 .chat-page[data-paper] .chat-lead-another { justify-self: start; min-height: var(--sp-44); margin: 0; padding: 0 var(--sp-16) 0 0; border: 0; background: none; color: var(--compose-quiet); font-family: var(--waka-face); font-size: var(--t-ui); line-height: 1.4; text-align: start; }
 .chat-page[data-paper] .chat-lead-another:is(:hover, :focus-visible) { color: var(--ink); }
 .chat-page[data-paper] .chat-messages > .chat-waiting:first-child { margin-top: 0; }
+/* MEASURED at 320x568 with the text at 200%: what it is doing took two rows and grew both ways, up onto WAKA. It goes down. */
+.chat-page[data-paper] .chat-messages .chat-waiting .chat-thinking { height: auto; min-height: calc(var(--t-chat) * 1.6); }
 .chat-page[data-paper] .chat-messages > .chat-notice { color: var(--compose-quiet); font-size: var(--t-ui); }
 .chat-page[data-paper] .chat-used { min-width: 0; max-width: 100%; }
 .chat-page[data-paper] .chat-used-caption { display: flex; align-items: center; gap: var(--sp-6); margin: var(--sp-14) 0 0; color: var(--compose-quiet); font-size: var(--t-ui); line-height: 1.4; }
