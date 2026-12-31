@@ -29,8 +29,8 @@ import { BubbleActs } from './UnderWaka';
 
 type Press = Extract<BroughtAnswer, 'did' | 'still' | 'gone_quiet'>;
 const PRESSES: Record<Press, { word: MessageKey; said: MessageKey; body: Feeling }> = {
-  did: { word: 'stayedDid', said: 'stayedDidSaid', body: 'yes' },
-  still: { word: 'stayedStill', said: 'stayedStillSaid', body: 'yes' },
+  did: { word: 'stayedDid', said: 'stayedDidSaid', body: 'me' },
+  still: { word: 'stayedStill', said: 'stayedStillSaid', body: 'try' },
   gone_quiet: { word: 'stayedQuiet', said: 'stayedQuietSaid', body: 'later' },
 };
 const AGAIN_MS = 450;

@@ -13,14 +13,12 @@
  *   offer   it was not saved: held out, back to the person
  *   poke    pressed: it gives way WHERE it was pressed, eyes shut
  *   roll    pressed five times quickly: over it goes
- *   shy     "yes, that is me"
- *   hide    "no": behind its own bubble, and a look over the top
- *   cower   "no", where there is no bubble over it to hide behind
- *   nod     "later", and each word it hears while it leans in
+ *   me moved oh try think later no   what the person felt: WAKA becomes the face they pressed (`answers.ts`)
  *   lean    listening
  *   (a shape)  its secret, asked for: held until it is told to come back (`shapes.ts`)
  *
- * REPLACED: seventeen tricks drawn by lot at every press, the hop after a
+ * REPLACED: a yes, a no and a later for all seven answers (2026-12-31: "depending on the reaction user selects,
+ * the character should react similarily"), with a no that hid behind its bubble; and before, seventeen tricks drawn by lot at every press, the hop after a
  * save, and a saved thing dissolving into the body.
  *
  * Each is a pure function of time, in fractions of the body's size, so any
@@ -45,20 +43,27 @@ export interface BodyPose {
   cheek: number; dent: number; dentY: number; bulge: number; bulgeY: number;
   /** What it holds: how much of it is there, its height from the middle, its size and turn. */
   held: number; heldY: number; heldS: number; heldR: number;
-  /** 0…1 up behind its bubble, looking over the top. */
-  behind: number;
+  /* What only an answer does (`answers.ts` brings these, and at rest none is there).
+     Shut, the eyes are a line; 1 bends it up, as in a smile, −1 down, asleep. And how much larger they are, wide open. */
+  smile?: number; wide?: number;
+  /** 0…1: a raised hand is on an arm. */
+  arm?: number;
+  /** 0…1 of each small light beside it, or, the heart, in its hands: the same as beside the face that was pressed. */
+  rays?: number; dots?: number; moon?: number; dash?: number; sways?: number; heart?: number;
   /** 0…1: the eyes and the hands are as large as the body has become, and stay round (`featureScale`). */
   whole: number;
 }
-export type Gesture = "catch" | "keep" | "chew" | "gulp" | "offer" | "poke" | "roll" | "shy" | "hide" | "cower" | "nod" | "lean" | Shape;
+export type Gesture = "catch" | "keep" | "chew" | "gulp" | "offer" | "poke" | "roll" | Feeling | "lean" | Shape;
 /** What it does with its whole body when it shows its secret. */
 export type Shape = "melt" | "grow" | "headstand" | "stretch" | "shrink" | "peek";
-/** What a person answered. One feeling, one move, whatever control they said it with. */
-export type Feeling = "yes" | "no" | "later";
+/** What a person answered: the seven faces (`lib/line-answers`). One feeling, one move, whatever control they said it with. */
+export type Feeling = "me" | "moved" | "oh" | "try" | "think" | "later" | "no";
+/** Those that agree: they light it. */
+export const GLAD: ReadonlySet<Feeling> = new Set<Feeling>(["me", "moved", "oh", "try"]);
 
 const REST: BodyPose = { dx: 0, lift: 0, rot: 0, sx: 1, sy: 1, skew: 0, lid: 0, lookX: 0, lookY: 0, lx: 0, ly: 0, rx: 0, ry: 0, front: 0,
-  cheek: 0, dent: 0, dentY: 0, bulge: 0, bulgeY: 0, held: 0, heldY: 0, heldS: 1, heldR: 0, behind: 0, whole: 0 };
-const NAMES = Object.keys(REST) as Array<keyof BodyPose>;
+  cheek: 0, dent: 0, dentY: 0, bulge: 0, bulgeY: 0, held: 0, heldY: 0, heldS: 1, heldR: 0, whole: 0 };
+let NAMES = Object.keys(REST) as Array<keyof BodyPose>;
 /** The feet, below the middle: a squash is from the ground. */
 export const FOOT = 0.404;
 /** A hand's height at rest, below the middle (`NUB_Y`). */
@@ -104,13 +109,18 @@ export type Ink = readonly [number, number, number];
 /** A hand in front of the body, and what it holds: drawn by `answers.ts`, which
     comes after home's first screen. Nothing raises a hand before that. */
 export const brush: {
-  hand: (g: Pen, x: number, y: number, r: number, seen: number, lit: Ink, dim: Ink) => void;
-  held: (g: Pen, thing: HTMLCanvasElement, size: number, p: BodyPose) => void;
-} = { hand() {}, held() {} };
+  /** `r`: its size at rest; `size` the body's. */
+  hand: (g: Pen, x: number, y: number, r: number, size: number, p: BodyPose) => void;
+  held: (g: Pen, thing: HTMLCanvasElement | null, size: number, p: BodyPose) => void;
+  /** A shut eye with a bend in it, `facing` you 0…1. Whether it was one: a plain one is drawn by whoever asked. */
+  lid: (g: Pen, x: number, y: number, size: number, facing: number, p: BodyPose) => boolean | void;
+} = { hand() {}, held() {}, lid() {} };
 
 /** The rest comes a moment after home stands (`answers.ts`): what it does with a
     save, a yes and a voice is never the first thing anybody asks of it. */
-export function learn(moves: Partial<Record<Gesture, Move>>): void { Object.assign(MOVES, moves); }
+export function learn(moves: Partial<Record<Gesture, Move>>, parts?: Partial<BodyPose>): void { Object.assign(MOVES, moves); NAMES = Object.keys(Object.assign(REST, parts)) as typeof NAMES; }
+/** Whether that move is here yet. */
+export const knows = (kind: Gesture): boolean => Boolean(MOVES[kind]);
 /** A word heard while leaning: a small dip on top of it. */
 const HEARD_MS = 240;
 /** How long the body takes from one move to the next, or to rest; a press gives way sooner. */
@@ -200,7 +210,7 @@ export class BodyPlayer {
     if (from) {
       const w = 1 - smoothstep(clamp01((now - this.fromAt) / this.over));
       if (w <= 0) this.from = null;
-      else for (const name of NAMES) to[name] += (from[name] - to[name]) * w;
+      else for (const name of NAMES) to[name]! += ((from[name] ?? 0) - to[name]!) * w;
     }
     return to;
   }
@@ -222,5 +232,5 @@ export function poseTransform(pose: BodyPose, size: number): string {
 }
 /** How many times their own size its eyes and hands are: round, whatever its body is stretched to. */
 export const featureScale = (pose: BodyPose | null): number => pose?.whole ? 1 + (Math.sqrt(pose.sx * pose.sy) - 1) * pose.whole : 1;
-/** Whether the drawing itself changes, and not only where the body is. */
-export const redraws = (pose: BodyPose | null): boolean => Boolean(pose && (pose.lid || pose.front || pose.lookX || pose.lookY || pose.dent || pose.cheek || pose.bulge || pose.lx || pose.ly || pose.rx || pose.ry || pose.held || pose.whole));
+/** Whether the drawing itself changes, and not only where the body is (the first six). */
+export const redraws = (pose: BodyPose | null): boolean => Boolean(pose && NAMES.some((name, at) => at > 5 && pose[name] !== REST[name]));

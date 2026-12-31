@@ -1,14 +1,17 @@
 /**
  * ═══ ONE FEELING, ONE ANSWER FROM THE BODY (2026-12-30) ═══════════════════
  *
- * "맞아요", a heart, the last card of a sitting swiped right: the same thing
+ * "나잖아", "맞아요", the last card of a sitting swiped right: the same thing
  * said with different controls, and WAKA answers it the same way every time.
  *
- *   yes     it holds its cheeks and rocks
- *   no      it ducks behind its bubble, and looks over the top
- *   later   it nods
+ *   me      it raises a hand and beams         later   it nods off
+ *   moved   it holds it to itself              no      it shakes its head, eyes shut
+ *   oh      its eyes go wide, and it hops      try     it leans in, ready to go
+ *   think   it tilts, puffs up and looks up
  *
- * CALL IT AT THE PRESS, in the press's own handler: `wakaFeels("yes")`. It
+ * The seven are the seven faces under it. A control that has no face says which it is.
+ *
+ * CALL IT AT THE PRESS, in the press's own handler: `wakaFeels("me")`. It
  * never waits for the network and nothing waits for it. Whichever WAKA is in
  * front answers: home's own, or the page's that stands over it.
  */

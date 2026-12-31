@@ -17,6 +17,9 @@ import { Face } from './Face';
  * in and back out"). They come out of WAKA after the words and go back in before the next, so
  * they are seen to belong to that one thought.
  *
+ * PRESSED, IT GOES INTO WAKA, AND WAKA BECOMES IT (founder, 2026-12-31: "depending on the reaction user selects, the
+ * character should react similarily"). Then it comes out of WAKA to the bubble's corner: one thing all the way.
+ *
  * PRESSED, IT IS THE THOUGHT'S (founder, the same day: "go to the top right of the speech
  * bubble … the reactions shouldn't stay there after the user reacted"). The face goes to the
  * bubble's corner and the others go back into WAKA. Pressed there it is taken back, and the
@@ -34,6 +37,13 @@ import { Face } from './Face';
  */
 /** The faces' way back into WAKA (`waka-feel-in`), in ms. */
 const IN_MS = 260;
+/** When what they pressed comes out of WAKA again, in ms from the press: WAKA has become it by then. */
+const OUT_AT_MS = 360;
+/** Where it goes up, from WAKA's middle. MEASURED at 390: a full line ends 118 out and the star of the principles begins
+    145 out, and 12 each side of this clears both. A short bubble's edge is nearer, and it goes up along that. */
+const ROUND_PX = 132;
+/** Where it leaves WAKA: the edge of its body nearest the corner. MEASURED at 390: the body is 104 wide and 92 high. */
+const SHOULDER = { x: 50, y: 22 };
 /** From the next thought's first frame until it is there to be answered: its words are in, and the faces nearly out. */
 const READY_MS = DUR.spring;
 
@@ -102,7 +112,7 @@ function Held({ to, feltTo, felt = null, onFeel, locale, unheard, leaving, gone,
     return () => window.clearTimeout(timer);
   }, [leaving]);
   useNoPress(waits);
-  const [group, setGroup] = useState<HTMLElement | null>(null), from = useRef<DOMRect | null>(null), back = useRef<LineReactionKind | null>(null);
+  const [group, setGroup] = useState<HTMLElement | null>(null), from = useRef(false), back = useRef<LineReactionKind | null>(null);
   /* One that was felt before today's visit has none to put away. */
   const [away, setAway] = useState(felt !== null);
   useEffect(() => {
@@ -115,8 +125,8 @@ function Held({ to, feltTo, felt = null, onFeel, locale, unheard, leaving, gone,
   if (!ANSWERS[to].length && !felt) return null;
   return <span ref={setGroup} className="waka-feel" role="group" aria-label={t(locale, 'feelGroup')} data-felt={felt ?? undefined} data-in={felt || leaving ? '' : undefined}>
     {felt && away ? null : ANSWERS[to].map(({ kind, face, word: name }, at, all) => { const word = t(locale, name);
-      return <button key={kind} type="button" className="waka-feel-one" data-feel={kind} data-at={at * 2 - all.length + 1} data-pressed={felt === kind ? '' : undefined} aria-label={word} title={word} disabled={unheard || waits || felt !== null}
-        onClick={event => { from.current = event.currentTarget.querySelector('.waka-face')!.getBoundingClientRect(); onFeel(kind); }}>
+      return <button key={kind} type="button" className="waka-feel-one" data-feel={kind} data-at={at * 2 - all.length + 1} data-becomes={felt === kind ? '' : undefined} aria-label={word} title={word} disabled={unheard || waits || felt !== null}
+        onClick={() => { from.current = true; onFeel(kind); }}>
         <Face of={face} /><small aria-hidden="true">{word}</small>
       </button>; })}
     {felt && !gone && group ? <FeltMark key={felt} kind={felt} to={feltTo} locale={locale} from={from} beside={group} unheard={unheard} waits={waits} onTakeBack={() => { back.current = felt; onFeel(null); }} /> : null}
@@ -124,9 +134,9 @@ function Held({ to, feltTo, felt = null, onFeel, locale, unheard, leaving, gone,
 }
 
 /** What they felt, on the corner of the bubble that says it. It is drawn into whichever bubble stands
-    over WAKA, so no kind of bubble has to know of it. `from`: where they pressed it, once. */
-function FeltMark({ kind, to, locale, from, beside, unheard, waits, onTakeBack }: { waits: boolean; kind: LineReactionKind; to?: Answered | null; locale: SupportedLocale; from: { current: DOMRect | null }; beside: HTMLElement; unheard?: boolean; onTakeBack: () => void }) {
-  const at = useRef<HTMLButtonElement>(null), [place, setPlace] = useState<Element | null>(null), [flew] = useState(() => from.current !== null);
+    over WAKA, so no kind of bubble has to know of it. `from`: they pressed it just now, once. */
+function FeltMark({ kind, to, locale, from, beside, unheard, waits, onTakeBack }: { waits: boolean; kind: LineReactionKind; to?: Answered | null; locale: SupportedLocale; from: { current: boolean }; beside: HTMLElement; unheard?: boolean; onTakeBack: () => void }) {
+  const at = useRef<HTMLButtonElement>(null), [place, setPlace] = useState<Element | null>(null), [flew] = useState(() => from.current);
   /* Every time: a bubble is drawn anew when its words change. */
   useLayoutEffect(() => {
     let over = beside.closest('.waka-under')?.previousElementSibling ?? null, body: Element | null = null;
@@ -134,20 +144,22 @@ function FeltMark({ kind, to, locale, from, beside, unheard, waits, onTakeBack }
     if (body !== place) setPlace(body);
   });
   useLayoutEffect(() => {
-    const node = at.current, was = from.current;
-    if (!node || !was) return;
-    from.current = null;
+    const node = at.current, waka = beside.closest('.waka-under')?.getBoundingClientRect();
+    if (!node || !waka || !from.current) return;
+    from.current = false;
     node.focus({ preventScroll: true });
     const face = node.querySelector('.waka-face')!;
     if (prefersStillness() || typeof node.animate !== 'function') return;
-    /* It goes to the side first and then up, round the words and never over them. */
-    const is = face.getBoundingClientRect(), x = was.x + was.width / 2 - is.x - is.width / 2, y = was.y + was.height / 2 - is.y - is.height / 2, scale = was.width / is.width;
-    node.animate([{ translate: `${x}px 0` }, { translate: '0 0' }], { duration: 600, easing: scriptEasing('float') });
-    face.animate([{ translate: `0 ${y}px`, scale }, { translate: '0 0', scale: 1 }], { duration: 600, easing: scriptEasing('settle') });
-  }, [place, from]);
+    /* Off WAKA's shoulder as a light, which has its face again once it is clear of WAKA; to the side, past the end of the words, and then up: round them and never over them. */
+    const is = face.getBoundingClientRect(), bubble = place!.getBoundingClientRect(), out = Math.min(waka.x + ROUND_PX, bubble.right - 5) - is.x - is.width / 2, x = waka.x + SHOULDER.x - is.x - is.width / 2, y = waka.y - SHOULDER.y - is.y - is.height / 2, when = { duration: 600, delay: OUT_AT_MS, fill: 'backwards' as const, easing: scriptEasing('settle') };
+    /* On a phone on its side the words are between WAKA and the corner: there it is only seen to be there, with its ground and its word, once WAKA has been it. */
+    if (waka.x < bubble.left && bubble.width) { face.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, delay: OUT_AT_MS + 500, fill: 'backwards', easing: scriptEasing('settle') }); return; }
+    node.animate([{ translate: `${x}px 0` }, { translate: `${out}px 0`, offset: 0.45 }, { translate: `${out}px 0`, offset: 0.8 }, { translate: '0 0' }], when);
+    face.animate([{ translate: `0 ${y}px`, scale: 1.4, opacity: 0, filter: 'blur(6px)' }, { translate: `0 ${y}px`, opacity: 0.9, filter: 'blur(6px)', offset: 0.25 }, { translate: `0 ${y * 0.85}px`, filter: 'blur(0)', offset: 0.5 }, { translate: '0 0', scale: 1, opacity: 1, filter: 'blur(0)' }], when);
+  }, [place, from, beside]);
   const as = saidAs(kind, to), word = t(locale, as.word), says = formatMessage(locale, unheard ? 'feelYours' : 'feelTakeBack', { word });
   return place ? createPortal(<button ref={at} type="button" className="waka-felt" data-felt={kind} data-flew={flew ? '' : undefined} disabled={unheard || waits} aria-label={says} title={unheard ? word : t(locale, 'feelRemove')} onClick={onTakeBack}>
-    <Face of={as.face} play={flew ? 1 : 0} /><small aria-hidden="true">{word}</small>
+    <Face of={as.face} /><small aria-hidden="true">{word}</small>
   </button>, place) as unknown as JSX.Element : null;
 }
 

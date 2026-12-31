@@ -43,7 +43,9 @@ type Said = boolean | 'later' | 'hello' | 'calm';
 const waits = new Map<string, Said>();
 /** Away this long, coming back opens home anew. */
 const OPENS_MS = 30 * 60_000;
-let turn = 0;
+let turn = 0, landed = 0;
+/** Asked, and not answered yet; or asked twice with no answer. What a save just made may be is not known until then (`lib/save-first`). */
+const asks = new Map<string, 'asking' | 'failed'>();
 const tell = () => hears.forEach(hear => hear());
 const hear = (on: () => void) => { hears.add(on); return () => { hears.delete(on); }; };
 
@@ -67,18 +69,21 @@ export function heardStill(profile: string, said: Said, since: number | null = n
   else calm.add(profile);
   tell();
 }
-/** Words of theirs were just saved, changed or deleted. */
-export function wordsChanged(): void { for (const profile of heardAt.keys()) askStill(profile, null, true, Date.now()); }
+/** Something of theirs has landed. What was asked before then, heard or still on its way, was of the day without it
+    (as the network came back a no was heard 20 ms too soon, and a guess stood over "나 진짜 죽고 싶어", 2026-12-31). */
+export function wordsLanded(): void { landed = ++turn; }
+/** Words of theirs were just changed, deleted or brought back, where no answer of a save's own will tell. */
+export function wordsChanged(): void { for (const profile of [...newest.keys()]) askStill(profile, null, true, Date.now()); }
 /** `since`: when home was come back to, if that is why it is asked. `own`: when they did what it is asked for. */
 function askStill(profile: string, since: number | null = null, again = true, own: number | null = since, tries = 0): void {
   const mine = ++turn, isNewest = () => newest.get(profile) === mine;
-  newest.set(profile, mine); waiting.add(profile);
+  newest.set(profile, mine); waiting.add(profile); asks.set(profile, 'asking'); tell();
   void fetchStill(profile).then(is => {
     if (!isNewest()) return;
-    heardStill(profile, is, since, own);
+    asks.delete(profile); heardStill(profile, is, since, own);
   }, () => {
     if (!isNewest()) return;
-    waiting.delete(profile);
+    waiting.delete(profile); if (!again) { asks.set(profile, 'failed'); tell(); }
     if (again) window.setTimeout(() => { if (isNewest()) askStill(profile, since, false, own, tries); }, ONCE_MORE_MS);
     else if (!heardAt.has(profile) && tries < AGAIN_MS.length && navigator.onLine !== false) window.setTimeout(() => {
       if (isNewest() && !heardAt.has(profile) && navigator.onLine !== false) askStill(profile, STOOD, true, null, tries + 1);
@@ -93,10 +98,12 @@ const lookedAway = (profile: string) => {
   if (quiet) calm.add(profile);
   if (is || quiet) tell();
 };
+/** What was asked for a save got no answer, twice: it is asked again as they press, or as the network is back. */
+function askedInVain(profile: string): boolean { if (asks.get(profile) !== 'failed' || !heardAt.has(profile)) return false; askStill(profile, null, true, Date.now()); return true; }
 /** They pressed WAKA for the next line: what came too late to be put under their eyes may stand now, and danger does, with the way to
     somebody. Where no question was answered since home opened, it is asked again. */
 export function turnedLine(profile: string): void {
-  if (late.delete(profile)) { still.add(profile); tell(); } else unanswered(profile, Date.now());
+  if (late.delete(profile)) { still.add(profile); tell(); } else if (!askedInVain(profile)) unanswered(profile, Date.now());
 }
 /** Asked by nobody's doing, with home standing: what it says is late, and is put under nobody's eyes. */
 const STOOD = 0;
@@ -105,25 +112,29 @@ export function readsThere(profile: string, is: boolean): void { if (is) reads.a
 /** Not known to be a no: a new chat opened just then opens empty, rather than on a thought that may have no place. */
 export const stillUnheard = (scope: ProfileStorageScope | null | undefined): boolean =>
   Boolean(scope) && (late.has(scope!.profileId) || waiting.has(scope!.profileId) && readProfileText(scope!, NOT) !== '1');
-/** Something just read may bear on it (`still` of a save's or a talk's answer): asked, and not more than once a while. */
+/** Something just read may bear on it (`still` of a save's or a talk's answer): asked, and not more than once a while; but at once
+    where the last asking was before theirs landed. */
 export function mayBeStill(profile: string): void {
-  if (still.has(profile) || calm.has(profile) || lateCalm.has(profile) || waiting.has(profile)) return;
+  const before = (newest.get(profile) ?? 0) < landed;
+  if (still.has(profile) || !before && (calm.has(profile) || lateCalm.has(profile) || waiting.has(profile))) return;
   /* Not read by anyone when it was asked, and it is now: asked at once (`newestRead`). */
-  if (another.has(profile) || Date.now() - (heardAt.get(profile) ?? 0) > 2_000) askStill(profile);
+  if (before || another.has(profile) || Date.now() - (heardAt.get(profile) ?? 0) > 2_000) askStill(profile);
 }
 /** One of theirs has been read since: whether more may be asked for is asked again (`savedSomethingHard`). */
 export function newestRead(profile: string): void { if (another.has(profile) && !waiting.has(profile)) askStill(profile); }
-export function forgetStill(): void { still.clear(); another.clear(); greets.clear(); calm.clear(); lateCalm.clear(); reads.clear(); waits.clear(); newest.clear(); waiting.clear(); heardAt.clear(); late.clear(); tell(); }
+export function forgetStill(): void { still.clear(); another.clear(); greets.clear(); calm.clear(); lateCalm.clear(); reads.clear(); waits.clear(); newest.clear(); waiting.clear(); asks.clear(); heardAt.clear(); late.clear(); tell(); }
 
 type Place = { open: unknown; conversationId: unknown; compose: boolean; sharePrinciple: boolean; principleId: unknown; inspirationId: string | null };
 export const homePlace = (view: Place | null): string | null =>
   view?.open || view?.conversationId || view?.compose || view?.sharePrinciple || view?.principleId ? null : view?.inspirationId ?? 'home';
 /** `more`: more of theirs may be asked for. Not before the server has said so on this visit.
     `late`: danger was said, and home had stood too long to say so in place of what they read: the way to somebody stands.
+    `asks`: it has been asked, and nothing was heard since.
     `at`: where on home they are, or null with something over it. `held`: never answered on this device, so what asks is not shown and then taken away. */
-export function useStillDays(scope: ProfileStorageScope | null, at: string | null): { still: boolean; held: boolean; more: boolean; hello: boolean; calm: boolean; late: boolean } {
+export function useStillDays(scope: ProfileStorageScope | null, at: string | null): { still: boolean; held: boolean; more: boolean; hello: boolean; calm: boolean; late: boolean; asks: boolean } {
   const profile = scope?.profileId ?? null;
   const is = useSyncExternalStore(hear, () => profile !== null && still.has(profile)), heard = useSyncExternalStore(hear, () => profile !== null && heardAt.has(profile)), more = useSyncExternalStore(hear, () => profile !== null && heardAt.has(profile) && !another.has(profile)), hello = useSyncExternalStore(hear, () => profile !== null && greets.has(profile)), quiet = useSyncExternalStore(hear, () => profile !== null && calm.has(profile));
+  const asked = useSyncExternalStore(hear, () => profile !== null && asks.has(profile));
   const tooLate = useSyncExternalStore(hear, () => profile !== null && late.has(profile));
   const knownNot = readProfileText(scope, NOT) === '1', [waited, setWaited] = useState<string | null>(null);
   useEffect(() => { const no = !is && !quiet && !(scope && (late.has(scope.profileId) || lateCalm.has(scope.profileId))); if (heard && scope && no !== knownNot) writeProfileText(scope, NOT, no ? '1' : ''); }, [heard, is, quiet, knownNot, scope]);
@@ -142,9 +153,9 @@ export function useStillDays(scope: ProfileStorageScope | null, at: string | nul
     }, turned = () => ask();
     ask(true);
     /* The network is back, and it never said: it is asked, or somebody in danger had a guess before them for the whole visit. */
-    const back = () => unanswered(profile, STOOD);
+    const back = () => { if (!askedInVain(profile)) unanswered(profile, STOOD); };
     document.addEventListener('visibilitychange', turned); window.addEventListener('online', back);
     return () => { document.removeEventListener('visibilitychange', turned); window.removeEventListener('online', back); lookedAway(profile); };
   }, [profile, at]);
-  return { still: is, more, hello, calm: quiet, late: tooLate, held: profile !== null && !heard && !knownNot && waited !== profile };
+  return { still: is, more, hello, calm: quiet, late: tooLate, asks: asked, held: profile !== null && !heard && !knownNot && waited !== profile };
 }

@@ -31,7 +31,7 @@ import { wordFor } from "../../lib/people-refused";
 import { peopleSay, type PeopleWord } from "../../lib/people-words";
 import { textLang } from "../../lib/text-lang";
 import { typedSince } from "../../lib/typed-since";
-import { keepTyped, leftUnanswered, readTyped, wordsSeen, wordsWent } from "../../lib/typed-answers";
+import { keepTyped, leftUnanswered, readTyped, useRefusedHere, wordsSeen, wordsWent } from "../../lib/typed-answers";
 import { useTyper } from "../../lib/use-typer";
 import { dateWords, dayWords } from "../../lib/words";
 import { usePageFollowsKeyboard } from "../../lib/use-page-follows-keyboard";
@@ -80,7 +80,7 @@ function withLinks(body: string): ReactNode {
 }
 
 export function PeopleTalk({ id, locale, onClose, onTalk }: { id: string; locale: SupportedLocale; onClose: () => void; /** To another talk, from this one. */ onTalk?: (id: string) => void }): JSX.Element {
-  const say = peopleSay(locale), talk = usePeopleTalk(id), { chat } = talk, scope = useTyper(), about = `people:${id}`, alive = useRef(true);
+  const say = peopleSay(locale), talk = usePeopleTalk(id), { chat } = talk, scope = useTyper(), about = `people:${id}`, alive = useRef(true), refusedHere = useRefusedHere(scope);
   useEffect(() => { alive.current = true; wordsSeen(scope, about); return () => { alive.current = false; }; }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [draft, setDraftNow] = useState(() => readTyped(scope, about)?.text ?? ""), [says, setSays] = useState<string | null>(null), [aside, setAside] = useState<ReadonlySet<string>>(new Set());
   const [more, setMore] = useState(false), [telling, setTelling] = useState(false), [asking, setAsking] = useState<null | "new" | PeopleMade>(null), [pick, setPick] = useState<null | { for: "back" } | { for: "report"; person: string; reason: ApiPeopleReason }>(null), [reading, setReading] = useState(false);
@@ -95,7 +95,7 @@ export function PeopleTalk({ id, locale, onClose, onTalk }: { id: string; locale
     if (alive.current) setDraft(typedSince(typed.current, sent)); else wordsWent(scope, about, sent);
   };
   /* Left before the answer: the bar says it did not go, unless it is in the talk after all, or nothing can be said there any more. */
-  const stayed = (sent: string) => { if (!alive.current) void leftUnanswered(scope, about, sent, async () => {
+  const stayed = (sent: string, why: true | string) => { if (alive.current) { if (why !== true && why !== "busy" && !wordFor(why)) refusedHere(about, sent); return; } void leftUnanswered(scope, about, sent, async () => {
     const now = await fetchPeopleChat(id).then((read) => read.chat, (error: unknown) => { if (error instanceof ApiError && [403, 404].includes(error.status)) return null; throw error; }), before = new Set(chat?.messages.map((one) => one.id));
     return !now || now.over || now.messages.some((one) => one.by === now.me.id && one.body === sent && !before.has(one.id)) || now.asks.some((one) => one.mine?.text === sent);
   }); };
@@ -126,17 +126,17 @@ export function PeopleTalk({ id, locale, onClose, onTalk }: { id: string; locale
   const did = useCallback((done: true | string, well?: PeopleWord): boolean => { if (done === "busy") return false; setSays(done === true ? (well ? say(well) : null) : say(wordFor(done) ?? "notSent")); return done === true; }, [say]);
   const answer = async (value: ApiPeopleAnswer) => {
     if (!ask) return;
-    const done = did(await talk.act(() => answerPeopleAsk(id, ask.id, value)), value.yes ? "saidOnce" : value.slots ? "timesOnce" : ask.kind === "after" ? "afterOnce" : undefined);
-    if (value.text) { if (done) went(value.text); else stayed(value.text); }
+    const said = await talk.act(() => answerPeopleAsk(id, ask.id, value)), done = did(said, value.yes ? "saidOnce" : value.slots ? "timesOnce" : ask.kind === "after" ? "afterOnce" : undefined);
+    if (value.text) { if (done) went(value.text); else stayed(value.text, said); }
   };
   const send = async () => {
     const body = draft.trim();
     if (!body || talk.busy) return;
-    atEnd.current = true;
+    atEnd.current = true; refusedHere(about, null);
     if (answering) await answer({ text: body }); else {
       if (press.current?.body !== body) press.current = { id: crypto.randomUUID(), body };
       keepTyped(scope, about, { text: draft, as: press.current.id });
-      if (did(await talk.send(press.current))) { press.current = null; went(body); } else stayed(body);
+      const said = await talk.send(press.current); if (did(said)) { press.current = null; went(body); } else stayed(body, said);
     }
     field.current?.focus({ preventScroll: true });
   };
@@ -165,6 +165,7 @@ export function PeopleTalk({ id, locale, onClose, onTalk }: { id: string; locale
     if (done === true || done === "too_many_today") { setTelling(false); wentAway(done, "reported"); } else did(done);
   };
   const over = talk.state === "gone" || chat?.over === true;
+  useEffect(() => { if (over) refusedHere(about, null); }, [over]); // eslint-disable-line react-hooks/exhaustive-deps
 
   let inside: ReactNode;
   if (!chat && talk.state !== "gone") inside = <><SurfaceHeader locale={locale} back={{ kind: "close", onBack: onClose }} srTitle={say("message")} />
@@ -179,13 +180,13 @@ export function PeopleTalk({ id, locale, onClose, onTalk }: { id: string; locale
       <p className="waka-people-over-says">{say("over")}</p><p className="waka-people-fine">{say("overFine")}</p>
       {chat?.over && talk.state !== "gone" ? <span className="waka-people-over-acts">
         {chat.canTell ? <button type="button" className="waka-people-row" data-people-act="report-over" disabled={talk.busy} onClick={() => { setSays(null); setTelling(true); }}>{say("report")}</button> : null}
-        <button type="button" className="waka-people-row" data-people-act="take-off" disabled={talk.busy} onClick={() => void talk.act(() => leavePeopleChat(id)).then((done) => { if (did(done)) onClose(); })}>{say("overTake")}</button></span> : null}</div></>;
+        <button type="button" className="waka-people-row" data-people-act="take-off" disabled={talk.busy} onClick={() => void talk.act(() => leavePeopleChat(id)).then((done) => { if (did(done)) { refusedHere(about, null); onClose(); } })}>{say("overTake")}</button></span> : null}</div></>;
   else if (more) inside = <PeopleMore chat={chat} locale={locale} busy={talk.busy} nameAsked={two && names ? { mine: names.mine?.yes === true } : null} onBack={leaveMore} stepUp={stepUp} onOthers={onTalk ? () => setAsking("new") : undefined} onNewLink={() => void newLink()}
     onCloseLink={() => void talk.act(async () => { await closePeopleLink(id); return { ok: true }; }).then((done) => { setMore(false); did(done, "linkOff"); talk.read(); })}
     onName={() => void talk.act(() => (two && names ? names.mine?.yes ? takeAnswerBack(id, names.id) : answerPeopleAsk(id, names.id, { yes: true }) : showMyName(id, !chat.me.name))).then((done) => did(done))}
     onMute={() => void talk.act(() => mutePeopleChat(id, !chat.muted)).then((done) => did(done))}
     onTakeBack={() => { setMore(false); setSays(null); setPick({ for: "back" }); }}
-    onLeave={() => void talk.act(() => leavePeopleChat(id)).then((done) => { if (did(done)) onClose(); })}
+    onLeave={() => void talk.act(() => leavePeopleChat(id)).then((done) => { if (did(done)) { refusedHere(about, null); onClose(); } })}
     onBlock={(person) => void talk.act(() => blockPerson(id, person)).then((done) => wentAway(done, "blocked"))}
     onReport={(person, reason) => { setMore(false); setSays(null); setPick({ for: "report", person, reason }); }} />;
   else {
