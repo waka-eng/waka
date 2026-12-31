@@ -6497,8 +6497,8 @@ React state alone when its button is pressed.
 This replaces the rule above, and for these two only: 내 영감 and 대화 in home's bar are a bulb and a chat, with no word
 beside them. 영감 저장 between them keeps its word, and so does every other mark of ours. They had said their word for a day.
 
-- **Drawn as the picture and the microphone beside them are**: one line, round ends, the same brightness, and as tall as the
-  microphone and as wide as the picture. Five pairs were drawn in the real bar. An open glass read as a pin at 20px, rays left
+- **Drawn as the picture and the microphone beside them are**: one line, round ends, the same weight and the
+  same brightness, at 26 where those are 20: alone in a round of 64 they were lost at 20, and at 28 the chat was seen first. Five pairs were drawn in the real bar. An open glass read as a pin at 20px, rays left
   the glass small, a thread was the busiest thing there, and a square chat was WAKA's own bubble again.
 - **The word is not gone**: it is the button's name for a screen reader, it stands over the button under a pointer or
   the keyboard, and it is the title of the page that opens.
