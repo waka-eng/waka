@@ -21,6 +21,11 @@
  * OFF MEANS FORGOTTEN. The server deletes this phone's address, and where it could not be
  * reached that is owed: asked again whenever the app is looked at, until it is done. The
  * phone's own switch counts the same, the next time WAKA is open to see it.
+ *
+ * Hardened 2026-12-31: a server that was not reached is asked again at the next look, never
+ * taken for one that cannot; another night or language hands the phone over again; the press
+ * on a notice that opened the app waits until somebody listens; and signing out takes the
+ * phone's own registration away, with the answer and the installation.
  */
 import { useSyncExternalStore } from 'react';
 
@@ -43,8 +48,8 @@ interface Now {
 
 const NOBODY: Now = { profileId: null, phone: null, available: false, somebody: false, answer: null };
 let now: Now = NOBODY;
-/** The night this phone was handed over with, or null: another one is another place on earth. */
-let told: number | null = null;
+/** The night and language this phone was handed over with: another night is another place on earth. */
+let told = '';
 let off = false;
 let devicesOn = false;
 let peopleOn = false;
@@ -108,6 +113,8 @@ function thisInstallation(): string {
 export const nightHere = (at = new Date()): number =>
   (((22 * 60 + at.getTimezoneOffset()) % 1440) + 1440) % 1440;
 
+const tells = () => `${nightHere()}:${readStoredLocale()}`;
+
 const phoneNotices = async (): Promise<PhoneNotices | null> =>
   isMobileBuild ? (await platformServices().catch(() => null))?.notices ?? null : null;
 
@@ -151,12 +158,12 @@ async function syncTokenToServer(platform: 'ios' | 'android', token: string, nig
   const id = thisInstallation();
   const locale = readStoredLocale();
   if (!devicesOn) return false;
-  const tasks = [registerPushDevice({ installation: id, platform, token, night, locale })];
-  if (peopleOn) {
-    tasks.push(tellThisPhone({ installation: id, platform, token, night }));
-  }
-  const results = await Promise.allSettled(tasks);
-  return results.some((r) => r.status === 'fulfilled');
+  /* Told is told to the program's place: people's own is the mirror. */
+  const [program] = await Promise.allSettled([
+    registerPushDevice({ installation: id, platform, token, night, locale }),
+    peopleOn ? tellThisPhone({ installation: id, platform, token, night }) : undefined,
+  ]);
+  return program.status === 'fulfilled';
 }
 
 async function register(notices: PhoneNotices): Promise<void> {
@@ -165,10 +172,10 @@ async function register(notices: PhoneNotices): Promise<void> {
     .register(t(readStoredLocale(), 'noticesName'), (token) => {
       if (now.profileId !== profileId || now.answer !== 'yes') return;
       /* Not reached: asked again when they come back to the app. */
-      const night = nightHere();
-      void syncTokenToServer(notices.platform, token, night).then((ok) => {
-        if (!ok) return;
-        told = night;
+      const as = tells();
+      void syncTokenToServer(notices.platform, token, nightHere()).then((ok) => {
+        if (!ok || now.profileId !== profileId || now.answer !== 'yes') return;
+        told = as;
         settled();
       });
     })
@@ -180,7 +187,7 @@ async function register(notices: PhoneNotices): Promise<void> {
 export async function noticesFor(profileId: string | null): Promise<void> {
   if (!isMobileBuild) return;
   if (profileId !== now.profileId) {
-    told = null;
+    told = '';
     off = false;
     devicesOn = false;
     peopleOn = false;
@@ -193,7 +200,7 @@ export async function noticesFor(profileId: string | null): Promise<void> {
   if (mine !== round) return;
   become({ phone });
   if (profileId && (owes() === profileId || (now.answer === 'yes' && phone === 'no'))) {
-    told = null;
+    told = '';
     await forget(profileId);
     if (mine !== round) return;
   }
@@ -208,7 +215,9 @@ export async function noticesFor(profileId: string | null): Promise<void> {
   if (!off && (!devicesOn || !now.somebody)) {
     const availability = await fetchPushAvailability(notices.platform);
     if (mine !== round) return;
-    if (availability === 'off') {
+    if (availability === 'error') {
+      if (!devicesOn) return;
+    } else if (availability === 'off') {
       off = true;
       devicesOn = false;
       become({ available: false, somebody: false });
@@ -225,7 +234,7 @@ export async function noticesFor(profileId: string | null): Promise<void> {
   }
 
   if (now.answer === 'yes' && phone === 'yes') {
-    if (told !== nightHere()) await register(notices);
+    if (told !== tells()) await register(notices);
   }
 }
 
@@ -255,10 +264,48 @@ export function declineNotices(): void {
 
 export async function endNotices(): Promise<void> {
   answered('no');
-  told = null;
+  told = '';
   const profileId = now.profileId;
   const notices = await phoneNotices();
   await Promise.allSettled([notices?.unregister(), profileId ? forget(profileId) : undefined]);
+}
+
+/**
+ * Unregisters OS push and resets local push state after mobile sign-out or
+ * account deletion. Server-side `push_devices` and `people_devices` rows are
+ * deleted automatically via `ON DELETE CASCADE` on `sessions.id` (logout /
+ * `revokeRetiredNativeSessions`) and `profiles.id` (account deletion).
+ * Bounded so offline logout never hangs.
+ */
+export async function unregisterNoticesForSignOut(profileId: string | null): Promise<void> {
+  if (!isMobileBuild) return;
+  told = '';
+  const notices = await phoneNotices();
+  if (notices) {
+    await Promise.race([
+      notices.unregister().catch(() => undefined),
+      new Promise<void>((resolve) => setTimeout(resolve, 2500)),
+    ]);
+  }
+  // Rotate installation ID and clear profile preference after sign-out so the
+  // next account starts fresh and never reuses the prior account's row ID.
+  installation = '';
+  try {
+    localStorage.removeItem('waka:installation');
+    if (profileId) {
+      localStorage.removeItem(answerKey(profileId));
+      localStorage.removeItem(olderKey(profileId));
+    }
+    /* What was owed goes with the session: its rows end with it. */
+    localStorage.removeItem(OWED);
+  } catch {
+    /* ignore storage failures during sign-out */
+  }
+  devicesOn = false;
+  owedBefore = null;
+  peopleOn = false;
+  off = false;
+  become(NOBODY);
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -286,8 +333,42 @@ function placeOfNotice(data: unknown): string {
   return '/';
 }
 
+let activeGo: ((path: string) => void) | null = null;
+let pendingPath: string | null = null;
+let nativePressCleanup: (() => void) | null = null;
+let nativePressBinding: Promise<void> | null = null;
+
 export async function listenForNotices(go: (path: string) => void): Promise<() => void> {
-  return (await (await phoneNotices())?.onPress((data) => go(placeOfNotice(data)))) ?? (() => undefined);
+  activeGo = go;
+  if (pendingPath) {
+    const next = pendingPath;
+    pendingPath = null;
+    go(next);
+  }
+  if (!nativePressBinding) {
+    nativePressBinding = phoneNotices()
+      .then((notices) =>
+        notices?.onPress((data) => {
+          const target = placeOfNotice(data);
+          if (activeGo) activeGo(target);
+          else pendingPath = target;
+        }),
+      )
+      .then((cleanup) => {
+        nativePressCleanup = cleanup ?? null;
+      })
+      .catch(() => {
+        nativePressBinding = null;
+      });
+  }
+  await nativePressBinding;
+  return () => {
+    if (activeGo !== go) return;
+    activeGo = null;
+    nativePressCleanup?.();
+    nativePressCleanup = null;
+    nativePressBinding = null;
+  };
 }
 
 const current = () => now;

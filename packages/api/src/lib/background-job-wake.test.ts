@@ -26,6 +26,8 @@ it('uses only self-deleting at schedules and rounds past SQL precision and stric
   const input = backgroundJobWakeInput(pending, 'worker', 'role', 'group', new Date('2026-10-29T10:00:00Z'));
   expect(input.ScheduleExpression).toBe('at(2026-10-29T12:00:01)'); expect(input.ActionAfterCompletion).toBe('DELETE');
   expect(JSON.parse(input.Target!.Input!)).toEqual({ mode: 'job_wake', wake: pending });
+  const pastDue = backgroundJobWakeInput(pending, 'worker', 'role', 'group', new Date('2026-10-29T12:05:00Z'));
+  expect(pastDue.ScheduleExpression).toBe('at(2026-10-29T12:05:15)');
   const watchdog = backgroundJobWakeInput(lease, 'worker', 'role', 'group', new Date(lease.lockedAt));
   expect(watchdog.ScheduleExpression).toBe('at(2026-10-29T12:15:01)');
   expect(backgroundJobWakeInput({ ...lease, attempt: 2 }, 'worker', 'role', 'group').Name).not.toBe(watchdog.Name);

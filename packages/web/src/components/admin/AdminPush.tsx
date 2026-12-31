@@ -93,6 +93,7 @@ export function AdminPush({
 
   const [preview, setPreview] = useState<ApiAdminPushPreview | null>(null);
   const [previewBusy, setPreviewBusy] = useState(false);
+  const [previewError, setPreviewError] = useState(false);
 
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [sending, setSending] = useState(false);
@@ -101,6 +102,13 @@ export function AdminPush({
   const [testNotice, setTestNotice] = useState("");
   const [lastSend, setLastSend] = useState<{ duplicate: boolean; record: ApiAdminPushSendRecord } | null>(null);
   const confirmRef = useRef<HTMLDivElement>(null);
+  const sendingRef = useRef(false);
+  const testBusyRef = useRef(false);
+
+  function markDraftEdited() {
+    setConfirmOpen(false);
+    setErrorText("");
+  }
 
   useEffect(() => {
     const controller = new AbortController();
@@ -155,6 +163,7 @@ export function AdminPush({
     }
     const controller = new AbortController();
     setPreviewBusy(true);
+    setPreviewError(false);
     void previewAdminPushAudience(
       {
         audience,
@@ -169,9 +178,11 @@ export function AdminPush({
         }
       })
       .catch(() => {
-        if (controller.signal.aborted) return;
-        setPreview(null);
-        setPreviewBusy(false);
+        if (!controller.signal.aborted) {
+          setPreview(null);
+          setPreviewError(true);
+          setPreviewBusy(false);
+        }
       });
     return () => controller.abort();
   }, [phase, overview, audience, selectedIds]);
@@ -193,17 +204,15 @@ export function AdminPush({
   const audienceReady = audience === "all" || selectedIds.length > 0;
   const messageReady = trimmedTitle.length > 0 && trimmedTitle.length <= MAX_TITLE && trimmedBody.length > 0 && trimmedBody.length <= MAX_BODY;
   const nobodyNow = Boolean(preview?.nobodyNow);
-  const canOpenConfirm = audienceReady && messageReady && !sending && !preview?.tooFew && !nobodyNow;
+  const canOpenConfirm = audienceReady && messageReady && !sending && !previewBusy && !previewError && Boolean(preview) && !preview?.tooFew && !nobodyNow;
 
   function toggleCohort(id: string) {
-    setConfirmOpen(false);
-    setErrorText("");
+    markDraftEdited();
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((one) => one !== id) : [...prev, id]));
   }
 
   function applyPreset(kind: "talk" | "list" | "reflect") {
-    setConfirmOpen(false);
-    setErrorText("");
+    markDraftEdited();
     if (kind === "talk") {
       if (selectedTalk) {
         setTitle(
@@ -254,7 +263,8 @@ export function AdminPush({
   }
 
   async function handleSend() {
-    if (!canOpenConfirm) return;
+    if (!canOpenConfirm || sendingRef.current) return;
+    sendingRef.current = true;
     setSending(true);
     setErrorText("");
     try {
@@ -283,11 +293,14 @@ export function AdminPush({
     } catch (error) {
       setErrorText(whyNot(error, "adminPushSendError"));
     } finally {
+      sendingRef.current = false;
       setSending(false);
     }
   }
 
   async function handleSelfTest() {
+    if (testBusyRef.current) return;
+    testBusyRef.current = true;
     setTestBusy(true);
     setTestNotice("");
     setErrorText("");
@@ -307,6 +320,7 @@ export function AdminPush({
       const why = whyNot(error, "adminPushSelfTestError");
       setErrorText(why === say("adminPushNoAnswer") ? say("adminPushSelfTestError") : why);
     } finally {
+      testBusyRef.current = false;
       setTestBusy(false);
     }
   }
@@ -438,7 +452,7 @@ export function AdminPush({
                         data-audience-mode="cohorts"
                         onClick={() => {
                           setAudience("cohorts");
-                          setConfirmOpen(false);
+                          markDraftEdited();
                         }}
                       >
                         {say("adminPushAudiencePrograms")}
@@ -451,7 +465,7 @@ export function AdminPush({
                         data-audience-mode="all"
                         onClick={() => {
                           setAudience("all");
-                          setConfirmOpen(false);
+                          markDraftEdited();
                         }}
                       >
                         {say("adminPushAudienceAll")}
@@ -510,7 +524,7 @@ export function AdminPush({
                               setMomentId(next);
                               if (next) setDestKind("talk");
                               else if (destKind === "talk") setDestKind("program");
-                              setConfirmOpen(false);
+                              markDraftEdited();
                             }}
                           >
                             <option value="">{say("adminPushNoTalk")}</option>
@@ -594,7 +608,7 @@ export function AdminPush({
                       placeholder={say("adminPushTitlePlaceholder")}
                       onChange={(e) => {
                         setTitle(e.target.value);
-                        setConfirmOpen(false);
+                        markDraftEdited();
                       }}
                     />
                   </div>
@@ -619,7 +633,7 @@ export function AdminPush({
                       placeholder={say("adminPushBodyPlaceholder")}
                       onChange={(e) => {
                         setBody(e.target.value);
-                        setConfirmOpen(false);
+                        markDraftEdited();
                       }}
                     />
                   </div>
@@ -634,7 +648,7 @@ export function AdminPush({
                       value={destKind}
                       onChange={(e) => {
                         setDestKind(e.target.value as DestinationKind);
-                        setConfirmOpen(false);
+                        markDraftEdited();
                       }}
                     >
                       <option value="home">{say("adminPushDestHome")}</option>
@@ -661,6 +675,8 @@ export function AdminPush({
                       <p className="waka-adm-card-meta" data-push-reach-line aria-live="polite">
                         {previewBusy
                           ? say("loading")
+                          : previewError
+                            ? say("adminPushLoadError")
                           : preview?.tooFew
                             ? say("adminPushTooFew")
                             : nobodyNow

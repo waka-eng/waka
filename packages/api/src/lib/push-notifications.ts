@@ -2,10 +2,12 @@
  * Push notification device management and Admin Push delivery service.
  *
  * Completely independent of `WAKA_PEOPLE` / `people_*` tables (`people-isolation.test.ts`):
- * - Any signed-in human mobile user can register their phone token via `/api/devices/push`.
+ * - Any signed-in human mobile user can register up to 5 active devices per profile
+ *   via `/api/devices/push` with platform-specific token validation.
  * - Allowlisted admins can preview reachable device counts, send a safe test push
  *   to their own registered phone(s), and send contextual notifications to 1+ cohorts
- *   or all registered users with idempotency (`requestId`) and dead-token pruning.
+ *   or all registered users with atomic `requestId` claim-before-send idempotency,
+ *   bounded batch deadline, and token-exact dead-token pruning.
  *
  * WHO IS NOT TOLD, without anybody learning why: anybody for whom it is between 22:00 and
  * 09:00 or whose hour is not known, and anybody who said something of danger or whose newest
@@ -26,6 +28,7 @@ import {
   groupMembers,
   groupMoments,
   groups,
+  profiles,
   pushDevices,
   type AdminPushAudience,
   type PushPlatform,
@@ -35,7 +38,7 @@ import { cohortsAvailable } from './cohorts.js';
 import { heldBack, OUTCOMES_FLOOR, tooFew } from './outcomes-report.js';
 import { peopleAvailable } from './people-base.js';
 import {
-  createLivePushSender,
+  defaultPushSender,
   type PushDeliveryStatus,
   type PushMessage,
   type PushSender,
@@ -45,6 +48,9 @@ import { homeIsStill, newestIsHard } from './still-days.js';
 type WakaDb = ReturnType<typeof getDb>;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const APNS_TOKEN_RE = /^[0-9a-fA-F]{64,256}$/;
+const FCM_TOKEN_RE = /^[A-Za-z0-9:_-]{80,512}$/;
+
 const ALLOWED_DEEP_LINKS: readonly RegExp[] = [
   /^\/$/,
   /^\/\?open=saves$/,
@@ -60,10 +66,16 @@ const ALLOWED_DEEP_LINKS: readonly RegExp[] = [
 const QUIET_WINDOW_MINUTES = 11 * 60;
 const MAX_RECENT_SENDS = 25;
 const MAX_TARGET_COHORTS = 20;
+export const MAX_DEVICES_PER_PROFILE = 5;
+const ADMIN_PUSH_BATCH_DEADLINE_MS = 45_000;
 
 export function isValidPushDeepLinkPath(raw: string): boolean {
   if (!raw || raw.length > 240 || /[\r\n\0]/.test(raw)) return false;
   return ALLOWED_DEEP_LINKS.some((re) => re.test(raw));
+}
+
+export function isValidPushToken(platform: PushPlatform, token: string): boolean {
+  return platform === 'ios' ? APNS_TOKEN_RE.test(token) : FCM_TOKEN_RE.test(token);
 }
 
 /** An hour nobody knows is a night. */
@@ -88,11 +100,20 @@ export const registerPushDeviceSchema = z
   .object({
     installation: z.string().uuid(),
     platform: z.enum(['ios', 'android']),
-    token: z.string().min(8).max(4096),
+    token: z.string().min(64).max(512),
     night: z.number().int().min(0).max(1439).nullable().optional(),
     locale: z.enum(['en-US', 'ko-KR']).optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((data, ctx) => {
+    if (!isValidPushToken(data.platform, data.token)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['token'],
+        message: 'Invalid push token format for platform',
+      });
+    }
+  });
 
 export const unregisterPushDeviceSchema = z
   .object({
@@ -196,7 +217,7 @@ export async function getPushAvailability(
   }
 
   return {
-    available: Boolean(opts.platform && (opts.sender ?? createLivePushSender()).status()[opts.platform].configured),
+    available: Boolean(opts.platform && (opts.sender ?? defaultPushSender).status()[opts.platform].configured),
     offer: hasCohortSeat,
     peopleEnabled,
     registeredDevices: Number(deviceCountRow?.count ?? 0),
@@ -216,6 +237,14 @@ export async function registerPushDevice(
   },
 ): Promise<void> {
   await db.transaction(async (tx) => {
+    // Serialize per-profile device registration so concurrent writes cannot exceed MAX_DEVICES_PER_PROFILE.
+    await tx
+      .select({ id: profiles.id })
+      .from(profiles)
+      .where(eq(profiles.id, input.profileId))
+      .for('update');
+
+    // A provider assigns a token to one installation; evict any stale installation holding it.
     await tx
       .delete(pushDevices)
       .where(
@@ -224,6 +253,7 @@ export async function registerPushDevice(
           sql`${pushDevices.installationId} <> ${input.installationId}::uuid`,
         ),
       );
+
     await tx
       .insert(pushDevices)
       .values({
@@ -247,6 +277,17 @@ export async function registerPushDevice(
           lastSeenAt: sql`now()`,
         },
       });
+
+    // Enforce bounded per-profile device count, keeping the newest MAX_DEVICES_PER_PROFILE devices.
+    const existing = await tx
+      .select({ installationId: pushDevices.installationId })
+      .from(pushDevices)
+      .where(eq(pushDevices.profileId, input.profileId))
+      .orderBy(desc(pushDevices.lastSeenAt), desc(pushDevices.installationId));
+    if (existing.length > MAX_DEVICES_PER_PROFILE) {
+      const staleIds = existing.slice(MAX_DEVICES_PER_PROFILE).map((row) => row.installationId);
+      await tx.delete(pushDevices).where(inArray(pushDevices.installationId, staleIds));
+    }
   });
 }
 
@@ -544,7 +585,7 @@ export async function readAdminPushOverview(
   deps: { cohortsOn?: boolean; sender?: PushSender } = {},
 ): Promise<AdminPushOverview> {
   const cohortsOn = deps.cohortsOn ?? cohortsAvailable();
-  const sender = deps.sender ?? createLivePushSender();
+  const sender = deps.sender ?? defaultPushSender;
 
   const [everyDevice, ownDevices, recentRows] = await Promise.all([
     loadTargetDevices(db, 'all', []),
@@ -703,18 +744,8 @@ export async function sendAdminPush(
   deps: { cohortsOn?: boolean; sender?: PushSender; now?: Date; atLeastMs?: number } = {},
 ): Promise<{ duplicate: boolean; send: AdminPushSendRecord }> {
   const cohortsOn = deps.cohortsOn ?? cohortsAvailable();
-  const sender = deps.sender ?? createLivePushSender();
+  const sender = deps.sender ?? defaultPushSender;
   const now = deps.now ?? new Date();
-
-  const [existing] = await db
-    .select()
-    .from(adminPushSends)
-    .where(eq(adminPushSends.requestId, input.requestId))
-    .limit(1);
-  if (existing) {
-    const [hydrated] = await hydrateSendRecords(db, [existing]);
-    return { duplicate: true, send: hydrated! };
-  }
 
   const uniqueGroupIds = input.audience === 'cohorts' ? [...new Set(input.groupIds ?? [])] : [];
   if (input.audience === 'cohorts') {
@@ -815,7 +846,7 @@ export async function sendAdminPush(
     path: deepLinkPath,
     until: nightBegins(device.nightFrom!, now),
   }));
-  const results = messages.length ? await sender.sendBatch(messages) : [];
+  const results = messages.length ? await sender.sendBatch(messages, { deadlineMs: ADMIN_PUSH_BATCH_DEADLINE_MS }) : [];
   const dead = results.filter((one) => one.outcome === 'dead').map((one) => one.token);
   /* By the clock and our keys alone. That every phone refused it is for whoever keeps the keys: whether one took it can be one person. */
   const none = awake.every((d) => (unconfigured as PushPlatform[]).includes(d.platform));
@@ -836,7 +867,7 @@ export async function sendAdminPush(
   return { duplicate: false, send: hydrated! };
 }
 
-/** By the address itself: a phone that has got a new one since keeps it. */
+/** By the address itself: a phone that has got a new one while the batch was under way keeps it. */
 async function forgetDead(db: WakaDb, tokens: string[]): Promise<void> {
   if (tokens.length) await db.delete(pushDevices).where(inArray(pushDevices.token, tokens));
 }
@@ -851,7 +882,7 @@ export async function sendAdminSelfTestPush(
   failedDevices: number;
   prunedDevices: number;
 }> {
-  const sender = deps.sender ?? createLivePushSender();
+  const sender = deps.sender ?? defaultPushSender;
   const ownDevices = await loadOwnActiveDevices(db, input.profileId);
   if (!ownDevices.length) {
     throw new AdminPushError(
@@ -887,6 +918,7 @@ export async function sendAdminSelfTestPush(
       path: input.deepLinkPath ?? '/',
       until: new Date((deps.now ?? new Date()).getTime() + TRY_LASTS_MS),
     })),
+    { deadlineMs: ADMIN_PUSH_BATCH_DEADLINE_MS },
   );
 
   const dead = results.filter((one) => one.outcome === 'dead').map((one) => one.token);
