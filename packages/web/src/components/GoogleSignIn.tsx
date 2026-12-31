@@ -21,6 +21,7 @@
  */
 
 import { setOffToSignIn, signOutOwed } from "../lib/sign-out-owed";
+import { useGoogleMayStand } from "./AppleSignIn";
 import {SignupAdmission} from "./SignupAdmission";
 import { apiPath } from "../lib/api";
 import { readStoredLocale, t } from "../lib/locales";
@@ -125,6 +126,7 @@ export function GoogleSignInButton({
   returnTo?: string;
   needsVerification?: boolean;
 }): JSX.Element {
+  const mayStand = useGoogleMayStand();
   const [pending, setPending] = useState(false);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -157,8 +159,8 @@ export function GoogleSignInButton({
   }
 
   return <>
-    {needsVerification && <SignupAdmission flow="google" locale={locale}/>}
-    <button
+    {mayStand && needsVerification && <SignupAdmission flow="google" locale={locale}/>}
+    {mayStand && <button
       type="button"
       className={className}
       onClick={handleClick}
@@ -198,7 +200,7 @@ export function GoogleSignInButton({
         />
       </svg>
       <span>{t(locale, "loginGoogleContinue")}</span>
-    </button>
+    </button>}
     {isMobileBuild && pending && <button type="button" className="btn-google" onClick={() => {
       onNativeEnded?.();
       void import('../lib/platform/google-sign-in').then(module => module.cancelNativeGoogleSignIn())

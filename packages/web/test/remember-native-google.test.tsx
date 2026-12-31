@@ -134,7 +134,9 @@ describe("the keep follows the sheet itself", () => {
     await flush();
   };
   const press = async (label: string) => {
-    const node = [...host.querySelectorAll("button")].find((item) => item.textContent?.includes(label) || item.getAttribute("aria-label") === label)!;
+    const find = () => [...host.querySelectorAll("button")].find((item) => item.textContent?.includes(label) || item.getAttribute("aria-label") === label)!;
+    /* which phone this is comes in a piece of its own, and the button after it */
+    await act(() => vi.waitFor(() => expect(find()).toBeTruthy(), 20_000)); const node = find();
     await act(async () => { node.click(); });
     await flush();
   };
