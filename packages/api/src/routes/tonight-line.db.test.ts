@@ -326,3 +326,12 @@ it('and the queue waits with it: no try spent, no notice, and one payment when i
   answers = [good, good]; expect(await drainBackgroundJobs({ limit: 5 })).toMatchObject({ succeeded: 1 }); expect(await drainBackgroundJobs({ limit: 5 })).toMatchObject({ claimed: 0 });
   expect(given).toHaveLength(1); expect(await t.sql`SELECT 1 FROM tonight_lines WHERE body IS NOT NULL`).toHaveLength(1);
 });
+
+it.each(['saved', 'said in a chat', 'only hard'] as const)('danger or something hard while the day is still being read: the next look ends it, and nothing is left (%s)', async (how) => {
+  const kim = await person(), group = await week(kim), id = await save(kim, TWO[0]!, '2027-01-20T10:00:00+09:00'); await reader(kim, id);
+  await expect(evening(kim, group, { now: after(1) })).rejects.toBeInstanceOf(BackgroundJobHeldError);
+  await held(kim, how); answers = [good];
+  /* Still being read, and then read: neither look waits, asks a writer or writes a row. */
+  for (const minutes of [20, 45]) { expect(await evening(kim, group, { now: after(minutes) })).toBe('skipped'); await t.sql`DELETE FROM background_jobs`; }
+  expect(given).toEqual([]); expect(await t.sql`SELECT 1 FROM tonight_lines`).toHaveLength(0);
+});
