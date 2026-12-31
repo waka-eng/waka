@@ -6829,3 +6829,12 @@ typed where they were asked why not. The bar is the ordinary bar, the words stay
 the days are over. A new inspiration they are writing is left alone, and a message to somebody that was not sent is said on
 any day. A line that has gone from the reading by then is found among the earlier ones. **Look next** at an early guess gone
 by then: the device knows what was typed by an id alone, and nothing says that guess any more.
+
+### Nothing is measured once, again: the save button's own words were cut (2026-12-31)
+
+"영감 저장" on home read "영감 …" at 320, 360, 375 and 376 wide, for two days, on main. The bar's pads and
+glyphs had been given a width at each size of phone, measured for "저장하기" at 55px; then the word became
+one of 69 and nobody measured again. No number was put right for the new word: the room beside it now
+shrinks by itself before the word does, and `test/save-button-whole.test.ts` adds the bar up from the
+stylesheet at every width a phone has, at every size of text. New words there have to be measured and
+written into it.

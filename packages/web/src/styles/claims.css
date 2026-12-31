@@ -6582,12 +6582,12 @@ body:has(> .waka-page > .waka-over--line) :is(.waka-cohort-week, .waka-together-
 /* MEASURED 2026-12-06 at 320px (the smallest phone): the cluster is 313px
    and the bar 288px, so "Save" was cut. Narrower glyphs and pads fit it.
    MEASURED again 2026-12-29, Korean: "저장하기" is 55px and was given 40. The
-   two circles give up 8 each here, and the words' pads 4. */
+   two circles give up 8 each here. The room beside the words gives way by itself
+   (`.waka-home-bar-field::before`), so no width here names their language. */
+@media (max-width: 374px) { .waka-home-bar .waka-home-bar-pill { padding-inline: var(--sp-6) 0; gap: 0; } }
 @media (max-width: 359px) {
   .waka-home-bar .waka-home-bar-row { gap: var(--sp-4); }
-  .waka-home-bar .waka-home-bar-pill { padding-inline: 0; gap: 0; }
-  .waka-home-bar .waka-home-bar-field { padding-inline: var(--sp-14) 0; }
-  .waka-home-bar .waka-home-bar-glyph { width: var(--sp-44); }
+  .waka-home-bar .waka-home-bar-pill { padding-inline: 0; }
   .waka-home-bar .waka-home-bar-row > .waka-home-bar-round { width: var(--sp-56); height: var(--sp-56); }
 }
 /* MEASURED 2026-12-29 at 300, 260 and 195 (390 zoomed to 130, 150 and 200
@@ -6595,35 +6595,19 @@ body:has(> .waka-page > .waka-over--line) :is(.waka-cohort-week, .waka-together-
    47 on the glass at 130; under 290 they go, and the words, whose page has
    both a photo and the microphone in it, stay. */
 @media (max-width: 319px) {
-  .waka-home-bar .waka-home-bar-pill { padding-inline: 0; }
-  .waka-home-bar .waka-home-bar-field { padding-inline: var(--sp-8) 0; }
-  .waka-home-bar .waka-home-bar-glyph { width: var(--sp-36); }
+  .waka-home-bar .waka-home-bar-glyph { min-width: var(--sp-36); }
   .waka-home-bar .waka-home-bar-row > .waka-home-bar-round { width: var(--sp-48); height: var(--sp-48); }
 }
 /* MEASURED at 260 and 195: no room for the glyphs and the words both. */
-@media (max-width: 289px) {
-  .waka-home-bar .waka-home-bar-glyph { display: none; }
-  .waka-home-bar .waka-home-bar-field { padding-inline: var(--sp-8); }
-}
+@media (max-width: 289px) { .waka-home-bar .waka-home-bar-glyph { display: none; } }
 /* MEASURED at 195: 39px for words of 55. */
 @media (max-width: 219px) {
-  .waka-home-bar .waka-home-bar-row { gap: var(--sp-4); }
-  .waka-home-bar .waka-home-bar-field { padding-inline: var(--sp-4); }
   .waka-home-bar .waka-home-bar-row > .waka-home-bar-round { width: var(--sp-40); height: var(--sp-40); }
 }
 /* LARGER TEXT ON A NARROW PHONE: THE PICTURE AND THE MIC GIVE WAY, and the words between them are whole. The page the middle one
    opens has both. MEASURED at 320 with the text at 200%: with them there "영감 저장" had 60px for 74, and read "영감…". */
 @container home-bar (min-width: 287px) and (max-width: 343px) and (max-width: 17.5rem) {
   .waka-home-bar-row > nav > .waka-home-bar-glyph.waka-home-bar-glyph { display: none; }
-  .waka-home-bar.waka-home-bar .waka-home-bar-row > nav > .waka-home-bar-field.waka-home-bar-field { padding-inline: var(--sp-12); }
-}
-/* MEASURED 2026-12-28, Korean, all three standing: at 360 the pill was 184px
-   and "저장하기", 55px, was given 46, so it read "저장…"; at 375 and wider it
-   fits as it is. Two of five people at the rehearsal held a 360 phone. The
-   words' pads and the glyphs give the room; the circles and heights stay. */
-@media (min-width: 360px) and (max-width: 374px) {
-  .waka-home-bar .waka-home-bar-field { padding-inline: var(--sp-12) var(--sp-4); }
-  .waka-home-bar .waka-home-bar-glyph { width: var(--sp-44); }
 }
 /* WHILE A PAGE IS UP (save, a chat, the days): the page's own bar stands
    on this line, and it is a different shape (founder, 2026-11-30, on the two
@@ -6880,13 +6864,18 @@ button.waka-card-line { cursor: pointer; }
 /* "Keep a thought…": the whole left of the pill is the press, its words
    placeholder-dim; they come up to full ink under a pointer or focus. */
 .waka-home-bar-field {
-  flex: 0 1 auto; min-width: 0; justify-content: flex-start; padding-inline: var(--sp-16) var(--sp-8);
+  flex: 0 1 auto; min-width: 0; justify-content: flex-start;
   /* As large as the pill has room for (below): at twice the size it read "저…" (2026-12-29). */
   color: var(--ink); text-align: left;
 }
 .waka-home-bar-field, .waka-picture-bar .waka-picture-act { font-size: min(var(--t-input), 20px); }
-.waka-home-bar-field > span { overflow: hidden; text-overflow: ellipsis; }
-.waka-home-bar-glyph { flex: none; width: var(--sp-48); }
+/* THE WORDS ARE WHOLE, AND THE ROOM ROUND THEM GIVES WAY (2026-12-31): "영감 저장" is 69px and had 61 at 375 and 376, 62 at 360
+   and 66 at 320, so it read "영감 …". Pads of a fixed size were set for each width by a word that has changed twice since. They
+   shrink instead, the one before the picture first; the two glyphs give up to 4 each and stay a thumb wide. */
+.waka-home-bar-field::before, .waka-home-bar-field::after { content: ""; flex: 0 1 var(--sp-16); }
+.waka-home-bar-field::after { flex: 0 6 var(--sp-8); }
+.waka-home-bar-field > span { flex: 0 .001 auto; overflow: hidden; text-overflow: ellipsis; }
+.waka-home-bar-glyph { flex: 0 1 var(--sp-48); min-width: var(--sp-44); }
 .waka-home-bar-door svg, .waka-home-bar-round svg { width: var(--sp-20); height: var(--sp-20); stroke-width: 1.6; }
 .waka-home-bar-door:disabled, .waka-home-bar-round:disabled { opacity: .38; cursor: default; }
 .waka-home-bar-round {

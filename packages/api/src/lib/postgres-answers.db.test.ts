@@ -228,7 +228,7 @@ it('a refusal that only sounds like a stale statement is said, and not asked aga
     expect((await client.unsafe(said, ['me']))[0]).toMatchObject({ who: 'me', yes: true });
   } finally { await beside.unsafe(`DROP FUNCTION ${table}_refuses()`); await beside.unsafe(`DROP SEQUENCE ${table}_times`); }
 });
-/* A function closes a line it has left idle (`db.ts`), by a timer that can go off as the next page asks. */
+/* `db.ts` sets no idle timer: over a dead path it would leave the next question waiting for good. On a path that is well, a line closed so still answers each its own. */
 it.each([1, 3])('a line closed for being idle, just as the next page asks: every answer is its own (%i at once)', async max => {
   const client = preparedPostgresClient(answersToTheirAskers(one => postgres(url, { prepare: true, ssl: false, onnotice: () => undefined, idle_timeout: 0.05, ...one }), { max, silentMs: SILENT }, promptly(url)));
   close.push(() => client.end({ timeout: 0 }));

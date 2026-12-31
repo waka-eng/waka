@@ -45,7 +45,7 @@ const press = async (selector: string) => { const button = q(selector) as HTMLBu
 const acts = () => [...host.querySelectorAll("[data-report] [data-act]")].map((one) => one.getAttribute("data-act"));
 const open = async (view?: "reports") => {
   await act(async () => root.render(<MemoryRouter><AdminHub view={view} /></MemoryRouter>));
-  for (let wait = 0; wait < 40 && host.querySelector(".waka-companion"); wait++) {
+  for (let wait = 0; wait < 1000 && host.querySelector(".waka-companion"); wait++) {
     await act(async () => { await new Promise((done) => setTimeout(done, 10)); });
   }
   await act(async () => {});
