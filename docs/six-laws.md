@@ -6850,3 +6850,10 @@ version of a game is still the game.** Words of danger or pain, by the lists on 
 chewed, and not held out on a paper when they could not be saved; WAKA is simply there. Where only the server hears it, what had
 begun ends quietly, with no swallow. **Held by** `waka-attends`, `give-to-waka`. **Look next** at anything else WAKA
 does with its body over what they wrote.
+
+### One material, and the page beneath showed through it (walked, 2026-12-31)
+
+The page of who answers stands on home's thin veil, because home sets its own world aside under it. Opened over
+another page nothing was set aside, and WAKA and their own words lay behind the numbers for as long as it was
+open (seen at 390 and 1728 over "why not"). Wherever it lies over a page it now has a ground of its own, so no
+page that opens it has to hide itself.
