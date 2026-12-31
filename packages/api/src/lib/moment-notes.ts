@@ -44,6 +44,13 @@ export async function tieToTalk(tx: Pick<Db, 'select' | 'insert'>, input: { prof
   return true;
 }
 
+/** `FROM` the note a save was pressed in, and its `talk`, while they are in the program. For a read of `inspirations`. */
+export const talkOfMoment = (profileId: string) => sql`FROM inspiration_note_origins origin
+    JOIN notes note ON note.id = origin.note_id AND note.profile_id = origin.profile_id
+    JOIN group_moments talk ON talk.id = note.group_moment_id
+    JOIN group_members seat ON seat.group_id = talk.group_id AND seat.profile_id = origin.profile_id
+    WHERE origin.profile_id = ${profileId}::uuid AND origin.inspiration_id = ${inspirations.id} AND origin.line_start > ${NO_LINE}`;
+
 /** A moment the person may write under: one of a cohort they sit in. */
 export async function momentIsTheirs(db: Db, profileId: string, momentId: string): Promise<boolean> {
   const [row] = await db.select({ id: groupMoments.id }).from(groupMoments)

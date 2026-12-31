@@ -217,6 +217,8 @@ export function MomentNote({ scope, momentId, groupId, locale, focus = false, in
   const had = saved(text), takes = linesToSave(text, at, had);
   const here = takes.words ? lines.map((line, n) => ({ line, n })).filter(({ line, n }) => n >= takes.lineStart && n <= takes.lineEnd && line.trim()) : [];
   const done = here.length > 0 && here.every(({ n }) => had.has(n)), isSaved = done && here.every(({ n }) => lit.has(n));
+  /* Not the line right above the caret: which one it is stands in a quieter light than a saved one. */
+  const next = here.length > 0 && !done && !lines.slice(at.lineStart, at.lineEnd + 1).some((line) => line.trim()) && takes.lineStart !== at.lineStart - 1 ? takes.lineStart : -1;
   /* Hide "Save this moment" on an untouched empty field so the note doesn't
      offer to save something before the person has interacted with it. Space is
      reserved by `.waka-moment-note-row` min-height so nothing shifts. */
@@ -235,7 +237,7 @@ export function MomentNote({ scope, momentId, groupId, locale, focus = false, in
       <div className="waka-moment-note-paper" onClick={(event) => { setTouched(true); if (event.target === event.currentTarget) field.current?.focus(); }}>
         <div className="waka-moment-note-sheet">
           <div className="waka-moment-note-behind" aria-hidden="true" lang={textLang(text)}>
-            {lines.map((line, at) => <span key={at} className={lit.has(at) ? "waka-moment-note-lit" : undefined}>{line}{"\n"}</span>)}
+            {lines.map((line, at) => <span key={at} className={lit.has(at) ? "waka-moment-note-lit" : at === next ? "waka-moment-note-next" : undefined}>{line}{"\n"}</span>)}
           </div>
           <textarea ref={field} className="waka-moment-note-field" value={text} rows={1} lang={textLang(text)}
             aria-label={say("weekNoteLabel")} placeholder={say("weekNoteLabel")} onChange={(event) => { setTouched(true); change(event.target.value); }} onSelect={place}

@@ -284,20 +284,28 @@ it('a moment with no words is named in their list: its talk and when it was pres
   const pressed = new Date(Date.now() - 120_000).toISOString();
   const words = await (await call(me, 'POST', `/${note.note.id}/marks`, { lineStart: 0, lineEnd: 0 })).json() as { inspirationId: string };
   const bare = await (await call(me, 'POST', `/${note.note.id}/marks`, { lineStart: 1, lineEnd: 1, markedAt: pressed })).json() as { inspirationId: string };
-  const list = async (person: Person) => {
+  const ask = (person: Person, path: string) => {
     const auth: MiddlewareHandler<AuthEnv> = async (c, next) => { c.set('session', person.session); await next(); };
     const app = new Hono<AuthEnv>(); app.route('/api/inspirations', createInspirationsRoutes({ getDatabase: () => t.db as never, authMiddleware: auth }));
-    return new Map(((await (await app.request('/api/inspirations')).json()) as { inspirations: Array<{ id: string; fromProgram?: unknown }> }).inspirations.map((row) => [row.id, row.fromProgram]));
+    return app.request(`/api/inspirations${path}`);
+  };
+  const list = async (person: Person, path = '') => {
+    return new Map(((await (await ask(person, path)).json()) as { inspirations: Array<{ id: string; fromProgram?: unknown }> }).inspirations.map((row) => [row.id, row.fromProgram]));
   };
   const mine = await list(me);
   expect(mine.get(bare.inspirationId)).toEqual({ key: moment, title: '첫 talk: Founders', at: pressed });
   expect(mine.has(words.inspirationId)).toBe(true); expect(mine.get(words.inspirationId)).toBeUndefined();
   expect((await list(other)).size).toBe(0);
+  /* Opened, it says the same; looked for by the talk it was pressed in, it is found, and only by whose it is. */
+  const opened = async (id: string) => ((await (await ask(me, `/${id}`)).json()) as { inspiration: { fromProgram?: unknown } }).inspiration.fromProgram;
+  expect(await opened(bare.inspirationId)).toEqual({ key: moment, title: '첫 talk: Founders', at: pressed }); expect(await opened(words.inspirationId)).toBeUndefined();
+  for (const q of ['Founders', '첫 talk', 'founders 첫']) expect([...(await list(me, `?q=${encodeURIComponent(q)}`)).keys()], q).toEqual([bare.inspirationId]);
+  expect((await list(other, '?q=Founders')).size).toBe(0);
   /* Off the schedule it is still where it was pressed; out of the program, nothing of it is named. */
   await t.sql`UPDATE group_moments SET removed_at = now() WHERE id = ${moment}`;
   expect((await list(me)).get(bare.inspirationId)).toMatchObject({ key: moment });
   await t.sql`DELETE FROM group_members WHERE profile_id = ${me.profileId}`;
-  expect((await list(me)).get(bare.inspirationId)).toBeUndefined();
+  expect((await list(me)).get(bare.inspirationId)).toBeUndefined(); expect((await list(me, '?q=Founders')).size).toBe(0);
   vi.unstubAllEnvs();
 });
 

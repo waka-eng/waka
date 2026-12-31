@@ -123,6 +123,8 @@ export function shownPreview(locale: SupportedLocale, preview: string, attachmen
 export function calledOnList(locale: SupportedLocale, save: { preview: string; attachments: readonly Pick<ApiAttachmentSummary, 'type' | 'label'>[]; fromProgram?: { title: string; at?: string } }, alone = false): string {
   const from = save.fromProgram;
   if (!from?.at || save.attachments.length || save.preview !== 'Inspiration') return shownPreview(locale, save.preview, save.attachments);
-  const said = formatMessage(locale, 'worldSavePreviewMoment', { time: timeOf(Date.parse(from.at), locale) });
-  return alone ? `${from.title} · ${said}` : said;
+  return alone ? momentCalled(locale, from)! : momentAt(locale, from.at);
 }
+const momentAt = (locale: SupportedLocale, at: string) => formatMessage(locale, 'worldSavePreviewMoment', { time: timeOf(Date.parse(at), locale) });
+/** The session and the time a moment was saved in it, on its own page; null for any other save. */
+export const momentCalled = (locale: SupportedLocale, from: { title: string; at?: string } | undefined): string | null => from?.at ? `${from.title} · ${momentAt(locale, from.at)}` : null;

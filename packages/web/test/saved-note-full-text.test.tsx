@@ -528,3 +528,16 @@ it("keeps the address in sight when no card shows it", async () => {
   await answer(true);
   expect(page().value).toBe(text);
 });
+
+/* 2026-12-31: a moment saved in a talk opened on an empty page that said only what it lacked. */
+it("a moment of a talk says which moment it is, over a quiet field that can be written in", async () => {
+  await openSave({ ...longRow, id: "moment", preview: "Inspiration", attachments: [], fromProgram: { key: "talk", title: "작은 배로 시작하기", at: new Date(2026, 11, 31, 14, 15).toISOString() } }, "");
+  await answer(true);
+  expect(host.querySelector(".waka-note-moment")!.textContent).toBe("작은 배로 시작하기 · Saved moment, 2:15 PM");
+  expect(page().value).toBe(""); expect(page().placeholder).toBe("Add a word (optional)");
+  await type("그때 웃은 사람들"); expect(page().value).toBe("그때 웃은 사람들"); expect(host.querySelector(".waka-note-moment")).not.toBeNull();
+});
+it("any other empty save still says what it needs", async () => {
+  await openSave({ ...longRow, id: "bare", preview: "Inspiration", attachments: [] }, "");
+  await answer(true); expect(host.querySelector(".waka-note-moment")).toBeNull(); expect(page().placeholder).toMatch(/photo/);
+});

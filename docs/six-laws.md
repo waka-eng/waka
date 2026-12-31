@@ -6595,7 +6595,9 @@ A line, Enter, "이 순간 저장": the line under the caret was the empty one, 
 "빈 메모". **The class: an act that takes what the caret is on, where their eyes are on what they wrote.** On an empty line
 it takes the last line they wrote and is called "이 줄 저장"; past a line saved already it is the moment. A moment is called
 one thing wherever it stands, "저장한 순간", under its talk and with the time it was pressed. **Held by** `note-lines`,
-`moment-note`, `saves-rows`, `notes.db`. **Look next** at the page such a moment opens on, which is an empty page.
+`moment-note`, `saves-rows`, `notes.db`. The page such a moment opens on says the same, over a quiet
+field, and its talk's title finds it.
 **And what is "saved" is the words, not the line's number** (reviewed the same day): the number stayed when the note was
 written again, so a first line written after "이 순간 저장", or words put into a saved line, said "저장했어요" and were in no
-save, and a heading typed above a saved line had it saved twice. The server moves a mark with its words (`placeNow`).
+save, and a heading typed above a saved line had it saved twice. The server moves a mark with its words (`placeNow`). Where the line
+a press takes is not the one right above the caret, that line stands in light.
