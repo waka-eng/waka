@@ -48,10 +48,14 @@
  * is nothing to chat about, so it is not drawn. With nothing saved and a
  * chat that still stands it IS drawn: it is the way back to that chat.
  *
- * THE TWO OUTER PLACES SAY THEIR WORD (2026-12-30). The list was three lines,
- * the drawing of a menu and of "write"; Chat was a bare bubble. Founder, of
- * marks with no word: "이뫁콘만 있으니깐 뭐가 뭔지 모르렜음". A picture and
- * a microphone are what they are drawn as, and stay.
+ * THE TWO OUTER PLACES ARE DRAWN (founder, 2026-12-31: "I want very left and
+ * very right buttons to have icons intead. maybe lightbulb for left and chat
+ * icon for right"). For one day they said their word, by the rule that a mark
+ * of ours is not understood without it; that rule stands everywhere else, and
+ * these two are its one named exception (`test/marks-say-their-word`). A bulb
+ * is what an inspiration is drawn as everywhere, where the three lines before
+ * it were a menu. The word is still the button's name, stands over it under a
+ * pointer or the keyboard (`data-says`), and is the title of what it opens.
  *
  * Past chats and Search are not here. Search is the field at the top of
  * Inspirations; past chats are reached from the chat page, through Chat.
@@ -169,9 +173,10 @@ export function HomeBar(props: {
               strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="m14.5 5.5-6.5 6.5 6.5 6.5" /></svg>
           </button>
         ) : (
-        <button type="button" className="waka-home-bar-round waka-home-bar-word waka-home-bar-saves" aria-haspopup="dialog"
+        <button type="button" className="waka-home-bar-round waka-home-bar-saves" aria-haspopup="dialog"
+          aria-label={say('worldBarSaves')}
           {...(props.pull ? { onClick: props.pull.onOpen } : { disabled: true, 'aria-hidden': true, 'data-none': '', ...(props.onChat ? { 'data-held': '' } : {}) })}>
-          <span>{say('worldBarSaves')}</span>
+          <HomeActionIcon kind="saves" /><span className="waka-home-bar-says" data-says={say('worldBarSaves')} aria-hidden="true" />
         </button>
         )}
         {props.answer ? <AnswerPill key={props.answer.about} locale={props.locale} {...props.answer} /> : save ? (
@@ -208,11 +213,12 @@ export function HomeBar(props: {
             circle is still in the tree, gone from the row (`data-nothing`),
             so the first save brings both circles in around a pill that does
             not move. */}
-        <button type="button" className="waka-home-bar-round waka-home-bar-word waka-home-bar-chat"
+        <button type="button" className="waka-home-bar-round waka-home-bar-chat"
+          aria-label={say('worldBarChat')}
           disabled={!props.onChat || props.chatDisabled} onClick={props.onChat}
           {...(!props.onChat ? { 'aria-hidden': true, 'data-nothing': '' } : {})}>
           {props.beckon?.to === 'chat' ? <span key={props.beckon.n} className="waka-home-bar-beckon" aria-hidden="true" /> : null}
-          <span>{say('worldBarChat')}</span>
+          <HomeActionIcon kind="chat" /><span className="waka-home-bar-says" data-says={say('worldBarChat')} aria-hidden="true" />
         </button>
       </div>
     </div>
