@@ -123,6 +123,17 @@ describe('in a wide window', () => {
     expect(became()!.querySelector('.waka-became-waka')).toBe(stood);
   });
 
+  it('stays when the only thing here is the way to somebody who answers', async () => {
+    reads.reaction.mockResolvedValue({ phase: 'none', help: 'soon', last: true });
+    const open = async () => { await act(async () => root.unmount()); root = createRoot(host);
+      await act(async () => root.render(<Archive locale="en-US" title="Inspirations" onBack={() => undefined} onWaka={{ ask: reads.ask, notQuite: reads.notQuite, somebody: () => undefined }} />)); await settle();
+      await act(async () => host.querySelector<HTMLButtonElement>('.waka-list-row')!.click()); await settle(); await act(async () => arrive()); await settle(); };
+    wide(true); await open();
+    expect(host.querySelector('.waka-became-helps .jar-char-bubble-act')).toBeTruthy(); expect(host.querySelector('.waka-became-helps .waka-became-waka')).toBeTruthy();
+    wide(false); await open();
+    expect(host.querySelector('.waka-became-helps .jar-char-bubble-act')).toBeTruthy(); expect(host.querySelector('.waka-became-helps .waka-became-waka')).toBeNull();
+  });
+
   it('a photo with no words says that a word is theirs to add or not, and a press opens the place for it', async () => {
     row.attachments = [{ id: 'p1', type: 'image', url: 'https://example.com/gate.jpg', label: 'gate' }] as never;
     reads.reaction.mockResolvedValue({ phase: 'none' }); reads.words.mockImplementation(() => new Promise(done => { arrive = () => done({ ...row, preview: 'Photo', text: '', reflections: [] }); }));

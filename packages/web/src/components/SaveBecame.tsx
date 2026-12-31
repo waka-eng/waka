@@ -204,11 +204,10 @@ export function SaveBecame({ id, profileId, locale, onOpen, stands = true, their
   useEffect(() => { if (helps && !helps.again) somebody.current?.scrollIntoView?.({ block: 'nearest', behavior: prefersStillness() ? 'auto' : 'smooth' }); }, [helps]);
   if (helps && onSomebody) return (
     <section className="waka-became" aria-label={t(locale, 'worldNoteBecame')}>
-      <div ref={somebody} className="waka-became-says waka-became-helps">
-        {helps.again ? null : <>
-          <div className="jar-char-bubble-body waka-ground-bubble" role="status"><span className="jar-char-bubble-reading">{t(locale, 'worldBubbleKept')}</span></div>
-          <div className="waka-became-waka"><Companion size={CREATURE_MARK} /></div>
-        </>}
+      <div key="says" ref={somebody} className="waka-became-says waka-became-helps">
+        {helps.again ? null : <div className="jar-char-bubble-body waka-ground-bubble" role="status"><span className="jar-char-bubble-reading">{t(locale, 'worldBubbleKept')}</span></div>}
+        {/* Where it was there from the first it does not go when there is only this to say. */}
+        {!helps.again || beside ? <div key="waka" className="waka-became-waka"><Companion size={CREATURE_MARK} /></div> : null}
         <BubbleFoot row={{ label: t(locale, 'thereRow'), run: () => { if (!helps.again) wentToSomebody.add(id); onSomebody(helps.now); } }} />
       </div>
     </section>
