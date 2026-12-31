@@ -25,7 +25,8 @@ Two things, and neither happens by itself.
 | `WAKA_APNS_KEY_ID_PRODUCTION` | variable | telling an iPhone |
 | `WAKA_APNS_TEAM_ID_PRODUCTION` | variable | telling an iPhone: the same ten characters as `WAKA_APPLE_TEAM_ID` |
 | `FCM_SERVICE_ACCOUNT_JSON_PRODUCTION` | secret | telling an Android phone |
-| `WAKA_ASK_AI` | variable | `1`: the next app asks before anything is sent to an AI company (App Review 5.1.2). Its words are a draft: set it once the founder has read them |
+| `WAKA_ASK_AI_PRODUCTION` | variable | `1`: the server keeps to what people who use an asking app answer about AI (App Review 5.1.2); `all`: everybody is asked. Set and deploy it **before** the next one |
+| `WAKA_ASK_AI` | variable | `1`: the next app asks before anything of theirs is sent to an AI company. Its words are a draft: set it once the founder has read them |
 | `WAKA_PUSH_READY` | variable | which apps may ask to tell people: the same words. Set it last |
 
 ## 한국어
@@ -150,15 +151,24 @@ Settings → Billing을 봐요. 값은 GitHub의 [요금표](https://docs.github
 **멈추려면** `APNS_KEY_P8_PRODUCTION`(안드로이드는 `FCM_SERVICE_ACCOUNT_JSON_PRODUCTION`)을 지우고 배포해요. 열쇠가 새어 나간 것 같으면 만든
 곳에서 그 열쇠를 지우고 새로 만들어요.
 
-## English
+**AI 회사에 보내기 전에 묻기.** 스위치는 둘이고, 서버가 먼저예요. 순서를 바꾸지 않아요.
 
-**AI 회사에 보내기 전에 묻기.** `WAKA_ASK_AI`(Variables)에 `1`을 넣고 앱을 다시 만들면, 처음
-저장하거나 물을 때 앱이 먼저 물어요. 문구가 아직 초안이라, 읽어 본 다음에 켜요.
+1. `0170_ai_answer`까지 데이터베이스가 올라간 배포(API, 일꾼, 화면이 함께 올라가요).
+2. `WAKA_ASK_AI_PRODUCTION`(Variables)에 `1`을 넣고 다시 배포. 여기까지는 아무도 묻지 않고 달라지는 것도 없어요.
+3. `WAKA_ASK_AI`(Variables)에 `1`을 넣고 앱을 다시 만들기. 이 앱을 연 사람은 처음 저장하거나 대화할 때 한 번 물음을 받아요.
+
+2번 없이 3번만 하면 앱은 묻지 않아요. 대답은 그 사람 계정에 시간과 함께 남고, 웹에서도 같아요. "네"가 있기 전에는
+그 사람 것이 AI 회사로 가지 않아요. 저장은 그대로 돼요. 대답은 설정에서 언제든 바꿀 수 있어요. "아니요"는 이미 보낸 것을 되돌리지 못해요.
+`WAKA_ASK_AI_PRODUCTION`을 `all`로 하면 웹만 쓰는 사람도 물어요. 지우고 배포하면 스위치를 켜기 전과 같아지고, 대답은 남지만
+**지켜지지 않아요.** 누군가 "아니요"라고 했다면 끄지 마세요. 손으로 돌리는 도구(`tools/embeddings`, `tools/eval`)는 그 도구를 돌리는
+곳에도 `WAKA_ASK_AI`가 같은 값으로 있어야 대답을 지켜요. 개발 서버의 이름은 `WAKA_ASK_AI_DEVELOPMENT`예요.
 
 **누가 언제 받나요.** 폰에서 알림을 허락한 사람만, 그 폰이 있는 곳의 아침 9시부터 밤 10시
 사이에만 받아요. 그 밖의 시간에 보낸 것은 아침까지 두지 않고 버려요. 위험한 말을 했거나 가장
 최근 저장이 힘든 이야기인 사람에게는 이틀 동안 보내지 않아요. 보내는 사람은 몇 명이 받았는지만
 알고, 다섯 명보다 적게 보냈다면 그것도 알 수 없어요.
+
+## English
 
 Menus get renamed now and then. If a word here is not on the screen, take the closest.
 
@@ -289,6 +299,19 @@ Google Play is $25, once.
    the admin page.
 5. **Everybody.** Once the test has arrived, hand that app in to the store. If the app asks
    while the server cannot send, people say yes and hear nothing.
+
+**Asking before anything goes to an AI company.** Two switches, the server's first. Keep the order.
+
+1. A deploy with the database at `0170_ai_answer` (API, worker and page go up with it).
+2. `WAKA_ASK_AI_PRODUCTION` (Variables) to `1`, and deploy again. Nobody is asked yet and nothing changes.
+3. `WAKA_ASK_AI` (Variables) to `1`, and build the app again. Whoever opens that app is asked once, when they first save or chat.
+
+With 3 and not 2, the app asks nobody. The answer is kept on the person's account with its time and holds on the web too. Until a
+yes, nothing of theirs goes to an AI company; saving works all the same. They can change it in Settings at any time. A no does not take back
+what was already sent. `all` in `WAKA_ASK_AI_PRODUCTION` also asks people who only use the web. Taking it away and deploying makes
+everything as it was before: the answers stay but are **not kept to**, so do not switch it off once anybody has said no. Tools run by hand
+(`tools/embeddings`, `tools/eval`) keep to the answers only where `WAKA_ASK_AI` has the same value in their own environment. The development
+server's name is `WAKA_ASK_AI_DEVELOPMENT`.
 
 **To stop**, delete `APNS_KEY_P8_PRODUCTION` (for Android `FCM_SERVICE_ACCOUNT_JSON_PRODUCTION`)
 and deploy. If a key may have got out,
