@@ -188,6 +188,15 @@ it('offers no save on a question WAKA wrote and the person only pressed',async()
   await act(async()=>root.render(<ConversationPanel scope={scope} id={id} locale="en-US" initialConversation={stored} onChoose={choose} opener={{selection,ask:LINE,asks:['Which one is this month?']}}/>));await tick(0);
   expect(host.textContent).toContain('Which one is this month?');expect(host.querySelector('.chat-keep-words')).toBeNull();
 });
+it('has the way to somebody under words that say so, once they are saved here, and under no others',async()=>{
+  const last='99999999-9999-4999-8999-999999999993',way=()=>host.querySelector('[data-help-here]')?.textContent??null;
+  for(const [content,there] of [['I want to die','See who you can call'],['A thought.',null]] as const){
+    stored={...stored,opening:undefined,revision:1,messages:[{id:last,profileId:scope.profileId,conversationId:id,position:1,role:'user',content,createdAt:'2026-12-26T00:00:09Z'}]} as ApiConversation;
+    replyState={...replyState,phase:'idle',revision:1,messageId:last,requestId:null};vi.mocked(createInspiration).mockResolvedValue({id:'kept'} as never);
+    await act(async()=>root.render(<ConversationPanel key={content} scope={scope} id={id} locale="en-US" initialConversation={stored} onChoose={choose}/>));await tick(0);
+    expect(way()).toBeNull();await act(async()=>host.querySelector<HTMLButtonElement>('.chat-keep-words')!.click());await tick(0);expect(way()).toBe(there);
+  }
+});
 it('puts the mark back, unlit, when the save did not go through',async()=>{
   const last='99999999-9999-4999-8999-999999999993';
   stored={...stored,opening:undefined,revision:1,messages:[{id:last,profileId:scope.profileId,conversationId:id,position:1,role:'user',content:'A thought.',createdAt:'2026-12-26T00:00:09Z'}]} as ApiConversation;

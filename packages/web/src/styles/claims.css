@@ -2305,7 +2305,7 @@ body:has(.jar-thing-share, .jar-principle-share) .waka-dock:not(:has(.waka-dock-
    the foot" (2025-12-25), and the 2026-12-27 pass that left both. */
 .waka-cohort-week { --jar-live: var(--moon-warm); --jar-deep: var(--moon-ground); position: fixed; inset: 0; z-index: 56; display: block; box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain; background: var(--bg); padding: calc(var(--sp-40) + env(safe-area-inset-top)) var(--sp-16) calc(var(--bar-bottom) + var(--bar-height) + var(--sp-48)); font-family: var(--waka-face); overflow-wrap: anywhere; overflow-x: clip; }
 /* The page a line opens (`LinePage`) has no ground of its own: the week waits under it, unseen. */
-body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden; }
+body:has(> .waka-page > .waka-over--line) :is(.waka-cohort-week, .waka-together-page) { visibility: hidden; }
 .waka-week-column { box-sizing: border-box; width: 100%; max-width: var(--bar-width); margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-24); }
 /* The bubble is as wide as the question a sitting asks (`.waka-held-asks`). */
 .waka-week-hero { margin: 0; }
@@ -2389,6 +2389,10 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
 /* Seen at 390x664: the quiet glow was not to be seen on a line of text; a saved line has the wider light besides. */
 .waka-moment-note-next { text-shadow: var(--glow-lit); }
 .waka-moment-note-row { scroll-margin-bottom: calc(var(--bar-bottom) + var(--bar-height) + var(--sp-24)); display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-20); min-height: var(--sp-44); }
+/* THE WAY TO SOMEBODY, where a page that is not home says "Saved" (`HelpHere`, 2026-12-31): home's button, clear of
+   the bar, and of the keys while they are up. */
+.waka-help-here { --jar-live: var(--moon-warm); display: flex; justify-content: center; padding-block: var(--sp-4); scroll-margin-bottom: calc(var(--bar-bottom) + var(--bar-height) + var(--sp-40)); }
+.waka-help-here[data-keyboard] { scroll-margin-bottom: var(--sp-12); }
 .waka-moment-note-act { all: unset; min-height: var(--sp-44); display: inline-flex; align-items: center; cursor: pointer; color: var(--ink); font-size: var(--t-body); }
 .waka-moment-note-export { min-width: var(--sp-44); margin-inline-start: auto; justify-content: flex-end; color: var(--muted); }
 .waka-moment-note-quiet { margin: 0; color: var(--muted); font-size: var(--t-ui); }

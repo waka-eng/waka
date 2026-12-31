@@ -45,6 +45,7 @@
  * replace canvas, viewport, clock and randomness; the real world simulation,
  * the real router history and the real archive all run.
  */
+import { overHere } from '../src/lib/over-here';
 import { act } from 'react';
 import { useLocation } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
@@ -153,6 +154,15 @@ it('commits an edited note when a history pop takes you out of it', async () => 
   await act(async () => { window.dispatchEvent(new PopStateEvent('popstate')); });
   await settle();
   expect(stored()).toEqual([{ id: 'kept', text: RETYPED }]);
+});
+
+/* 2026-12-31: with no network, "<" on the page of who answers put the inspiration under it down too. */
+it('a step back out of a page that lies over the note leaves the note where it is', async () => {
+  await openAndRetype();
+  overHere.open = true;
+  try { await act(async () => { window.dispatchEvent(new PopStateEvent('popstate')); }); await settle(); } finally { overHere.open = false; }
+  expect(stored()).toEqual([]);
+  expect(world.container.querySelector<HTMLTextAreaElement>('textarea.waka-note-page')?.value).toBe(RETYPED);
 });
 
 /**

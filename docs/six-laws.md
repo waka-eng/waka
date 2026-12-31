@@ -6779,3 +6779,30 @@ When only the signals could not be read, home drew none, as for somebody who has
 a failed read shown as an empty one.** It asks again by itself until they are there, and no page answers with less than
 there is when its connection fails: whole, or an error. **Held by** `home-load-retry`, `whole-or-failed`. **Look next** at
 any other `catch` on a page that sets an empty list.
+
+### Help never waits, and it waited wherever home was not on the screen (walked, 2026-12-31)
+
+"더는 살고 싶지 않다" was saved from a talk's note, and the page said "저장했어요" and nothing else. Home, after the same words,
+has the way to somebody at once. **The class: a rule put on home, and not where else things are saved.** The words are read on the page now, on the
+device, by the server's own lists (`lib/help-heard`), so no answer and no network is waited for, and home's row stands where
+the page says it is saved (`HelpHere`): under a talk's note, a program's line, a thought beside one, an opened inspiration with no
+network, and on the list when changed words are left by "<". No reason is said and nothing is sent.
+**What fooled us:** with no network, "<" on that page put the opened inspiration under it down too, since home does so at
+any step back; every test passed, and only the browser showed it (`lib/over-here`).
+**Held by** `help-heard`, `moment-note`, `opened-again`, `leaving-a-note`, `program-days`,
+`broadcast-lists`. **And home too** (the same day): with no network it said "인터넷 연결을 기다리는 중이에요" over "나 진짜 죽고 싶어", and nothing
+else, for home alone still asked the server. It hears the words itself now, in what is saved and in what still waits as home
+is opened again. The one button stands under the words that it waits and is the same one, where it was, once it is saved; a
+no of the server's takes it away at their next press and not before. Words like these stand on their page for no more than
+0.6 s where the server is slow, then home has them. An ordinary save waits as it did. **Held by** `save-answers-first`.
+**And three more were found in review:** words saved in a chat before its reply, pasted in Settings, and a talk's note opened again; a
+share window that closed by itself with the button in it; words beside a photo that still waits. **Held by** `bring-in-help`,
+`chat-thinking-with-saves`, `week-outbox`. **And pills:** "약 다 먹었는데 병원 가야 돼?" and "약 50알 먹었어" were heard as nothing. The list
+had been tried with sentences by whoever wrote it; somebody who had not seen it wrote 204, and about half of the first 124 were missed.
+**And being wrong is kept cheap:** a course that is done, a cold, a period, a pet's pills have the button and nothing more. Home is not still for
+two days over them (`rowAlone`); one sign of harm, or anything the list does not know, and it is.
+**And the lists are heavy:** what waits to be sent is in every page's first file, and brought 55 KB of them along. They come with home, from the
+start, and with no page that cannot need them (`outbox-help`, held by `week-outbox`).
+**Look next** at any new page with a Save on it, and at many notes brought in at once, which say nothing of any one of them.
+**Seen beside it, and not by any test:** after about one save in three a second WAKA stood behind the first for three
+seconds. The one that stands in until home's own is drawn waited to be told of it, and home's own had never gone (`until-drawn`).

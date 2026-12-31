@@ -1,5 +1,6 @@
 import { sincePress, type SincePress } from '../lib/since-press';
 import { useSaveFirst } from '../lib/save-first';
+import { helpIn, orHeard, type Help } from '../lib/help-heard';
 import { BubbleActs, UnderWaka } from "../components/UnderWaka";
 import {openingJournalNow,type OpeningSelection} from '../lib/conversation-opening';
 import { mayGoYet, useAgainByItself, usePressesGo } from "../lib/again-by-itself";
@@ -31,6 +32,7 @@ import type { LineContent } from '../components/LinePage';
 import type { ApiPastThought } from '../lib/api/top-of-mind';
 import { asksOrOffers, guessAsks, lineKind } from '../lib/line-asks';
 import { askBeyond } from '../lib/same-thought';
+import { overHere } from '../lib/over-here';
 import { useNetworkGone } from '../lib/use-network-gone';
 import type { GroundSaveCard } from '../components/GroundSaves';
 import { PublicWord } from '../components/PublicChoice';
@@ -431,6 +433,8 @@ const IMPORT_FLIGHT_MS = 1100;
 /** How long a save may hold the note before it goes on by itself in the
     outbox (`week-outbox`) and the next one can be written. */
 const DIRECT_SAVE_MS = 3_000;
+/** Words that need somebody do not stand on their page that long: home has the way (`lib/help-heard`). */
+const directFor = (text: string): number => helpIn(text) ? 600 : DIRECT_SAVE_MS;
 /** How long "Reading them now…" waits for the hunch or the reading before the
     bubble goes back to its own line (the hunch poll asks for 30 seconds). */
 const IMPORT_READING_MS = 45_000;
@@ -2187,7 +2191,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      meanwhile is a dot behind that. The same words twice are one dot. */
   const keptOwner = memoryScope ? `${memoryScope.accountId}:${memoryScope.profileId}` : null;
   const kept = useKeptLines({ visit: homeVisit, owner: keptOwner, profileId: memoryScope?.profileId ?? null, online: !offline && atWall.kind === 'self',
-    saying: () => charSayRef.current === t(localeRef.current, 'worldBubbleKept'), silent: saysHere || saysLate });
+    saying: () => charSayRef.current === t(localeRef.current, 'worldBubbleKept'), silent: saysHere || saysLate, theirs: atWall.kind === 'self' });
   const keptRef = useRef(kept); keptRef.current = kept;
   /** A save is their own move: what home says is as it is now. */
   /** Taken at the press that saves (`lib/since-press`). */
@@ -2310,10 +2314,15 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   /** Where bringing things in has got to: said below. */
   const [importRun, setImportRun] = useState<null | 'bringing' | 'reading'>(null);
   /* ═══ THEIR SAVE IS ANSWERED FIRST (2026-12-31, `lib/save-first`) ═══ */
-  const closeAfterSaveRef = useRef(false), [pressedSave, setPressedSave] = useState(false), [owedSaved, setOwedSaved] = useState(false), /** How many picked from their day are on their way: one that was quicker does not let go of the one before it. */ [picksGoing, setPicksGoing] = useState(0), keepsPick = picksGoing > 0, hardWaits = useRef(false);
+  const closeAfterSaveRef = useRef(false), [pressedSave, setPressedSave] = useState(false), [owedSaved, setOwedSaved] = useState(false), /** How many picked from their day are on their way: one that was quicker does not let go of the one before it. */ [picksGoing, setPicksGoing] = useState(0), keepsPick = picksGoing > 0, hardWaits = useRef(false), helpWaits = useRef<Help | null>(null);
   const unreadNow = useUnreadSave(atWall.kind === 'self' ? storageScope : null), unreadHere = unreadNow && !kept.knows(unreadNow.id) && unreadNow.until > Date.now() ? unreadNow : null;
   const waitsSaid = charSay !== '' && (['weekWaiting', 'worldSendsItself', 'worldChatSending', 'worldImportBringing'] as const).some(key => t(locale, key) === charSay);
   if (!outbox.waiting && !pressedSave && !waitsSaid) hardWaits.current = false;
+  /* HELP NEVER WAITS FOR THE NETWORK, NOR FOR A SLOW SERVER (2026-12-31, `lib/help-heard`): heard on this device in what they
+     pressed Save on, and in what still waits as home is opened again. The one button stands under the words that it waits, and
+     is the same one, where it was, once it is saved. */
+  if (outbox.help) { helpWaits.current = orHeard(helpWaits.current, outbox.help); hardWaits.current = true; }
+  else if (!outbox.waiting && !pressedSave && !waitsSaid && charSay !== t(locale, 'worldSavedAfterWait')) helpWaits.current = null;
   const newestKept = kept.newest && !kept.newest.late ? kept.newest : null;
   const saveFirst = useSaveFirst(promptScope, { sending: pressedSave || keepsPick, brings: importRun !== null, saysWaiting: waitsSaid || charSay === t(locale, 'worldSavedAfterWait'), hardWaits: hardWaits.current && (outbox.waiting || waitsSaid), unanswered: kept.unanswered, owed: owedSaved || unreadHere !== null,
     hurts: Boolean(newestKept && (newestKept.quiet || isHard(newestKept.own))), asks: stillAsks, still: stillDays, released: () => stays.placed() });
@@ -3501,7 +3510,8 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const poppedFrom = useRef<string | null>(null);
   useEffect(() => { poppedFrom.current = null; }, [viewNavigation.key]);
   useEffect(() => {
-    const popped = () => { poppedFrom.current = viewNavigationRef.current.key; commitOpenNote(); };
+    /* Out of a page that lay over it: the inspiration is still open under it. */
+    const popped = () => { if (overHere.open) return; poppedFrom.current = viewNavigationRef.current.key; commitOpenNote(); };
     window.addEventListener("popstate", popped);
     return () => window.removeEventListener("popstate", popped);
   }, [commitOpenNote]);
@@ -6360,7 +6370,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         if (!reviewingRef.current) since.say(atWallRef.current.kind === 'self' ? say('worldBubbleKept') : formatMessage(locale, 'worldSavedToProfile', { name: atWallRef.current.name }), !somethingIsRead.current());
         feel('success');
         if (initiated) { setShareArrived(false); shareTaken.current(); shareTaken.current = () => undefined; }
-        if (initiated && closeAfterSave.current) { closeAfterSave.current = false; window.setTimeout(() => window.close(), 1700); }
+        if (initiated && closeAfterSave.current) { closeAfterSave.current = false; /* The way to somebody stands in this window. */ if (!helpIn(made.text)) window.setTimeout(() => window.close(), 1700); }
         if(initiated)savedHere.current();
         if(initiated)savesAnswered.current=new Set([made.id]);
         if(initiated&&memoryScope)keptRef.current.put({owner:`${memoryScope.accountId}:${memoryScope.profileId}`,id:made.id,text:displayText,own:made.text,attachments:detail.attachments});
@@ -6713,27 +6723,30 @@ const RETRY_READ_LIMIT_MS = 20_000;
   };
   /** What came in out of the line since home last spoke of it. */
   const cameIn = useRef(new Set<string>());
+  /** The one of those that says they need somebody: what is said of them all is said of it, with the way there. */
+  const cameHelp = useRef<ApiInspiration | null>(null);
   const arrived = useRef<(news: OutboxNews) => void>(() => {});
   arrived.current = news => {
     if (news.scope.accountId !== storageScope?.accountId || news.scope.profileId !== storageScope.profileId) return;
     const quiet = !mouthOpen && !reviewing && (!charSay || overLine.current);
     /* MANY BROUGHT IN ARE ONE ACT (2026-12-29): the rest are there without a
        light or a word each, and the last rises and is spoken of for all. */
-    if (news.kind === 'landed') cameIn.current.add(news.made.id);
+    if (news.kind === 'landed') { cameIn.current.add(news.made.id); if (!news.among && helpIn(news.made.text)) cameHelp.current = news.made; }
     if (news.kind === 'landed' && news.among) { if (news.among === 'behind') landImported(news.made); else void riseAndLand(news.made, () => !readingMountedRef.current); return; }
     if (news.kind === 'landed') { if (saysWaiting && weekOutboxWaiting(news.scope) <= 1) setCharSay(say('worldSavedAfterWait')); void riseAndLand(news.made, () => !readingMountedRef.current); return; }
     /* Of what they brought in and pressed on from: that it waits is not said over what they read by then. */
     if (news.kind === 'added') { if (quiet) (importSince.current ?? sinceNow()).say(storageScope && !networkGone && !weekOutboxWaiting(storageScope, true) ? say('worldImportBringing') : waitLine); return; }
     if (news.kind !== 'rested' || news.among === 'behind' || mouthOpen || reviewing) return;
-    const made = news.newest, detail = toInspirationDetail(made), since = sinceNow();
+    const since = sinceNow();
     importTimers.current.push(window.setTimeout(() => {
-      const line = { owner: `${news.scope.accountId}:${news.scope.profileId}`, id: made.id, text: detail.preview, own: made.text, attachments: detail.attachments, ...(news.among ? {} : { came: true as const }) };
+      const made = news.among ? news.newest : cameHelp.current ?? news.newest;
+      const lineOf = (of: ApiInspiration) => { const detail = toInspirationDetail(of); return { owner: `${news.scope.accountId}:${news.scope.profileId}`, id: of.id, text: detail.preview, own: of.text, attachments: detail.attachments, ...(news.among ? {} : { came: true as const }) }; }, line = lineOf(made);
       /* Nobody pressed the line that stands away: this one is a dot behind it. Over the word that it waits, it is what came of it. */
       /* SAID ONCE, WHEN ALL OF IT IS IN (2026-12-30): where it was said to wait, else over the bar. */
       const more = Boolean(storageScope && weekOutboxWaiting(storageScope, !news.among));
-      if (more || !since.here() || !saysWaiting && !saysIn && (kept.holds() || !quiet || !charSayRef.current && (lead || hunch || promptLines.length > 1))) { kept.join(line); if (!more) cameIn.current.clear(); if (!more) saysOverBar([news.among ? 'worldBubbleKept' : 'worldSavedAfterWait']); return; }
-      savesAnswered.current = new Set([...cameIn.current, made.id]); cameIn.current.clear();
-      kept.put(line); setKeptSaves(n => n + 1); since.say(say('worldBubbleKept'));
+      if (more || !since.here() || !saysWaiting && !saysIn && (kept.holds() || !quiet || !charSayRef.current && (lead || hunch || promptLines.length > 1))) { kept.join(line); if (!more) { cameIn.current.clear(); cameHelp.current = null; } if (!more) saysOverBar([news.among ? 'worldBubbleKept' : 'worldSavedAfterWait']); return; }
+      savesAnswered.current = new Set([...cameIn.current, made.id]); cameIn.current.clear(); cameHelp.current = null;
+      kept.put(line); if (made.id !== news.newest.id) kept.join(lineOf(news.newest)); setKeptSaves(n => n + 1); since.say(say('worldBubbleKept'));
     }, prefersStillness() ? 0 : IMPORT_FLIGHT_MS));
   };
   useEffect(() => watchOutbox(news => arrived.current(news)), []);
@@ -7115,7 +7128,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     }
     if (inspirationSave.phase === 'uncertain' && !inspirationSave.busy) { void goOnWaitingRef.current(intent).then(() => { if (memoryScopeRef.current) outboxTryFailed(memoryScopeRef.current); }); return; }
     if (!inspirationSave.busy) return;
-    const timer = window.setTimeout(() => { void goOnWaitingRef.current(intent); }, Math.max(0, pressedAt.current + DIRECT_SAVE_MS - Date.now()));
+    const timer = window.setTimeout(() => { void goOnWaitingRef.current(intent); }, Math.max(0, pressedAt.current + directFor(intent.input.text) - Date.now()));
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inspirationSave.pending, inspirationSave.phase, inspirationSave.busy]);
@@ -7176,11 +7189,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
     preparingInspirationRef.current = true; setPreparingInspiration(true); setMouthNote('');
     const epoch = ++composerEpoch.current, controller = new AbortController(); uploadController.current = controller;
     const current = () => { if (controller.signal.aborted || composerEpoch.current !== epoch) throw new Error('Save owner changed'); };
-    pressedAt.current = Date.now(); saveSince.current = sinceNow(); setPressedSave(true); if (isHard(text)) hardWaits.current = true;
+    pressedAt.current = Date.now(); saveSince.current = sinceNow(); setPressedSave(true); const help = atWallRef.current.kind === 'self' ? helpIn(text) : null; if (help) helpWaits.current = orHeard(helpWaits.current, help); if (help || isHard(text)) hardWaits.current = true;
     const arrivedVia = shareArrived ? 'share' as const : chatPasted ? 'chat' as const : undefined;
     /* A picture still going up after this long goes on by itself. */
     let late = false;
-    const patience = window.setTimeout(() => { late = true; controller.abort(); }, DIRECT_SAVE_MS);
+    const patience = window.setTimeout(() => { late = true; controller.abort(); }, directFor(text));
     try {
       const flushing = keepDraft();
       // Words and files are the snapshot taken by the press. Only our own
@@ -7920,6 +7933,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /* With no network nothing is being looked for, and it does not say so. */
   const keptMoment = (offline || networkGone) && heardMoment?.kind === 'looking' ? null : heardMoment;
   const keptHelp = keptMoment?.kind === 'help' ? keptMoment : null;
+  /** The way to somebody, under what is said of a save: one row, from before it is in until they press on. */
+  const saveHelp = savedUp ? keptHelp : (waitsSaid || saysIn) && helpWaits.current && atWall.kind === 'self' ? { now: helpWaits.current === 'now' } : null;
   /** The line is over once they leave home for the page, which still puts the emergency number first. */
   const [justDone, setJustDone] = useState(false);
   const toSomebody = () => viewNavigation.write({ ...EMPTY_VIEW, open: 'there' });
@@ -12253,7 +12268,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
               </span>
             );
           })() : null}
-          <UnderWaka value={saysLate && !(savedUp && keptHelp) ? null : underWaka}>
+          <UnderWaka value={saysLate && !saveHelp ? null : underWaka}>
           {introSays && visit ? <visit.IntroductionBubble intro={intro} locale={locale} /> : null}
           {people && intro.stage === 'people' ? <people.PeopleDoor intro={intro} locale={locale} size={introSays && homeChromeShown && atNowView && !backgroundHidden ? simApiRef.current?.creatureAt()?.size ?? 110 : null}
             onLook={() => setMenuRound(was => ({ n: was.n + 1, startsAt: 'people' }))} onTalk={setTalkOpen} home={simApiRef} onAway={setCreatureOut} /> : null}
@@ -13041,7 +13056,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
                       {say(talking ? 'worldTalkOpening' : 'worldAskSomethingElse')}
                     </button> : null}
                   </BubbleActs>
-                ) : savedUp ? (
+                ) : saveHelp ? <BubbleFoot row={{ label: say('thereRow'), run: () => { setJustDone(saveHelp.now); viewNavigation.write({ ...EMPTY_VIEW, open: 'there' }); } }} />
+                  : savedUp ? (
                   /* ═══ "SAVED" OFFERS NOTHING (founder, 2026-12-28, of this
                      bubble: "이걸로 대화하기는 너무 내가 추구하는거랑 왜 다른지 너도
                      알지?") ═══ A chat offered under a bare "Saved" hands the
@@ -13053,8 +13069,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                      REPLACES 2026-11-20 "after you save something it should
                      prompt the user to chat more about it" and E4's "Chat
                      about this". */
-                  keptHelp ? <BubbleFoot row={{ label: say('thereRow'), run: () => { setJustDone(keptHelp.now); viewNavigation.write({ ...EMPTY_VIEW, open: 'there' }); } }} />
-                    : stillDays ? null : keptFelt && tryHere() ? <BubbleFoot row={tryHere()!} /> : keptLink ? null
+                  stillDays ? null : keptFelt && tryHere() ? <BubbleFoot row={tryHere()!} /> : keptLink ? null
                     : keptReaction && keptAsks?.length && visibleInspiration && !offline ? (() => {
                       /* No other inspiration to go and see: the chat, where WAKA goes on from it (it sent their next
                          question as theirs, which they had never seen), or, where the thought asks, the answer to that. */
@@ -13075,7 +13090,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
             <div ref={setUnderWaka} className="waka-under-acts" />
             {(saysLate || saysHere && !hereAlone && (bubbleFree || savedUp)) && atNowView && !backgroundHidden && homeChromeShown ? <>
               {saysHere && bubbleFree ? <p className="waka-feel-says">{say('stillHere')}</p> : null}
-              {savedUp && keptHelp ? null : <span className="waka-here-way"><button type="button" className="jar-char-bubble-act" onClick={toSomebody}>{say('thereRow')}</button></span>}
+              {saveHelp ? null : <span className="waka-here-way"><button type="button" className="jar-char-bubble-act" onClick={toSomebody}>{say('thereRow')}</button></span>}
             </> : null}
             {/* Held out for one thought at a time; between two of them they go back into WAKA. Where home says only that it is
                 here there is no thought to go back from: they stood under that for 0.3 s, and moved the button (2026-12-31). */}
