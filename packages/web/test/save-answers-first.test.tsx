@@ -18,7 +18,7 @@ import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { apiMockFrom, closeOverlay, dataMockFrom, mountWorld, pressHomeBar, VIEWER_ID, type MountedWorld } from './helpers/render-home';
 import en from '../src/lib/i18n/messages/en-US.json';
 import { SHARED_KEY } from '../src/components/ShareArrival';
-import { forgetStill } from '../src/lib/still-days';
+import { forgetStill, wordsChanged } from '../src/lib/still-days';
 import { ApiError } from '../src/lib/api/http';
 import { flushWeekOutbox } from '../src/lib/week-outbox';
 
@@ -145,4 +145,11 @@ it('one that waits for the network says so, and a press goes past it; one whose 
 it('whether it was hard cannot be heard: it stays with their save, and is asked again at a press', async () => {
   await open('a pattern'); let down = false, asked = 0; HAS.says = async () => { down = true; return { phase: 'none', still: true }; }; HAS.still = async () => { asked += 1; if (down) throw new Error('no answer'); return 'later'; };
   await save(HURTS); await settle(30); onlyTheirSave(); const was = asked; HAS.still = async () => { asked += 1; return 'calm'; }; await waka(); await settle(6); expect(asked).toBeGreaterThan(was); await waka(); onlyTheirSave(); expect(bubble()).toBe(HERE);
+});
+/* The two of the same day together: `danger-pages` closes the page, and what waited behind their save is not what home stands on then. */
+it.each([['at once', 0], ['after a while', 6_000]] as const)('danger heard %s with the page of a thought open, after a save: home stands on being here, and no thought that waited', async (_, takes) => {
+  await open('their top of mind'); await save(MINE); await settle(20); for (let turn = 0; turn < 4 && !bubble().includes('small rooms'); turn += 1) await waka();
+  await act(async () => all('.jar-char-bubble-door')[0]!.click()); await settle(6); const page = () => document.querySelectorAll('.waka-over--line').length; expect(page(), 'the page did not open').toBe(1);
+  HAS.still = async () => { if (takes) await after(takes); return true; }; await act(async () => { wordsChanged(); }); await settle(takes ? 45 : 6);
+  expect(page()).toBe(0); expect(bubble()).toBe(HERE); expect(dots()).toBe(0); looks(); await waka(); await waka(); onlyTheirSave(); expect(bubble()).toBe(HERE); expect(world.container.textContent).toContain('See who you can call');
 });
