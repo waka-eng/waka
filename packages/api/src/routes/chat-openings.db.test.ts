@@ -297,3 +297,11 @@ it('a question pressed under a save’s reaction makes the chat, on the line it 
   expect(made.status,await made.clone().text()).toBe(200);
   expect((await made.json() as any).conversation.messages.map((message:any)=>message.content)).toEqual([ASKS[0],SAID[0]]);
 });
+
+it('answers none of a save’s questions while a reader has it, or the other one, again, before or during the writing',async()=>{
+  for(const which of ['polish','ship'] as const)for(const during of [false,true]){
+    const f=await person(),both=await reacted(f),edited=()=>t.sql`INSERT INTO background_jobs(profile_id,type,payload,status,idempotency_key,run_after) VALUES(${f.profileId},'derive_signals',${JSON.stringify({inspirationId:both[which]})}::text::jsonb,'pending',${'derive_signals:'+both[which]},now()+interval '1 hour')`;
+    next.mockClear();next.mockImplementation(async input=>{if(during)await edited();return answered(input);});if(!during)await edited();
+    expect(await answerSave(f,both.polish),`${which} ${during}`).toBe(false);expect(next).toHaveBeenCalledTimes(during?1:0);expect(await stored(f)).toBeNull();
+  }
+});

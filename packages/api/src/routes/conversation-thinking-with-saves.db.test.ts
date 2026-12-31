@@ -135,8 +135,8 @@ it('declines what is outside thinking with their saves in one short line, with n
   expect(conversation.messages.at(-1)).toMatchObject({content:'This chat is for thinking with what you saved, so I will leave the script. Your save about shipping is close by.',citations:[]});
 });
 
-async function line(f:Awaited<ReturnType<typeof person>>){
-  const ship=await f.save(SHIP),polish=await f.save(POLISH);
+async function line(f:Awaited<ReturnType<typeof person>>,shipDaysAgo=0){
+  const ship=await f.save(SHIP,shipDaysAgo),polish=await f.save(POLISH);
   const [artifact]=await t.sql`INSERT INTO top_of_minds(profile_id,version,status) VALUES(${f.profileId},1,'live') RETURNING id`;
   const [entry]=await t.sql`INSERT INTO top_of_mind_entries(top_of_mind_id,type,body,locked_at) VALUES(${artifact.id},'pattern','You keep circling the gap between finishing and releasing.',now()) RETURNING id`;
   for(const inspirationId of [ship,polish]){
@@ -342,4 +342,25 @@ it('nor does the question a chat opens with, and it is not lost when that readin
   const id=randomUUID();expect((await f.post('',{id,inspirationId:ship,requestOpener:true})).status).toBe(200);await work();
   expect(open).toHaveBeenCalled();for(const [input] of open.mock.calls)expect(JSON.stringify(input)).not.toContain(HARD);
   expect((await f.get(`/${id}/reply`)).failureCode??null).not.toBe('memory_changed');expect((await t.sql`SELECT status FROM conversation_reply_requests WHERE conversation_id=${id}`)[0]!.status).toBe('ready');
+});
+
+/* One of a line's saves is given an answer, or edited: it is a line's save, not one they chose (2026-12-31). */
+it.each([['home shows them under it',3],['home shows the line alone',0]] as const)('nor a save under the line a chat was opened on, once a reader has it again: %s',async(_name,days)=>{
+  const f=await person(),l=await line(f,days);expect(l.binding.supports).toHaveLength(days?2:0);
+  answer.mockImplementation(async()=>({kind:'reply',answer:'Finishing is private, and releasing never is.',followUpQuestion:null,citations:[]}));
+  const said=async()=>{answer.mockClear();const id=randomUUID();await t.sql`DELETE FROM conversations`;
+    expect((await f.post('',{id,opening:l.binding,firstMessage:{id:randomUUID(),content:'true',requestReply:true}})).status).toBe(200);await work();return answer.mock.calls[0]![0];};
+  expect(JSON.stringify(await said())).toContain(POLISH);
+  await readerHas(f,l.polish);const next=await said();
+  expect(JSON.stringify(next)).not.toContain(POLISH);expect(JSON.stringify(next)).toContain(SHIP);expect(next.stillReading).toBe(true);
+  open.mockClear();const id=randomUUID();await t.sql`DELETE FROM conversations`;
+  await f.post('',{id,opening:l.binding,requestOpener:true});await work();expect(JSON.stringify(open.mock.calls)).not.toContain(POLISH);
+});
+
+it('and what is still being read takes no place from what may be found by the same words',async()=>{
+  const f=await person();await f.save('The kitchen table is where I draw best.',9);
+  for(let n=0;n<8;n++)await readerHas(f,await f.save(`${HARD} The kitchen again, ${n}.`));
+  await talk(f,'I sat in the kitchen at the table.');
+  const input=answer.mock.calls[0]![0];
+  expect(input.sources.map(source=>source.text)).toEqual(['The kitchen table is where I draw best.']);expect(input.stillReading).toBe(true);
 });

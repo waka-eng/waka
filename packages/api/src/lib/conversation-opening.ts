@@ -143,7 +143,7 @@ async function whyWitnesses(db:Reader,profileId:string,entryId:string){
   const available=[...new Set(links.flatMap(link=>(evidence.witnesses.get(link.id)??[]).flatMap(row=>row.lineage?.originIds??[])))];
   return {links,available};
 }
-async function whyReferences(db:Reader,profileId:string,entryId:string,wanted?:string[],witnesses=false){
+async function whyReferences(db:Reader,profileId:string,entryId:string,wanted?:string[],witnesses=false,unread:readonly string[]=[]){
   const reads=(ids:string[])=>readConversationContext(db,profileId,'',ids.map(id=>({kind:'inspiration' as const,id,hash:'prepare'})));
   /* Saves already named are read beside the proof that they still stand. */
   const [cited,named]=await together(()=>whyWitnesses(db,profileId,entryId),()=>wanted?.length?reads(wanted):null);
@@ -160,7 +160,7 @@ async function whyReferences(db:Reader,profileId:string,entryId:string,wanted?:s
      as before. A line home shows alone can still be ASKED about: the
      opening question reads the line's witnesses itself (`lineWitnesses`). */
   let ids=wanted;
-  if(!ids)ids=witnesses?available.slice(0,3):(await homeGrounds(db,profileId,entryId,links.map(row=>row.id))).filter(id=>available.includes(id));
+  if(!ids)ids=witnesses?available.filter(id=>!unread.includes(id)).slice(0,3):(await homeGrounds(db,profileId,entryId,links.map(row=>row.id))).filter(id=>available.includes(id));
   if(ids.some(id=>!available.includes(id))||new Set(ids).size!==ids.length)return null;
   if(!ids.length)return [];
   const context=named??await reads(ids);
@@ -168,18 +168,19 @@ async function whyReferences(db:Reader,profileId:string,entryId:string,wanted?:s
 }
 /** The saves a line's cited signals were seen in, up to three: what an
  * opening question is asked from when home shows the line alone. Never
- * shown; scoped to the profile by every read under it. */
-export async function lineWitnesses(db:Reader,profileId:string,entryId:string){return await whyReferences(db,profileId,entryId,undefined,true)??[];}
+ * shown; scoped to the profile by every read under it. `unread`: the ones a
+ * reader still has (`beingRead`), which are not among them. */
+export async function lineWitnesses(db:Reader,profileId:string,entryId:string,unread:readonly string[]){return await whyReferences(db,profileId,entryId,undefined,true,unread)??[];}
 /** The saves a principle rests on, up to three: the newest under each of its
  * signals that still hold, one signal at a time. Never shown; scoped as above. */
-export async function principleWitnesses(db:Reader,profileId:string,principleId:string){
+export async function principleWitnesses(db:Reader,profileId:string,principleId:string,unread:readonly string[]){
   const links=await db.select({id:signals.id}).from(principleSignals)
     .innerJoin(principles,and(eq(principles.id,principleSignals.principleId),eq(principles.profileId,profileId)))
     .innerJoin(signals,and(eq(signals.id,principleSignals.signalId),eq(signals.profileId,profileId)))
     .where(and(eq(principleSignals.principleId,principleId),personalSignalReadable(profileId),citationStatementCurrent('principle_signals'),citationBodyCurrent('principle_signals','principles','principle_statement_revision','statement_revision')))
     .orderBy(asc(signals.id)).limit(20);
   const evidence=await loadSignalEvidence(db,profileId,links.map(row=>row.id));
-  const under=links.map(link=>(evidence.witnesses.get(link.id)??[]).flatMap(row=>row.lineage?.kind==='inspiration'?row.lineage.originIds:[]).reverse());
+  const under=links.map(link=>(evidence.witnesses.get(link.id)??[]).flatMap(row=>row.lineage?.kind==='inspiration'?row.lineage.originIds:[]).filter(id=>!unread.includes(id)).reverse());
   const ids=[...new Set([0,1,2].flatMap(at=>under.flatMap(row=>row[at]??[])))].slice(0,3);
   if(!ids.length)return [];
   const read=(await readConversationContext(db,profileId,'',ids.map(id=>({kind:'inspiration' as const,id,hash:'prepare'})))).inspirations;

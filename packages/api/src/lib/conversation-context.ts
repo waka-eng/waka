@@ -62,17 +62,19 @@ export async function readConversationContext(db:Reader,profileId:string,questio
   return measurePerformanceStage('context_read','conversation',async()=>{
   const byKind=(kind:ConversationReference['kind'])=>referenceIds?.filter(row=>row.kind===kind).map(row=>row.id);
   const pIds=byKind('principle'),rIds=byKind('top_of_mind_entry'),iIds=byKind('inspiration');
+  /* What a reader still has takes no place from the rest, by words or by meaning: it is left out before the few are picked. */
+  const not=unread?.filter(id=>id!==initialInspirationId);
   /* None of the three needs another, so they are asked for together; `held` lets a second pass in one transaction keep them. */
   const readPrinciples=async()=>pIds?.length===0?[]:db.select({id:principles.id,text:principles.statement,revision:sql<string>`${principles.statementRevision}::text`,rank:principles.rank,state:principles.state,locked:sql<boolean>`${principles.lockedAt} IS NOT NULL`,supportCurrent:sql<boolean>`${principles.unsupportedAt} IS NULL AND ${personalPrincipleSupportCurrent(profileId,PRINCIPLE_MIN_SIGNALS)}`})
     .from(principles).where(and(eq(principles.profileId,profileId),personalPrincipleReadable(profileId,PRINCIPLE_MIN_SIGNALS),pIds?inArray(principles.id,pIds):undefined)).orderBy(...(initialPrincipleId?[desc(sql`${principles.id}=${initialPrincipleId}::uuid`)]:[]),asc(principles.rank),asc(principles.id)).limit(10);
-  const [p,readings,lexical]=await once(held,`context:${profileId}`,()=>together(()=>readPrinciples(),()=>rIds?.length===0?[]:readConversationReadings(db,profileId,question,rIds),()=>readConversationMaterial(db,profileId,conversationSearchTerms(question),iIds)));
+  const [p,readings,lexical]=await once(held,`context:${profileId}`,()=>together(()=>readPrinciples(),()=>rIds?.length===0?[]:readConversationReadings(db,profileId,question,rIds),()=>readConversationMaterial(db,profileId,conversationSearchTerms(question),iIds,{not})));
   const r=readings.map(row=>{
     const {historical,...proof}=row;
     return {...row,hash:'reading-v2:'+conversationHash(proof),legacyHash:conversationHash({id:row.id,text:row.text,revision:row.revision,locked:row.locked,supportCurrent:row.supportCurrent})};
   });
   let i=lexical,close=false;
   if(queryVector&&!referenceIds){
-    const semantic=await readSemanticConversationCandidates(db,profileId,queryVector,undefined,i.map(row=>row.id),embeddingPolicy);
+    const semantic=await readSemanticConversationCandidates(db,profileId,queryVector,undefined,i.map(row=>row.id),embeddingPolicy,not);
     onRetrievalTrace?.(semantic.trace);
     const ids=rankConversationCandidates(i.map(row=>row.id),semantic.candidates,semantic.similarities,embeddingPolicy);
     close=semantic.candidates.length>0;
@@ -95,12 +97,12 @@ export async function readConversationContext(db:Reader,profileId:string,questio
    * for his birthday. It comes when what they wrote is about that very thing: a
    * word in both that says more than who, or one of these things said outright
    * about the same person. A chat opened on it has it (the pin, below). One
-   * nobody has judged yet (`unread`) does not come by shared words either:
-   * the writer is told only that one is still being read. */
+   * nobody has judged yet (`unread`) was not looked for at all: the writer is
+   * told only that one is still being read. */
   if(!referenceIds&&i.length){
     const found=await loadSaveMaterials(db,profileId,i.map(row=>row.id));
     i=i.filter(row=>{const save=found.get(row.id);
-      return row.id===initialInspirationId||!save||!unread?.includes(row.id)&&(!isTender(save)||sharesMoreThanWho(question,saveSourceTexts(save),{orWho:saysTender(question)}));});
+      return row.id===initialInspirationId||!save||!isTender(save)||sharesMoreThanWho(question,saveSourceTexts(save),{orWho:saysTender(question)});});
   }
   /* THE PIN, APPLIED LAST so it survives both retrieval paths above — lexical
    * on its own (`GET /:id/context`, and a reply with no embedding yet) and the

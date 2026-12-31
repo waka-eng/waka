@@ -179,7 +179,10 @@ async function inputFor(db:Reader,profileId:string,id:string,userMessageId:strin
     ()=>useSavedSources?readPerspectiveContext(db,memory,searchQuery,conversation.initialPrincipleId,conversation.initialInspirationId,queryVector,trace=>{retrievalTrace=trace;},echoCutoff(anchor.createdAt),held,unread):{close:false,principles:[],reading:[],inspirations:[]},
     ()=>memory.perspective==='mine'&&(useSavedSources||conversation.opening?.kind==='prompt')?once(held,'opening',()=>resolveConversationOpening(db,profileId,conversation.opening,{display:false})):null,
     ()=>owner.profileType==='agent'?null:once(held,'behind',()=>wearyBehind(db,profileId,{opening:conversation.opening,principleId:conversation.initialPrincipleId,inspirationId:conversation.initialInspirationId})));
-  const openingSources=opening?.available?opening.context:[];
+  /* What they opened the chat on is their choice. What stands UNDER a line, or a guess, is not: one a reader has again,
+     after an answer or an edit, is not in this reply. */
+  const chosen=opening?.available&&opening.binding.kind==='source'&&!opening.binding.hunch?opening.binding.source.id:null;
+  const openingSources=opening?.available?opening.context.filter(row=>!unread.includes(row.id)||row.id===chosen||row.id===conversation.initialInspirationId):[];
   /* WHAT HAS ALREADY BEEN SAID, AND WHAT HAS NOT (goal item 4, 2026-12-28).
      A source an earlier reply stood on is marked `used`. A nod, a no or words
      that find nothing leave the writer empty-handed, and empty-handed it
@@ -194,7 +197,7 @@ async function inputFor(db:Reader,profileId:string,id:string,userMessageId:strin
     let places=Math.min(UNSAID_SAVES-[...here].filter(id=>!used.has('inspiration:'+id)).length,6-here.size),characters=4000-context.inspirations.reduce((sum,row)=>sum+row.text.length,0);
     const add=(rows:ConversationSource[])=>{for(const row of rows){if(places<=0||characters<=0||known(row.id))continue;const text=row.text.slice(0,Math.min(600,characters));
       context.inspirations=[...context.inspirations,{...row,text,truncated:row.truncated||text.length<row.text.length}];here.add(row.id);places--;characters-=text.length;}};
-    if(places>0&&alone)add(await lineWitnesses(db,profileId,alone));
+    if(places>0&&alone)add(await lineWitnesses(db,profileId,alone,unread));
     if(places>0)add(await readUnsaidInspirations(db,profileId,{before:anchor.createdAt,not:[...new Set([...unread,...here,...projected.flatMap(row=>row.citations.map(citation=>citation.id))])],limit:places}));
   }
   /* A BARE NO CHANGES THE DIRECTION: the saves the refused turn stood on step
@@ -604,16 +607,17 @@ export function openerWork(pinned:ConversationSource,found:ConversationSource[],
  * them; otherwise the save itself and the saves nearest its words. A word
  * search, so asking costs one call and no lookup. */
 export async function openerSavesFor(db:Reader,profileId:string,pinned:ConversationSource,bound:ConversationSource[],unreadThen?:readonly string[]){
-  const supports=bound.slice(1).filter(row=>row.kind==='inspiration');
+  /* None a reader still has (`tender.ts`), which takes no place from another either. */
+  const unread=unreadThen??await readNow(db,[profileId]),supports=bound.slice(1).filter(row=>row.kind==='inspiration'&&!unread.includes(row.id));
   /* A line home shows alone (fewer than two saves stand under it there, so
      the chat shows none either, 2026-12-27) is still asked about from the
      saves its signals were seen in, before any word search. A principle is
      asked about from the saves it rests on, and even one of those is enough. */
-  const witnessed=supports.length<2&&pinned.kind==='top_of_mind_entry'?await lineWitnesses(db,profileId,pinned.id):pinned.kind==='principle'?await principleWitnesses(db,profileId,pinned.id):[];
-  const near=supports.length+witnessed.length>=(pinned.kind==='principle'?1:2)?[]:(await readConversationContext(db,profileId,pinned.text)).inspirations;
-  /* None WAKA leaves alone, and none a reader still has (`tender.ts`): it is not what a question is asked from. */
-  const found=[...supports,...witnessed,...near],lifted=await loadLiftable(db,profileId,found.map(row=>row.id)),unread=unreadThen??await readNow(db,[profileId]);
-  return [...(pinned.kind==='inspiration'?[pinned]:[]),...found.filter(row=>lifted.has(row.id)&&!unread.includes(row.id))];
+  const witnessed=supports.length<2&&pinned.kind==='top_of_mind_entry'?await lineWitnesses(db,profileId,pinned.id,unread):pinned.kind==='principle'?await principleWitnesses(db,profileId,pinned.id,unread):[];
+  const near=supports.length+witnessed.length>=(pinned.kind==='principle'?1:2)?[]:(await readConversationContext(db,profileId,pinned.text,undefined,null,null,undefined,undefined,undefined,undefined,undefined,unread)).inspirations;
+  /* None WAKA leaves alone: it is not what a question is asked from. */
+  const found=[...supports,...witnessed,...near],lifted=await loadLiftable(db,profileId,found.map(row=>row.id));
+  return [...(pinned.kind==='inspiration'?[pinned]:[]),...found.filter(row=>lifted.has(row.id))];
 }
 async function openerInputFor(db:Reader,profileId:string,conversation:typeof conversations.$inferSelect,unreadThen?:readonly string[]){
   if(conversation.perspective!=='mine')return null;

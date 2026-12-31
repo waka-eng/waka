@@ -2446,8 +2446,11 @@ after a `derive_signals` that failed. The daily sweep has that one read again wh
 when its tries were spent, once; one whose words may have been refused stays out until they are edited. That is the guess, the line of another save,
 the related ones beside an extraction, a reading and its far pairs, a principle, the week, the evening, a pod's step,
 an old question's answer (which waits), a follow-up question, what a chat opens with, a reply, and what comes back at home.
-`writers-of-saves.test.ts` names every file that looks saves up, and a new one fails it. **Their choice is another
-matter:** a chat begun on it has it, by the lists. Found by shared words it stays out, and the writer is told only that
+With all of a day still being read at nine, the evening looks again 20 and 45 minutes later, then lets it go: no try is
+spent and nobody is told. `writers-of-saves.test.ts` names every file that looks saves up and counts the looks of those
+that write: a new one fails it (what it cannot see is at its top). **Their choice is another
+matter:** a chat begun on it has it, by the lists. A save under the LINE a chat was begun on is not: given an answer since, it waits like any other. The chat's search, by
+words or by meaning, leaves out what is unread before it picks its few, so that it takes no place, and the writer is told only that
 something is still being read (`stillReading`), so it never says that they saved no such thing. A reading that ended with an
 answer that did not say, and what was saved before anybody was asked (`JUDGED_SINCE`), go by the lists as before. A reply
 keeps what was unread at the press (`payload.unread`), so a reading that ends meanwhile does not end the reply.

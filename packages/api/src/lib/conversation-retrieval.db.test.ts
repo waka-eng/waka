@@ -62,3 +62,11 @@ it('fails closed on oversized canonical material without removing lexical access
   expect((await readSemanticConversationCandidates(t.db as never,profileId,vector(),undefined,[],fixtureEmbedding2Policy(profileId))).candidates).toHaveLength(0);
   expect((await readConversationContext(t.db as never,profileId,'woodland')).inspirations[0]?.id).toBe(id);
 });
+it('gives no place to what a reader still has, however close it is',async()=>{
+  const profileId=await person(),near=await indexed(profileId,'A bench by the river, nobody about.'),unread:string[]=[];
+  await t.sql`UPDATE inspiration_embeddings SET embedding=${JSON.stringify(Array.from({length:768},(_,i)=>i===0?.96:i===1?.28:0))}::text::jsonb WHERE inspiration_id=${near}`;
+  for(let at=0;at<8;at++)unread.push(await indexed(profileId,`Being read, ${at}.`));
+  const read=(not?:string[])=>readConversationContext(t.db as never,profileId,'unstructured rest',undefined,undefined,undefined,vector(),undefined,fixtureEmbedding2Policy(profileId),undefined,undefined,not);
+  expect((await read()).inspirations.map(row=>row.id)).not.toContain(near);
+  expect((await read(unread)).inspirations.map(row=>row.id)).toEqual([near]);
+});
