@@ -6374,8 +6374,8 @@ No founder words; found by walking it with a slow and a failing server.
   that fails too it comes off, and the bar says so wherever they are; a press there sends it.
 - **A correction that did not go** no longer pulls them back from what they went on to. The bar brings the words back.
 
-**Held by** `reading-not-quite`, `hunch-bubble`, `line-reactions`, `line-reactions-home`. **Look next** at a face pressed
-just before the app is closed: what had not gone by then is not kept on the device.
+**Held by** `reading-not-quite`, `hunch-bubble`, `line-reactions`, `line-reactions-home`. A face pressed just before the app is
+closed is kept on the device and goes on the next opening (2026-12-31, `felt-unsent`).
 
 ### Law 6, again: a full house said to be a dead line (2026-12-30)
 
@@ -6401,6 +6401,28 @@ of its page. A sentence over the bar moves nothing of theirs: what it would lie 
 long as it is said, and then back (`lib/gives-place`); a sentence with an act of its own stays pressable. A light has no
 words, so it stands clear and hides nothing. With larger text on a short window the sentence lay on the dots, and nobody
 could turn the thought. **Held by** `gives-place`. **Look next** at anything new said over the bar on a page that is not home.
+
+### A mark without its word, everywhere (2026-12-31)
+
+Founder, before: "이모콘만 있으니깐 뭐가 뭔지 모르겠음". Mended then on a line's page only. It was true of the notepad, notes,
+chats, people and pictures: one "→" sent a message, let somebody in on a friend's link, and put a question.
+
+**The class: a shape we chose is a word only we know.** Asked of each: does something else already do it, does everybody
+read it, and if neither, what is its word? **Gone:** "open as a page" (the page opens as it is written on) and Link in the
+bar (an address typed or pasted is a card already). **Its word:** More, Paste, File, Send, Next, Come in, Stop, Done, Copy
+link, Download original, Export. **A mark still:** ×, "<", play, a photo, a camera, a microphone, search, ＋, the gear.
+
+The notepad's row was drawn five ways at 390x664, 320x568 and 1728x993, Korean and English. *A small word under every
+mark*: 10px type, and a photo does not need one. *Every mark with its word beside it*: Save fell off a phone. *One "Add"
+for the rest*: Paste was two presses again. *Paste and More in one place by turns*: on empty paper a file could not be
+reached. **Kept: a word alone beside what everybody reads.** The camera gave its place on phones under 440 wide and is
+the first thing behind More; Photos opens the phone's own chooser, which has it too.
+**One way everywhere: the word alone.** Share and More on a line's page, an opened inspiration, home's picture and the
+film wore the mark and the word both, so one press had two looks. New chat's words filled their circle edge to edge; it is
+a pill with 10px beside them.
+
+**Held by** `marks-say-their-word`, which reads every press in the source. **Look next** at the two arrows in a picture's
+corner: the whole picture is the press, so they are decoration, but they are a mark of ours.
 
 ## How to use this
 

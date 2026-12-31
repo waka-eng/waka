@@ -51,7 +51,7 @@ it("keeps Stop in the bar while another note is still loading", async () => {
   await bar({ reading: "Loading…", recording: { ...idle, phase: "recording", seconds: 12 } as never, stopLabel: "Done" });
   /* Since the merge with claude/fix-usability, Stop keeps the microphone's 44px seat and the
      clock rides in the state line beside it (audit f2afcbe2: the wide clock-button re-laid the bar). */
-  const stop = slot.querySelector('[aria-label="Done"]');
+  const stop = slot.querySelector('.waka-dock-tool--live');
   expect(stop, "a recording running into the next note's loading can still be stopped").not.toBeNull();
   expect(stop!.nextElementSibling?.textContent).toContain("0:12");
 });
@@ -62,10 +62,10 @@ it("keeps Stop in the bar while a delete is armed during a recording", async () 
     erasePending: true, eraseQuestion: "Delete this for good?", eraseConfirmLabel: "Delete",
     cancelEraseLabel: "Not now", onCancelErase: vi.fn(), stopLabel: "Done",
   });
-  const stop = slot.querySelector('[aria-label="Done"]');
+  const stop = slot.querySelector('.waka-dock-tool--live');
   expect(stop, "the way to stop the microphone stayed").not.toBeNull();
   expect(stop!.nextElementSibling?.textContent).toContain("0:07");
-  expect(slot.querySelector('[aria-label="Delete"]')).not.toBeNull();
+  expect(slot.querySelector('.waka-dock-tool--erase')?.textContent).toBe('Delete');
 });
 
 it("keeps a recorder failure beside a failed read, and Try again and Delete stay", async () => {

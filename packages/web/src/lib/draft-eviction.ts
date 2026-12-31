@@ -72,6 +72,7 @@
  * A failure is swallowed rather than surfaced, which is the same rule the
  * localStorage sweeps follow: logout itself can never fail for this.
  */
+import { forgetUnkept } from './typed-answers';
 import { clearAllConversationDrafts } from './conversation-drafts';
 import { clearDraftLineageRecords } from './draft-lineage';
 import { discardHeldAnswers } from './onboarding-answers';
@@ -111,6 +112,8 @@ const INDEXED_DB_EVICTION_DEADLINE_MS = 2_000;
 export const ON_THIS_DEVICE: Readonly<Record<string, 'goes' | 'unsent stays' | 'stays'>> = {
   draft: 'goes', activeInspirationDraft: 'goes', inspirationDraft: 'goes', draftPageSettled: 'stays',
   'conversation:': 'unsent stays', 'draftLineage:': 'goes', 'listSearch:': 'goes', 'conversationScroll:': 'stays', chatOpener: 'goes',
+  /* A face not arrived yet, with the line it was given to (`felt-unsent`). */
+  feltUnsent: 'goes',
   'typedAnswer:': 'goes', 'principleArtifact:': 'goes', 'principleArtifactRecovery:': 'stays',
   'noteEdit:': 'unsent stays', 'weekNote:': 'unsent stays', 'weekNoteMarks:': 'unsent stays',
   /* Broadcast composer & multi-program send drafts: scoped per account, cleared on sign-out. */
@@ -163,6 +166,7 @@ export function clearUnsentDrafts(scope: ProfileStorageScope | null): Promise<vo
      fingerprints only, but this account's all the same. */
   clearDraftLineageRecords(scope);
   forgetSearches(scope);
+  forgetUnkept();
   forgetAllBytes();
   for (const [kind, does] of Object.entries(ON_THIS_DEVICE)) if (does === 'goes') {
     try { clearKind(scope, kind); } catch { /* best effort */ }

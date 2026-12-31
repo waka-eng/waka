@@ -1463,10 +1463,10 @@ it('gives a new note a labeled Save and separate Close, without archive navigati
     expect(world.container.querySelector('.jar-composer-body .waka-compose-page textarea.jar-composer-text'), 'the words are not on the page').toBeTruthy();
     const presses = [...bar.querySelectorAll<HTMLButtonElement>('.waka-note-bar-row button')].map(node => node.getAttribute('aria-label') ?? node.textContent?.trim());
     /* Both widths' presses are in the row; the stylesheet shows a desk's
-       (Photos, Voice, Link, File, Later, Save) or a phone's (Photos,
-       Camera, Voice, More with Paste, Link, File and Quote, Paste while the paper is empty (2026-12-30), Later, Save). */
+       (Photos, Voice, File, Save) or a phone's (Photos,
+       Camera, Voice, More with Paste, Link, File and Quote, Paste while the paper is empty (2026-12-30), Save). */
     /* Back is on the bar's row, left of the pill (2026-12-06), not in it. */
-    expect(presses).toEqual(['Add photo', 'Take a picture', 'Your voice', 'Add a link', 'More', 'Paste', 'Add file', 'Open as a page', 'Save']);
+    expect(presses).toEqual(['Add photo', 'Take a picture', 'Your voice', 'More', 'Paste', 'Add file', 'Save']);
     expect(row('Back')).toBeUndefined();
     expect(close()?.textContent, 'the notepad has no Back apart from Save').toBe('Back');
     expect(world.container.querySelector('nav.waka-dock'), 'a dock stands under the note bar').toBeNull();
@@ -1485,7 +1485,7 @@ it('gives a new note a labeled Save and separate Close, without archive navigati
     expect(save.disabled).toBe(false);
     expect(bar.querySelector('button.waka-dock-tool [data-home-action-icon="record"]'), 'the mic is not drawn as one').toBeTruthy();
     /* A phone's More is the one menu (Link, File, Quote); no ＋ came back. */
-    expect([...bar.querySelectorAll('button[aria-haspopup="menu"]')].map(node => node.getAttribute('aria-label')), 'a ＋ menu is back on the note bar').toEqual(['More']);
+    expect([...bar.querySelectorAll('button[aria-haspopup="menu"]')].map(node => node.textContent), 'a ＋ menu is back on the note bar').toEqual(['More']);
   } finally {
     delete (window as unknown as { SpeechRecognition?: unknown }).SpeechRecognition;
   }
