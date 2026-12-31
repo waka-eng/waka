@@ -9594,6 +9594,8 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   .waka-line-page:not([data-alone]) .waka-line-asked { justify-items: start; padding-inline: var(--save-card-pad-x); text-align: start; }
   .waka-line-says > .waka-line-asks { margin-top: var(--sp-16); }
 }
+/* MEASURED at 1440x800 and 1200x620: home's bubble is 440px wide there, and is as wide here. */
+@media (min-width: 1200px) and (min-height: 600px) { .waka-line-page:not([data-alone]):has(> .waka-line-says) { grid-template-columns: minmax(0, 440px) minmax(0, 480px); } }
 /* MEASURED at 1728x993, 1440x800 and 1000x575: at a phone's measure theirs were small in the night. The words are the same size. */
 @media (min-width: 900px) and (min-height: 501px) {
   .waka-line-page:not([data-alone]) .waka-line-froms { gap: var(--sp-12); }

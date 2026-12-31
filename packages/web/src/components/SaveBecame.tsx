@@ -13,6 +13,7 @@ import { prefersStillness } from '../lib/motion';
 import { askBeyond } from '../lib/same-thought';
 import { eachOnce } from '../lib/same-words';
 import { textLang } from '../lib/text-lang';
+import { useMediaQuery } from '../lib/use-media-query';
 import { BreathWords } from './BreathWords';
 import { Companion } from './Companion';
 import { LinkedSave } from './LinkedSave';
@@ -88,6 +89,8 @@ function useBecame(id: string, profileId: string | null, saved: boolean, onRead?
 
 /** A page their eyes have been on for this long is a page something arrives on; before that it opens whole. */
 const STOOD_MS = 300;
+/** Room for theirs on the left and WAKA on the right (`styles/opened.css` lays them out at the same size). */
+const BESIDE = '(min-width: 900px) and (min-height: 560px)';
 /** Said aloud, the words for the ear go: they are on the page. */
 const SAID_MS = 8_000;
 
@@ -137,11 +140,16 @@ const stoodOpen = new Map<string, number>();
  * (`lib/answer-comes`), then the talk under it, each in the place it keeps. A read as quick as the page, a line
  * heard before, one about something painful, their own words put right and help stand whole at once.
  *
+ * WHERE THERE IS ROOM, THEIRS ON THE LEFT AND WAKA ON THE RIGHT (founder, 2026-12-30, of a wide window), as the page of
+ * two of theirs stands. WAKA is there from the first and stays when it has nothing to say, so its bubble opens over it
+ * and nothing of theirs moves.
+ *
  * What a save says the moment it is made is home's bubble (`lib/kept-bubble`). One thing of it is said here too:
  * HELP NEVER WAITS. New words saved on this page that say plainly they may not want to live, or that somebody is
  * hurting them, get what home gives them, "Saved" and one row to somebody who answers (`onSomebody`).
  */
-export function SaveBecame({ id, profileId, locale, onOpen, stands = true, theirs = '', onAsk, onSaid, onRead, saved = false, onSomebody }: { /** Their words on this page. */ theirs?: string; /** Its words were changed and saved here, on this visit. */ saved?: boolean; /** To the page of who answers (`SomebodyThere`). */ onSomebody?: (now: boolean) => void; /** What this page has to say, once it is known: a picture over it takes the room that is left. */ onRead?: (has: Has) => void; /** The sentence of WAKA's on the page now, which "Not quite" answers; null with none, or once they have. */ onSaid?: (line: string | null) => void; id: string; profileId: string | null; locale: SupportedLocale; onOpen?: (id: string) => void; /** False while the page's own words are not there yet. */ stands?: boolean;
+export function SaveBecame({ id, profileId, locale, onOpen, stands = true, theirs = '', onAsk, onSaid, onRead, saved = false, onSomebody, onWord }: { /** A picture with no words is whole. Beside it, where there is room, stands the way to
+      some, and it says that nobody has to; on a phone it is the ⋯'s. */ onWord?: () => void; /** Their words on this page. */ theirs?: string; /** Its words were changed and saved here, on this visit. */ saved?: boolean; /** To the page of who answers (`SomebodyThere`). */ onSomebody?: (now: boolean) => void; /** What this page has to say, once it is known: a picture over it takes the room that is left. */ onRead?: (has: Has) => void; /** The sentence of WAKA's on the page now, which "Not quite" answers; null with none, or once they have. */ onSaid?: (line: string | null) => void; id: string; profileId: string | null; locale: SupportedLocale; onOpen?: (id: string) => void; /** False while the page's own words are not there yet. */ stands?: boolean;
   /** The talk WAKA's sentence begins. */ onAsk?: (sentence: string, /** What they might ask next, kept for the talk. */ asks: readonly string[]) => void }) {
   const read = useBecame(id, profileId, saved, onRead);
   /* Who else is read on its own, so the line and the readings never wait on it. */
@@ -181,6 +189,8 @@ export function SaveBecame({ id, profileId, locale, onOpen, stands = true, their
     const timer = window.setTimeout(() => setAloud(false), SAID_MS);
     return () => window.clearTimeout(timer);
   }, [says]);
+  const beside = useMediaQuery(BESIDE);
+  const word = beside && onWord ? <button key="word" type="button" className="waka-line-ask waka-became-word" onClick={onWord}>{t(locale, 'worldComposeLeadPlaceholder')}</button> : null;
   const near = useRef<HTMLDivElement>(null), [open, setOpen] = useState(() => stoodOpen.has(id));
   const listed = Boolean(stands && read && open);
   useLayoutEffect(() => {
@@ -203,7 +213,9 @@ export function SaveBecame({ id, profileId, locale, onOpen, stands = true, their
       </div>
     </section>
   );
-  if (!stands || !read || read.help || (!read.link && !read.thought && !read.close.length && !who.length)) return null;
+  if (!stands || !read || read.help || (!read.link && !read.thought && !read.close.length && !who.length)) return !beside ? null : (
+    <section className="waka-became"><div key="says" className="waka-became-says" data-quiet><div key="waka" className="waka-became-waka"><Companion size={CREATURE_MARK} /></div>{read && word}</div></section>
+  );
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const { link } = read;
   /* On an opened save an earlier one with nothing said about it is one of the close ones. */
@@ -220,6 +232,7 @@ export function SaveBecame({ id, profileId, locale, onOpen, stands = true, their
   const talk = said && !read.old && onOpen && onAsk ? { at: 'talk' as const, label: say(asksOrOffers(said) ? 'worldLineAnswer' : 'worldLineMore'),
     run: () => onAsk(said, read.asks.filter(ask => askBeyond(said, [ask]) !== null)) } : null;
   const behind = close.length > 0;
+  const similarOnes = !said && close.length ? <button type="button" className="waka-line-ask waka-became-near" aria-expanded={open} onClick={turn}>{similar}</button> : null;
   return (
     <section className="waka-became" aria-label={say('worldNoteBecame')} data-comes={comes.current === 'said' ? '' : undefined} data-late={arrived && comes.current === 'whole' ? '' : undefined}
       style={comes.current === 'said' ? { ['--ends' as string]: `${comesFor(said!)}ms` } : undefined}>
@@ -229,15 +242,18 @@ export function SaveBecame({ id, profileId, locale, onOpen, stands = true, their
         <span className="waka-line-light" aria-hidden="true" />
         <LinkedSave older save={link.save} locale={locale} onOpen={onOpen} still={!onOpen} onOpened={counted} />
       </div> : null}
-      {said ? <div className="waka-became-says">
-        <div ref={waka} className="jar-char-bubble-body waka-ground-bubble">
+      {said || beside ? <div key="says" className="waka-became-says" data-quiet={said ? undefined : ''}>
+        {said ? <div ref={waka} className="jar-char-bubble-body waka-ground-bubble">
           <BubbleOf open={behind ? { label: similar, run: turn, open } : undefined}>{say(read.thought ? 'kindFromSave' : 'kindTwo')}</BubbleOf>
           {read.old ? <del className="waka-reading-old" lang={textLang(read.old)}>{read.old}</del> : null}
           <span className="jar-char-bubble-reading" data-line lang={textLang(said)} {...wordsOpen(behind ? turn : undefined)}><BreathWords text={said} comes={comes.current === 'said'} /></span>
-        </div>
-        <div className="waka-became-waka"><Companion size={CREATURE_MARK} /></div>
+        </div> : null}
+        <div key="waka" className="waka-became-waka"><Companion size={CREATURE_MARK} /></div>
         {talk ? <BubbleFoot row={talk} /> : null}
-      </div> : close.length ? <button type="button" className="waka-line-ask waka-became-near" aria-expanded={open} onClick={turn}>{similar}</button> : null}
+        {beside ? similarOnes : null}
+        {word}
+      </div> : null}
+      {beside ? null : similarOnes}
       {open && close.length ? (
         <div ref={near} className="waka-became-part" role="group" aria-label={similar}>
           {said ? <h2 className="waka-became-what">{similar}</h2> : null}

@@ -1899,7 +1899,7 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
                     only while no unsaved word could be left behind. Its reads
                     begin with the press; it stands once the words do. What it said of
                     the old words goes when the new ones are saved, and is asked again. */}
-                {!stored?.failed ? <SaveBecame key={`became-${open.id}-${rewritten.times}`} saved={rewritten.visit === opened.current} onSomebody={onWaka?.somebody} onSaid={setWakaSays} onRead={spaceRead} stands={loaded} theirs={stored?.text ?? open.preview} id={open.id} profileId={profileId ?? null} locale={locale}
+                {!stored?.failed ? <SaveBecame key={`became-${open.id}-${rewritten.times}`} saved={rewritten.visit === opened.current} onWord={wordless && looking && openPictures.length ? write : undefined} onSomebody={onWaka?.somebody} onSaid={setWakaSays} onRead={spaceRead} stands={loaded} theirs={stored?.text ?? open.preview} id={open.id} profileId={profileId ?? null} locale={locale}
                   onAsk={onWaka?.ask ? (sentence, asks) => onWaka.ask?.({ id: open.id, text: (stored?.text ?? "").trim(), sentence, asks }) : undefined}
                   onOpen={saving || draft.trim() !== (stored?.text ?? "").trim() ? undefined : toConnected} /> : null}
                 </div>

@@ -153,6 +153,51 @@
   .waka-over-one[data-beside][data-has="late"] > .waka-note-two { align-items: start; }
   .waka-over-one[data-beside] .waka-became-says { margin-top: var(--sp-32); }
 }
+/* ═══ THEIRS ON THE LEFT, WAKA ON THE RIGHT (founder, 2026-12-30), as the page of two stands ═══
+   MEASURED at 1728x993: one column of 324 stood in 1,400 of night. WAKA has its own place, level with the middle of the
+   window, and its bubble opens over it: whenever it comes, nothing moves. Theirs begins level with it and goes on from
+   there; a long text begins at the top. */
+@media (min-width: 900px) and (min-height: 560px) {
+  .waka-over-one[data-note] { --room: calc(100vw - 2 * (var(--sp-44) + var(--sp-56)) - var(--apart)); --theirs: min(480px, var(--room) * 0.53); --wakas: min(440px, var(--room) * 0.47); --apart: clamp(var(--sp-24), 6vw, 96px); }
+  .waka-over-one[data-note]:not([data-beside]) { --left: calc((100% - var(--theirs) - var(--apart) - var(--wakas)) / 2); }
+  .waka-over--note .waka-over-one[data-note]:not([data-beside]) > .waka-note-day { width: var(--theirs); margin-inline: var(--left) auto; text-align: start; }
+  .waka-over--note .waka-over-one[data-note][data-brief]:not([data-beside]) > .waka-note-day { margin-top: 38dvh; }
+  .waka-over-one[data-note]:not([data-beside]) > .waka-note-two { display: flex; flex-direction: column; flex: none; width: var(--theirs); margin-inline: var(--left) auto; }
+  .waka-over--note .waka-over-one[data-note]:not([data-beside]) .waka-note-said > *, .waka-over--note .waka-over-one[data-note]:not([data-beside]) .waka-became > :not(.waka-became-says) { width: 100%; max-width: none; margin-inline: 0; }
+  .waka-over--note .waka-over-one[data-note]:not([data-beside]) .waka-note-page.waka-note-page { margin-top: 0; text-align: start; }
+  .waka-over-one[data-note] .waka-became-two { justify-items: start; }
+  .waka-over--note .waka-over-one[data-note] .waka-became-two > .waka-linked-save { justify-items: start; max-width: none; padding-inline: 0; text-align: start; }
+  .waka-over-one[data-note] .waka-became-two .waka-list-words { justify-items: start; }
+  .waka-became-says > .waka-became-near { margin: var(--sp-16) auto 0; }
+  /* What goes under the foot goes out across the page: across the bar's own width it cut a long text down its middle. */
+  .waka-over--note .waka-over-one[data-note] > .waka-note-row::before { inset-inline: auto; left: 50%; width: 100vw; translate: -50% 0; }
+  .waka-over-one[data-note] .waka-became-part > .waka-became-what { text-align: start; }
+  .waka-over-one[data-note]:not([data-beside]) .waka-became-says { position: fixed; z-index: 1; top: 0; bottom: 0; right: calc((100vw - var(--theirs) - var(--apart) - var(--wakas)) / 2); width: var(--wakas); margin: 0; padding: 0; pointer-events: none; grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr); }
+  .waka-over-one[data-note]:not([data-beside]) .waka-became-says > * { pointer-events: auto; }
+  .waka-became-says > .jar-char-bubble-body { max-width: min(var(--wakas), 100%); }
+  .waka-over-one[data-note]:not([data-beside]) .waka-became-says > .jar-char-bubble-body { grid-row: 1; align-self: end; }
+  .waka-over-one[data-note]:not([data-beside]) .waka-became-says > .waka-became-waka { grid-row: 2; }
+  .waka-over-one[data-note]:not([data-beside]) .waka-became-says > :not(.jar-char-bubble-body, .waka-became-waka) { grid-row: 3; align-self: start; }
+  .waka-over-one[data-note] .waka-became-says.waka-became-says > .jar-char-bubble-acts { position: static; margin-top: var(--sp-16); }
+  /* Beside a picture: its day at its own edge, their words from the top, and WAKA under them from the first, with the
+     talk's place kept under it. With no words WAKA is level with the middle, and the way to some is under it. */
+  .waka-over--note .waka-over-one[data-note][data-beside] > .waka-note-day { text-align: start; }
+  .waka-over-one[data-note][data-beside] > .waka-note-two, .waka-over-one[data-note][data-beside][data-has="late"] > .waka-note-two { grid-template-columns: fit-content(56%) var(--wakas); justify-content: space-between; column-gap: var(--sp-40); align-items: stretch; }
+  .waka-over-one[data-note][data-beside] .waka-note-seen { align-self: center; }
+  .waka-over-one[data-note][data-beside] .waka-note-said { min-height: 420px; padding-block: clamp(0px, 7dvh, 88px); }
+  .waka-over--note .waka-over-one[data-note][data-beside] .waka-note-page.waka-note-page { text-align: start; }
+  .waka-over-one[data-note][data-beside] .waka-became-says { flex: 1 0 auto; align-content: stretch; margin-top: var(--sp-32); padding: 0; grid-template-rows: 1fr auto minmax(calc(var(--bubble-act-h) + var(--sp-16)), auto); }
+  .waka-over-one[data-note][data-beside] .waka-became-says:has(> .waka-became-word) { margin-top: 0; grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr); }
+  .waka-over-one[data-note][data-beside] .waka-became-says > .jar-char-bubble-body { grid-row: 1; align-self: end; }
+  .waka-over-one[data-note][data-beside] .waka-became-says > .waka-became-waka { grid-row: 2; }
+  .waka-over-one[data-note][data-beside] .waka-became-says > :not(.jar-char-bubble-body, .waka-became-waka) { grid-row: 3; align-self: start; }
+  .waka-became-word { margin-top: var(--sp-16); }
+  /* What is still to be said has its place over it. */
+  .waka-became-says > :is(.jar-char-bubble-acts, .waka-became-near) ~ .waka-became-word, .waka-over-one[data-has="late"] .waka-became-word { margin-top: calc(var(--bubble-act-h) + var(--sp-24)); }
+  /* It was there before it had anything to say. */
+  .waka-over-one[data-note] .waka-became:is([data-comes], [data-late]) .waka-became-waka { animation: none; }
+  .waka-over-one[data-note] .waka-became-says > .waka-became-waka { height: 88px; }
+}
 /* A phone on its side. MEASURED at 844x390: under each other, WAKA was below the bar; beside each other, its bubble is
    over it. What goes under the bar goes out across the whole window, not the bar's own width. */
 @media (min-width: 640px) and (max-height: 559px) {

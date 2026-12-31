@@ -466,6 +466,16 @@
    tablet keep 17, and no field under a finger goes under 16.
    MEASURED at 1728x993, 1440x800 and 1000x575, Korean and English. */
 @media (pointer: fine) and (min-width: 740px) { :root { --t-chat: var(--t-body); } }
+/* A LARGE WINDOW, AND EVERY BUBBLE IS ONE STEP LARGER (founder, 2026-12-30; MEASURED at 1728x993 and 1440x800: 320px of
+   17px words was a small thing in the middle of the night). All of them, because one voice is one size; WAKA is the
+   size it always is. At 1000 and on a phone nothing is changed, and a chat keeps its own words (15). */
+@media (min-width: 1200px) and (min-height: 600px) {
+  :root {
+    --bubble-text: 1.375rem; --bubble-label: var(--t-body);
+    --bubble-max: min(440px, 100% - var(--sp-32));
+    --bubble-pad-y: var(--sp-18); --bubble-pad-x: var(--sp-28);
+  }
+}
 
 /* ==========================================================================
    1. VOICE, APPLIED BY ROLE
