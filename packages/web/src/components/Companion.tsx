@@ -38,11 +38,11 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useId, useRef, useState, type MutableRefObject } from "react";
 
-import { OWNER_BEING, type Being } from "../character/body";
-import { FLARE_REACH, FLARE_SECONDS, FLARE_SPREAD, GLASS_EASE_MS, REST_BLEED, coolRamp, lavenderRamp, restPose } from "../character/raster";
+import { OWNER_BEING } from "../character/body";
+import { FLARE_REACH, FLARE_SECONDS, FLARE_SPREAD, GLASS_EASE_MS, REST_BLEED, lavenderRamp, restPose } from "../character/raster";
 import { formatMessage, normalizeSupportedLocale, readStoredLocale } from "../lib/i18n";
 import { onViewportSettle, renderScale } from "../canvas/scale";
-import { MACHINE_CELLS, pixelate, rampFromCss, rasterGrain } from "../canvas/palette";
+import { rampFromCss, rasterGrain } from "../canvas/palette";
 import { onStillnessChange, prefersStillness } from "../lib/motion";
 import { BodyPlayer, GLAD, poseTransform, redraws, type BodyPose } from "../character/gesture";
 import { onWakaFeels } from "../lib/waka-feels";
@@ -81,21 +81,10 @@ export interface CompanionHandle {
 /** How far an answer reaches past the body: a raised hand, and the light over its head. */
 const ANSWER_BLEED = 0.4;
 
-/** What it is drawn with: glasses, thinking, where it looks, what its body does. */
-interface Stance { wear: number; ponder: number; look: { x: number; y: number }; bent: BodyPose | null }
-const AT_REST: Stance = { wear: 0, ponder: 0, look: { x: 0, y: 0 }, bent: null };
-let skipped = false;
-/** A FRAME THAT CANNOT BE DRAWN IS SKIPPED, and WAKA stands as it stood: a throw in here came out of an effect and
-    took the whole page with it (2026-12-31, 3 chats of 16). Said once, so it can still be found. */
-function drawOrStay(node: HTMLCanvasElement, stood: MutableRefObject<Stance>, now: Stance, draw: (as: Stance) => void): void {
-  for (const as of [now, stood.current, AT_REST]) {
-    try { draw(as); stood.current = as; return; } catch (error) {
-      if (!skipped) { skipped = true; console.error("[waka] a frame of WAKA was skipped", error); }
-      /* half a drawing, and whatever it had clipped, go with the canvas's own reset */
-      const { width } = node; node.width = width;
-    }
-  }
-}
+/** What it is drawn with, as `restPose` takes it: glasses, thinking, where it looks, what its body does. */
+type Stance = [wear: number, ponder: number, look?: { x: number; y: number }, bent?: BodyPose | null];
+/** Whether a skipped frame has been told of: one is enough to find it by. */
+let said = false;
 
 /** A ref whose first value is made once, on the first render, not built
     again (and thrown away) on every render after. */
@@ -168,7 +157,7 @@ function useEased(goal: boolean | number): number {
  * already a press target (a switcher row, a portrait in a list), so it never
  * steals the press the row is for.
  */
-export function Companion({ size = 72, being = OWNER_BEING, cool = false, lavender = false, pixel = false, label = "WAKA", eyes = "open", pressable = true, flareKey = 0, glasses = false, thinking = false, look, handle, feels = false, hearing, fine = 1 }: {
+export function Companion({ size = 72, lavender = false, label = "WAKA", eyes = "open", pressable = true, flareKey = 0, glasses = false, thinking = false, look, handle, feels = false, hearing, fine = 1 }: {
   /** Drawn this many times finer, for a body that is going to be made that much larger. */
   fine?: number;
   /** This is the WAKA in front: it answers a yes, a no and a later (`lib/waka-feels`). */
@@ -197,16 +186,8 @@ export function Companion({ size = 72, being = OWNER_BEING, cool = false, lavend
   /** The face it wears with them at home: eyes up and to one side, a little
       narrowed. Eases with the same timing. */
   thinking?: boolean;
-  /** Whose body. Your own by default; an agent's is `agentBeing(agentId)`. */
-  being?: Being;
-  /** An agent is the same creature in colder light (`coolRamp`). */
-  cool?: boolean;
   /** Another person, visiting through an introduction: lavender light (`lavenderRamp`), or the light of their own colour (`lib/people-colour`). */
   lavender?: boolean | [number, number, number];
-  /** And at a coarser resolution: the same `MACHINE_CELLS` step the world
-      bakes an agent's body at, so the face beside a line is the face on the
-      agent's wall. Founder, 2026-10-15: "bring the pixelated agent". */
-  pixel?: boolean;
   label?: string;
 }): JSX.Element {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -368,7 +349,9 @@ export function Companion({ size = 72, being = OWNER_BEING, cool = false, lavend
   const ponder = useEased(thinking);
   const lookX = useEased(look?.x ?? 0), lookY = useEased(look?.y ?? 0);
 
-  const bent = useRef<BodyPose | null>(null), paint = useRef(() => {}), stood = useRef(AT_REST);
+  /* One that answers draws a raised hand and a small light past its box; the box, and what is pressed, stay the body's. */
+  const bleed = Math.ceil(size * (feels ? ANSWER_BLEED : REST_BLEED)), drawn = size + bleed * 2;
+  const bent = useRef<BodyPose | null>(null), paint = useRef(() => {}), stood = useRef<Stance>([0, 0]);
   /* BEFORE ITS BOX IS PAINTED, never after: one waiting screen hands over to
      the next as home comes, and a creature drawn a moment late went out and
      came back at every hand-over on a slow phone (2026-12-29). */
@@ -385,60 +368,45 @@ export function Companion({ size = 72, being = OWNER_BEING, cool = false, lavend
        the anatomy rather than restating it — so the canvas is that much
        larger on every side and the drawing is moved into the middle of it.
        Rounded up to a whole pixel so the translate never lands on a half. */
-    const pad = Math.ceil(size * (feels ? ANSWER_BLEED : REST_BLEED));
-    const box = size + pad * 2;
-    const dpr = renderScale(box, box) * fine;
-    node.width = Math.ceil(box * dpr);
-    node.height = Math.ceil(box * dpr);
+    const dpr = renderScale(drawn, drawn) * fine;
+    node.width = node.height = Math.ceil(drawn * dpr);
     const g = node.getContext("2d");
     if (!g) return;
     /* FULLY LIT, ALWAYS. The world dims the creature to report how little is
        alive in your field — a reading of your material. A page is not a
        reading of anything, so a dim companion there would be saying
        something untrue about you. */
-    const ramp = lavenderRamp(coolRamp(rampFromCss(document.documentElement), cool), lavender);
+    const ramp = lavenderRamp(rampFromCss(document.documentElement), lavender);
     /* THE WORLD'S FILM ON THE BODY. Founder, 2026-10-15, of the waiting
        page's creature beside the home screen's: "use exact same code". The
        world bakes its creature with this grain; without it a page's creature
        is the same shape in a smoother, whiter material. */
     const tile = rasterGrain(ramp.dorm);
     const grain = tile ? g.createPattern(tile, "repeat") : null;
-    const show = (draw: (as: Stance) => void) => drawOrStay(node, stood, { wear, ponder, look: { x: lookX, y: lookY }, bent: bent.current }, draw);
-    if (!pixel) {
-      paint.current = () => show((as) => {
-        g.setTransform(1, 0, 0, 1, 0, 0);
-        g.clearRect(0, 0, node.width, node.height);
-        g.scale(dpr, dpr);
-        g.translate(pad, pad);
-        restPose(g, size, ramp, being, 1, dpr, grain, eyes, as.wear, as.ponder, as.look, as.bent);
-      });
-      paint.current();
-      return;
-    }
-    /* another agent's coarser body is moved, and not bent */
-    paint.current = () => {};
-    show((as) => {
-      /* Drawn whole, then stepped: the world quantises the BODY sprite, so the
-         cells here are counted across the body, not across the padded box. */
-      const sharp = document.createElement("canvas");
-      sharp.width = node.width;
-      sharp.height = node.height;
-      const sg = sharp.getContext("2d");
-      if (!sg) return;
-      sg.scale(dpr, dpr);
-      sg.translate(pad, pad);
-      restPose(sg, size, ramp, being, 1, dpr, grain, eyes, as.wear, as.ponder, as.look);
-      g.setTransform(1, 0, 0, 1, 0, 0);
-      g.drawImage(pixelate(sharp, MACHINE_CELLS * (box / size)), 0, 0);
-    });
-  }, [size, being, cool, lavender, pixel, eyes, wear, ponder, lookX, lookY, zoomed, fine, feels]);
+    /* A FRAME THAT CANNOT BE DRAWN IS SKIPPED, said once, and WAKA stands as it stood: a throw in here came out of
+       an effect and took the whole page with it (2026-12-31, 3 chats of 16). */
+    paint.current = () => {
+      for (const as of [[wear, ponder, { x: lookX, y: lookY }, bent.current] as Stance, stood.current]) try {
+        g.setTransform(dpr, 0, 0, dpr, bleed * dpr, bleed * dpr);
+        /* one more than the box: the canvas is rounded up to a whole pixel */
+        g.clearRect(-bleed, -bleed, drawn + 1, drawn + 1);
+        restPose(g, size, ramp, OWNER_BEING, 1, dpr, grain, eyes, ...as);
+        stood.current = as;
+        return;
+      } catch (error) {
+        if (!said) console.error(error);
+        said = true;
+        /* half a drawing, and what it had clipped, go with the canvas's own reset */
+        node.width = node.height;
+      }
+    };
+    paint.current();
+  }, [size, lavender, eyes, wear, ponder, lookX, lookY, zoomed, fine, feels]);
 
   /* The element is the padded box too, so the drawing is not squashed back
      into `size` by CSS — which would reintroduce the crop as a scale. */
   const pad = Math.ceil(size * REST_BLEED);
   const box = size + pad * 2;
-  /* One that answers draws a raised hand and a small light past its box; the box, and what is pressed, stay the body's. */
-  const drawn = size + 2 * Math.ceil(size * (feels ? ANSWER_BLEED : REST_BLEED));
   const lightStyle = {
     ["--waka-companion-size" as string]: `${box}px`,
     ["--waka-companion-reach" as string]: String(1 + flare * FLARE_REACH),
