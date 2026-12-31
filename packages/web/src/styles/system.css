@@ -137,6 +137,8 @@
   /* --- the reading cluster. Everything else lives here. --- */
   --t-reading: clamp(1.3125rem, 2.2vw, 1.875rem);
   --t-bubble-reading: 1.375rem;
+  /* A few words of theirs, on their own page beside WAKA: a step over what it says, and never a title (2026-12-31). */
+  --t-theirs: clamp(1.375rem, 2.2vw, 1.75rem);
   --t-lead: clamp(1rem, 1.2vw, 1.1875rem);
   /* Home leaves more room around the statement without crowding short
      windows. Both limits come from the existing reading/lead scale. */
@@ -295,6 +297,8 @@
      principle. REPLACES the chat's 18 and the save page's "18px on a desk"
      and weight 300 (both 2026-11-30), and the Korean card's 16
      (2026-11-28). Labels, list rows and controls keep the scale below. */
+  /* The words under the faces, and under the star. */
+  --t-face: var(--t-ui);
   --t-read: var(--bubble-text);
   --w-read: 400;
   --t-chat: var(--t-read);
@@ -471,7 +475,7 @@
    size it always is. At 1000 and on a phone nothing is changed, and a chat keeps its own words (15). */
 @media (min-width: 1200px) and (min-height: 600px) {
   :root {
-    --bubble-text: 1.375rem; --bubble-label: var(--t-body);
+    --bubble-text: 1.375rem; --bubble-label: 1.0625rem; --t-face: var(--t-body);
     --bubble-max: min(440px, 100% - var(--sp-32));
     --bubble-pad-y: var(--sp-18); --bubble-pad-x: var(--sp-28);
   }

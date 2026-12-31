@@ -14,7 +14,7 @@
 .waka-under { --smile: min(54px, 16vw); --lift: 0px; position: absolute; left: 50%; top: var(--jar-char-mid, 50%); width: 0; height: 0; pointer-events: none; font-family: var(--waka-face); }
 .jar--agent-asking .waka-under { opacity: 0; visibility: hidden; }
 
-.waka-feel-one, .waka-felt { appearance: none; -webkit-appearance: none; position: absolute; box-sizing: border-box; display: grid; justify-items: center; align-content: start; gap: var(--sp-4); min-height: var(--sp-44); margin: 0; padding: var(--sp-6) 0; border: 0; border-radius: var(--save-card-r); background: none; color: color-mix(in srgb, var(--jar-live) 80%, var(--jar-deep)); font: inherit; font-size: var(--t-ui); line-height: 1.25; text-align: center; cursor: pointer; pointer-events: auto; }
+.waka-feel-one, .waka-felt { appearance: none; -webkit-appearance: none; position: absolute; box-sizing: border-box; display: grid; justify-items: center; align-content: start; gap: var(--sp-4); min-height: var(--sp-44); margin: 0; padding: var(--sp-6) 0; border: 0; border-radius: var(--save-card-r); background: none; color: color-mix(in srgb, var(--jar-live) 80%, var(--jar-deep)); font: inherit; font-size: var(--t-face); line-height: 1.25; text-align: center; cursor: pointer; pointer-events: auto; }
 .waka-feel-one > small { font-size: inherit; color: color-mix(in srgb, var(--ink) 66%, transparent); }
 :is(.waka-feel-one, .waka-felt):focus-visible { outline: 2px solid currentColor !important; outline-offset: -2px; }
 
@@ -37,7 +37,7 @@
 /* What they felt, on the corner of what is said: WAKA's face and its word on a small piece of the night, so they are
    read both on the bubble and off it. MEASURED: it ends 8px into the bubble, over the line that says its kind. */
 .waka-felt { top: -28px; inset-inline-end: -16px; z-index: 2; display: flex; align-items: center; gap: var(--sp-4); height: var(--sp-44); padding: 0 var(--sp-14) 0 var(--sp-12); color: var(--jar-live); white-space: nowrap; }
-.waka-felt > small { position: relative; font-size: var(--t-ui); }
+.waka-felt > small { position: relative; font-size: var(--t-face); }
 .waka-felt::before { content: ""; position: absolute; inset: 4px; border-radius: var(--sp-20); background: var(--jar-deep); box-shadow: 0 0 0 1px color-mix(in srgb, var(--jar-live) 22%, transparent); }
 .waka-felt > .waka-face { position: relative; width: var(--sp-24); height: var(--sp-24); filter: drop-shadow(0 0 5px color-mix(in srgb, var(--moon-warm) 55%, transparent)); }
 .waka-felt[data-flew] > small { animation: waka-feel-said 240ms var(--ease-settle) 480ms backwards; }
@@ -106,17 +106,17 @@
 @media (max-height: 500px) and (min-width: 600px) { [data-larger] .waka-feel-one[data-at] { --y: 57px; } }
 /* At 200% the bubble reaches up to the gear: the face stands inside its corner. */
 [data-larger] .waka-felt { top: -4px; inset-inline-end: -10px; }
-[data-larger] .waka-felt > small { font-size: min(var(--t-ui), 15px); }
+[data-larger] .waka-felt > small { font-size: min(var(--t-face), 15px); }
 /* MEASURED at 320x568, 390x664, 844x390 and 667x375, at 150 and 200%: the face and its word lay on up to 64px of the line
    that says its kind, and on the arrow that opens it. Beside a face that line grows no further than the face's word does, and begins at the side. */
-[data-larger] .jar-char-bubble-body:has(> .waka-felt) .jar-char-bubble-of { align-self: flex-start; font-size: min(var(--t-ui), 15px); }
+[data-larger] .jar-char-bubble-body:has(> .waka-felt) .jar-char-bubble-of { align-self: flex-start; font-size: min(var(--t-face), 15px); }
 /* So does the star's: large words fill the page up to it. */
-[data-larger] :is(.waka-feel-one, .waka-principles-spark > small) { font-size: min(var(--t-ui), 15px); }
+[data-larger] :is(.waka-feel-one, .waka-principles-spark > small) { font-size: min(var(--t-face), 15px); }
 /* MEASURED at 390x664 and 200%: under faces that are back, three rows of it reached 10px into the bar. */
 [data-larger] .waka-under:has(> .waka-feel:not([data-felt])) > .waka-feel-says:has(> span) { font-size: min(var(--t-body), 20px); }
 [data-larger] .waka-under .jar-char-bubble-act { font-size: min(var(--bubble-act), 20px); }
 /* MEASURED at 320x568 and 1000x575 with the text at 200%: what the bar says took two rows, lay on the dots, and they could not be pressed. */
-@media (max-height: 610px) { :is(.waka-home-bar-notice, .waka-home-bar-notice-open):is(.waka-home-bar-notice, .waka-home-bar *) { font-size: min(var(--t-ui), 15px); } }
+@media (max-height: 610px) { :is(.waka-home-bar-notice, .waka-home-bar-notice-open):is(.waka-home-bar-notice, .waka-home-bar *) { font-size: min(var(--t-face), 15px); } }
 @media (max-height: 610px) { [data-larger] .waka-feel-says { font-size: min(var(--t-body), 15px); } }
 
 /* MEASURED at 320x568: three answers took two rows, and the save bar was over the second, so it could not be

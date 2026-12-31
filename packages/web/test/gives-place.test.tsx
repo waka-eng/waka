@@ -55,7 +55,7 @@ it('what gives its place is neither seen nor pressed, and a light takes no press
   expect(sheet('claims.css')).toMatch(/\.waka-home-bar-notice\[data-waiting="light"\] \{ bottom: 100%;[^}]*pointer-events: none; \}/);
 });
 it('with larger text on a short window what is said stays off the dots', () => {
-  expect(sheet('under-waka.css')).toMatch(/@media \(max-height: 610px\) \{ :is\(\.waka-home-bar-notice, \.waka-home-bar-notice-open\)[^{]* \{ font-size: min\(var\(--t-ui\), 15px\); \} \}/);
+  expect(sheet('under-waka.css')).toMatch(/@media \(max-height: 610px\) \{ :is\(\.waka-home-bar-notice, \.waka-home-bar-notice-open\)[^{]* \{ font-size: min\(var\(--t-face\), 15px\); \} \}/);
 });
 it('an opened inspiration’s menu stands over the button that waits at its foot', () => {
   const opened = sheet('opened.css');
