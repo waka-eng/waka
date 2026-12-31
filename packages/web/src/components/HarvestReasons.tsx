@@ -16,12 +16,16 @@
  * which is the one kind of typing the loop allows.
  *
  * Every reason is optional. Skip is a full answer: the words go either way.
+ *
+ * Its file comes after home does (`home-pieces`).
  */
 import { useEffect, useRef, useState } from "react";
 import { takeCarriedFocus } from "./ClaimSlip";
 
 import type { HarvestReason } from "../lib/api";
 import { t, type SupportedLocale } from "../lib/locales";
+import type { ProfileStorageScope } from "../lib/profile-storage";
+import { keepTyped, readTyped, wordsDidNotGo } from "../lib/typed-answers";
 
 /* Each reason with the one line that says what it means, both from the
    Harvest design — "남이 한 말이거나, AI가 한 말을 따라 한 거예요" and the rest. */
@@ -33,27 +37,40 @@ const REASONS: Array<{ value: HarvestReason; key: Parameters<typeof t>[1]; hint:
   { value: "miscut", key: "worldHarvestMiscut", hint: "worldHarvestMiscutHint" },
 ];
 
-export function HarvestReasons({ text, fixed, locale, busy, failed, onReason, onKeepFixed }: {
-  /** The sentence being let go, so the person can see which one this is. */
+export function HarvestReasons({ id, text, scope, locale, busy, failed, onReason, onKeepFixed }: {
+  /** The candidate being answered, and its sentence, so the person can see which one this is. */
+  id: string;
   text: string;
-  /** Their corrected words that were not kept: open to fix again, though the page was closed meanwhile. */
-  fixed?: string;
+  /** Whose device this is: what is typed here is kept under them until the server has it. */
+  scope: ProfileStorageScope | null;
   locale: SupportedLocale;
   busy: boolean;
   failed: boolean;
   /** Let it go, with a reason or without one; `note` is the person's own
-      reason, with `other`. */
-  onReason: (reason?: HarvestReason, note?: string) => void;
-  /** "Cut wrong", fixed: keep these words instead. */
-  onKeepFixed: (words: string) => void;
+      reason, with `other`. Says whether the server has it. */
+  onReason: (reason?: HarvestReason, note?: string) => Promise<boolean>;
+  /** "Cut wrong", fixed: keep these words instead. Says whether the server has them. */
+  onKeepFixed: (words: string) => Promise<boolean>;
 }) {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
-  const [fixing, setFixing] = useState(fixed !== undefined);
-  const [words, setWords] = useState(fixed ?? text);
+  /* THEIR WORDS OUTLIVE THIS PAGE (2026-12-31: a reload took them, and with a failed save the sentence too, which the
+     server had let go of already). As they are typed they are on this device, with the sentence they answer, as other
+     words that did not go are (`typed-answers`): this person's, for a week, gone at sign-out. Home's bar offers them
+     (`wordsBack`). They go once the server has an answer, or on Cancel. */
+  const [left] = useState(() => ({ why: readTyped(scope, `why:${id}`)?.text, fixed: readTyped(scope, `whyFixed:${id}`)?.text }));
+  const hold = (kind: 'why' | 'whyFixed', typed: string) => {
+    const about = `${kind}:${id}`; keepTyped(scope, about, typed.trim() ? { text: typed, over: text } : null); wordsDidNotGo(scope, about, typed);
+  };
+  const landed = (has: boolean) => { if (has) for (const kind of ['why', 'whyFixed']) if (readTyped(scope, `${kind}:${id}`)) keepTyped(scope, `${kind}:${id}`, null); };
+  const answer = (reason?: HarvestReason, note?: string) => { if (note) hold('why', note); void onReason(reason, note).then(landed); };
+  /* Sent as it was, it is held too: the server has let go of the sentence. */
+  const keepFixed = () => { hold('whyFixed', words.trim()); void onKeepFixed(words.trim()).then(landed); };
+  const [fixing, setFixing] = useState(left.fixed !== undefined);
+  const [words, setWords] = useState(left.fixed ?? text);
   /* THEIR OWN ANSWER. Founder, 2026-10-15: "let user provide their own
      answers." The five reasons are guesses at the common cases; the sixth
      row opens a line to say it plainly. */
-  const [own, setOwn] = useState<string | null>(null);
+  const [own, setOwn] = useState<string | null>(left.fixed === undefined ? left.why ?? null : null);
   /* Answered from the keyboard, the list takes focus at its first reason. */
   const list = useRef<HTMLUListElement>(null);
   useEffect(() => {
@@ -77,13 +94,13 @@ export function HarvestReasons({ text, fixed, locale, busy, failed, onReason, on
             <span>{say("worldHarvestOtherLabel")}</span>
             <textarea rows={2} maxLength={280} value={own} disabled={busy} autoFocus
               placeholder={say("worldHarvestOtherPlaceholder")}
-              onChange={(event) => setOwn(event.target.value)} />
+              onChange={(event) => { setOwn(event.target.value); hold('why', event.target.value); }} />
           </label>
           <p className="jar-harvest-acts">
-            <button type="button" className="jar-harvest-act" disabled={busy} onClick={() => setOwn(null)}>
+            <button type="button" className="jar-harvest-act" disabled={busy} onClick={() => { setOwn(null); hold('why', ''); }}>
               {say("profileConnectionCancel")}
             </button>
-            <button type="button" className="jar-harvest-act jar-harvest-act--keep" disabled={busy || !own.trim()} onClick={() => onReason("other", own.trim())}>
+            <button type="button" className="jar-harvest-act jar-harvest-act--keep" disabled={busy || !own.trim()} onClick={() => answer("other", own.trim())}>
               {say("worldHarvestOtherSend")}
             </button>
           </p>
@@ -92,13 +109,13 @@ export function HarvestReasons({ text, fixed, locale, busy, failed, onReason, on
         <>
           <label className="jar-harvest-fix">
             <span>{say("worldHarvestFixLabel")}</span>
-            <textarea rows={3} maxLength={2000} value={words} disabled={busy} onChange={(event) => setWords(event.target.value)} />
+            <textarea rows={3} maxLength={2000} value={words} disabled={busy} onChange={(event) => { setWords(event.target.value); hold('whyFixed', event.target.value === text ? '' : event.target.value); }} />
           </label>
           <p className="jar-harvest-acts">
-            <button type="button" className="jar-harvest-act" disabled={busy} onClick={() => onReason("miscut")}>
+            <button type="button" className="jar-harvest-act" disabled={busy} onClick={() => answer("miscut")}>
               {say("worldHarvestLetGo")}
             </button>
-            <button type="button" className="jar-harvest-act jar-harvest-act--keep" disabled={busy || !words.trim()} onClick={() => onKeepFixed(words.trim())}>
+            <button type="button" className="jar-harvest-act jar-harvest-act--keep" disabled={busy || !words.trim()} onClick={() => keepFixed()}>
               {say("worldHarvestKeepFixed")}
             </button>
           </p>
@@ -113,7 +130,7 @@ export function HarvestReasons({ text, fixed, locale, busy, failed, onReason, on
                   className="jar-harvest-row"
                   title={say(reason.hint)}
                   disabled={busy}
-                  onClick={() => (reason.value === "miscut" ? setFixing(true) : onReason(reason.value))}
+                  onClick={() => (reason.value === "miscut" ? setFixing(true) : answer(reason.value))}
                 >
                   <span className="jar-harvest-row-text">
                     <span className="jar-harvest-row-label">{say(reason.key)}</span>
@@ -136,7 +153,7 @@ export function HarvestReasons({ text, fixed, locale, busy, failed, onReason, on
           {/* SKIP IS A CARD ACT AT THE FOOT, not a second header (nav system):
               the page's one header is the "<" above the cards. */}
           <p className="jar-harvest-acts">
-            <button type="button" className="jar-harvest-act jar-harvest-skip" disabled={busy} onClick={() => onReason()}>
+            <button type="button" className="jar-harvest-act jar-harvest-skip" disabled={busy} onClick={() => answer()}>
               {say("worldHarvestSkip")}
             </button>
           </p>

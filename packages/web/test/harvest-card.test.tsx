@@ -16,13 +16,14 @@
  * Every case presses a real control and asserts what reached the server.
  */
 import { act } from "react";
-import { afterEach, beforeAll, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { installCanvasStub, setViewport } from "./helpers/canvas-stub";
 import { apiMockFrom, dataMockFrom, diveIntoReview, mountWorld, VIEWER_ID, type MountedWorld } from "./helpers/render-home";
 import { createFeedback, createInspiration, declineHarvest, keepHarvest, listClaims, listHarvest, updateInspiration, fetchPrinciples } from "../src/lib/api";
 import { fetchSaveReaction } from "../src/lib/api";
 import { fetchStill } from "../src/lib/api/still";
 import { forgetStill, heardStill, mayBeStill } from "../src/lib/still-days";
+import en from "../src/lib/i18n/messages/en-US.json";
 import { SLIP_LEAVE_MS as LEAVE_MS } from "../src/components/ClaimSlip";
 
 const FACTS = { inspirations: [{ id: "kept-1", text: "An original capture", daysAgo: 3 }], groups: [] };
@@ -377,7 +378,7 @@ it.each([["kept", false], ["not kept", true]] as const)("a corrected one whose p
   await act(async () => { document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); }); await world.step(30);
   expect(area()).toBeNull(); expect(pattern(), "a pattern came while it was being kept").toBe(false); expect(bubble()).not.toBe("");
   await act(async () => ends()); await world.step(6);
-  if (fails) expect(area()?.value, "their corrected words are lost").toBe("Ship it ugly."); else expect(bubble()).toMatch(/^Saved/);
+  if (fails) { expect(area(), "a page they closed came back by itself").toBeNull(); await act(async () => offers("worldFixedNotSaved")!.click()); await world.step(6); expect(area()?.value, "their corrected words are lost").toBe("Ship it ugly."); } else expect(bubble()).toMatch(/^Saved/);
 }, 60_000);
 
 it("two kept, and the second is in before the first: a press brings nothing earlier until both are, and neither is said over it", async () => {
@@ -398,16 +399,19 @@ const correcting = async () => {
   await act(async () => button("Save").click()); await act(async () => { await vi.waitFor(() => expect(ends).toBeTruthy()); }); await escape(); await world.step(30);
   return { area, escape, ends: async (fails: boolean) => { await act(async () => ends(fails)); await world.step(6); } };
 };
+const offers = (said: "worldFixedNotSaved" | "worldWrittenNotSaved") => [...world.container.querySelectorAll<HTMLButtonElement>("button")].find(one => one.textContent?.includes(en[said]));
 const inBubble = () => world.container.querySelector(".jar-char-bubble")?.textContent ?? "";
 it("corrected words that were not kept: once they close that page, nothing says that they are being sent", async () => {
   await withBasket([CANDIDATE], [CLAIM]); const kept = await correcting(), sending = inBubble(); expect(sending).not.toBe("");
-  await kept.ends(true); expect(kept.area()?.value).toBe("Ship it ugly."); await kept.escape(); await world.step(6); await answered(); expect(inBubble()).not.toBe(sending);
+  await kept.ends(true); expect(kept.area(), "a page they closed came back by itself").toBeNull(); await world.step(6); await answered(); expect(inBubble()).not.toBe(sending);
+  await act(async () => offers("worldFixedNotSaved")!.click()); await world.step(6); expect(kept.area()?.value).toBe("Ship it ugly.");
 }, 60_000);
-it("corrected words that were not kept, with danger said meanwhile: their page does not come over the way to somebody", async () => {
+it("corrected words that were not kept, with danger said meanwhile: nothing of it stands over the way to somebody, and the bar offers them after", async () => {
   await withBasket([CANDIDATE], [CLAIM]); const kept = await correcting();
   await act(async () => { heardStill(VIEWER_ID, true); }); await world.step(6); const here = inBubble();
   await kept.ends(true); expect(kept.area(), "it came up by itself").toBeNull(); expect(inBubble()).toBe(here);
-  await act(async () => { heardStill(VIEWER_ID, false); }); await world.step(6); expect(kept.area()?.value, "their corrected words are lost").toBe("Ship it ugly.");
+  expect(offers("worldFixedNotSaved"), "offered over the way to somebody").toBeUndefined();
+  await act(async () => { heardStill(VIEWER_ID, false); }); await world.step(6); await act(async () => offers("worldFixedNotSaved")!.click()); await world.step(6); expect(kept.area()?.value, "their corrected words are lost").toBe("Ship it ugly.");
 }, 60_000);
 it("two kept, and the first is in only once they read what WAKA thinks of the second: that stays, and the first is a dot", async () => {
   await withBasket([CANDIDATE, SECOND], [CLAIM], true); let lands!: () => void; vi.mocked(createInspiration).mockImplementation(async input => { if (input.text === CANDIDATE.text) await new Promise<void>(done => { lands = done; }); return { ...SAVED(input.text ?? ""), id: `made-${input.text!.length}` } as never; });
@@ -422,4 +426,49 @@ it("two kept, and the first is in only once they read what WAKA thinks of the se
 it("danger said while they are asked why not: the way to somebody stands alone", async () => {
   await withBasket([CANDIDATE], [CLAIM]); await act(async () => button("Not this").click()); await leaves(); const why = () => world.container.querySelector(".jar-harvest-row-label"); expect(why()).not.toBeNull();
   await act(async () => { heardStill(VIEWER_ID, true); }); await world.step(6); expect(why()).toBeNull(); expect(inBubble()).toBe("I’m here.");
+});
+const type = (words: string) => act(async () => { const area = world.container.querySelector<HTMLTextAreaElement>(".jar-harvest-fix textarea")!; Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(area, words); area.dispatchEvent(new Event("input", { bubbles: true })); });
+const typedHere = () => Object.keys(localStorage).filter(key => key.includes("typedAnswer:why"));
+/* What a phone with no more in hand has: home is loaded again, and the server lists the sentence no more. */
+const loadedAgain = async () => { world.unmount(); forgetStill(); vi.mocked(listHarvest).mockResolvedValue([]); world = await mountWorld(FACTS); await world.step(6); };
+const typing = async (row: string, words: string) => { await act(async () => button("Not this").click()); await leaves(); await act(async () => button(row).click()); await type(words); };
+const field = () => world.container.querySelector<HTMLTextAreaElement>(".jar-harvest-fix textarea"), quoted = () => world.container.querySelector(".jar-harvest-quote")?.textContent;
+const WORDS = "Half a sentence of mine";
+describe.each([["their own reason", "Something else", "worldWrittenNotSaved", "Send"], ["their corrected words", "Cut wrong", "worldFixedNotSaved", "Save"]] as const)("%s, typed on the page that asks why not", (_, row, said, sends) => {
+  const sent = async () => {
+    await act(async () => button(sends).click()); await answered(); expect(typedHere(), "sent, and still kept").toEqual([]); expect(offers(said)).toBeUndefined();
+    if (sends === "Send") expect(declineHarvest).toHaveBeenLastCalledWith(CANDIDATE.id, "other", WORDS); else expect(createInspiration).toHaveBeenLastCalledWith({ text: WORDS }, expect.anything());
+  };
+  it("loaded again as they type: the bar offers them, with the sentence they are about, and they can be sent", async () => {
+    await withBasket([CANDIDATE], [CLAIM]); await typing(row, WORDS); await loadedAgain();
+    expect(field()).toBeNull(); expect(offers(said), "they are offered nowhere").toBeTruthy(); await act(async () => offers(said)!.click()); await world.step(6);
+    expect(field()?.value).toBe(WORDS); expect(quoted()).toBe(CANDIDATE.text); expect(typedHere()[0]).toContain(VIEWER_ID);
+    await loadedAgain(); expect(offers(said), "opened again, not sent, and lost").toBeTruthy(); await act(async () => offers(said)!.click()); await world.step(6); await sent();
+  }, 60_000);
+  it("the server did not take them, and home is loaded again: the same", async () => {
+    await withBasket([CANDIDATE], [CLAIM]); vi.mocked(declineHarvest).mockImplementation(async (_id, reason) => { if (reason) throw new Error("offline"); }); vi.mocked(createInspiration).mockRejectedValue(new Error("offline"));
+    await typing(row, WORDS); await act(async () => button(sends).click()); await answered(); expect(world.container.querySelector(".jar-harvest-failed")).not.toBeNull(); expect(field()?.value).toBe(WORDS);
+    await loadedAgain(); vi.mocked(declineHarvest).mockImplementation(async () => undefined as never); vi.mocked(createInspiration).mockImplementation(async input => SAVED(input.text ?? "") as never);
+    await act(async () => offers(said)!.click()); await world.step(6); expect(field()?.value).toBe(WORDS); expect(quoted()).toBe(CANDIDATE.text); await sent();
+  }, 60_000);
+  it("danger closes the page: kept, not offered over the way to somebody, and offered after", async () => {
+    await withBasket([CANDIDATE], [CLAIM]); await typing(row, WORDS); await act(async () => { heardStill(VIEWER_ID, true); }); await world.step(6);
+    expect(field()).toBeNull(); expect(offers(said)).toBeUndefined(); expect(inBubble()).toBe("I’m here."); expect(typedHere()).toHaveLength(1);
+    await loadedAgain(); await act(async () => offers(said)!.click()); await world.step(6); expect(field()?.value).toBe(WORDS);
+  }, 60_000);
+  it("a heavy day that is no danger leaves them their page", async () => {
+    await withBasket([CANDIDATE], [CLAIM]); await typing(row, WORDS); await act(async () => { heardStill(VIEWER_ID, "calm"); }); await world.step(6); expect(field()?.value).toBe(WORDS);
+  }, 60_000);
+  it("signed out, nothing of it stays on the device", async () => {
+    await withBasket([CANDIDATE], [CLAIM]); await typing(row, WORDS); expect(typedHere()).toHaveLength(1); const { clearUnsentDrafts } = await import("../src/lib/draft-eviction"), [, accountId, profileId] = typedHere()[0]!.split(":"); await act(async () => { await clearUnsentDrafts({ accountId: accountId!, profileId: profileId! }); }); expect(typedHere()).toEqual([]);
+  }, 60_000);
+});
+it("the sentence as it was, pressed to be saved and not saved: it is not gone", async () => {
+  await withBasket([CANDIDATE], [CLAIM]); vi.mocked(createInspiration).mockRejectedValue(new Error("offline")); await act(async () => button("Not this").click()); await leaves(); await act(async () => button("Cut wrong").click()); await act(async () => button("Save").click()); await answered();
+  await loadedAgain(); await act(async () => offers("worldFixedNotSaved")!.click()); await world.step(6); expect(field()?.value).toBe(CANDIDATE.text);
+}, 60_000);
+it("Cancel puts their reason away; leaving the page does not", async () => {
+  await withBasket([CANDIDATE]); await typing("Something else", WORDS);
+  await act(async () => { document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); }); await world.step(6); expect(field()).toBeNull();
+  await act(async () => offers("worldWrittenNotSaved")!.click()); await world.step(6); expect(field()?.value).toBe(WORDS); await act(async () => button("Cancel").click()); expect(typedHere()).toEqual([]);
 });
