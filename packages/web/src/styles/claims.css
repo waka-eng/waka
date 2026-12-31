@@ -9436,8 +9436,8 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   .jar-char-bubble:has(.waka-pair-pick)::before { content: none; }
   /* MEASURED at 844x390 and 667x375: a long line lay on the faces and the answers under it. With something there the
      bubble ends over it, and a short line stands where it did. */
-  .jar-mouth:has(.waka-feel, .waka-under-acts > .jar-char-bubble-acts) .jar-char-bubble.jar-char-bubble:not(:has(.waka-pair-pick)) { height: calc(var(--jar-char-mid, 50%) + var(--sp-40)); }
-  .jar-mouth:has(.waka-feel, .waka-under-acts > .jar-char-bubble-acts) .jar-char-bubble::before { flex-basis: 92px; }
+  .jar-mouth:has(.waka-feel, .waka-under-acts > .jar-char-bubble-acts, .waka-here-way) .jar-char-bubble.jar-char-bubble:not(:has(.waka-pair-pick)) { height: calc(var(--jar-char-mid, 50%) + var(--sp-40)); }
+  .jar-mouth:has(.waka-feel, .waka-under-acts > .jar-char-bubble-acts, .waka-here-way) .jar-char-bubble::before { flex-basis: 92px; }
   /* MEASURED at 667x375 with the text at 200%: what it was, or one of theirs brought back, took up to
      13px more than there is from the line under it. */
   [data-larger] :is(.waka-reading-old, .waka-pair-own) { margin-bottom: 0; line-height: 1.2; }

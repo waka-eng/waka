@@ -23,7 +23,7 @@ import { DialogSurface } from '../src/components/DialogSurface';
 import { Said } from '../src/components/onboarding/Skeleton';
 import { textLang } from '../src/lib/text-lang';
 import { photoSpoken } from '../src/components/GroundSaves';
-import { useSpaceForWords } from '../src/lib/space-for-words';
+import { useSpaceForWords, underWaka } from '../src/lib/space-for-words';
 
 let host: HTMLDivElement, root: Root;
 beforeEach(() => {
@@ -225,4 +225,11 @@ it('calls a photo with no words by its day', () => {
   expect(photoSpoken('ko-KR', new Date(2026, 11, 28, 9).getTime())).toBe('12월 28일 사진');
   expect(photoSpoken('en-US', new Date(2026, 11, 28, 9).toISOString())).toBe('Photo from Dec 28');
   expect(photoSpoken('ko-KR', null)).toBe('사진');
+});
+
+/* Review, 2026-12-31, MEASURED at 390x664 with the text at 200%: a long sentence pushed WAKA down until the way to somebody stood half behind the bar. */
+it('counts the way to somebody among what stands under WAKA', () => {
+  const at = document.createElement('div'); at.innerHTML = '<span class="waka-here-way"><button></button></span>';
+  Object.defineProperties(at.firstElementChild!, { offsetTop: { value: 144 }, offsetHeight: { value: 44 } }); document.body.append(at);
+  try { expect(underWaka(at)).toBe(188); } finally { at.remove(); }
 });
