@@ -441,6 +441,11 @@ describe('by date, once there are too many to step through', () => {
       gone('t1', 't7'); await returns(); await click(turn(en.monthBefore)); await click(turn(en.monthBefore)); expect(title()).toBe('September 2026'); expect(shown()).toEqual(['1', '3', '30']);
       await click(lit()[0]); expect(said().dataset.thought).toBe('t9');
     });
+    it('is as it was when it is opened again, further back too', async () => {
+      await open(); await click(way(en.pastByDate)); await click(turn(en.monthBefore)); await click(turn(en.monthBefore)); await click(lit()[0]); expect(said().dataset.thought).toBe('t9');
+      await click(way(en.pastByDate)); expect(title()).toBe('September 2026'); expect(shown()).toEqual(['1', '3', '12', '30']); await later(); expect(shown()).toEqual(['1', '3', '12', '30']);
+      await click(turn(en.monthAfter)); expect(shown()).toEqual(['5', '28']);
+    });
     it('keeps one of two that day, and lets go of the day with both', async () => {
       await open(); await click(way(en.pastByDate)); await click(turn(en.monthBefore));
       gone('t5'); await later(); expect(shown()).toEqual(['5', '28']); gone('t4', 't5'); await later(); expect(shown()).toEqual(['28']);
