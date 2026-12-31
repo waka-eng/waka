@@ -1447,4 +1447,9 @@ it('what was saved in the still days does not come by itself after them; what wa
   expect((await p.served(during[0]!)).phase, 'kept, on its own page').toBe('ready');
   await t.sql`UPDATE inspirations SET created_at=${at(40)} WHERE id=${after}`; await t.sql`UPDATE inspirations SET created_at=now() - interval '3 hours' WHERE id=${said!.id}`;
   expect(await come(), 'what was saved before it was said is as ever').toContain(after);
+  /* The same where they said, in a chat and nowhere else, that somebody hurts them. */
+  await t.sql`UPDATE inspirations SET created_at=${at(30)} WHERE id=${after}`; await t.sql`DELETE FROM inspirations WHERE id=${said!.id}`; expect(await come()).toHaveLength(5);
+  const [talk] = await t.sql`INSERT INTO conversations(id,profile_id,revision) VALUES (gen_random_uuid(),${p.profileId},1) RETURNING id`;
+  await t.sql`INSERT INTO conversation_messages(id,conversation_id,profile_id,position,role,content,created_at) VALUES (gen_random_uuid(),${talk!.id},${p.profileId},1,'user','my dad hits me',${at(100)})`;
+  expect(await come(), 'hurt, said in a chat').toEqual([after, before]);
 });

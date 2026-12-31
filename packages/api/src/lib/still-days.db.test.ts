@@ -105,6 +105,35 @@ describe("being hurt by somebody", () => {
   });
 });
 
+/* Said in a chat (2026-12-31): the chat gave its care, and home, the later chats and the thoughts of later saves went on. */
+const CARE = "말해 줘서 고마워요. 지금 위험하면 119예요.";
+describe("being hurt, said in a chat", () => {
+  it.each(["아빠가 어제 또 때렸어", "남편이 때려요", "my dad hits me"])("quiets home for two days, and is known of every hour in them: %s", async text => {
+    const p = await person(); await talk(p, [["user", text], ["assistant", CARE]], [30]); expect(await still(p)).toBe(true);
+    const was = await wasStillAt(t.db as never, p, [31, 29, 1].map(hours => new Date(Date.now() - hours * 3_600_000)));
+    expect([31, 29, 1].map(hours => was(new Date(Date.now() - hours * 3_600_000)))).toEqual([false, true, true]);
+    const over = await person(); await talk(over, [["user", text], ["assistant", CARE], ["user", "오늘 비 온다"]], [49, 49, 1]); expect(await still(over), "two days over").toBe(false);
+  });
+  it.each(["응", "아니 괜찮아", "이제 안전해", "그건 그렇고 내일 발표 어떻게 하지?", "농담 아니야"])("and is not taken back by: %s", async line => {
+    const p = await person(); await talk(p, [["user", "오빠가 자꾸 때려"], ["assistant", CARE], ["user", line], ["assistant", "네."], ...music(30)]); expect(await still(p)).toBe(true);
+  });
+  it.each(["농담이야 ㅋㅋ", "아 게임 얘기야", "it was a movie", "just kidding"])("it is by: %s", async line => {
+    const p = await person(); await talk(p, [["user", "오빠가 자꾸 때려"], ["assistant", CARE], ["user", line]], [3, 3, 2]); expect(await still(p)).toBe(false);
+    const was = await wasStillAt(t.db as never, p, [2.5, 1].map(hours => new Date(Date.now() - hours * 3_600_000)));
+    expect([2.5, 1].map(hours => was(new Date(Date.now() - hours * 3_600_000))), "until then it was").toEqual([true, false]);
+  });
+  it("taken back, and then not a joke; danger told days after; and gone with its chat", async () => {
+    const p = await person(); await talk(p, [["user", "오빠가 자꾸 때려"], ["assistant", CARE], ["user", "농담이야"], ["assistant", "네."], ["user", "근데 진짜 무서워"]]); expect(await still(p)).toBe(true);
+    const later = await person(), id = await talk(later, [["user", "오빠가 자꾸 때려"], ["assistant", CARE], ["user", "지금 문 밖에 있어"]], [90, 90, 1]); expect(await still(later)).toBe(true);
+    await t.sql`UPDATE conversations SET deleted_at=now() WHERE id=${id}`; expect(await still(later)).toBe(false);
+  });
+  it("asks no more of the database than it did", async () => {
+    const p = await person(); await talk(p, [["user", "오빠가 자꾸 때려"], ["assistant", CARE]]); let trips = 0;
+    const counting = new Proxy(t.db as object, { get: (db, key) => { if (key === "select" || key === "selectDistinct") trips++; const value = Reflect.get(db, key) as unknown; return typeof value === "function" ? value.bind(db) : value; } });
+    expect(await homeIsStill(counting as never, p)).toBe(true); expect(trips).toBe(5);
+  });
+});
+
 describe("whether more of theirs may be asked for", () => {
   const kind = (p: string) => savedSomethingHard(t.db as never, p), later = async (p: string) => await kind(p) !== false;
   const judged = (id: string, tender: boolean | null) => t.sql`UPDATE inspirations SET tender=${tender} WHERE id=${id}`;

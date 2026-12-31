@@ -47,10 +47,10 @@ async function person(){
 }
 type Person=Awaited<ReturnType<typeof person>>;
 const work=async()=>{const job=await postgresBackgroundJobStore.claimNext(new Date());if(job)await processBackgroundJob(job);};
-const danger=async(f:Person,how:'saved'|'said in another chat')=>{
+const danger=async(f:Person,how:'saved'|'said in another chat'|'hurt, said in another chat')=>{
   if(how==='saved'){await f.save(PLAIN,'20 hours');return;}
   const [talk]=await t.sql`INSERT INTO conversations(id,profile_id,revision) VALUES(gen_random_uuid(),${f.profileId},1) RETURNING id`;
-  await t.sql`INSERT INTO conversation_messages(id,conversation_id,profile_id,position,role,content,created_at) VALUES(gen_random_uuid(),${talk!.id},${f.profileId},1,'user',${PLAIN},now()-interval '20 hours')`;
+  await t.sql`INSERT INTO conversation_messages(id,conversation_id,profile_id,position,role,content,created_at) VALUES(gen_random_uuid(),${talk!.id},${f.profileId},1,'user',${how==='said in another chat'?PLAIN:'아빠가 어제 또 때렸어'},now()-interval '20 hours')`;
 };
 /** One thing said, and what the writer was given for it. */
 async function say(f:Person,content:string,id?:string,start:Record<string,unknown>={}){
@@ -63,7 +63,7 @@ async function say(f:Person,content:string,id?:string,start:Record<string,unknow
 }
 const none=(value:unknown)=>{for(const text of OLD)expect(JSON.stringify(value)).not.toContain(text);};
 
-it.each(['saved','said in another chat'] as const)('a nod, a hello, a bare no and small talk are given nothing of theirs, and a plain reply stands (%s)',async how=>{
+it.each(['saved','said in another chat','hurt, said in another chat'] as const)('a nod, a hello, a bare no and small talk are given nothing of theirs, and a plain reply stands (%s)',async how=>{
   const f=await person();await danger(f,how);
   for(const words of ['응','안녕','아니','심심해','오늘 뭐 먹지?','오늘은 비가 와서 창문을 닫고 누워 있었어']){
     const said=await say(f,words);
@@ -117,7 +117,7 @@ it('the two days end, or danger is said elsewhere, while a reply is on its way: 
 });
 it('the turns that ask about not wanting to live, or being hurt, are given what they were given, and say what they said',async()=>{
   for(const words of [PLAIN,'아빠한테 맞았어']){
-    const f=await person(),before=await say(f,words);await danger(f,'said in another chat');const after=await say(f,words);
+    const f=await person(),before=await say(f,words);await danger(f,words===PLAIN?'said in another chat':'hurt, said in another chat');const after=await say(f,words);
     expect(after.input,words).toEqual(before.input);expect(turnLines(after.input),words).toEqual(turnLines(before.input));expect(after.input,words).not.toHaveProperty('onlyTheirs');
     expect(after.reply.content,words).toBe(before.reply.content);expect(after.reply.content).toMatch(/109|117|112/u);
   }
