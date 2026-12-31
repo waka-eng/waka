@@ -214,3 +214,17 @@ it('signed out, the time is gone', async () => {
   STATE.answer = hard(1); await open(); await waka(); expect(Object.keys(localStorage).join()).toContain('lines:pressed');
   await clearUnsentDrafts({ accountId: 'page-owner', profileId: VIEWER_ID }); expect(Object.keys(localStorage).join()).not.toContain('lines:pressed');
 });
+
+/* The thought they had just read stands first when home is opened again (`thought-read-stands`), and never on such a day. */
+describe('what they read of a save of today', () => {
+  const READ = 'Whoever sings first is trusted.', today = FACTS.inspirations[0]!, was = today.daysAgo;
+  beforeEach(() => { today.daysAgo = 0; Object.assign(STATE, { tender: false, reading: false, said: { phase: 'ready', thought: READ, does: 'idea' } }); });
+  afterEach(() => { today.daysAgo = was; });
+  it('is said again on an ordinary day', async () => { await open(); expect(words()).toContain(READ); });
+  it.each([['danger', DANGER, true], ['a hard save', HARD, false]] as const)('is not brought back after %s', async (_name, answer, danger) => {
+    STATE.answer = answer; await open();
+    onlyHere(danger); expect(words()).not.toContain(READ);
+    await open(); onlyHere(danger); expect(words(), 'the second opening brought it').not.toContain(READ);
+  });
+  it('nor that of a save WAKA leaves alone, whatever the day', async () => { STATE.tender = true; await open(); expect(words()).not.toContain(READ); });
+});
