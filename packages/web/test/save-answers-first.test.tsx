@@ -312,6 +312,11 @@ describe('what this device hears in their words, at home', () => {
     it('no network by then: the same', async () => {
       await open('their top of mind'); reading('any', 1e9)(true); await online(false); await save(DANGER); await settle(8); expect(ways()).toBe(1); await again(16); expect(ways()).toBe(1); onlyTheirSave(); holds(); await settle(40); held();
     });
+    it.each([100, 1_500])('pills over a cold, answered, and loaded again while it is new (%s ms): the way to somebody is there again, and after its minute it is not', async slow => {
+      const COLD = '감기약 한 통 다 먹었어'; await open('their top of mind'); HAS.says = async () => ({ phase: 'none', still: true, help: 'now' }); await save(COLD); await settle(12); expect(ways()).toBe(1); FACTS.inspirations.push({ ...NEW, text: COLD });
+      HAS.still = async () => { const asked = Date.now(); await after(slow); heardUnread(VIEWER_ID, null, asked); return 'later'; };
+      await again(20); expect(ways()).toBe(1); vi.setSystemTime(Date.now() + 61_000); await again(20); expect(ways()).toBe(0); expect(bubble()).toContain('small rooms');
+    });
     it('pills over a cold: the way to somebody stands, and then a press brings their thoughts', async () => {
       const COLD = '감기약 한 통 다 먹었어'; await open('their top of mind'); reading('now', 3_000)(false); await save(COLD); await settle(8); expect(ways()).toBe(1); holds(); FACTS.inspirations.push({ ...NEW, text: COLD }); await settle(30); held();
       const seen = new Set<string>(); for (let turn = 0; turn < 5; turn += 1) { await waka(); seen.add(bubble()); } expect([...seen].join(' | ')).toContain('small rooms');
