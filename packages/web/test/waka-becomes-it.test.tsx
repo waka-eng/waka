@@ -70,6 +70,9 @@ it('what is pressed goes into WAKA and does not only vanish', () => {
   /* `data-pressed` and the button's own animation are the pebble's (`material.css`): it took both, and the pressed face stood still while the other two went in. */
   expect(css).toMatch(/\[data-becomes\] > \.waka-face \{ animation: waka-feel-becomes/);
   expect(css).not.toContain('waka-feel-one[data-pressed]');
+  /* Never two faces, and never an empty pill on the corner (seen in the stills at 240, 500 and 900 ms). */
+  expect(css).toMatch(/@keyframes waka-feel-becomes \{[^\n]*45% \{ opacity: 0\.9; filter: blur\(9px\); \}/);
+  expect(css).toMatch(/\.waka-felt\[data-flew\] > small, \.waka-felt\[data-flew\]::before \{ animation: waka-feel-said/);
   /* Standing still, the pressed face lay over what WAKA said until it was taken away (seen at 390). */
   expect(css).toMatch(/prefers-reduced-motion: reduce\) \{ \.waka-feel-one[^\n]*\[data-becomes\] \{ visibility: hidden; transition: none; \}/);
 });
