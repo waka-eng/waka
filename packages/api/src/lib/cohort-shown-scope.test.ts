@@ -73,7 +73,7 @@ it('every writer is listed with who reads it', () => {
 
 it('a file that writes for others never loads a save whole, and reads it from the one place that says what is shown', () => {
   const others = Object.entries(READ_BY).filter(([, who]) => who === 'their pod').map(([name]) => name);
-  const writers = files(join(SRC, 'lib')).filter((file) => others.some((name) => new RegExp(`provider\\.${name}\\(`).test(readFileSync(file, 'utf8')))).map((file) => relative(SRC, file));
+  const writers = files(join(SRC, 'lib')).filter((file) => others.some((name) => new RegExp(`provider\\.${name}!?\\(`).test(readFileSync(file, 'utf8')))).map((file) => relative(SRC, file));
   expect(writers).toEqual(['lib/pod-steps.ts']);
   for (const file of [...writers, 'lib/cohorts.ts', 'lib/cohort-place.ts']) expect(read(file), file).not.toMatch(/save-material|reflections|enrichment|attachments/);
   for (const file of [...writers, 'lib/cohorts.ts']) expect(read(file), file).toContain("from './cohort-shown.js'");

@@ -23,7 +23,7 @@ import {
   transcribeAudio,
   type ReserveTranscription,
 } from '../lib/audio-transcription.js';
-import { AI_NOT_AGREED, mayGoToAi } from '../lib/ai-answer.js';
+import { AI_NOT_AGREED, aiSwitch, mayGoToAi } from '../lib/ai-answer.js';
 import { getDb } from '../lib/db.js';
 import { humanSessionsOnly, requireAuth, type AuthEnv } from '../lib/middleware.js';
 import { reserveTranscription, TranscriptionAllowanceSpent } from '../lib/transcription-allowance.js';
@@ -150,7 +150,7 @@ export function createAudioTranscribeRoutes(deps: AudioTranscribeRouteDependenci
     }
 
     /* Before a minute of theirs is counted. The road to AI asks again as it leaves (`lib/ai-answer.ts`). */
-    if (!await mayGoToAi(getDatabase(), session.profile.id)) return c.json({ error: 'Not sent: they have not said it may go to AI', code: AI_NOT_AGREED }, 403);
+    if (aiSwitch() !== 'off' && !await mayGoToAi(getDatabase(), session.profile.id)) return c.json({ error: 'Not sent: they have not said it may go to AI', code: AI_NOT_AGREED }, 403);
 
     inFlightAccounts.add(accountId);
     try {

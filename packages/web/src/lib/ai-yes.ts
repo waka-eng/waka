@@ -39,7 +39,7 @@ let learning: Promise<void> | null = null;
 /** Asked of the server when a sign-in did not say it. */
 export function learnAi(): Promise<void> {
   if (learning) return learning;
-  const asked: Promise<void> = import('./api/ai-answer').then((api) => api.fetchAiStanding(appAsks)).then((ai) => { if (learning === asked) noteAi(ai); },
+  const asked: Promise<void> = import('./api/ai-answer').then(({ fetchAiStanding }) => fetchAiStanding(appAsks)).then((ai) => { if (learning === asked) noteAi(ai); },
     (why: unknown) => {
       if (learning === asked) learning = null;
       /* Nobody is signed in: there is nobody to ask. */

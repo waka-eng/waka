@@ -318,7 +318,7 @@ export default $config({
       ...(process.env.WAKA_COHORTS === "1" ? { WAKA_COHORTS: "1", WAKA_COHORT_ORGANIZERS: process.env.WAKA_COHORT_ORGANIZERS || "" } : {}),
       // Nothing of theirs goes to an AI company unless they said it may (2026-12-31, docs/operations/phone-app.md,
       // `packages/api/src/lib/ai-answer.ts`). OFF unless "1" (whoever uses an app that asks) or "all". Shared: the worker sends too.
-      ...(["1", "all"].includes(process.env.WAKA_ASK_AI ?? "") ? { WAKA_ASK_AI: process.env.WAKA_ASK_AI as string } : {}),
+      ...(process.env.WAKA_ASK_AI === "1" || process.env.WAKA_ASK_AI === "all" ? { WAKA_ASK_AI: process.env.WAKA_ASK_AI } : {}),
       WAKA_MODEL_CHAT: "deepseek/deepseek-v4.1-flash-1017",
       ...(isModelProfileStage ? modelProfile : {}),
       ...(openAiApiKey ? { OPENAI_API_KEY: openAiApiKey.value } : {}),
