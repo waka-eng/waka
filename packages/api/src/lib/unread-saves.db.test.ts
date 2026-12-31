@@ -273,6 +273,22 @@ it('takes at most ten of one person a day, and stops when the day\'s money is us
   expect(await bringBackUnread(getDb(), day(1))).toBe(10);
 }, 60_000);
 
+it('after an outage gives everybody their newest before anybody a second', async () => {
+  const people = [await saved(), await saved(), await saved()];
+  await t.sql`UPDATE background_jobs SET status='succeeded', completed_version=request_version WHERE type='index_embedding'`;
+  /* The first of them made all of theirs last. */
+  for (const [at, one] of people.entries()) for (let n = 0; n < 2; n++) {
+    const [row] = await t.sql`INSERT INTO inspirations(profile_id,text) VALUES (${one.profileId},${`${text} ${n}`}) RETURNING id`;
+    const { jobId } = await enqueueDeriveSignals(one.profileId, row!.id, 'created');
+    await t.sql`UPDATE background_jobs SET created_at=now()-${at * 10 - n}*interval '1 minute' WHERE id=${jobId}`;
+  }
+  await t.sql`UPDATE background_jobs SET status='failed', last_error='embedding_outcome_unknown', updated_at=now()-interval '1 hour' WHERE type='derive_signals'`;
+  const had = async () => (await t.sql`SELECT count(*) FILTER (WHERE payload ? 'sweptAgain')::int AS n FROM background_jobs WHERE type='derive_signals' GROUP BY profile_id ORDER BY n`).map(row => row.n);
+  expect(await bringBackUnread(getDb(), new Date(), 20_000)).toBe(2); expect(await had()).toEqual([0, 1, 1]);
+  await t.sql`UPDATE background_jobs SET status='succeeded', completed_version=request_version WHERE status='pending'`;
+  expect(await bringBackUnread(getDb(), day(1), 20_000)).toBe(2); expect(await had()).toEqual([1, 1, 2]);
+}, 30_000);
+
 it('spends one day when three sweeps start at once, and a run that finds another at it leaves', async () => {
   const people = [await saved(), await saved()]; await t.sql`UPDATE background_jobs SET status='succeeded', completed_version=request_version`;
   for (const { profileId, sourceId } of people) {
