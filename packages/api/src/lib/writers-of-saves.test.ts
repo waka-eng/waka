@@ -11,9 +11,11 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-/** Hands saves to a writer, or keeps what one wrote: leaves out what is still being read. */
+/** Hands saves to a writer, or keeps what one wrote: leaves out what is still being read. These have a guard in
+ * another file: the saves of a guess (`chat-openings`) were asked for by `hunches`, which asks once more at its commit; and
+ * what a chat is opened on, and shown with (`conversation-opening`), is asked for by `conversation-replies` before it writes. */
 const WRITES: Record<string, [looks: number, guards: number]> = {
-  'asked-before': [11, 2], 'brought-back': [5, 2], 'cohort-shown': [2, 1], 'conversation-context': [7, 1], 'conversation-replies': [2, 6],
+  'asked-before': [11, 2], 'brought-back': [5, 2], 'cohort-shown': [2, 1], 'chat-openings': [3, 2], 'conversation-context': [12, 1], 'conversation-opening': [8, 2], 'conversation-replies': [5, 6],
   'distant-pairs': [2, 1], hunches: [8, 5], 'person-answers': [3, 1], pods: [6, 3], 'principle-generation': [2, 1], queue: [13, 3],
   'reading-originals': [2, 1], 'reflection-question-context': [1, 1], 'save-reactions': [16, 4], 'save-twins': [9, 1], 'signal-derivation': [6, 1],
   'tonight-line': [6, 3], 'top-of-mind-synthesis': [4, 3], 'week-reading': [8, 2],
@@ -26,7 +28,7 @@ const SHOWS: Record<string, string> = {
   'tender': 'the rule itself', 'who-else': 'what they placed, by words and closeness',
 };
 /** Saves for a model are looked up in one of these ways. */
-const LOOKS_UP = /\bnotTender\(|\bloadLiftable(?:Read)?\(|\bloadSaveMaterials\(|\bshownInCohort\(\w+, \{[^}]*inMemory/;
+const LOOKS_UP = /\breadConversationContext\(|\bnotTender\(|\bloadLiftable(?:Read)?\(|\bloadSaveMaterials\(|\bshownInCohort\(\w+, \{[^}]*inMemory/;
 /** What asks a model for words. */
 const ASKS = /\b(?:provider|deps|model)\.(?:write|react|answer|open|ask|distill|synthesize|extractSignal|relate|judgePrinciple)[A-Z]\w*!?\(|\baskNextQuestions!?\(/;
 const LEAVES_OUT = /\bbeingRead\(|\bloadLiftableRead\(|\bnotForNow\(|\breadNow\(|\bmayComeBack\(|\bunread\?\.filter\(|\bunread\.includes\(/;
@@ -50,7 +52,7 @@ describe('every place that looks saves up', () => {
   it('one that shows asks no writer', () => { expect(Object.keys(SHOWS).filter(name => ASKS.test(source(name)))).toEqual([]); });
   it('one that asks a writer is known', () => {
     /* `pod-steps` reads through `cohort-shown`; the others are handed what a file above gathered, or words of a program. */
-    const known = [...Object.keys(WRITES), 'queue/gemini', 'pod-steps', 'chat-openings', 'broadcast-extraction', 'signal-match-or-mint', 'signal-gardener', 'top-of-mind-harness', 'openrouter-model-provider'];
+    const known = [...Object.keys(WRITES), 'queue/gemini', 'pod-steps', 'broadcast-extraction', 'signal-match-or-mint', 'signal-gardener', 'top-of-mind-harness', 'openrouter-model-provider'];
     expect(files.filter(name => ASKS.test(source(name)) && !known.includes(name))).toEqual([]);
   });
 });
