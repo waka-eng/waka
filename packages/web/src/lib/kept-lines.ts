@@ -34,7 +34,7 @@ export type KeptSave = { owner: string; id: string; text: string; /** The person
   attachments: InspirationDetail['attachments']; /** Its "Saved" says that what waited is saved. */ came?: true; /** So much of the time it is looked for was gone before home was opened. */ waited?: number; /** What it holds is not here yet: it is looked for all the same. */ unheld?: true };
 export type KeptLine = KeptSave & { /** Which saying of it this is: the same save may be said twice. */ beat: number;
   moment: SavedMoment | null; done: boolean; /** It landed while they were away: the next dot, never what home opens on, and nothing is looked for. */ late?: true; /** The server asks for quiet over it: "Saved", and none of their words back. */ quiet?: true;
-  /** It came by itself, or too late: behind the lines that were there. */ after?: true; /** The day it was first in front of them. */ seenOn?: string; /** No longer said by the server: it goes when they press on. */ over?: true; /** Not answered yet when they saved again: it is still looked for, behind the newer one. */ owed?: true; /** When it was saved, by this device's clock. */ savedAt?: number; /** It stood when they saved again: it goes once that save has a line. */ before?: true };
+  /** It came by itself, or too late: behind the lines that were there. */ after?: true; /** The day it was first in front of them. */ seenOn?: string; /** No longer said by the server: it goes when they press on. */ over?: true; /** Not answered yet when they saved again: it is still looked for, behind the newer one. */ owed?: true; /** When it was saved, by this device's clock. */ savedAt?: number; /** When it was first looked for: home left and come back to goes on from there. */ from?: number; /** It stood when they saved again: it goes once that save has a line. */ before?: true };
 export type KeptKey = `kept:${string}`;
 export const keptKey = (line: { id: string }): KeptKey => `kept:${line.id}`;
 
@@ -97,15 +97,16 @@ export function useKeptLines(state: { visit?: HomeVisit; owner: string | null; p
       may, counted from its own saving, unless its words hurt: four that were never answered held it for four minutes. */
   const unanswered = state.online ? Math.max(0, ...lines.filter(row => waits(row) && (!row.after || row.owed && (isHard(row.own) || Date.now() - (row.savedAt ?? 0) < REACTION_WAIT_MS))).map(row => row.beat)) : 0;
   /** The last of theirs that is still being looked for, whatever stands. */
-  const unread = lines.filter(waits).reduce<KeptLine | null>((last, row) => last && last.beat > row.beat ? last : row, null)?.id ?? null;
+  const last = lines.filter(waits).reduce<KeptLine | null>((newer, row) => newer && newer.beat > row.beat ? newer : row, null), unread = last?.id ?? null, unreadAt = last?.savedAt ?? null;
   const beat = looking?.beat ?? null;
   useEffect(() => {
     const line = now.current.find(row => row.beat === beat);
     if (!line) return undefined;
     let live = true;
-    const media = hasMedia(line);
+    line.from ??= Date.now() - (line.waited ?? 0);
+    const media = hasMedia(line), gone = Math.max(0, Date.now() - line.from);
     void (async () => {
-      let answer: SaveReaction | null = null, waited = line.waited ?? 0, misses = 0, stands = line.moment, since = { waited, at: Date.now() };
+      let answer: SaveReaction | null = null, waited = gone, misses = 0, stands = line.moment, since = { waited, at: Date.now() };
       const show = async (over: boolean) => {
         const next = told(savedMoment(answer, over, media, waited));
         if (!sameSaying(stands, next)) {
@@ -135,5 +136,5 @@ export function useKeptLines(state: { visit?: HomeVisit; owner: string | null; p
 
   /** What stands, each thing said once. */
   const standing = useMemo(() => lines.filter(stands).filter((row, at, rows) => rows.findIndex(other => other === row || sameWords(momentSays(other.moment!), momentSays(row.moment!))) === at), [lines]);
-  return { lines, standing, looking, unread, unanswered, /** The one "Saved" is about. */ newest: lines.find(row => !row.after) ?? null, put, join, knows, holds, seen, passDay, changed, look, pressedOn };
+  return { lines, standing, looking, unread, unreadAt, unanswered, /** The one "Saved" is about. */ newest: lines.find(row => !row.after) ?? null, put, join, knows, holds, seen, passDay, changed, look, pressedOn };
 }

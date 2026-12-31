@@ -35,10 +35,10 @@ export function tookUnread(profile: string, asked: number, how: 'opens' | 'under
 }
 /** They pressed for the next line, or looked away. */
 export function turnedToUnread(profile: string): void { const one = late.get(profile); if (!one) return; late.delete(profile); if (one.until > Date.now()) { now.set(profile, one); tell(); } }
-/** One of theirs was saved here. */
-export function savedUnread(scope: ProfileStorageScope, id: string): void {
-  if (now.get(scope.profileId)?.id === id) return;
-  const one = { id, until: Date.now() + FOR_MS, at: Date.now() };
+/** One of theirs was saved here, at `at`: its minute is counted from then, however late it is marked. */
+export function savedUnread(scope: ProfileStorageScope, id: string, at = Date.now()): void {
+  const one = { id, until: Math.min(at, Date.now()) + FOR_MS, at };
+  if (now.get(scope.profileId)?.id === id || one.until <= Date.now()) return;
   now.set(scope.profileId, one); late.delete(scope.profileId); looked.add(scope.profileId);
   writeProfileText(scope, KEPT, `${one.until} ${id}`); tell();
 }

@@ -6689,8 +6689,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
   useEffect(() => {
     if (!storageScope || atWall.kind !== 'self' || offline || memoryScope?.profileId !== storageScope.profileId) return;
     if (unreadMarked.current && unreadMarked.current !== kept.unread) readUnread(storageScope, unreadMarked.current);
-    unreadMarked.current = kept.unread; if (kept.unread) savedUnread(storageScope, kept.unread);
-  }, [kept.unread, storageScope, atWall.kind, offline, memoryScope?.profileId]);
+    unreadMarked.current = kept.unread; if (kept.unread) savedUnread(storageScope, kept.unread, kept.unreadAt ?? undefined);
+  }, [kept.unread, kept.unreadAt, storageScope, atWall.kind, offline, memoryScope?.profileId]);
   /* A sitting goes on with what else was picked from their day; what WAKA thinks of earlier saves waits for this one. */
   useEffect(() => { if (reviewing && saveHolds && !harvestWhy && !harvestQueue.length) leaveReview(); }, [reviewing, saveHolds, harvestWhy, harvestQueue.length, leaveReview]);
   /** Said over the bar while a line of WAKA's stands in the bubble: read once, then gone by itself. */

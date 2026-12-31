@@ -95,7 +95,7 @@ export async function savedSomethingHard(db: Db, profileId: string, now = new Da
   const [[hard], [newest]] = await together(
     () => db.select({ id: inspirations.id }).from(inspirations).where(and(mine, gt(inspirations.createdAt, since(1)), sql`${inspirations.tender} IS TRUE`)).limit(1),
     () => db.select({ id: inspirations.id, tender: inspirations.tender, at: inspirations.createdAt, answered: saveReactions.inspirationId }).from(inspirations)
-      .leftJoin(saveReactions, eq(saveReactions.inspirationId, inspirations.id))
+      .leftJoin(saveReactions, and(eq(saveReactions.profileId, inspirations.profileId), eq(saveReactions.inspirationId, inspirations.id)))
       .where(mine).orderBy(desc(inspirations.createdAt), desc(inspirations.id)).limit(1));
   if (hard) return "week";
   if (!newest) return false;
@@ -129,7 +129,7 @@ const UNREAD_MS = 60_000;
  */
 export async function newestOfTheirs(db: Db, profileId: string, now = new Date()): Promise<{ hardAt: Date | null; unread: { id: string; for: number } | null }> {
   const [newest] = await db.select({ id: inspirations.id, tender: inspirations.tender, at: inspirations.createdAt, answered: saveReactions.inspirationId }).from(inspirations)
-    .leftJoin(saveReactions, eq(saveReactions.inspirationId, inspirations.id))
+    .leftJoin(saveReactions, and(eq(saveReactions.profileId, inspirations.profileId), eq(saveReactions.inspirationId, inspirations.id)))
     .where(and(eq(inspirations.profileId, profileId), eq(inspirations.source, "app"), sql`${inspirations.arrivedVia} IS DISTINCT FROM 'import'`)).orderBy(desc(inspirations.createdAt), desc(inspirations.id)).limit(1);
   if (!newest || newest.at <= new Date(now.getTime() - MINDED_HOURS * 3_600_000)) return { hardAt: null, unread: null };
   if (newest.tender ?? await allHard(db, profileId, [newest.id])) return { hardAt: newest.at, unread: null };
