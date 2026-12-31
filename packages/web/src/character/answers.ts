@@ -3,7 +3,7 @@
  * whole of it: which move answers what, and why). A file of its own because
  * home's first screen needs none of it; importing it teaches the body.
  */
-import { clamp01, smoothstep } from "../lib/num";
+import { clamp01, smoothstep, radius } from "../lib/num";
 import { CAUGHT_MS, SEAT, along, arc, back, brush, drop, for_, learn, wave, type BodyPose, type Ink, type Move, type Pen } from "./gesture";
 
 /** A catch's own times, in ms from the press: when it is caught, when it is
@@ -163,9 +163,9 @@ function paintSigns(g: Pen, size: number, p: BodyPose): void {
   g.save(); g.fillStyle = g.strokeStyle = LIGHT;
   if (rays > 0.01) { g.globalAlpha = was * rays; const from = 0.42 + 0.03 * rays, to = from + 0.085 * rays; strokes(g, size, 0.05, ...[-0.72, 0, 0.72].map(a => [Math.sin(a) * from, -Math.cos(a) * from, Math.sin(a) * to, -Math.cos(a) * to])); }
   if (dash > 0.01) { g.globalAlpha = was * dash; strokes(g, size, 0.05, ...[[-0.6, -0.24], [-0.68, -0.05], [-0.7, 0.36]].map(([x, y]) => [x! - 0.17 * dash, y!, x!, y!])); }
-  if (sways > 0.01) { g.globalAlpha = was * sways; g.lineCap = "round"; g.lineWidth = 0.05 * size; for (const side of [-1, 1]) { g.beginPath(); g.arc(0, -0.06 * size, 0.56 * size, side < 0 ? Math.PI - 0.1 : -0.42, side < 0 ? Math.PI + 0.42 : 0.1); g.stroke(); } }
-  if (dots > 0.01) for (const [x, y, r, late] of [[0.51, -0.25, 0.05, 0], [0.67, -0.35, 0.078, 0.4]] as const) { const u = smoothstep(clamp01((dots - late) / (1 - late))); g.globalAlpha = was * u; g.beginPath(); g.arc(x * size, y * size, r * size * u, 0, Math.PI * 2); g.fill(); }
-  if (moon > 0.01) { const r = 0.17 * size; g.globalAlpha = was * moon; g.translate(0.5 * size, (-0.32 - 0.05 * moon) * size); g.beginPath(); g.arc(0, 0, r, 0.3, 4.63); g.arc(r * 0.62, -r * 0.5, r * 0.86, -2.53, 1.17, true); g.closePath(); g.fill(); }
+  if (sways > 0.01) { g.globalAlpha = was * sways; g.lineCap = "round"; g.lineWidth = 0.05 * size; for (const side of [-1, 1]) { g.beginPath(); g.arc(0, -0.06 * size, radius(0.56 * size), side < 0 ? Math.PI - 0.1 : -0.42, side < 0 ? Math.PI + 0.42 : 0.1); g.stroke(); } }
+  if (dots > 0.01) for (const [x, y, r, late] of [[0.51, -0.25, 0.05, 0], [0.67, -0.35, 0.078, 0.4]] as const) { const u = smoothstep(clamp01((dots - late) / (1 - late))); g.globalAlpha = was * u; g.beginPath(); g.arc(x * size, y * size, radius(r * size * u), 0, Math.PI * 2); g.fill(); }
+  if (moon > 0.01) { const r = radius(0.17 * size); g.globalAlpha = was * moon; g.translate(0.5 * size, (-0.32 - 0.05 * moon) * size); g.beginPath(); g.arc(0, 0, r, 0.3, 4.63); g.arc(r * 0.62, -r * 0.5, r * 0.86, -2.53, 1.17, true); g.closePath(); g.fill(); }
   if (heart > 0.01) { g.globalAlpha = was * heart; g.translate(0, 0.2 * size); g.scale(0.17 * size * heart, 0.17 * size * heart); g.shadowColor = SOFT; g.shadowBlur = 7; heartPath(g); g.fill(); }
   g.restore();
 }
@@ -174,7 +174,7 @@ function paintSigns(g: Pen, size: number, p: BodyPose): void {
 function paintArm(g: Pen, x: number, y: number, size: number, seen: number): void {
   const ax = Math.sign(x) * 0.25 * size, ay = 0.02 * size;
   if (y > ay) return;
-  const thin = 0.075 * size, round = NEAR.r * size, at = Math.atan2(y - ay, x - ax), u = Math.sin(at), v = -Math.cos(at), end = at + Math.PI / 2, was = g.globalAlpha, as = g.fillStyle;
+  const thin = 0.075 * size, round = radius(NEAR.r * size), at = Math.atan2(y - ay, x - ax), u = Math.sin(at), v = -Math.cos(at), end = at + Math.PI / 2, was = g.globalAlpha, as = g.fillStyle;
   const ink = g.createLinearGradient(ax, ay, x, y);
   ink.addColorStop(0, "#c9c1b1"); ink.addColorStop(1, "#e4dccd");
   g.globalAlpha = was * seen; g.fillStyle = ink;
