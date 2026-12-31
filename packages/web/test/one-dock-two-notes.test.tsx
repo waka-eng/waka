@@ -305,10 +305,10 @@ const ONLY_ON_THE_SAVED_NOTE = ["Delete", "Share this inspiration", "More"];
    filling a page. The saved note's editor is being rebuilt in parallel
    (the Days work); it takes them there, and these two entries go then. */
 /* AND THE PAGE'S OWN (2026-11-30, the J boards): Later replaced Save as
-   draft (a saved inspiration has no draft to keep); a desk's Link and a
+   draft (a saved inspiration has no draft to keep); a
    phone's More (Paste, Link, File, Quote) hold what a phone's row has no
    room for. */
-const ONLY_ON_THE_NOTEPAD = ["Take a picture", "Add a link", "More", "Back", "Open as a page"];
+const ONLY_ON_THE_NOTEPAD = ["Take a picture", "More", "Back"];
 function comparable(row: ReturnType<typeof dockPresses>) {
   return row.filter((press) => !ONLY_ON_THE_SAVED_NOTE.includes(press.label ?? "") && !ONLY_ON_THE_NOTEPAD.includes(press.label ?? ""));
 }

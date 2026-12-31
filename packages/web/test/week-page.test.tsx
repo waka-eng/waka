@@ -15,7 +15,7 @@
  *   - `People` (`/together/c/:id/people`) holds meetings, pod, names, and Leave.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6). HTTP only: `lib/api/cohorts`, `lib/api/lists`,
- * and `lib/api/notes`. `useAuth` in `lib/auth-context` injects the session. Membership, seats, bar
+ * `lib/api/notes`, and `getJson` in `lib/api/http` for the one address that says whether the days are still. `useAuth` in `lib/auth-context` injects the session. Membership, seats, bar
  * handoff, and strict `momentNow` run intact.
  */
 import { act } from 'react';
@@ -32,6 +32,7 @@ const net = vi.hoisted(() => ({
   left: [] as string[],
   tonight: null as null | { id: string; evening: string; body: string; saves: never[]; verdict: null; novelty: null },
   weekOffer: false,
+  still: { still: false } as null | { still: boolean; calm?: boolean },
 }));
 
 vi.mock('../src/lib/auth-context', () => ({
@@ -65,6 +66,10 @@ vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
   readCohortField: async () => ({ saves: [], more: false, seen: 'x' }),
   readCohortAfter: async () => ({ ended: false, mine: [], others: [], placed: [], more: false, seen: 'x' }),
 }));
+
+vi.mock('../src/lib/api/http', async (importOriginal) => { const real = await importOriginal<typeof import('../src/lib/api/http')>();
+  return { ...real, getJson: async (path: string, ...rest: unknown[]) => { if (!path.includes('/inspirations/still')) return (real.getJson as (...all: unknown[]) => unknown)(path, ...rest);
+    if (!net.still) throw new TypeError('Failed to fetch'); return net.still; } }; });
 
 vi.mock('../src/lib/api/lists', async (importOriginal) => ({
   ...await importOriginal<typeof import('../src/lib/api/lists')>(),
@@ -115,6 +120,7 @@ beforeEach(() => {
     left: [],
     tonight: null,
     weekOffer: false,
+    still: { still: false },
   });
   host = document.createElement('div');
   document.body.append(host);
@@ -208,6 +214,16 @@ it('Your week row appears only when ready and opens WeekSaid alone on /together/
   await act(async () => { door.click(); });
   await settle();
   expect(host.querySelector('[data-cohort-week-page]')).not.toBeNull();
+  expect(host.querySelector('[data-tonight] [data-said-line]')?.textContent).toBe('오늘은 small teams 쪽에 두 번 멈췄어요');
+});
+
+it.each([['danger was said', { still: true }], ['it is not known', null]] as const)('Your week has no light while %s, and opens as ever', async (_, still) => {
+  net.tonight = { id: 't-1', evening: '2027-01-24', body: '오늘은 small teams 쪽에 두 번 멈췄어요', saves: [], verdict: null, novelty: null };
+  net.still = still;
+  await mountAt('/together/c/cohort-1');
+  const door = host.querySelector<HTMLAnchorElement>('[data-your-week-door] a')!;
+  expect(door).not.toBeNull(); expect(door.querySelector('.waka-door-dot')).toBeNull();
+  await act(async () => { door.click(); }); await settle();
   expect(host.querySelector('[data-tonight] [data-said-line]')?.textContent).toBe('오늘은 small teams 쪽에 두 번 멈췄어요');
 });
 

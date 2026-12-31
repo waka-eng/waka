@@ -6333,6 +6333,64 @@ a rule for what the writer says, and none for the lines we write in its place.**
 Every other line of ours was read: the rest are WAKA speaking for itself, or a sample only developers see. **Held by**
 `old-form.test.ts`, in both languages.
 
+### Law 1 and Law 5: walked once more, by nobody new (2026-12-30)
+
+Found by walking the whole of it at 320, 390 and 1728, in both languages and at twice the text size.
+
+- **One thing, two names.** The person's own principle stood under "요즘 드는 생각" on a quiet day, and one sentence about
+  one save was "저장한 걸 보고 든 생각" today and "아직은 짐작" tomorrow, with other faces and another button. **The class: a
+  name given by the place it stands in.** **The rule: the name, the faces and the way on belong to the
+  sentence.** What a line does travels with it from every read (`does`, `asks`). And a principle that was there before
+  the reading that says it had two dots; it has one.
+- **Asked about something that could not be read.** At twice the size a question lost its third row through the letters,
+  and an old 메모 ended in "…" on the widest desk. **The rule: what is asked, and what it is asked about, are there whole.**
+  WAKA steps down first; then the letters give, never below the size everybody has (`fitWords`).
+- **"그 주를"**: which one, and what of it. The question names the program and says "저장한 것들".
+- **Correcting a line** was two small words afloat on an empty page, and what the line came from was gone after it. The
+  sentence is the field, in its own bubble; 저장 is the one outlined press; the saves stay beside it, during and after,
+  because a line in somebody's own words came from the same saves. Tried beside it: 저장 over 취소, which pushed a save off
+  the page.
+- **A mark with no word**, again (*"이모콘만 있으니깐 뭐가 뭔지 모르겠음"*): share and ⋯ on a line's page say theirs. Tried: the word alone
+  (then nothing says it is a menu) and the word under the mark.
+- **Light cut square.** A lit word's glow was clipped by its own row, which drew a box behind it.
+- **WAKA's line cut through its letters** after a message was sent, over an empty page. A short one stays whole over theirs.
+- **A bar with one side.** Somebody invited to a program had 내 영감 and nothing across from it until the first save. Three
+  places from the start. Tried: the two of them centred, where the pill would move at the first save.
+- **English**: "Inspirations" lay on the ends of its button, and "New" said new of nothing. It is "Save".
+
+**Held by** `hunch-bubble`, `top-of-mind-first`, `heard-and-large`, `brought-back`, `line-page`, `answer-comes`,
+`empty-home-asks`, `ground-saves.db`, `hunches.db`. **Look next** at the marks that still have no word: link, paste, open as
+a page and ⋯ in the notepad; search over the lists; ⋯ on a past chat; the gear; download on a picture and a talk's 메모.
+
+### Law 2, again: nothing holds them, and nothing is lost in silence (2026-12-30)
+
+No founder words; found by walking it with a slow and a failing server.
+
+- **"다시 생각하는 중…" held home for up to a minute and a half**: no dots, and a press on WAKA did nothing. **The class: a wait
+  of ours that takes away what they could do meanwhile.** Once what is closer has gone, every dot is back. The sentence that
+  comes takes the place the thinking has, and what they read by then stays. The same for an early guess.
+- **A face that did not arrive** was taken off and said only on its own line: pressed on from, it was gone and nobody was
+  told, and it was never sent again. It is sent twice more by itself, or when there is a network, and stands meanwhile. If
+  that fails too it comes off, and the bar says so wherever they are; a press there sends it.
+- **A correction that did not go** no longer pulls them back from what they went on to. The bar brings the words back.
+
+**Held by** `reading-not-quite`, `hunch-bubble`, `line-reactions`, `line-reactions-home`. A face pressed just before the app is
+closed is kept on the device and goes on the next opening (2026-12-31, `felt-unsent`).
+
+### Law 6, again: a full house said to be a dead line (2026-12-30)
+
+Nobody has complained yet; it was found by counting. The host answers a set number of requests at one moment and turns the
+next away before our code runs. Five people opening home together on ten places met "Can't reach WAKA right now" with
+nothing wrong, and parts of home were left out for the whole visit without a word. **The class: a moment's refusal shown
+as the state of things.** A read that leaves no line is asked once more, a second or two later, and the page hears only
+the second answer (`lib/api/once-more.ts`). Never a save or a press, never what our own server refused, never a third
+time. The two reads home cannot do without leave a line that they were read, so those are asked again only where our code
+never ran. **A press is never repeated by itself, so it has to say what is true:** "Make account" told somebody turned away
+at the gate to check what they had typed. It says the account isn't made yet, what they typed and the check they passed
+stay, and one press is all; the sign-up check, signing in and a yes to an invitation the same. **Held by** `once-more`,
+`press-turned-away`, and in the API `once-more.db`. **Look next** at Google and Apple: they come back as a whole page, and
+one turned away there is the host's own words, with nothing of ours around them.
+
 ### Overlapping buttons, again: what opens or speaks over a page (2026-12-31)
 
 Founder, before: "also overlapping buttons". Two more, both at 390x664. The menu of an opened inspiration lay UNDER the
@@ -6343,6 +6401,93 @@ of its page. A sentence over the bar moves nothing of theirs: what it would lie 
 long as it is said, and then back (`lib/gives-place`); a sentence with an act of its own stays pressable. A light has no
 words, so it stands clear and hides nothing. With larger text on a short window the sentence lay on the dots, and nobody
 could turn the thought. **Held by** `gives-place`. **Look next** at anything new said over the bar on a page that is not home.
+
+### Law 1, for the worst days: home stood on a guess about songs (2026-12-30)
+
+No founder words; found on the live site. After a save that says they do not want to live, or that somebody hurts them, home
+kept WAKA's old guess in its bubble, with "여기 있을게요." small below it. After "할머니가 지난밤에 돌아가셨다" WAKA said only
+that it was saved, and home, opened again that day and the next, stood on the same guess with its faces.
+
+**The class: what WAKA said before is still said first, after they told it something that makes it beside the point.**
+REPLACES "a thought may stand, with nothing under it" of the quiet days: none stands there, theirs or WAKA's.
+
+- **Danger was said** (`still`): the bubble says "여기 있을게요." and nothing else, with the way to somebody right under it. Once
+  on the screen, not twice. No name over it, no faces, no dots to older thoughts. A press of WAKA changes nothing.
+- **Hard, and no danger said** (`calm`): while the newest thing they saved is so, two days at most, home opens the same way
+  without a phone number, and never says why. A reader's judgement counts, and our own lists. **What a list says yes to is
+  not read again by a reader today**, and the lists are wide: of 40 ordinary sentences near the subject 27 were taken for
+  hard (a painting of a death, bread bought on a low day). So being wrong is made cheap: one press of WAKA brings their
+  thoughts, with everything, for twelve hours on that device, however often home is opened (`lib/calm-passed`). A newer
+  hard save begins it anew, and the next ordinary one ends it at once. What they bring in does neither.
+- **Help never waits, and goes before "nothing moves while they read".** Danger heard late leaves the sentence where it is,
+  and the way to somebody stands under WAKA at once, where the faces were. The next press, or opening, brings the rest. A
+  first question nobody answered is asked again by itself; until it is answered nothing is shown of it.
+- **A device that does not know yet** shows no thought for up to two seconds, rather than one that is taken away.
+- "저장했어요" stands until a press, as before. Heard while they read, `calm` waits until they look away. And the end of
+  the two days changes nothing under somebody who has home open: it is over as home is opened next. Danger is not ended
+  by what is saved after it, hard or ordinary, and counts the same said in a chat and never saved. Nothing is deleted: the
+  older thoughts are in 그동안 든 생각 all along, and first again after.
+
+**The other doors** (2026-12-31), read one by one. No letter and no notice of WAKA's thoughts is sent by anything today.
+- *The evening line* is not written while either holds, and leaves no row, as a day with no saves: nobody who counts can
+  tell. In the danger days the program's week row has no light. The page is theirs to open.
+- *What they save in the danger days* is answered with "저장했어요" alone. WAKA's thought of it stands on that save's own
+  page, and does not come by itself once the days are over.
+- *Home as a picture* cannot be sent while home says none of its thoughts: it showed a friend how things are.
+- *A reply in a chat*, in the danger days only: "응" was answered from their newest saves, their principles and 요즘 드는
+  생각, with "the next thought is yours". Now a short message, or one about nothing they saved, gets a plain answer from
+  none of it. What they ask about is found, and what the chat was opened on stays. It asks nothing, offers no next question,
+  opens no chat with one, and never says that anything is held back (`lib/only-theirs`). "생각" in a worried sentence
+  asks for no line of WAKA's, and one found save brings no principle or line but the one about the same thing. The turns that ask about being hurt or not wanting to
+  live come first, and are as they were. After something hard with no danger said, a chat is as on any day.
+- *Finding people* is left as it is, and so is the light for a meeting. Decide this before finding people is turned on:
+  whether somebody is looked for in those days, without the other person being able to tell.
+
+**Held by** `calm-home`, `line-reactions-home`, `week-page`, `tonight-line.db`, `save-reactions.db`, `still-days.db`, `inspirations-pair.db`, `only-theirs`.
+
+### A mark without its word, everywhere (2026-12-31)
+
+Founder, before: "이모콘만 있으니깐 뭐가 뭔지 모르겠음". Mended then on a line's page only. It was true of the notepad, notes,
+chats, people and pictures: one "→" sent a message, let somebody in on a friend's link, and put a question.
+
+**The class: a shape we chose is a word only we know.** Asked of each: does something else already do it, does everybody
+read it, and if neither, what is its word? **Gone:** "open as a page" (the page opens as it is written on) and Link in the
+bar (an address typed or pasted is a card already). **Its word:** More, Paste, File, Send, Next, Come in, Stop, Done, Copy
+link, Download original, Export. **A mark still:** ×, "<", play, a photo, a camera, a microphone, search, ＋, the gear.
+
+The notepad's row was drawn five ways at 390x664, 320x568 and 1728x993, Korean and English. *A small word under every
+mark*: 10px type, and a photo does not need one. *Every mark with its word beside it*: Save fell off a phone. *One "Add"
+for the rest*: Paste was two presses again. *Paste and More in one place by turns*: on empty paper a file could not be
+reached. **Kept: a word alone beside what everybody reads.** The camera gave its place on phones under 440 wide and is
+the first thing behind More; Photos opens the phone's own chooser, which has it too.
+**One way everywhere: the word alone.** Share and More on a line's page, an opened inspiration, home's picture and the
+film wore the mark and the word both, so one press had two looks. New chat's words filled their circle edge to edge; it is
+a pill with 10px beside them.
+
+**Held by** `marks-say-their-word`, which reads every press in the source. **Look next** at the two arrows in a picture's
+corner: the whole picture is the press, so they are decoration, but they are a mark of ours.
+
+### Words outlive the press (2026-12-31)
+
+Found on a walk: a line rewritten, Save, back home, and five seconds later the server refused. The bar said nothing, the
+old line stood, and Edit gave the old words. "Not quite" had been mended for this the day before, on its own screen.
+**The class: words let go of when they are sent, and not when they have arrived.** **The rule: what somebody typed is on
+the device until the server has it, or until they put it away. Leaving the page is neither.**
+
+- **Said on the bar**, where "Not quite" says it, in words for what it is: words put right are not saved yet, a
+  message was not sent, and where a press opens them it asks. Only once it is known and only after they left; one press opens
+  the field with what they wrote. The line they are reading by then does not move.
+- **Words belong to the sentence they were put over.** When that says something else, because the send had landed after
+  all or by another device, they are not offered.
+- **Seven days from when they were typed** they go, whoever opens home on that device. On the bar they can be put away;
+  they still wait in the field.
+- **Closed before the answer**, they wait in the field and nothing is claimed about them.
+- The same for the words of a recording, a message to somebody and the line others see. A message goes again under the
+  id it had, so they are given it once. The question that begins a group waits in its field and is not said on the bar. A name typed in Settings goes by itself at the next opening.
+
+**Held by** `words-outlive-a-press`, `stay-on-this-one` and `settings-writes`. **Look next** at the reason a sentence brought in is not theirs, and a message to somebody
+introduced, which has no id: both are held by the open page alone. Then at any field whose words are
+React state alone when its button is pressed.
 
 ### Law 2, again: a thought that came too late to be heard (2026-12-31)
 
@@ -6390,3 +6535,65 @@ drawn in them; "새 대화" stands in the same round place in the list of chats.
 drawn as, and stay. No place is wider in Korean and none is brighter. With larger text on a narrow phone the picture and
 the microphone give way to the three words, since the page the middle one opens has both. **Held by** `home-bar-kept`,
 `chat-list-new-hugs`. **Look next** at the search glass over the lists.
+
+### Law 1, again: a button the server refuses (2026-12-30)
+
+In the console, 링크 닫기 stood beside every program's link, and where the admin menu is off its press was refused each
+time. **The class: a button shown on one permission and answered on another.** The console asks for the program's own
+seat; closing a link asks for the admin menu and a listed, proven address. The seat was not made enough, since that
+would let in an organizer who was taken off the list. The server now says whether this person may close it, by the
+door's own check, and without a yes there is no button. **Held by** `cohort-console`, `admin-cohort-members`. **Look
+next** at whatever else the console sends to `/api/admin`.
+
+### The first thing is theirs, again: the thought they had just read was gone (2026-12-31)
+
+Somebody new saved once, read what WAKA thought of it, and opened WAKA again within twenty seconds, before a guess was
+written. "내 얘기 같아요?" stood alone, and the thought was at no dot for that whole visit. **The class: what is said once is
+taken to be over once it was read.** The server is right to offer it no second time as news; home was wrong to have
+nothing else. With no reading and no guess, home asks for the newest of today's saves that WAKA has something to say of,
+waits for it before it asks anything (three seconds at the most), and says it first. What is asked is one dot behind.
+**Held by** `thought-read-stands`. **Look next** at a first evening opened again after four in the morning.
+
+### Law 2, again: a long message was written in half of its bar (2026-12-31)
+
+On a phone the words of a chat stood between "<" and ＋ and 보내기: 178px of 358 at 390 wide, 108 at 320, so a message of a
+few sentences was six short lines, and the oldest of them was cut through its middle. It was so before Send had its word;
+the word took 20px more. **The class: a place made for one line, kept for many.** From the second line on the words have
+the bar's whole width (318 and 248), and what is pressed stands in a row under them. **Nothing that is pressed moves**:
+"<", ＋ and 보내기 were measured on the same pixel before and after the turn, and the bar grows upward only. Whether it turns is
+always measured in the one line's place, so it cannot go back and forth over the same words. Six whole lines at the most,
+and an edge with more past it fades. The same on a desk, where the row took 40 percent. **Held by** `long-words`. **Look
+next** at home's answer bar, which is one line however much is written in it.
+
+### Law 4, again: the face had gone, and beside it that it had not (2026-12-31)
+
+"반응이 전해지지 않았어요" was said at the thought. Pressed on from, the bar offered to send it again, it went, and back at the
+thought the face stood with the old sentence under it. **The class: a failure said in two places and taken back in one.**
+The press that sends it again takes the sentence away everywhere; lost once more, it is said once more. **Held by**
+`line-reactions-home`. **Look next** at any other word that home says at a line and the bar says after it.
+
+### The world never moves unless the user moved it: two put right, and one was nowhere (2026-12-31)
+
+A line that is thought over again stood in the first place, wherever it had been, so the second one put right took the
+place of the first, and the first was at no dot until the new reading came. **The class: one place kept for something there
+can be two of.** Each is thought over where its line stands: struck through, "다시 생각하는 중", at its own dot, and its new
+sentence comes there. A correction that does not go gives the field back at that same dot,
+and a reading that lands meanwhile and says neither line takes neither place. **Held by** `top-of-mind-first`,
+`reading-not-quite`. **Look next** at "Saved", which there is also only one of.
+
+### One control, one place: two ways to correct one line (2026-12-31)
+
+The menu of today's line held "조금 달라요" and "수정" side by side, both of which take their own words, one on home and one
+on the page. **The class: the same act offered twice under two names.** A line of this reading keeps 수정, in its own bubble
+with its saves beside it. "조금 달라요" stays only where there is nothing of theirs to edit yet: a guess, a thought after a
+save, and a line of an earlier reading or a pattern said in a question's place. **Held by** `home-line-alone`,
+`home-line-held`, `reading-not-quite`. **Look next** at a principle's question, whose "조금 달라요" opens the sentence itself.
+
+### One control, one place: a thought keeps its name, and a thumb its room (walked, 2026-12-31)
+
+Four small ones, each a rule that held everywhere but one place. **A name goes with its sentence**: "내 얘기 같아요?" had
+none on its own page, and a line behind the first lost its name while what fits better was written. **A press is 44 on the
+smallest phone too**: the picture and the microphone had 36 at 320, in English up to 389, and the notepad's 저장 42.
+**What is under a sheet is under it**: a menu of one row was lower than the round buttons behind it. **What was turned
+away for a moment says a moment**: joining a program says it as making an account does. **Held by** `a-thumb-at-320`,
+`principle-question-home`, `top-of-mind-first`, `press-turned-away`. **Look next** at thoughts with no › on their name.

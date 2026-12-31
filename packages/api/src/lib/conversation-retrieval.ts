@@ -1,5 +1,5 @@
 import {embeddingRetrievalMinimum,embeddingCandidateRules,embeddingPolicyMatchesSql,type EmbeddingIndexPolicy} from './embedding-policy.js';
-import {and,desc,eq,inArray,isNull,sql} from 'drizzle-orm';
+import {and,desc,eq,inArray,isNull,notInArray,sql} from 'drizzle-orm';
 import {attachments,inspirationEmbeddings,inspirations,type Attachment} from '../db/index.js';
 import type {getDb} from './db.js';
 import {buildCanonicalInspirationEmbeddingInput} from './inspiration-embeddings.js';
@@ -43,14 +43,14 @@ export function rankConversationCandidates(lexicalIds:string[],semantic:Semantic
 /** No provider calls. Existing personal vectors are used only after checking
  * the same canonical bytes used by the indexing path. Oversized/unavailable
  * material fails closed for semantic ranking; lexical recall stays available. */
-export async function readSemanticConversationCandidates(db:Reader,profileId:string,queryVector:number[],model?:string,lexicalIds:string[]=[],policy?:EmbeddingIndexPolicy){
+export async function readSemanticConversationCandidates(db:Reader,profileId:string,queryVector:number[],model?:string,lexicalIds:string[]=[],policy?:EmbeddingIndexPolicy,not:readonly string[]=[]){
   const space=readableEmbeddingSpace(policy);
   if(!space)return {candidates:[] as SemanticConversationCandidate[],similarities:new Map<string,number>(),trace:{scanned:0,scanLimited:false,validated:0,rejected:0}};
   const minimum=embeddingRetrievalMinimum(policy,'chat',RECALL_MIN_COSINE),rules=embeddingCandidateRules(policy)?.chat;
   if(model&&space.model!==model)throw new Error('Conversation embedding space changed');
   if(!embeddingInSpace(queryVector,space.dimensions,space))throw new Error('Invalid conversation query vector');
   const vectors=await db.select({id:inspirationEmbeddings.inspirationId,vector:inspirationEmbeddings.embedding,inputHash:inspirationEmbeddings.inputHash})
-    .from(inspirationEmbeddings).where(and(eq(inspirationEmbeddings.profileId,profileId),eq(inspirationEmbeddings.inputScope,'personal'),eq(inspirationEmbeddings.model,space.model),eq(inspirationEmbeddings.dimensions,space.dimensions)))
+    .from(inspirationEmbeddings).where(and(eq(inspirationEmbeddings.profileId,profileId),eq(inspirationEmbeddings.inputScope,'personal'),eq(inspirationEmbeddings.model,space.model),eq(inspirationEmbeddings.dimensions,space.dimensions),not.length?notInArray(inspirationEmbeddings.inspirationId,[...not]):undefined))
     .orderBy(desc(inspirationEmbeddings.updatedAt),desc(inspirationEmbeddings.id)).limit((rules?.scan??CONVERSATION_RETRIEVAL_LIMITS.scan)+1);
   const scored=vectors.slice(0,rules?.scan??CONVERSATION_RETRIEVAL_LIMITS.scan).filter(row=>embeddingInSpace(row.vector,space.dimensions,space)).map(row=>({...row,similarity:cosineSimilarity(queryVector,row.vector)}))
     .filter((row):row is typeof row&{similarity:number}=>row.similarity!==null&&Number.isFinite(row.similarity))

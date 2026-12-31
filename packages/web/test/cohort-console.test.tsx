@@ -33,6 +33,7 @@ const net = vi.hoisted(() => ({
   stepRuns: 0,
   stepFails: false,
   keepers: 3,
+  linkCloses: true as boolean | undefined,
   spent: null as 'half' | 'most' | 'all' | null,
   emptyPeople: false,
   olderConsent: false,
@@ -105,6 +106,7 @@ vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
   },
   readCohortRoster: async () => { if (net.rosterFails) { net.rosterFails -= 1; throw new TypeError('offline'); } return ({
     joinCode: 'ABCD2345',
+    linkCloses: net.linkCloses,
     spent: net.spent,
     name: 'SNUTI 2027 서울',
     timezone: 'Asia/Seoul',
@@ -625,4 +627,18 @@ it('closes the join link and opens it again, one press each, and says when it di
   expect($('[data-act="copy-link"]')).toBeNull();
   await press('[data-act="open-link"]');
   expect($('[data-link-url]')!.textContent).toContain('/join/ABCD2345');
+});
+
+it('offers no closing of the link where the server would refuse it', async () => {
+  for (const said of [false, undefined]) {
+    net.linkCloses = said;
+    for (const page of ['', '/people']) {
+      net.emptyPeople = true;
+      await open(`/cohort-console/c/c-1${page}`);
+      expect($('[data-act="copy-link"]'), page).not.toBeNull();
+      expect($('[data-act="close-link"]'), page).toBeNull();
+    }
+  }
+  net.linkCloses = true;
+  net.emptyPeople = false;
 });

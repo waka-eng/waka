@@ -10,16 +10,17 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-import { beginPeopleGroup, type ApiPeopleColour } from "../../lib/api/people";
+import { beginPeopleGroup, fetchPeople, type ApiPeopleColour } from "../../lib/api/people";
 import type { SupportedLocale } from "../../lib/locales";
 import { refusedAs } from "../../lib/people-refused";
 import { peopleSay } from "../../lib/people-words";
 import { publicWebOrigin } from "../../lib/public-origins";
 import { textLang } from "../../lib/text-lang";
+import { keepTyped, readTyped, wordsWent } from "../../lib/typed-answers";
+import { useTyper } from "../../lib/use-typer";
 import { usePageFollowsKeyboard } from "../../lib/use-page-follows-keyboard";
 import { ChatBar } from "../ChatBar";
 import { DialogSurface } from "../DialogSurface";
-import { HomeActionIcon } from "../HomeActionIcon";
 import { SurfaceHeader } from "../SurfaceHeader";
 import { PeopleAround, PeopleSeenAs } from "./PeopleAround";
 import "../../styles/people.css";
@@ -31,9 +32,11 @@ export interface PeopleMade { id: string; topic: string; colour: ApiPeopleColour
 
 export function PeopleStart({ locale, made: given = null, onClose, onMade }: { locale: SupportedLocale; made?: PeopleMade | null; onClose: () => void; /** The page is left with a group there: its talk is next. */ onMade: (id: string) => void }): JSX.Element {
   const say = peopleSay(locale), page = useRef<HTMLDivElement>(null), field = useRef<HTMLTextAreaElement>(null), alive = useRef(true), picked = useRef(Math.floor(Math.random() * PICKS.length));
-  const [draft, setDraft] = useState(""), [as, setAs] = useState<"colour" | "name">("colour"), [busy, setBusy] = useState(false), [made, setMade] = useState(given);
+  const scope = useTyper();
+  const [draft, setDraftNow] = useState(() => (given ? "" : readTyped(scope, "peopleStart")?.text ?? "")), [as, setAs] = useState<"colour" | "name">("colour"), [busy, setBusy] = useState(false), [made, setMade] = useState(given);
   const [says, setSays] = useState<string | null>(null), [help, setHelp] = useState<string | null>(null);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  const setDraft = (text: string) => { setDraftNow(text); keepTyped(scope, "peopleStart", { text }); };
   usePageFollowsKeyboard(page);
   const leave = () => (made ? onMade(made.id) : onClose());
 
@@ -43,9 +46,12 @@ export function PeopleStart({ locale, made: given = null, onClose, onMade }: { l
     setBusy(true); setSays(null); setHelp(null);
     try {
       const done = await beginPeopleGroup(topic, as);
+      wordsWent(scope, "peopleStart", topic);
       if (alive.current) { setHelp(done.help ?? null); setMade({ id: done.chat.id, topic: done.chat.topic ?? topic, colour: done.chat.me.colour, token: done.link.token }); }
     } catch (error) {
       const refused = refusedAs(error);
+      /* Left: the words stay in this field, unless the group is there after all. */
+      if (!alive.current) void fetchPeople().then((now) => { if (!("stopped" in now) && now.chats.some((one) => one.topic === topic)) wordsWent(scope, "peopleStart", topic); }, () => undefined);
       if (alive.current) { setSays(say(refused.word === "tooMany" ? "tooManyLinks" : refused.word ?? "notSent")); setHelp(refused.help); }
     } finally { if (alive.current) setBusy(false); }
   };
@@ -69,7 +75,7 @@ export function PeopleStart({ locale, made: given = null, onClose, onMade }: { l
           hand={<button type="button" className="waka-people-hand" data-people-act="pick-one" onClick={pick}><span>{say("pickOne")}</span></button>}>{near}</PeopleAround>
         <footer className="waka-people-foot">
           <PeopleSeenAs as={as} colour={null} locale={locale} onChange={setAs} />
-          <ChatBar locale={locale} onBack={onClose} action={<button type="button" className="chat-send chat-pebble waka-note-bar-action" data-people-act="begin" aria-label={say("send")} title={say("send")} disabled={busy || !draft.trim()} data-ready={draft.trim() ? "1" : undefined} onMouseDown={(event) => event.preventDefault()} onClick={() => void begin()}><HomeActionIcon kind="send" /></button>}>
+          <ChatBar locale={locale} onBack={onClose} action={<button type="button" className="chat-send chat-pebble waka-note-bar-action" data-people-act="begin" disabled={busy || !draft.trim()} data-ready={draft.trim() ? "1" : undefined} onMouseDown={(event) => event.preventDefault()} onClick={() => void begin()}>{say("startNext")}</button>}>
             <label className="chat-input-label"><span>{say("startAsk")}</span><textarea ref={field} rows={1} dir="auto" lang={textLang(draft)} value={draft} maxLength={TOPIC_MAX} placeholder={say("answerHint")} onChange={(event) => { setDraft(event.target.value); setSays(null); }} /></label>
           </ChatBar>
         </footer>

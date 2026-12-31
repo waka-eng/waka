@@ -362,8 +362,11 @@ export async function reportLineMet(entryId: string, act: "seen" | "opened"): Pr
 
 /** What they felt at a line, given or changed; null takes it back. `line`: the words in front of them.
     `days`: the days it already stood first here. */
-export async function reactToLine(entryId: string, line: string, kind: LineReactionKind | null, days?: readonly string[], to?: Answered): Promise<LineReaction | null> {
-  const at = apiPath(`/top-of-mind/entries/${encodeURIComponent(entryId)}/reaction`), failed = "Failed to keep that";
+export async function reactToLine(entryId: string, line: string, kind: LineReactionKind | null, days?: readonly string[], to?: Answered,
+  /** Pressed when WAKA was last open: so many ms ago, over one that was on its way. In the address, where a server from before lets it be. */
+  before?: { ago: number; over?: LineReactionKind | null }): Promise<LineReaction | null> {
+  const since = before ? `?ago=${Math.max(0, Math.round(before.ago))}${before.over === undefined ? '' : `&over=${before.over ?? 'none'}`}` : '';
+  const at = apiPath(`/top-of-mind/entries/${encodeURIComponent(entryId)}/reaction${since}`), failed = "Failed to keep that";
   return (kind ? await putJson<{ reaction: LineReaction | null }>(at, { kind, line, ...(days?.length ? { days } : {}), ...(to ? { to } : {}) }, failed)
     : await deleteJson<{ reaction: LineReaction | null }>(at, { line }, failed)).reaction;
 }

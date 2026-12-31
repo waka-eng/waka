@@ -13,7 +13,7 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const AUTH = vi.hoisted(() => ({ isAuthenticated: true, profile: { id: "p1", preferredLocale: "ko-KR" } as { id: string; preferredLocale: string } | null }));
-vi.mock("../src/lib/auth-context", () => ({ useAuth: () => AUTH }));
+vi.mock("../src/lib/auth-context", () => ({ useAuth: () => AUTH, useOptionalAuth: () => null }));
 
 import { PeopleList } from "../src/components/people/PeopleList";
 import { PeopleTalk } from "../src/components/people/PeopleTalk";

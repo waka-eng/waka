@@ -126,7 +126,9 @@ beforeAll(async () => {
   tokens.set('key', keep.secret); tokens.set('read key', read.secret); tokens.set('agent key', ak.secret);
 }, 240_000);
 afterAll(async () => { await getDb().$client.end(); vi.unstubAllEnvs(); await t?.cleanup(); process.env.DB_CONNECTION_URL = connection; });
-const timeless = (b: string) => b.replace(/\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d(?::\d\d)?)/g, at => `${Math.max(0, Math.round((base - new Date(at).getTime()) / (10 * MIN)))}tm`);
+const timeless = (b: string) => b.replace(/\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d(?::\d\d)?)/g, at => `${Math.max(0, Math.round((base - new Date(at).getTime()) / (10 * MIN)))}tm`)
+  /* how long ago a hard one was saved, in milliseconds */
+  .replace(/"ago":(\d+)/g, (_, ms) => `"ago":${Math.round(Number(ms) / (10 * MIN))}tm`);
 const questions = (p: Made): string[] => {
   const of = `profile=${p.profile}`, stands = (id: string) => `/top-of-mind?${of}&stands=${id}`;
   return [`/top-of-mind?${of}`, '/top-of-mind', stands(p.old(0)), stands(p.line(1)), stands(p.signal(0)), stands(made.get('pinned')!.old(0)), `/top-of-mind?${of}&includeDismissed=true`,

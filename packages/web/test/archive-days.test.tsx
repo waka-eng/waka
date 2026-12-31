@@ -494,7 +494,7 @@ describe('on a phone (≤900px), the top is pinned', () => {
     for (const list of ['.waka-days-pin', '.chat-list-head']) expect(phone).toContain(list);
     expect(phone).toMatch(/> \.waka-over-find\.waka-over-find \{\s*position: fixed;[^}]*bottom: var\(--find-foot\)/);
     expect(phone).toMatch(/\[data-keyboard\] \{ --find-foot: calc\(100% - var\(--dialog-visible-top\) - var\(--dialog-visible-height\)/);
-    expect(phone, 'search is over the past chats\' own door').toMatch(/--find-end: calc\(var\(--find-side\) \+ var\(--bar-height\) \+ var\(--sp-8\)\)/);
+    expect(phone, 'search is over the past chats\' own door').toMatch(/--find-end: calc\(var\(--find-side\) \+ var\(--new-chat\) \+ var\(--sp-8\)\)/);
     expect(phone, 'the last rows are under the keys').toMatch(/waka-days-card\[data-keyboard\] \{[^}]*height: var\(--dialog-visible-height\)/);
   });
 

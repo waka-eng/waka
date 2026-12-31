@@ -1,4 +1,3 @@
-import { HomeActionIcon } from './HomeActionIcon';
 import { t, type SupportedLocale } from '../lib/locales';
 import { useDockMenu } from '../lib/use-dock-menu';
 
@@ -12,7 +11,7 @@ export interface LineAct { first?: boolean; label: string; run: () => void; disa
 export function LineMore({ locale, acts }: { locale: SupportedLocale; acts: readonly LineAct[] }) {
   const menu = useDockMenu(), name = t(locale, 'worldMoreActions');
   return <span ref={menu.wrap} className="jar-note-actions waka-line-more">
-    <button {...menu.buttonProps} type="button" className="waka-home-bar-round" aria-label={name} title={name}><HomeActionIcon kind="more" /></button>
+    <button {...menu.buttonProps} type="button" className="waka-home-bar-round waka-says-word"><span>{name}</span></button>
     {menu.open ? <div {...menu.menuProps} className="waka-add-menu jar-draft-menu" aria-label={name}>
       {acts.map(act => <button key={act.label} type="button" role="menuitem" className="waka-add-row" disabled={act.disabled} onClick={() => { menu.close(); act.run(); }}><span>{act.label}</span></button>)}
     </div> : null}

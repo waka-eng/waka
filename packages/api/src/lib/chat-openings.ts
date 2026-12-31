@@ -23,6 +23,7 @@
  * not stored, and nothing stands in for them.
  */
 import { and, asc, desc, eq, inArray, isNull, ne, notInArray, or, sql } from 'drizzle-orm';
+import { notForNow } from './tender.js';
 import { chatOpenings, conversations, principles, profiles, topOfMindEntries, topOfMinds } from '../db/index.js';
 import type { getDb } from './db.js';
 import { conversationHash, readConversationContext, type ConversationSource } from './conversation-context.js';
@@ -240,12 +241,14 @@ export async function answerReactionAsks(db: Db, profileId: string, inspirationI
   const ids = [inspirationId, ...(row.other ? [row.other] : [])], locale = row.locale === 'ko-KR' ? 'ko-KR' as const : 'en-US' as const;
   const read = (await readConversationContext(db, profileId, '', ids.map(id => ({ kind: 'inspiration' as const, id, hash: 'answers' })))).inspirations;
   const saves = ids.flatMap(id => read.find(source => source.id === id) ?? []);
-  if (saves.length !== ids.length) return false;
+  /* Changed since the line was said, and not judged for the words it has: nothing is written from it, and nothing kept (`beingRead`). */
+  if (saves.length !== ids.length || (await notForNow(db, profileId, ids)).size) return false;
   const work = deps.openerWork({ ...saves[0]!, text: standing.line }, saves, (deps.now ?? new Date()).getTime(), locale, true);
   if (!work) return false;
   const said = await ask({ ...work.input, given: standing.asks });
   /* Matched by its question, never by its place: an answer under the wrong question is worse than a wait. */
   const answers = gateReadyAnswers(standing.asks, { asks: standing.asks, answers: standing.asks.map(asked => said.answers?.[said.asks.findIndex(back => back.trim() === asked)] ?? { answer: '', citations: [] }) }, standing.line, work.saves, locale);
+  if ((await notForNow(db, profileId, ids)).size) return false;
   const kept = await db.update(chatOpenings).set({ answers }).where(and(eq(chatOpenings.id, standing.id), eq(chatOpenings.profileId, profileId), eq(chatOpenings.line, standing.line), eq(chatOpenings.asks, standing.asks), isNull(chatOpenings.answers))).returning({ id: chatOpenings.id });
   return kept.length > 0;
 }

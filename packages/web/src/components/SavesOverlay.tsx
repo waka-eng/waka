@@ -1946,6 +1946,7 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
             addLabel={say("worldAddMenu")}
             photoLabel={say("worldAddPhoto")}
             fileLabel={say("worldAddFile")}
+            fileWord={say("worldComposeSlashFile")}
             /* THE NOTEPAD'S OWN WORDS, not a second string meaning the same
                thing. One act, one name — and `worldSaveInspiration` is already
                what a screen reader hears for this on the other note page. A

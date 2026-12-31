@@ -18,11 +18,10 @@
 import { and, asc, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 
 import { conversationMessages, conversations, inspirations, saveReactions } from "../db/index.js";
-import { hurtTalk, saysBeingHurt } from "./being-hurt.js";
+import { hurtTalk, saveSaysHurt } from "./being-hurt.js";
 import type { getDb } from "./db.js";
 import { tookCare } from "./last-talk.js";
-import { readWords } from "./people-held.js";
-import { loadSaveMaterials, MINDED_HOURS, ownWordsSince, wornAmong } from "./save-material.js";
+import { loadSaveMaterials, MINDED_HOURS, ownWordsDated, ownWordsSince, wornAmong } from "./save-material.js";
 import { isTender } from "./tender.js";
 import { together } from "./together.js";
 import { saidPlainly, weary, wearyTalk } from "./weary-words.js";
@@ -33,8 +32,8 @@ type Db = Pick<ReturnType<typeof getDb>, "select" | "selectDistinct">;
 export const talkIsWeary = (rows: ReadonlyArray<{ role: string; content: string }>): boolean =>
   wearyTalk(rows) !== null || hurtTalk(rows) !== null || tookCare([...rows].reverse().find(row => row.role === "assistant")?.content ?? "");
 
-/** Plainly not wanting to live, or being hurt by somebody. */
-const saysHelp = (text: string): boolean => weary(text) === "plain" || readWords(text, false).help || saysBeingHurt(text);
+/** A save that says plainly they do not want to live, or that somebody hurts them: the same as its own page asks before it shows the way to somebody. */
+const saysHelp = (text: string): boolean => weary(text) === "plain" || saveSaysHurt(text);
 
 export async function homeIsStill(db: Db, profileId: string, now = new Date()): Promise<boolean> {
   const since = new Date(now.getTime() - MINDED_HOURS * 3_600_000);
@@ -46,10 +45,29 @@ export async function homeIsStill(db: Db, profileId: string, now = new Date()): 
   /* Or that somebody is hurting them (2026-12-30): the way to somebody who answers stood there, and an hour later home went on. */
   if (saved.some(saysHelp)) return true;
   if (!talks.length) return false;
-  const said = await db.select({ talk: conversationMessages.conversationId, role: conversationMessages.role, content: conversationMessages.content, at: conversationMessages.createdAt }).from(conversationMessages)
-    .where(and(eq(conversationMessages.profileId, profileId), inArray(conversationMessages.conversationId, talks.map(row => row.id))))
-    .orderBy(asc(conversationMessages.conversationId), asc(conversationMessages.position));
+  const said = await saidIn(db, profileId, talks.map(row => row.id));
   return talks.some(({ id }) => saidPlainly(said.filter(row => row.talk === id), since));
+}
+const saidIn = (db: Db, profileId: string, talks: string[]) => db.select({ talk: conversationMessages.conversationId, role: conversationMessages.role, content: conversationMessages.content, at: conversationMessages.createdAt }).from(conversationMessages)
+  .where(and(eq(conversationMessages.profileId, profileId), inArray(conversationMessages.conversationId, talks)))
+  .orderBy(asc(conversationMessages.conversationId), asc(conversationMessages.position));
+
+/**
+ * WHETHER HOME WAS STILL AT EACH OF THESE TIMES, by what had been said until then and stands today. What they
+ * save in those two days is answered with "저장했어요" alone, and what WAKA thought of it is on that save's own page.
+ * Nothing marks it so: asked for here, it is never a dot a day for a week once the two days are over. Words
+ * deleted since count for nothing, as above.
+ */
+export async function wasStillAt(db: Db, profileId: string, times: readonly Date[]): Promise<(at: Date) => boolean> {
+  if (!times.length) return () => false;
+  const before = (at: Date) => new Date(at.getTime() - MINDED_HOURS * 3_600_000), first = before(new Date(Math.min(...times.map(Number))));
+  const [saved, talks] = await together(() => ownWordsDated(db, profileId, first),
+    () => db.selectDistinct({ id: conversationMessages.conversationId }).from(conversationMessages)
+      .innerJoin(conversations, and(eq(conversations.id, conversationMessages.conversationId), isNull(conversations.deletedAt)))
+      .where(and(eq(conversationMessages.profileId, profileId), eq(conversationMessages.role, "user"), gt(conversationMessages.createdAt, first))));
+  const plain = saved.filter(row => saysHelp(row.text)), said = talks.length ? await saidIn(db, profileId, talks.map(row => row.id)) : [];
+  return at => plain.some(row => row.at > before(at) && row.at <= at)
+    || talks.some(({ id }) => saidPlainly(said.filter(row => row.talk === id && row.at <= at), before(at)));
 }
 
 /** Of the ones that say so (`saysHelp`), the last: the way to somebody who answers stands on its page while it is. */
@@ -84,6 +102,21 @@ export async function savedSomethingHard(db: Db, profileId: string, now = new Da
   }
 }
 const SOME = 20;
+/**
+ * HOME OPENS QUIETLY WHILE THE NEWEST THING THEY SAVED IS HARD, and for two days at most (2026-12-30). After
+ * "할머니가 지난밤에 돌아가셨다" WAKA said only that it was saved, and an hour later home stood on a guess about songs.
+ * Judged so by a reader, or by our own lists while no reader has judged it. The next ordinary save ends it. Only what
+ * they saved themselves counts, not what an agent kept, nor what they brought in: an old diary is dated the day it came, and
+ * would have ended these days, or begun them. Told as yes or no, and never why.
+ */
+export const newestIsHard = async (db: Db, profileId: string, now = new Date()): Promise<boolean> => await newestHardAt(db, profileId, now) !== null;
+/** When that one was saved, or null. */
+export async function newestHardAt(db: Db, profileId: string, now = new Date()): Promise<Date | null> {
+  const [newest] = await db.select({ id: inspirations.id, tender: inspirations.tender, at: inspirations.createdAt }).from(inspirations)
+    .where(and(eq(inspirations.profileId, profileId), eq(inspirations.source, "app"), sql`${inspirations.arrivedVia} IS DISTINCT FROM 'import'`)).orderBy(desc(inspirations.createdAt), desc(inspirations.id)).limit(1);
+  if (!newest || newest.at <= new Date(now.getTime() - MINDED_HOURS * 3_600_000)) return null;
+  return newest.tender ?? await allHard(db, profileId, [newest.id]) ? newest.at : null;
+}
 /** By our own lists, for saves with no yes. One that says they cannot go on is handed to nobody who reads saves (`save-material.ts`), so it is asked for by itself. */
 async function allHard(db: Db, profileId: string, ids: readonly string[]): Promise<boolean> {
   const reader = db as Parameters<typeof loadSaveMaterials>[0], saves = await loadSaveMaterials(reader, profileId, ids);

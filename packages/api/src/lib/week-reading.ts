@@ -22,7 +22,7 @@ import type { getDb } from './db.js';
 import { isSupportedLocale } from './locales.js';
 import type { HunchInput, ModelProvider } from './model-provider.js';
 import { hasSaveMaterial, renderSaveMaterial } from './save-material.js';
-import { loadLiftable, noneTender, notTender } from './tender.js';
+import { loadLiftable, loadLiftableRead, noneTender, notForNow, notTender } from './tender.js';
 import { citedSaves, type CitedSave } from './cited-saves.js';
 import { acrossTalks, saveTalks } from './save-talks.js';
 import { allOrNone, heldBack } from './outcomes-report.js';
@@ -50,23 +50,54 @@ async function weekStart(db: Pick<Db, 'select'>, groupId: string): Promise<Date 
   return first ? new Date(first.startsAt.getTime() - WEEK_LEAD_MS) : null;
 }
 
-/** The student's saves this week that carry anything to read, each with its
-    talk, newest first; when there are too many, some from every talk. */
-export async function weekSaves(db: Pick<Db, 'select'>, profileId: string, groupId: string) {
-  const since = await weekStart(db, groupId);
-  if (!since) return [];
-  const rows = await db.select({ id: inspirations.id, text: inspirations.text, prompt: inspirations.prompt, createdAt: inspirations.createdAt })
+/** Everything of theirs since the week began that may be read at all, newest first. */
+const weekRows = (db: Pick<Db, 'select'>, profileId: string, since: Date) =>
+  db.select({ id: inspirations.id, text: inspirations.text, prompt: inspirations.prompt, createdAt: inspirations.createdAt })
     .from(inspirations)
     .where(and(eq(inspirations.profileId, profileId), isNull(inspirations.memoryExcludedAt), notTender(), gte(inspirations.createdAt, since)))
     .orderBy(desc(inspirations.createdAt), desc(inspirations.id)).limit(WEEK_LOOK_BACK);
-  const [materials, talks] = await Promise.all([loadLiftable(db, profileId, rows.map((row) => row.id)), saveTalks(db, profileId, groupId, rows)]);
-  /* The same words written twice are one thing to read (`eachOnce`): twice,
-     they took two of the places and a line could rest on both. The newest. */
-  const once = eachOnce(rows, (row) => materials.get(row.id)?.attachments.length ? null : row.text);
-  return acrossTalks(once.flatMap((row) => {
+type WeekRow = Awaited<ReturnType<typeof weekRows>>[number];
+
+/** Those of them that carry anything to read.
+    The same words written twice are one thing to read (`eachOnce`): twice,
+    they took two of the places and a line could rest on both. The newest. */
+const carrying = (rows: readonly WeekRow[], materials: Awaited<ReturnType<typeof loadLiftableRead>>) =>
+  eachOnce(rows, (row) => materials.get(row.id)?.attachments.length ? null : row.text).flatMap((row) => {
     const material = materials.get(row.id);
-    return material && hasSaveMaterial(material) ? [{ ...row, talk: talks.get(row.id) ?? null, material: renderSaveMaterial(material, WEEK_SAVE_CHARS) }] : [];
-  }), WEEK_READING_SAVES);
+    return material && hasSaveMaterial(material) ? [{ row, material }] : [];
+  });
+
+/** What `loadLiftableRead` gives, asked for in one trip: enough to OFFER a reading, never to write one. `weekSaves` asks
+    again, in turn, before anything is written, and there a yes that came in between is heard. */
+async function liftableToOffer(db: Pick<Db, 'select'>, profileId: string, ids: readonly string[]) {
+  const [materials, held] = await together(() => loadLiftable(db, profileId, ids), () => notForNow(db, profileId, ids));
+  for (const id of held) materials.delete(id);
+  return materials;
+}
+
+/** The student's saves this week that carry anything to read, each with its
+    talk, newest first; when there are too many, some from every talk. */
+export async function weekSaves(db: Pick<Db, 'select'>, profileId: string, groupId: string, onlyOffers = false) {
+  const since = await weekStart(db, groupId);
+  if (!since) return [];
+  const rows = await weekRows(db, profileId, since);
+  const [materials, talks] = await Promise.all([onlyOffers ? liftableToOffer(db, profileId, rows.map((row) => row.id)) : loadLiftableRead(db, profileId, rows.map((row) => row.id)), saveTalks(db, profileId, groupId, rows)]);
+  return acrossTalks(carrying(rows, materials).map(({ row, material }) => ({ ...row, talk: talks.get(row.id) ?? null, material: renderSaveMaterial(material, WEEK_SAVE_CHARS) })), WEEK_READING_SAVES);
+}
+
+/**
+ * What home asks about the week, for somebody who has just read the schedule: the reading as
+ * it stands, and the week's saves beside it, in one trip. `first` is the first talk still on it.
+ */
+export async function readWeekAtHome(db: Pick<Db, 'select'>, profileId: string, groupId: string, first: Date) {
+  const [[reading], rows] = await together(() => db.select({ id: weekReadings.id, body: weekReadings.body, verdict: weekReadings.verdict }).from(weekReadings)
+    .where(and(noneTender(profileId, sql`${weekReadings.inspirationIds}`), eq(weekReadings.groupId, groupId), eq(weekReadings.profileId, profileId)))
+    .orderBy(desc(weekReadings.writtenAt)).limit(1), () => weekRows(db, profileId, new Date(first.getTime() - WEEK_LEAD_MS)));
+  return { reading: reading ?? null, /** Whether there is a week to read: what `weekSaves` would give, counted, and nothing more asked for too few. */
+    enough: async (): Promise<boolean> => {
+      if (rows.length < WEEK_READING_MIN_SAVES) return false;
+      return carrying(rows, await liftableToOffer(db, profileId, rows.map((row) => row.id))).length >= WEEK_READING_MIN_SAVES;
+    } };
 }
 
 /**
@@ -171,7 +202,7 @@ const WEEK_OFFER_REST_MS = 12 * 3_600_000;
  * so. Only an offer: it is written when they press.
  */
 export async function weekReadingOffered(db: Db, input: { profileId: string; groupId: string }): Promise<boolean> {
-  const [saves, [latest]] = await together(() => weekSaves(db, input.profileId, input.groupId), () => db.select({ writtenAt: weekReadings.writtenAt }).from(weekReadings)
+  const [saves, [latest]] = await together(() => weekSaves(db, input.profileId, input.groupId, true), () => db.select({ writtenAt: weekReadings.writtenAt }).from(weekReadings)
     .where(and(noneTender(input.profileId, sql`${weekReadings.inspirationIds}`), eq(weekReadings.groupId, input.groupId), eq(weekReadings.profileId, input.profileId)))
     .orderBy(desc(weekReadings.writtenAt)).limit(1));
   if (saves.length < WEEK_READING_MIN_SAVES) return false;

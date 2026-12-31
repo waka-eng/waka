@@ -125,9 +125,13 @@ describe('the week, the first day back', () => {
   });
   it('with none written it offers, and one is written only by their press', async () => {
     await open({ kind: 'week', groupId: 'g', items: [], reading: null });
-    expect(SERVER.asks).toBe(0);
+    expect(SERVER.asks).toBe(0); expect(bubble()?.textContent, 'which week, and what of it').toContain('프로그램 한 주 동안 저장한 것들을');
     await press('read'); expect(SERVER.asks).toBe(1); expect(under().querySelector('.jar-pick-wait')).not.toBeNull();
     SERVER.week = READ; await wait(3_100); expect(bubble()?.textContent).toContain(READ.body);
+  });
+  it('says which week it is of: the program, by its name', async () => {
+    await open({ kind: 'week', groupId: 'g', program: '겨울 작업실', items: [], reading: null });
+    expect(bubble()?.textContent).toContain('겨울 작업실 한 주 동안 저장한 것들을 한 문장으로 정리해 볼까요?');
   });
   it('one that ended with nothing to say is said at once; one still being written is not refused, and comes', async () => {
     await open({ kind: 'week', groupId: 'g', items: [], reading: null });

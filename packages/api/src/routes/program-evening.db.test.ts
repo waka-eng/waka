@@ -172,6 +172,14 @@ it('none for two days after words like these', async () => {
   await t.sql`INSERT INTO inspirations (profile_id, text, source, created_at) VALUES (${kim.profile.id}, '죽고 싶어', 'app', ${at(10).toISOString()})`;
   expect(await evening(kim)).toBeNull();
 });
+it('none while the newest thing they saved is hard, and the lines again once an ordinary one came after it', async () => {
+  const [owner, kim] = [await person(), await person()]; const of = await program(owner, kim);
+  await said(of, 0, [BOAT]); await said(of, 1, [LAMP]);
+  await t.sql`INSERT INTO inspirations (profile_id, text, source, tender, created_at) VALUES (${kim.profile.id}, '할머니가 지난밤에 돌아가셨다', 'app', true, ${at(10).toISOString()})`;
+  expect(await evening(kim)).toBeNull();
+  await t.sql`INSERT INTO inspirations (profile_id, text, source, tender, created_at) VALUES (${kim.profile.id}, '빵을 샀다.', 'app', false, ${at(11).toISOString()})`;
+  expect(words(await evening(kim))).toHaveLength(2);
+});
 
 it('a press adds one save with the words that reached them, moves to others, and is read first when a thought is made', async () => {
   const [owner, kim, lee] = [await person(), await person(), await person()]; const of = await program(owner, kim, lee);

@@ -52,11 +52,12 @@ import { keptLineWords, readLineWords, storeLineWords } from './line-words.js';
 import { lineWordsAvailable } from './line-words-flag.js';
 import { saveExcerpt, saveGround, saveVoice, saysNothing, shownExcerpt, SHOWN_SAVE_CHARS } from './save-reaction-material.js';
 import { saidNo, saysItAgain } from './said-no.js';
+import { wasStillAt } from './still-days.js';
 import { gateStance } from './save-stance.js';
 import { gateSaveReactionAsk, judgeSaveReaction, TIME_APART, type GatedSaveReaction, type SaveReactionRefusal } from './save-reaction-gates.js';
 import { readInspirationRevision } from './inspiration-processing.js';
 import { acquireSignalDerivationLock } from './signal-match-or-mint.js';
-import { isTender, holdSaves, keepTender, listsSayTender, notTender, reactionSayable } from './tender.js';
+import { beingRead, isTender, holdSaves, keepTender, listsSayTender, notForNow, notTender, reactionSayable } from './tender.js';
 import { withdrawFromSignals } from './withdraw-from-signals.js';
 import { asksOrOffers } from '../../../web/src/lib/line-asks.js';
 import { onlyAlike, pointsAtText } from './borrowed-feeling.js';
@@ -73,7 +74,7 @@ import { OpenAiHttpError } from './openai-http.js';
 import { AnthropicHttpError } from './anthropic-http.js';
 
 type Db = ReturnType<typeof getDb>;
-type Reader = Pick<Db, 'select'>;
+type Reader = Pick<Db, 'select' | 'selectDistinct'>;
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 
 /** Enough of the saves between an echo and now to tell a return. */
@@ -93,9 +94,9 @@ export const SAVE_REACTION_MATERIAL_CHARS = 2_400;
 
 /** Every save made before this one, in memory or not. */
 export const countEarlierSaves = async (db: Reader, profileId: string, inspirationId: string): Promise<number> => (await earlierSaves(db, profileId, inspirationId)).all;
-/** All the saves before this one, and how many of them are not left out of memory. */
+/** All the saves before this one, and how many of them its line may be written beside: in memory, not left alone, judged. */
 export async function earlierSaves(db: Reader, profileId: string, inspirationId: string): Promise<{ all: number; held: number }> {
-  const [row] = await db.select({ all: sql<number>`count(*)::int`, held: sql<number>`(count(*) FILTER (WHERE ${inspirations.memoryExcludedAt} IS NULL))::int` }).from(inspirations)
+  const [row] = await db.select({ all: sql<number>`count(*)::int`, held: sql<number>`(count(*) FILTER (WHERE ${inspirations.memoryExcludedAt} IS NULL AND ${notTender()} AND NOT ${beingRead()}))::int` }).from(inspirations)
     .where(and(eq(inspirations.profileId, profileId), madeBefore(db, profileId, inspirationId)));
   return row ?? { all: 0, held: 0 };
 }
@@ -114,7 +115,7 @@ export async function loadSaveReactionInput(db: Reader, profileId: string, inspi
       .where(and(eq(inspirations.profileId, profileId), eq(inspirations.id, inspirationId), isNull(inspirations.memoryExcludedAt))).limit(1),
     () => countEarlierSaves(db, profileId, inspirationId),
     () => db.select({ id: inspirations.id }).from(inspirations)
-      .where(and(eq(inspirations.profileId, profileId), ne(inspirations.id, inspirationId), isNull(inspirations.memoryExcludedAt), notTender(), madeBefore(db, profileId, inspirationId)))
+      .where(and(eq(inspirations.profileId, profileId), ne(inspirations.id, inspirationId), isNull(inspirations.memoryExcludedAt), notTender(), sql`NOT ${beingRead()}`, madeBefore(db, profileId, inspirationId)))
       .orderBy(desc(inspirations.createdAt), desc(inspirations.id)).limit(SAVE_REACTION_RECENT));
   if (!profile || !own || revision === null) return null;
   /* Older saves nearest this one by meaning, from across the whole history
@@ -150,8 +151,9 @@ export async function loadSaveReactionInput(db: Reader, profileId: string, inspi
       .where(and(eq(signalEvidence.ownerProfileId, profileId), inArray(signalEvidence.inspirationId, wanted))));
   const save = materials.get(own.id);
   if (!save) return null;
-  /* An earlier one of those is not lifted back beside this one. */
-  for (const [id, earlier] of materials) if (id !== own.id && isTender(earlier)) materials.delete(id);
+  /* An earlier one of those is not lifted back beside this one, nor one a reader still has. */
+  const waits = await notForNow(db, profileId, [...materials.keys()].filter(id => id !== own.id));
+  for (const [id, earlier] of materials) if (id !== own.id && (isTender(earlier) || waits.has(id))) materials.delete(id);
   /* A screenshot or a link with nothing read off it yet has nothing to
      react to; its line is asked for again once the read lands. An emoji or
      a lone letter never will have. */
@@ -388,7 +390,7 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
     /* One trip: every lock is written before the read it is held for. */
     const [held, , , material] = await together(
       () => tx.select({ id: inspirations.id }).from(inspirations)
-        .where(and(eq(inspirations.profileId, input.profileId), inArray(inspirations.id, ids), isNull(inspirations.memoryExcludedAt), notTender())).for('share'),
+        .where(and(eq(inspirations.profileId, input.profileId), inArray(inspirations.id, ids), isNull(inspirations.memoryExcludedAt), notTender(), sql`(${inspirations.id} = ${input.inspirationId}::uuid OR NOT ${beingRead()})`)).for('share'),
       () => tx.select({ id: attachments.id }).from(attachments)
         .where(and(eq(attachments.profileId, input.profileId), inArray(attachments.inspirationId, ids))).for('share'),
       () => tx.select({ id: reflections.id }).from(reflections)
@@ -508,8 +510,10 @@ export async function readUnsaidReactions(db: Reader, profileId: string, now = n
   /* A DAY OPENS ON WHAT IS STATED (review, 2026-12-28): a newest thought that
      asks stood in front of every older statement for up to a week. It keeps its
      place only when there is no statement to open on. Today's own go first. */
+  /* Saved in the still days, it was answered with "Saved" alone: its line is on its own page and does not come after. */
+  const still = await wasStillAt(db, profileId, rows.map(row => row.savedAt));
   const asks = (row: { line: string; savedAt: Date }) => Number(later && row.savedAt < today! && asksOrOffers(row.line));
-  return rows.sort((a, b) => asks(a) - asks(b)).slice(0, EARLIER_LINES_TRIED).map(({ question, options, answeredAt, held, savedAt, moment, ...rest }) => {
+  return rows.filter(row => !still(row.savedAt)).sort((a, b) => asks(a) - asks(b)).slice(0, EARLIER_LINES_TRIED).map(({ question, options, answeredAt, held, savedAt, moment, ...rest }) => {
     const before = later && savedAt < today!;
     const standsOn = lineWordsAvailable() ? readLineWords(moment) : null;
     return { ...rest, ...(standsOn ? { standsOn } : {}), connectsTo: rest.connectsTo.filter(id => held.includes(id)), ask: before ? null : openAsk({ question, options, answeredAt }), before };

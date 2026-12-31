@@ -22,7 +22,7 @@ const thinks = (thought: string): SaveReaction => ({ phase: 'ready', outcome: nu
 const save = (id: string, own = id) => ({ owner: 'me', id, text: own, own, attachments: [] });
 const looks = vi.mocked(fetchSaveReaction);
 let root: Root, kept: ReturnType<typeof useKeptLines>, seen: DocumentVisibilityState, screen: string | null, start: number, times: Array<[string, number]>, answers: Record<string, SaveReaction>;
-function List({ owner = 'me', quiet = false, online = true }: { owner?: string; quiet?: boolean; online?: boolean }) { kept = useKeptLines({ owner, profileId: owner, online, quiet, saying: () => true, reads: () => screen }); return null; }
+function List({ owner = 'me', quiet = false, silent = false, online = true }: { owner?: string; quiet?: boolean; silent?: boolean; online?: boolean }) { kept = useKeptLines({ owner, profileId: owner, online, quiet, silent, saying: () => true, reads: () => screen }); return null; }
 const at = (seconds: number) => act(async () => { await vi.advanceTimersByTimeAsync(start + seconds * 1000 - Date.now()); });
 const show = (state: DocumentVisibilityState) => act(async () => { seen = state; document.dispatchEvent(new Event('visibilitychange')); await vi.advanceTimersByTimeAsync(0); });
 const said = () => kept.standing.map(row => momentSays(row.moment!));
@@ -91,6 +91,16 @@ it('none after something hard, for what was saved before it and for what comes j
 it('none once the server asks for quiet over one of them, though no list of ours knew its words', async () => {
   await act(async () => kept.put(save('a'))); await at(65); answers.b = { phase: 'none', still: true };
   await act(async () => kept.put(save('b'))); await at(67); const asked = times.length; await at(1000); expect(times).toHaveLength(asked);
+});
+
+it('a thought that comes once danger was heard is not said, whether the looking had stopped by then or not', async () => {
+  await act(async () => kept.put(save('a'))); await at(65); answers.a = thinks('Of a.');
+  await act(async () => root.render(<List silent />)); await at(90); expect(late().length).toBeGreaterThan(0); expect(said()).toEqual([]);
+  await act(async () => root.render(<List />)); await at(1000); expect(said(), 'and is no dot later: it stands on its own page').toEqual([]);
+});
+it('one on its way as danger is heard is dropped as it lands', async () => {
+  await act(async () => kept.put(save('a'))); await at(65); let land = (_: SaveReaction) => {}; looks.mockImplementation(() => new Promise(resolve => { land = resolve; }));
+  await at(80); await act(async () => root.render(<List silent quiet />)); await act(async () => land(thinks('Of a.'))); expect(said()).toEqual([]);
 });
 
 it('stops once everything saved has its answer, and asks only about what has none', async () => {

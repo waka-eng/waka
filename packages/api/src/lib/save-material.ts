@@ -94,15 +94,18 @@ export const ownWordsIn = async (db: Db, profileId: string, id: string): Promise
 /** What they wrote or said in WAKA itself since then: never what was brought in or shared in from
     elsewhere, what an agent saved, or what a picture or a link says. All of it, however much came after.
     `ids`: in these saves only. `not`: this one left out. */
-export async function ownWordsSince(db: Db, profileId: string, since: Date, ids?: readonly string[], not?: string): Promise<string[]> {
+export const ownWordsSince = async (db: Db, profileId: string, since: Date, ids?: readonly string[], not?: string): Promise<string[]> =>
+  (await ownWordsDated(db, profileId, since, ids, not)).map(row => row.text);
+/** The same, each with when it was written. */
+export async function ownWordsDated(db: Db, profileId: string, since: Date, ids?: readonly string[], not?: string): Promise<Array<{ text: string; at: Date }>> {
   const inWaka = and(ids ? inArray(inspirations.id, [...ids]) : undefined, not ? ne(inspirations.id, not) : undefined, eq(inspirations.profileId, profileId), eq(inspirations.source, 'app'), isNull(inspirations.memoryExcludedAt)), typed = or(isNull(inspirations.arrivedVia), eq(inspirations.arrivedVia, 'chat'));
   /* One question for the three: home asks this at every opening (2026-12-30). */
-  const rows = await db.select({ text: sql<string | null>`${inspirations.text}` }).from(inspirations).where(and(inWaka, typed, gt(inspirations.createdAt, since)))
-    .unionAll(db.select({ text: sql<string | null>`${reflections.answer}` }).from(reflections).innerJoin(inspirations, eq(inspirations.id, reflections.inspirationId))
+  const rows = await db.select({ text: sql<string | null>`${inspirations.text}`, at: inspirations.createdAt }).from(inspirations).where(and(inWaka, typed, gt(inspirations.createdAt, since)))
+    .unionAll(db.select({ text: sql<string | null>`${reflections.answer}`, at: reflections.createdAt }).from(reflections).innerJoin(inspirations, eq(inspirations.id, reflections.inspirationId))
       .where(and(inWaka, eq(reflections.profileId, profileId), eq(reflections.skipped, false), gt(reflections.createdAt, since))))
-    .unionAll(db.select({ text: effectiveAttachmentText }).from(attachments).innerJoin(inspirations, eq(inspirations.id, attachments.inspirationId))
+    .unionAll(db.select({ text: effectiveAttachmentText, at: attachments.createdAt }).from(attachments).innerJoin(inspirations, eq(inspirations.id, attachments.inspirationId))
       .where(and(inWaka, typed, eq(attachments.profileId, profileId), eq(attachments.type, 'audio'), gt(attachments.createdAt, since), sql`${effectiveAttachmentStatus} = 'ready'`)));
-  return rows.flatMap(row => row.text ?? []);
+  return rows.flatMap(row => row.text ? [{ text: row.text, at: row.at }] : []);
 }
 async function readMaterials(db: Db, profileId: string, ids: readonly string[]): Promise<Map<string, SaveMaterial>> {
   const unique = [...new Set(ids)];

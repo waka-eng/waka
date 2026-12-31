@@ -1,3 +1,4 @@
+import { sincePress, type SincePress } from '../lib/since-press';
 import { BubbleActs, UnderWaka } from "../components/UnderWaka";
 import {openingJournalNow,type OpeningSelection} from '../lib/conversation-opening';
 import { mayGoYet, useAgainByItself, usePressesGo } from "../lib/again-by-itself";
@@ -27,7 +28,7 @@ import { textLang } from '../lib/text-lang';
 import { firstPhoto, leadPicture, onlyAttachments } from '../components/SavedPhoto';
 import type { LineContent } from '../components/LinePage';
 import type { ApiPastThought } from '../lib/api/top-of-mind';
-import { asksOrOffers, guessAsks, lineKind, tellsToDo } from '../lib/line-asks';
+import { asksOrOffers, guessAsks, lineKind } from '../lib/line-asks';
 import { askBeyond } from '../lib/same-thought';
 import { useNetworkGone } from '../lib/use-network-gone';
 import type { GroundSaveCard } from '../components/GroundSaves';
@@ -42,11 +43,14 @@ import { useAllRead } from '../lib/all-read';
 import { keepRead, standingId, stoodToday, useLineRead } from '../lib/lines-read';
 import { useLastPress } from '../lib/last-press';
 import { openingDay, opensAnotherDay } from '../lib/opening-day';
+import { readToday, savedToday } from '../lib/read-today';
+import { orStalled } from '../lib/or-stalled';
 import { sameLanguage } from '../lib/stated-for';
 import { useHomeVisit, useVisitRef } from '../lib/home-visit';
 import { useSpaceUnder } from '../lib/space-under';
 import { usePastThoughts } from '../lib/past-thoughts';
-import { homePlace, stillUnheard, useStillDays } from '../lib/still-days';
+import { homePlace, readsThere, stillUnheard, turnedLine, useStillDays } from '../lib/still-days';
+import { beginAnew, calmIsPassed, passCalm } from '../lib/calm-passed';
 import { useResting } from '../lib/resting';
 import { talkedWhen, useLastTalk } from '../lib/last-talk';
 import { withoutRefused } from '../lib/just-refused';
@@ -143,7 +147,7 @@ import type { Heap } from "../lib/give-to-waka";
 import { useJustStart, wordsAreComing } from "../lib/just-start";
 import { plainListText } from "../lib/pasted-list";
 import { profileStorageKey, readProfileText, writeProfileText, type ProfileStorageScope } from "../lib/profile-storage";
-import { dropOldTyped, keepTyped, readTyped, typedOfSave } from "../lib/typed-answers";
+import { dropOldTyped, keepTyped, lineKey, readTyped, typedOfSave, useUnsentWords, wordsSeen } from "../lib/typed-answers";
 import { lineBeingAnswered } from "../lib/line-being-answered";
 import { dropConversationDrafts, leftUnsent } from "../lib/conversation-drafts";
 import { useTopOfMindRefresh } from "../lib/use-top-of-mind-refresh";
@@ -407,13 +411,6 @@ const KIND_OF = { says: 'kindAlso', asks: 'kindQuestion', offers: 'kindTry' } as
    fetch on a normal connection, so the light and the sentence read as one
    event rather than two. */
 const LIT_MS = 1400;
-/** A connection that stalls answers neither way: a correction not answered for
-    by then did not go, and its words come back (review, 2026-12-28). */
-const CORRECTION_SEND_MS = 30_000;
-function orStalled<T>(sent: Promise<T>): Promise<T> {
-  let timer = 0;
-  return Promise.race([sent, new Promise<never>((_, no) => { timer = window.setTimeout(() => no(new Error('stalled')), CORRECTION_SEND_MS); })]).finally(() => window.clearTimeout(timer));
-}
 /** How long the creature waits for a line that has not answered, before it comes on its own. */
 const LINE_FIRST_MS = 400;
 /** How long home's first line waits for the read that may take its place (see `firstLineHeld`). */
@@ -988,7 +985,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      and never with anything WAKA wrote. */
   const [pDraft, setPDraft] = useState<{ id: string; text: string; over: string } | null>(null);
   const [pGoing, setPGoing] = useState<string | null>(null);
-  /** Leaving words typed into a principle: asked first, as every edit is (`EditLine`). */
+  /** Leaving words typed into a principle: asked first, as every edit is (`ReadingDetails`). */
   const [pLeaving, setPLeaving] = useState(false);
   /* Which principle is being asked "put this in your cohort?" (phase 5):
      the yes is asked in place, for that sentence, each time. */
@@ -1101,13 +1098,13 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     readingActionsPendingRef.current += 1;
     readingNeedsLatestRef.current = true;
     readingOwnMoveAtRef.current = Date.now();
-    const at = presses.current;
+    const since = sinceNow();
     let finished = false;
     return () => {
       if (finished) return;
       finished = true;
       /* Heard after they pressed on, it is no move of theirs any more. */
-      if (presses.current === at) readingOwnMoveAtRef.current = Date.now();
+      if (since.here()) readingOwnMoveAtRef.current = Date.now();
       readingActionsPendingRef.current -= 1;
       readingMutationRef.current += 1;
     };
@@ -1308,6 +1305,11 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     if (next !== "" && speechSealed.current) return;
     setCharSayNow(next);
   }, []);
+  /** What they must know and the bubble may not say any more: it stands on the bar until they press it. `about`: whose news it is. */
+  const [barSays, setBarSays] = useState<{ about: string; words: string } | null>(null);
+  const barDone = useCallback((about: string) => setBarSays(was => was?.about === about ? null : was), []);
+  /** Taken at an act; what comes of it after a wait is said through this (`lib/since-press`). */
+  const sinceNow = useCallback(() => sincePress(presses, setCharSay, (about, words) => setBarSays({ about, words })), [presses, setCharSay]);
   // The glow settles after a tap; the chosen invitation stays until the
   // next tap or navigation. Agent profiles never offer to save on their behalf.
   const [lit, setLit] = useState(false);
@@ -1580,9 +1582,12 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      "partly" with the person's words, which the server already turns into an
      immediate re-read that must honour them; home asks for the reading again
      until it changes, and says so if it takes long. */
-  const [notQuite, setNotQuite] = useState<null | { entryId: string; /** The pattern said in the first line's place, not a line of a reading. */ signal?: true; old: string; phase: 'asking' | 'thinking' | 'slow' | 'heard'; /** What WAKA said of this inspiration, not a line of the reading. */ save?: string; /** And said of it as the answer to this old question. */ asked?: string; /** Heard: their words, where the line was. */ closer?: string; /** It did not go: the words, given back. */ unsent?: string; /** Left half typed when the app was closed. */ typed?: string; /** What `typed-answers` keeps its words under, when it is not the line. */ about?: string }>(null);
+  const [notQuite, setNotQuite] = useState<null | { entryId: string; /** The pattern said in the first line's place, not a line of a reading. */ signal?: true; old: string; phase: 'asking' | 'heard'; /** An early guess, answered when it may not stand any more. */ guess?: true; /** What WAKA said of this inspiration, not a line of the reading. */ save?: string; /** And said of it as the answer to this old question. */ asked?: string; /** Heard: their words, where the line was. */ closer?: string; /** It did not go: the words, given back. */ unsent?: string; /** Left half typed when the app was closed. */ typed?: string; /** They pressed for it, so the field is ready to write in. */ pressed?: true; /** What `typed-answers` keeps its words under, when it is not the line. */ about?: string }>(null);
+  /** What was put right and is being thought over, each where its line stands (2026-12-31). `on`: the reading it was said of. */
+  const [thinking, setThinking] = useState<readonly { asked: NonNullable<typeof notQuite>; old: string; slow?: true; on: { reading: string; said: boolean } | null }[]>([]), thinkingNow = useRef(thinking); thinkingNow.current = thinking;
+  const thoughtOver = (words: string | undefined) => thinking.find(one => one.old === words);
   /** The same, of an early guess (`pollHunch`). */
-  const [hunchStep, setHunchStep] = useState<null | { phase: 'asking' | 'thinking'; old: string; unsent?: string; /** What they said is closer. */ closer?: string; typed?: string }>(null);
+  const [hunchStep, setHunchStep] = useState<null | { phase: 'asking' | 'thinking'; old: string; unsent?: string; /** What they said is closer. */ closer?: string; typed?: string; pressed?: true }>(null);
   /* THE LINES NEVER CHANGE UNDER YOUR EYES, AND A NEW ONE GLOWS ONCE (founder,
      2026-12-26, "a soft glow, once"; see `lib/held-lead.ts`). The whole
      reading is held, not its first line alone: the first line and the dots
@@ -1602,21 +1607,33 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     return no || others.length !== (was.profileId === own ? was.words.length : 0) ? { profileId: own, words: no ? [...others, words] : others } : was; }), [storageScope?.profileId]);
   /** What WAKA says it will do about the press just made, or that it did not arrive. */
   const [feltSays, setFeltSays] = useState<{ body: string; key: MessageKey } | null>(null);
+  /** The same, of one they have pressed on from: the bar says it, and a press on that sends it once more. */
+  const [feltGone, setFeltGone] = useState<{ profile: string | undefined; body: string; again: () => void } | null>(null);
   /* WHAT THEY FELT AT THE REST OF WHAT IT SAID, and what of it stands near (`lib/felt-near`): with the reading, or before there is one with the guess. */
   const [feltFirst, setFeltFirst] = useState<{ profileId: string; felt: ApiFelt | null } | null>(null);
   const feltOwner = atWall.kind === 'self' ? storageScope?.profileId ?? null : null;
   const felt = useHeldFelt(topOfMind ? topOfMind.felt : feltFirst?.profileId === feltOwner ? feltFirst?.felt : null, feltOwner, { presses: presses.current, saves: savesMade.current, at: promptChoice.kind, visit: homeVisit });
-  const feltHere = useFeltHere(storageScope?.profileId ?? null, notes, (body, stands) => { if (stands?.kind !== 'no') refuseFelt(body, false); setFeltSays({ body, key: 'feelFailed' }); }, felt.told, homeVisit);
+  const feltHere = useFeltHere(storageScope?.profileId ?? null, notes, (body, stands, again) => { if (stands?.kind !== 'no') refuseFelt(body, false); setFeltSays({ body, key: 'feelFailed' }); setFeltGone({ profile: storageScope?.profileId, body, again: () => { setFeltGone(null); setFeltSays(was => was?.body === body ? null : was); again(); } }); }, felt.told, homeVisit, storageScope);
+  const feltHereRef = useRef(feltHere); feltHereRef.current = feltHere;
   /* A no they left with the page is not said again when they are back, as when a page stood over home. */
   const noesNow = useRef(NONE_REFUSED); noesNow.current = feltHere.noes.length ? [...new Set([...refusedWords, ...feltHere.noes])] : refusedWords;
   useEffect(() => () => { const kept = homeVisit.get('refused'); if (kept) kept.current = { profileId: storageScope?.profileId, words: noesNow.current }; }, [homeVisit, storageScope?.profileId]);
   const standingNotes = useMemo(() => withoutRefused(feltHere.entries(notes), refusedWords), [notes, refusedWords, feltHere]);
   /* THEY SAID, OR SAVED, THAT THEY DO NOT WANT TO LIVE (2026-12-29; `lib/still-days`): that day and the
-     next, home asks for nothing, offers nothing and plays no game. A thought may stand, with nothing
-     under it, and WAKA says one thing, that it is here: under itself, or in the bubble when that is free. */
-  const { still: saysHere, held: stillHeld, more: mayAskForMore, hello: onlyGreets } = useStillDays(atWall.kind === 'self' ? storageScope : null, homePlace(viewNavigation.view));
+     next, home asks for nothing, offers nothing and plays no game. No thought stands there, WAKA's or one they
+     kept: it says that it is here, with the way to somebody under it (2026-12-30; a guess about songs had stood first).
+     CALM: the newest they saved is hard, and no danger was said. Home opens the same way, without that way out, and
+     a press of WAKA brings their thoughts for the rest of the day, until they save again (`lib/calm-passed`).
+     LATE: danger, heard once home had stood. What they read stays; the way to somebody stands under WAKA at once,
+     in place of whatever could be answered there, and the next press brings the rest. */
+  const { still: saysHere, held: stillHeld, more: mayAskForMore, hello: onlyGreets, calm: opensCalm, late: saysLate } = useStillDays(atWall.kind === 'self' ? storageScope : null, homePlace(viewNavigation.view));
   /** Nothing that asks or offers is shown: it is so, or it is not known yet on this device. */
-  const stillDays = saysHere || stillHeld;
+  const calmPassed = useVisitRef<number | null>(homeVisit, 'calm passed', () => null), [, setCalmPassed] = useState(0);
+  if (opensCalm && !saysHere && calmPassed.current !== savesMade.current && calmIsPassed(storageScope)) calmPassed.current = savesMade.current;
+  const calmNow = opensCalm && !saysHere && calmPassed.current !== savesMade.current;
+  const stillDays = saysHere || stillHeld || calmNow;
+  /* A picture is of home as it stands: heard while one is made, it is put away. */
+  useEffect(() => { if (stillDays || saysLate) setPicturing(false); }, [stillDays, saysLate]);
   /* A question or a suggestion is never the first thing it says (`lib/home-lines`). */
   /* WHAT WAS TAKEN BACK ON ANOTHER DEVICE GOES FROM THIS ONE (2026-12-30). A newer reading that merely lacks a
      line says nothing of it. The line's own reading does: read again, it leaves out what they said no to, what
@@ -1635,6 +1652,8 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     const theirs = own.find(one => row.from ? false : one.id === row.id || one.old === row.body); if (theirs) return theirs;
     const also = own.flatMap(one => [...(one.also ?? []), ...(one.states ? [one.states] : [])]).find(one => one.old === row.body);
     return also ? { ...row, body: also.text, old: also.old } : null; };
+  /** What they said is not quite right: gone from its place once the newest says it no more. */
+  const putRight = useRef(new Set<string>());
   const [goneThere, setGoneThere] = useState<ReadonlySet<string>>(() => new Set());
   const restsOn = (row: Entry) => row.saveIds ?? (row.groundSaves ?? []).map(save => save.inspirationId);
   const answerKnows = (row: Entry) => !row.from || row.from !== 'guess' && !row.old && homeHeard.current.entries.length > 0 && row.id === homeHeard.current.asked && !homeHeard.current.entries.some(one => one.pinned)
@@ -1642,11 +1661,13 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   /** They said no to it here or elsewhere, or what it rests on was changed or deleted; on a quiet day, whatever the server says no more. Held never beats these. A no pressed here stands to be taken back until they leave. */
   const lineTaken = (row: Entry, reading: string | null) => { if (row.from === 'nothing') return false;
     const own = saidOf(row, reading), noHere = feltHere.of(row.body, row.reaction)?.kind === 'no';
-    return own !== null && answerKnows(row) && !noHere && !saidStill(row, own) && !inTheirWords(row, reading) || (saysHere || topOfMind?.supportChanged === true && !row.from && (reading === null || reading === topOfMind.id)) && !saidStill(row) && !inTheirWords(row, reading)
+    /* What is being thought over keeps its place until that is done. */
+    return !thoughtOver(row.body) && (own !== null && answerKnows(row) && !noHere && !saidStill(row, own) && !inTheirWords(row, reading) || (saysHere || topOfMind?.supportChanged === true && !row.from && (reading === null || reading === topOfMind.id)) && !saidStill(row) && !inTheirWords(row, reading)
+      || putRight.current.has(row.body) && !row.old && !saidStill(row))
       || !row.pinned && !row.locked && !row.old && isTheSameSentence(row.body, refusedWords)
       || (deletedHere.current.size > 0 || goneThere.size > 0) && restsOn(row).some(id => deletedHere.current.has(id) || goneThere.has(id)) && !saidStill(row); };
   const { first: heldFirst, behind: linesBehind, allRead, of: linesOf } = useHeldReading(standingNotes, { visit: homeVisit, reading: topOfMind?.id ?? null, heard: homeHeard.current.answers, right: inTheirWords, owner: promptScope, presses: presses.current, saves: savesMade.current, gone: lineTaken, taken: firstTaken.current, scope: atWall.kind === 'self' ? storageScope?.profileId ?? null : null, asked: readingRefresh.phase === 'changed',
-    moving: notQuite !== null || readingRefresh.phase !== 'idle' || readingActionsPendingRef.current > 0, movedAt: readingOwnMoveAtRef.current });
+    moving: notQuite !== null || thinking.length > 0 || readingRefresh.phase !== 'idle' || readingActionsPendingRef.current > 0, movedAt: readingOwnMoveAtRef.current });
   /* Asked when a newer reading comes and each time the newest is heard again, then in turn with the check of the one that is here (`verify`). */
   const olderIds = atWall.kind === 'self' ? [...new Set([heldFirst, ...linesBehind].flatMap(row => { const of = row && !row.from ? linesOf.get(row.id) : null; return row && of && of !== topOfMind?.id && !saidStill(row) ? [of] : []; }))] : [];
   const doubted = topOfMind?.supportChanged === true && atWall.kind === 'self' ? [...new Set([heldFirst, ...linesBehind].flatMap(row => row?.from && row.from !== 'nothing' && !saidStill(row) ? restsOn(row) : []))].join(' ') : '';
@@ -1669,13 +1690,10 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
 
   const auth = useOptionalAuth();
   const locale = normalizeSupportedLocale(auth?.profile?.preferredLocale);
-  /* Then a line that gives them something to do stands aside, for a plain one of the same reading or for none. */
-  const standsNow = useMemo(() => !stillDays || !heldFirst || heldFirst.from === 'nothing' || !tellsToDo(heldFirst.body) ? heldFirst
-    : linesBehind.find(row => row.from !== 'nothing' && !asksOrOffers(row.body) && !tellsToDo(row.body)) ?? null, [heldFirst, linesBehind, stillDays]);
   /* Nothing in the reading can be stated: said plainly, and with no page. */
   /* And while WAKA rests it is not reading, so it does not say it is. Only where nothing else is said. */
   const restsNow = useResting(atWall.kind === 'self' ? storageScope?.profileId ?? null : null) && !stillDays;
-  const lead = useMemo(() => standsNow?.from === 'nothing' ? { ...standsNow, body: t(locale, restsNow ? 'wakaRests' : 'topOfMindNotYet') } : standsNow, [standsNow, locale, restsNow]);
+  const lead = useMemo(() => heldFirst?.from === 'nothing' ? { ...heldFirst, body: t(locale, restsNow ? 'wakaRests' : 'topOfMindNotYet') } : heldFirst, [heldFirst, locale, restsNow]);
   /** The first line when it is something they can open, be asked about and remember. */
   const leadSaid = lead?.from === 'nothing' ? null : lead;
 
@@ -2123,7 +2141,15 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      signing out deleted it. It is opened where it is, with both versions in it. */
   const editToSee = useEditToLookAt(storageScope?.accountId);
   const refused = refusedSave ?? (atWall.kind === 'self' && editToSee ? `edit:${editToSee.id}` : null);
-  const correcting = notQuite !== null || hunchStep !== null;
+  /* IT THINKS AGAIN BEHIND WHAT ELSE THERE IS (2026-12-30). Once what is closer has gone, there is
+     nothing more to ask of them: every dot is back and a press goes on. The sentence that comes takes
+     the place the thinking has; what they are reading by then stays. */
+  const rethought = hunchStep?.phase === 'thinking' ? hunchStep.old : null;
+  const correcting = notQuite !== null || rethought === null && hunchStep !== null;
+  /** What they are at the place of: the line behind the first one, or the first. */
+  const placeOf = (words: string): CompanionPrompt => { const row = linesBehind.find(one => one.body === words); return row ? `line:${row.id}` : 'reading'; }, placeOfRef = useRef(placeOf); placeOfRef.current = placeOf;
+  /** In the first place: the first line, or one that stands nowhere by itself. */
+  const firstThinks = thinking.find(one => one.old === lead?.body) ?? thinking.find(one => placeOf(one.old) === 'reading');
   /* Theirs just now, or there as home opens: said at once. */
   const wroteJustNow = useRef(false); if (mouthOpen) wroteJustNow.current = true;
   const refusedAt = useRef({ which: refused, presses: -1 });
@@ -2141,10 +2167,12 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const keptOwner = memoryScope ? `${memoryScope.accountId}:${memoryScope.profileId}` : null;
   const keptOnScreen = useRef<string | null>(null);
   const kept = useKeptLines({ visit: homeVisit, owner: keptOwner, profileId: memoryScope?.profileId ?? null, online: !offline && atWall.kind === 'self',
-    saying: () => charSayRef.current === t(localeRef.current, 'worldBubbleKept'), quiet: stillDays, reads: () => keptOnScreen.current });
+    saying: () => charSayRef.current === t(localeRef.current, 'worldBubbleKept'), silent: saysHere || saysLate, quiet: stillDays || saysLate, reads: () => keptOnScreen.current });
   const keptRef = useRef(kept); keptRef.current = kept;
   /** A save is their own move: what home says is as it is now. */
-  const savedHere = useRef(() => {}); savedHere.current = () => { savesMade.current += 1; stays.anew(); openAnew(); };
+  /** Taken at the press that saves (`lib/since-press`). */
+  const saveSince = useRef<SincePress | null>(null);
+  const savedHere = useRef(() => {}); savedHere.current = () => { savesMade.current += 1; beginAnew(storageScope); stays.anew(); openAnew(); };
   const opened = useVisitRef(homeVisit, 'opened', () => ({ done: false, from: 0 })), [openings, setOpenings] = useState(0);
   const openAnew = () => { opened.current = { done: false, from: presses.current }; setOpenings(count => count + 1); }, openAnewRef = useRef(openAnew); openAnewRef.current = openAnew;
   const { seen: seenKept, passDay: passKeptDay } = kept;
@@ -2252,19 +2280,19 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   /* WITH NO GUESS TO SAY, WHAT IS ASKED COMES FIRST, UNDER ITS OWN NAME (2026-12-30). The same
      pattern stood on both dots: first bare, with Yes and No, then as "Is this you?". */
   const askHadItsDays = (statement: string) => hadItsDays(stoodHere(storageScope?.profileId ?? null, openingDay())(statement));
-  const asksNowFirst = !putOffHere && !hasLead && !hunch && oneAsk === 'review' && hunchAsked && !intro.stage && claimQueue.some(claim => claim.status === 'emerging')
+  const asksNowFirst = !putOffHere && !firstThinks && !hasLead && !hunch && oneAsk === 'review' && hunchAsked && !intro.stage && claimQueue.some(claim => claim.status === 'emerging')
     && !(claimQueue[0] && askHadItsDays(claimQueue[0].statement));
   /* Which of the two is first, the question or what WAKA says, is held once it has been in front of them. */
   const firstShown = useRef(false), firstHeld = stays.one('first', firstShown.current ? { asks: asksNowFirst } : null, String(asksNowFirst), putOffHere);
-  const asksFirst = (firstHeld?.asks ?? asksNowFirst) && oneAsk === 'review' && !hasLead && !hunch;
+  const asksFirst = (firstHeld?.asks ?? asksNowFirst) && oneAsk === 'review' && !firstThinks && !hasLead && !hunch;
   /* That there was nothing to say was in front of them: what comes in then is a dot, and takes the place at their next press. */
   const [quietMet, setQuietMet] = useState<number | null>(null), quietStays = quietMet === presses.current;
   const linesNow = useMemo<CompanionPrompt[]>(() => {
     if (correcting) return ['reading'];
-    if (stillDays) return ['reading', ...keptStands.filter(row => !row.after && !(saysHere && row.over)).map(keptKey)];
+    if (stillDays) return ['reading', ...keptStands.filter(row => row.moment!.kind === 'help' && !row.after && !(saysHere && row.over)).map(keptKey)];
     /* What the first line says already is not said again behind it. An early guess
        has no name to keep, so what they are reading keeps its place there. */
-    const says = keptStands.filter(row => !hasLead || !firstSaid || !sameWords(momentSays(row.moment!), firstSaid));
+    const says = keptStands.filter(row => (!hasLead || !firstSaid || !sameWords(momentSays(row.moment!), firstSaid)) && !thinking.some(one => sameWords(momentSays(row.moment!), one.old)));
     if (refusedAlone) return ['refused', ...says.filter(row => !row.after).map(keptKey)];
     /* THEIR OWN FIRST THOUGHT IS BEFORE ANYTHING THAT CAME IN FROM OTHERS (founder, 2026-12-30: "the first one should
        always say top of mind"). Where a save's thought stands for the first line, the list's line had stood over it.
@@ -2279,9 +2307,12 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     const list: CompanionPrompt[] = [...first, ...(refused ? ['refused' as const] : []), ...(leadSharedItem ? ['broadcast' as const] : []), ...(bringsBack ? ['back' as const] : []), ...next, ...night, ...(oneAsk === 'film' ? ['film' as const] : []), ...(oneAsk === 'home-screen' && own.length + next.length ? ['home-screen' as const] : []), ...(asksOfMonths ? ['months' as const] : []),
       ...(atWall.kind === 'self' ? linesBehind.filter(row => !(oneAsk && asksIt(row)) && !keptWordsSaid.some(said => sameWords(row.body, said))).map(row => `line:${row.id}` as const) : []), ...near,
       ...says.filter(row => row.after && row !== ownKept).map(keptKey), ...(visits && !doorWaits ? ['visit' as const] : []), ...(asksPrinciple && oneAsk === 'asked' ? ['asked' as const] : []),
-      ...(oneAsk === 'review' && !asksFirst ? ['review' as const] : []), ...(ownPrinciple ? ['principles' as const] : []), ...(pairAsks && !bringsBack && (oneAsk === 'pair' || pairPicked) ? ['pair' as const] : []), ...(oneAsk === 'home-screen' && !(own.length + next.length) ? ['home-screen' as const] : []), ...(oneAsk === 'notices' ? ['notices' as const] : [])];
-    return [...new Set(list)];
-  }, [correcting, refused, refusedAlone, leadSharedItem, oneAsk, asksFirst, bringsBack, doorWaits, nearLines, ownPrinciple, pairAsks, pairPicked, linesBehind, atWall.kind, keptStands, keptIsFirstLine, keptWordsSaid, hasLead, lead, hunch, firstSaid, visits, asksPrinciple, asksOfMonths, firstPlace, quietStays, saysLastNight, stillDays, saysHere]);
+      ...(oneAsk === 'review' && !asksFirst ? ['review' as const] : []), ...(ownPrinciple && !(hasLead && firstSaid && sameWords(ownPrinciple, firstSaid)) ? ['principles' as const] : []), ...(pairAsks && !bringsBack && (oneAsk === 'pair' || pairPicked) ? ['pair' as const] : []), ...(oneAsk === 'home-screen' && !(own.length + next.length) ? ['home-screen' as const] : []), ...(oneAsk === 'notices' ? ['notices' as const] : [])];
+    /* The line it thinks about again is said once, where it does. */
+    if (rethought !== null) return ['reading', ...new Set(list.filter(kind => kind !== 'reading' && !keptStands.some(row => keptKey(row) === kind && sameWords(momentSays(row.moment!), rethought)) && !linesBehind.some(row => kind === `line:${row.id}` && sameWords(row.body, rethought))))];
+    /* Its place is there while it thinks, also when the reading that came meanwhile says nothing. */
+    return [...new Set(firstThinks ? ['reading' as const, ...list] : list)];
+  }, [correcting, rethought, thinking, refused, refusedAlone, leadSharedItem, oneAsk, asksFirst, bringsBack, doorWaits, nearLines, ownPrinciple, pairAsks, pairPicked, linesBehind, atWall.kind, keptStands, keptIsFirstLine, keptWordsSaid, hasLead, lead, hunch, firstSaid, visits, asksPrinciple, asksOfMonths, firstPlace, quietStays, saysLastNight, stillDays, saysHere]);
   /* THE DOTS KEEP THEIR ORDER (founder, 2026-12-30). A film's evening and what came in for a
      list wait behind a dot like anything else: they came up over what was being read. */
   /* What it says comes from a few answers, in any order: until the first line has come up whole, or
@@ -2296,7 +2327,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const somethingIsRead = useRef((): boolean => false); somethingIsRead.current = () => Boolean(charSayRef.current || lead || hunch || promptLines.length > 1 || keptRef.current.holds());
   const companionPrompt = !opening && promptLines.includes(chosen) ? chosen : promptLines[0]!;
   promptChoiceRef.current = { scope: promptScope, kind: companionPrompt };
-  const quietShown = firstPlace === 'quiet' && companionPrompt === 'reading' && atNowView;
+  const quietShown = firstPlace === 'quiet' && companionPrompt === 'reading' && atNowView && !stillDays;
   useEffect(() => quietShown ? whenInFront(LINE_MET_MS, () => setQuietMet(presses.current)) : undefined, [quietShown, presses]);
   useBroughtShown(brought, companionPrompt === 'back' && atNowView && !mouthOpen && !charSay && !reviewing);
   /* What is answered goes by its own rules. Before there is a reading, somebody at the door and a principle stand in its place. */
@@ -2664,15 +2695,36 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      they read now stays: the bar says it did not go, and a press on that brings the
      words back (2026-12-30). Never over another answer they have begun since. */
   const [notGone, setNotGone] = useState<null | { profile: string | undefined; asked: NonNullable<typeof notQuite> }>(null);
+  /* Also where there is no reading, and also what somebody else left here. */
+  useEffect(dropOldTyped, [storageScope?.accountId, storageScope?.profileId]);
+  const unsentWords = useUnsentWords(storageScope), writesLine = useRef<string | null>(null);
+  useEffect(() => { writesLine.current = null; }, [openLineId]);
   const profileNow = useRef(storageScope?.profileId); profileNow.current = storageScope?.profileId;
   const didNotGo = (asked: NonNullable<typeof notQuite>, text: string) => { if (profileNow.current !== storageScope?.profileId) return;
-    if (notQuiteRef.current?.entryId === asked.entryId) setNotQuite({ ...asked, unsent: text });
-    else setNotGone({ profile: storageScope?.profileId, asked: { ...asked, unsent: text } }); };
-  const bringBack = notGone && !notQuite && notGone.profile === storageScope?.profileId ? () => { setCharSay(''); setNotQuite(notGone.asked); } : undefined;
-  useEffect(() => { if (notGone && notQuite?.entryId === notGone.asked.entryId) setNotGone(null); }, [notGone, notQuite]);
+    const here = notQuiteRef.current?.entryId === asked.entryId, thought = thinkingNow.current.some(one => one.asked.entryId === asked.entryId);
+    if (thought) setThinking(was => was.filter(one => one.asked.entryId !== asked.entryId));
+    if ((here || thought && !notQuiteRef.current && !hunchStepNow.current) && promptChoiceRef.current.kind === (thought ? placeOfRef.current(asked.old) : 'reading') && !charSayRef.current) { setNotQuite(was => !was || was.entryId === asked.entryId ? { ...asked, unsent: text } : was); return; }
+    if (here) setNotQuite(was => was?.entryId === asked.entryId ? null : was);
+    setNotGone({ profile: storageScope?.profileId, asked: { ...asked, unsent: text } }); };
+  /** A guess as something to answer by itself: a reading may have taken its place since. */
+  const ofGuess = (id: string, old: string) => ({ entryId: id, guess: true as const, about: `guess:${id}`, old, phase: 'asking' as const });
+  /* Not under a field they are writing another answer in: its words would go to this one. */
+  const bringBack = notGone && !notQuite && !hunchStep && notGone.profile === storageScope?.profileId ? () => { const { asked } = notGone; setCharSay(''); setNotGone(null);
+    /* A guess that still stands is answered where it stands. */
+    if (asked.guess && hunchRef.current?.id === asked.entryId) setHunchStep({ phase: 'asking', old: asked.old, unsent: asked.unsent, typed: asked.typed, pressed: true });
+    else setNotQuite({ ...asked, pressed: true }); } : undefined;
+  /* Taken up again where it was asked, a guess too: it is not offered once more after it went. */
+  useEffect(() => { if (notGone && (notQuite?.entryId === notGone.asked.entryId || notGone.asked.guess && hunchStep?.old === notGone.asked.old)) setNotGone(null); }, [notGone, notQuite, hunchStep]);
   const sendNotQuite = useCallback((text: string) => {
     const asked = notQuiteRef.current;
     if (!asked) return;
+    if (asked.guess) {
+      setNotQuite({ ...asked, phase: 'heard', closer: text, unsent: undefined, typed: undefined });
+      void orStalled(answerHunch(asked.entryId, { answer: 'not_quite', correction: text }, { profile: storageScope?.profileId })).then(() => { keepTyped(storageScope, asked.about!, null);
+        setHunch(was => guessPutRight(was, asked.old, text)); })
+        .catch(() => didNotGo(asked, text));
+      return;
+    }
     if (asked.save) {
       const save = asked.save;
       /* Nothing is written again for one inspiration: heard is all there is to say, and it stands until they go on. */
@@ -2690,18 +2742,20 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
         .catch(() => didNotGo(asked, text));
       return;
     }
-    setNotQuite({ ...asked, unsent: undefined, typed: undefined, phase: 'thinking' });
+    const gone = (of: typeof asked) => (was: typeof thinking) => was.filter(one => one.asked.entryId !== of.entryId);
+    setNotQuite(null); setThinking(was => [...gone(asked)(was), { asked: { ...asked, unsent: undefined, typed: undefined }, old: asked.old, on: answeredOn.current }]);
+    putRight.current.add(asked.old); setPromptChoice({ scope: promptScopeRef.current, kind: placeOfRef.current(asked.old) });
     void orStalled(createFeedback({ targetType: asked.signal ? 'signal' : 'top_of_mind_entry', targetId: asked.entryId, value: 'partly', correctionText: text })).then(() => {
       keepTyped(storageScope, `line:${asked.entryId}`, null);
       /* Their own words are not a line they have yet to read: they stand for a day (`homeLines`), and take turns after. */
       if (storageScope) keepRead(storageScope.profileId, text);
-      if (!notQuiteRef.current) return;
+      if (!thinkingNow.current.some(one => one.asked.entryId === asked.entryId)) return;
       /* Ask for the latest reading, not the version on screen. */
       for (let at = 4_000; at <= 88_000; at += 4_000) notQuiteTimers.current.push(window.setTimeout(() => {
         readingNeedsLatestRef.current = true; verifyReadingRef.current(true);
       }, at));
-      notQuiteTimers.current.push(window.setTimeout(() => setNotQuite(was => was && { ...was, phase: 'slow' }), 90_000));
-      notQuiteTimers.current.push(window.setTimeout(() => setNotQuite(null), 96_000));
+      notQuiteTimers.current.push(window.setTimeout(() => setThinking(was => was.map(one => one.asked.entryId === asked.entryId ? { ...one, slow: true as const } : one)), 90_000));
+      notQuiteTimers.current.push(window.setTimeout(() => setThinking(gone(asked)), 96_000));
     /* It did not go, so nothing is being rethought: the words are back in the field. */
     }).catch(() => didNotGo(asked, text));
   }, [storageScope, pairGone]);
@@ -2713,14 +2767,18 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const readingNow = topOfMind ? `${topOfMind.id}:${topOfMind.version}` : '';
   const answeredOn = useRef<{ reading: string; said: boolean } | null>(null);
   useEffect(() => {
-    if (notQuite?.save) return;
-    const says = notQuite && notes?.some(row => (row.old ?? row.body) === notQuite.old);
-    if (!notQuite || notQuite.phase === 'asking') { answeredOn.current = notQuite ? { reading: readingNow, said: Boolean(says) } : null; return; }
-    /* Another version that still has the line: nothing closer came of it, so it stands crossed out over their words. */
-    const heard = says && answeredOn.current?.reading !== readingNow && notes?.some(row => row.old === notQuite.old);
-    if (says && !heard || !notes?.length || answeredOn.current && !answeredOn.current.said && answeredOn.current.reading === readingNow) return;
-    notQuiteTimers.current.forEach(id => window.clearTimeout(id)); notQuiteTimers.current = []; setNotQuite(null);
+    if (notQuite && !notQuite.save && !notQuite.guess) answeredOn.current = { reading: readingNow, said: Boolean(notes?.some(row => (row.old ?? row.body) === notQuite.old)) };
   }, [notes, notQuite, readingNow]);
+  useEffect(() => {
+    if (!thinking.length || !notes?.length) return;
+    const left = thinking.filter(({ old, on }) => { const says = notes.some(row => (row.old ?? row.body) === old);
+      /* Another version that still has the line: nothing closer came of it, so it stands crossed out over their words. */
+      const heard = says && on?.reading !== readingNow && notes.some(row => row.old === old);
+      return says && !heard || on !== null && !on.said && on.reading === readingNow; });
+    if (left.length === thinking.length) return;
+    if (!left.length) { notQuiteTimers.current.forEach(id => window.clearTimeout(id)); notQuiteTimers.current = []; }
+    setThinking(left);
+  }, [notes, thinking, readingNow]);
   /* ═══ A HUNCH FROM THE FIRST SAVES (insight goal, phase 3; canvas "A
      hunch") ═══ Before a reading exists, the creature's main bubble guesses
      out loud and asks "Am I close?". Yes thanks the person and the reading is
@@ -2776,7 +2834,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
         return more ? fetchAnotherHunch({ profile: hunchProfile }).then(another => another ?? heard, () => heard) : heard;
       }).then(next => {
         if (run !== hunchPolls.current) return;
-        if (next && (notId === null || newestGuess(next) !== null && newestGuess(next) !== notId)) { if (guessRead.current || questionFirst.current && opened.current.done) { nextGuess.current = next; nextGuessCame(next); firstGuess.current = hunchRef.current === null; } else { nextGuess.current = null; setHunch(next); setHunchStep(null); } return; }
+        if (next && (notId === null || newestGuess(next) !== null && newestGuess(next) !== notId)) { if (guessRead.current || questionFirst.current && opened.current.done) { nextGuess.current = next; nextGuessCame(next); firstGuess.current = hunchRef.current === null; } else { nextGuess.current = null; setHunch(next); setHunchStep(was => was?.phase === 'asking' ? was : null); } return; }
         if (!next && notId === null) setHunch(null);
         again();
       }).catch(again).finally(() => setHunchAsked(true));
@@ -2820,7 +2878,22 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     const id = window.setTimeout(() => setClaimsHeard(true), FIRST_LINE_WAIT_MS);
     return () => window.clearTimeout(id);
   }, [claimsHeld, queueLoaded]);
-  const firstLineHeld = hunchHeld || claimsHeld || before.held && (!hunch || repliedYesterday) || opensOnThought !== null && thoughtOpened.current !== nightOf;
+  /* The thought they read today comes back first, before anything is asked (`lib/read-today`). */
+  const lookedBack = useVisitRef(homeVisit, 'looked back', () => false), [, setLookedBack] = useState(false), todays = useMemo(() => savedToday(inspirations, homeDay), [inspirations, homeDay]);
+  const readsBack = !lookedBack.current && savesMade.current === 0 && todays.length > 0 && hunchProfile !== null && atWall.kind === 'self' && phase === 'ready' && atNowView && !lead && !hunch && hunchAsked && !stillDays && !charSay && !mouthOpen && !keptStands.length && !kept.looking;
+  useEffect(() => {
+    if (!readsBack || !keptOwner || !hunchProfile) return undefined;
+    let live = true;
+    void readToday(todays, hunchProfile, FIRST_LINE_WAIT_MS).then(found => { if (!live) return;
+      lookedBack.current = true; setLookedBack(true);
+      if (!found || keptRef.current.holds() || feltHereRef.current.of(momentSays(found.moment))?.kind === 'no') return;
+      keptRef.current.put({ owner: keptOwner, id: found.id, text: found.text, own: found.text, attachments: [], late: true, moment: found.moment, done: true }); });
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [readsBack, keptOwner, hunchProfile, todays]);
+  /** What may stand before a question is still being asked for. */
+  const askWaits = readsBack || hunchHeld;
+  const firstLineHeld = askWaits || claimsHeld || before.held && (!hunch || repliedYesterday) || opensOnThought !== null && thoughtOpened.current !== nightOf;
   useEffect(() => { firstShown.current = !firstLineHeld && phase === 'ready' && hunchAsked; });
   useEffect(() => {
     if (!hunchHeld) return undefined;
@@ -2844,19 +2917,30 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const hunchRef = useRef(hunch); hunchRef.current = hunch;
   const newestHunch = useRef<string | null>(null); newestHunch.current = newestGuess(heardHunch);
   /* A reading arriving ends the hunch: the reading is what the creature says. */
-  useEffect(() => { if (lead) { hunchPolls.current += 1; setHunch(null); setHunchStep(null); } }, [lead]);
+  useEffect(() => { if (!lead) return; hunchPolls.current += 1;
+    /* Half typed under it as the reading came: the words are not lost with it. */
+    const guess = hunchRef.current, left = guess && hunchStepNow.current?.phase === 'asking' ? readTyped(storageScope, `guess:${guess.id}`) : null;
+    if (guess && left) setNotGone({ profile: storageScope?.profileId, asked: { ...ofGuess(guess.id, guess.body), typed: left.text } });
+    setHunch(null); setHunchStep(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lead]);
+  const hunchStepNow = useRef(hunchStep); hunchStepNow.current = hunchStep;
   const sendHunchCorrection = useCallback((text: string) => {
     const current = hunchRef.current;
     if (!current || !hunchProfile) return;
-    setHunchStep({ phase: 'thinking', old: current.body, closer: text });
+    setHunchStep({ phase: 'thinking', old: current.body, closer: text }); setPromptChoice(promptChoiceRef.current);
     void orStalled(answerHunch(current.id, { answer: 'not_quite', correction: text }, { profile: hunchProfile }))
       .then(() => { keepTyped(storageScope, `guess:${current.id}`, null); pollHunch(newestHunch.current ?? current.id, 24); })
-      .catch(() => setHunchStep(was => was && { phase: 'asking', old: current.body, unsent: text }));
+      /* Under it still, the words are back in the field; past it, or with a reading or another guess come, the bar offers them. */
+      .catch(() => { const here = hunchStepNow.current?.phase === 'thinking' && hunchStepNow.current.old === current.body;
+        if (here && promptChoiceRef.current.kind === 'reading' && !charSayRef.current) { setHunchStep(was => was?.old === current.body ? { phase: 'asking', old: current.body, unsent: text } : was); return; }
+        if (here) setHunchStep(was => was?.old === current.body ? null : was);
+        if (profileNow.current === hunchProfile) setNotGone({ profile: hunchProfile, asked: { ...ofGuess(current.id, current.body), unsent: text } }); });
   }, [hunchProfile, pollHunch, storageScope]);
   useEffect(() => {
     const ofSave = notes && !standingAsAgent && !offline ? typedOfSave(storageScope) : null;
     if (typedBack.current || standingAsAgent || offline || !lead && !hunch && !ofSave) return;
-    typedBack.current = true; dropOldTyped(storageScope);
+    typedBack.current = true;
     /* A pattern or an earlier line said first is not among the reading's own lines. */
     const row = lead ? [...(leadSaid?.from ? [leadSaid] : []), ...(notes ?? [])].find(row => readTyped(storageScope, `line:${row.id}`)) : undefined;
     const left = row ? readTyped(storageScope, `line:${row.id}`) : !lead && hunch ? readTyped(storageScope, `guess:${hunch.id}`) : null;
@@ -2877,7 +2961,8 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     const elsewhere = opened.current.done && !(promptChoiceRef.current.kind === 'reading' && (!row || row.id === lead?.id));
     if (row) { const asked = { entryId: row.id, ...(row.from === 'signal' ? { signal: true as const } : {}), old: row.body, phase: 'asking' as const, typed: left.text };
       if (elsewhere) setNotGone({ profile: storageScope?.profileId, asked }); else setNotQuite(was => was ?? asked); }
-    else if (hunch && !elsewhere) setHunchStep(was => was ?? { phase: 'asking', old: hunch.body, typed: left.text });
+    else if (hunch && elsewhere) setNotGone({ profile: storageScope?.profileId, asked: { ...ofGuess(hunch.id, hunch.body), typed: left.text } });
+    else if (hunch) setHunchStep(was => was ?? { phase: 'asking', old: hunch.body, typed: left.text });
   }, [notes, lead, leadSaid, hunch, standingAsAgent, offline, storageScope]);
   /** The next line, or the one a dot names. */
   const creatureSpeaks = useCallback((to?: CompanionPrompt, opts?: { fromUser?: boolean; at?: { x: number; y: number } | null }) => {
@@ -2916,7 +3001,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
       speechSealed.current = false;
       setCharSay('');
       if (passImport) setImportSetAside(true);
-      passLine?.();
+      passLine?.(); lineTurned.current();
     };
     setLit(true);
     setBarBeckon(n => n + 1);
@@ -2929,7 +3014,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
        with one line, and that line standing, a tap is answered by the
        creature and the sentence stays where it is. */
     if (!passImport && !passLine && next === current && dissolveTimer.current === null && !charSayRef.current) {
-      pendingLine.current = null; presses.current += 1; setPromptChoice({ ...promptChoiceRef.current }); return;
+      pendingLine.current = null; presses.current += 1; setPromptChoice({ ...promptChoiceRef.current }); lineTurned.current(); return;
     }
     /* Already dissolving: the line it lands on is the newest one, on the
        same dissolve, with no pop back. */
@@ -3188,7 +3273,9 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   /* and something taken back that others still see is said first */
   const leaving = useLeaving(storageScope, locale);
   const authAtLeave = useRef(auth); authAtLeave.current = auth;
-  useEffect(() => () => { if (signOutAsHomeLeaves.current) void authAtLeave.current?.logout(); }, []);
+  /* It failed, so they are signed in: not left at a sign-in page that looks as if they were not. Home says so on its bar. */
+  const backStillIn = useRef(() => {}); backStillIn.current = () => navigate('/', { replace: true });
+  useEffect(() => () => { if (signOutAsHomeLeaves.current) void authAtLeave.current?.logout().catch(() => backStillIn.current()); }, []);
 
   /**
    * THE WORLD IS WHERE "WHOSE" IS DECIDED, AND IT SAYS SO OUT LOUD.
@@ -3406,6 +3493,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      sends the language wanted at the moment of sending, so a name write
      queued behind a language change cannot put the old language back. */
   const settingsWrites = useSettingsWrites({
+    scope: storageScope,
     owner: auth?.profile?.id ?? '',
     accountName,
     locale,
@@ -3421,7 +3509,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   /* The import ask, tapped past for this visit (see `creatureSpeaks`). */
   const [importSetAside, setImportSetAside] = useState(false);
   const askToImportRef = useRef(false);
-  const passLineRef = useRef<(() => void) | null>(null);
+  const passLineRef = useRef<(() => void) | null>(null), lineTurned = useRef(() => {});
   /* Only with nothing saved does a tap move past it (founder's case). */
   const noneSavedRef = useRef(false);
   const settingsCard = auth ? {
@@ -5904,16 +5992,23 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /* A SITTING'S GOODBYE IS ONE: after it this visit asks nothing, and does not go on from a yes either. */
   const sittingOver = charSay === say('worldSittingYes') || charSay === say('worldSittingNo');
   useEffect(() => { if (savedNow || sittingOver) { principleVisitDone(askingProfileId); stays.spend('asked'); } }, [savedNow, sittingOver, askingProfileId, stays]);
-  const principleAsks = askedPrinciple !== null && notQuite === null && (ownStands ? bubbleFree && companionPrompt === 'asked' : readingPlaceOpen && oneAsk === 'asked');
+  const principleAsks = askedPrinciple !== null && !askWaits && notQuite === null && (ownStands ? bubbleFree && companionPrompt === 'asked' : readingPlaceOpen && oneAsk === 'asked');
   const readingPlaceFree = readingPlaceOpen && !principleAsks;
+  /** Where bringing things in has got to: said below. */
+  const [importRun, setImportRun] = useState<null | 'bringing' | 'reading'>(null);
+  /** Nothing WAKA thought stands: it says that it is here, or, not known yet on this device, nothing for a moment. */
+  const hereAlone = stillDays && readingPlaceFree && !standingAsAgent && notQuite === null && (!importRun || Boolean(lead || hunch));
+  const lineReads = readingPlaceFree && !hereAlone;
+  const readsOf = storageScope?.profileId ?? null, readsNow = atWall.kind === 'self' && atNowView && !leadAway && bubbleFree && (companionPrompt !== 'reading' || (hereAlone ? !stillHeld : Boolean(lead || hunch)));
+  useEffect(() => { if (!readsOf) return undefined; readsThere(readsOf, readsNow); return () => readsThere(readsOf, false); }, [readsOf, readsNow]);
   const guessSaid = hunch && !hunch.old && !hunchStep && !linesFirst ? hunch : null;
   /** Nothing to press that could be lost. */
   const unheard = useNetworkGone() || offline;
   /* What a later day may open on is what was not read before it (`lines-read`). */
   useLineRead(standingAsAgent ? null : storageScope?.profileId ?? null, leadAway || !atNowView || mouthOpen || charSay ? null
-    : readingPlaceFree ? leadSaid?.body ?? null : lineBehind?.body ?? null, readingPlaceFree, leadSaid?.id);
+    : lineReads ? leadSaid?.body ?? null : lineBehind?.body ?? null, lineReads, leadSaid?.id);
   const inFront = !standingAsAgent && !leadAway && atNowView && !mouthOpen && !charSay, asksNow = inFront && companionPrompt === 'review' && !harvestQueue[0] ? claimQueue[0]?.statement ?? null : null;
-  useStood(storageScope?.profileId ?? null, inFront && !lead && readingPlaceFree ? guessSaid?.body ?? null : asksFirst ? asksNow : null);
+  useStood(storageScope?.profileId ?? null, inFront && !lead && lineReads ? guessSaid?.body ?? null : asksFirst ? asksNow : null);
   useStood(storageScope?.profileId ?? null, asksNow, 'pattern-asked');
   /* A SITTING'S CARD IS THE CREATURE'S BUBBLE (2026-12-27), and the creature
      has one voice: while a card is up nothing else is said over it
@@ -5921,7 +6016,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
      is not announced (the card leaving is the answer landing), and the one
      thing that must still be said, that a pick could not be saved, is said
      in the card. */
-  const sittingAsks = asking && !(asksHere && offeredShare) && !mouthOpen && !harvestWhy && !turning;
+  const sittingAsks = asking && !(askWaits && asksFirst) && !(asksHere && offeredShare) && !mouthOpen && !harvestWhy && !turning;
   const sittingCard = sittingAsks && Boolean(harvestQueue[0] || claimQueue[0]);
   const introSays = atDoor && (ownStands ? bubbleFree && companionPrompt === 'visit' : readingPlaceFree && !doorWaits);
   /* ═══ IT STAYS UNTIL IT IS SAVED OR PUT AWAY (2026-12-29) ═══ It was taken
@@ -6131,6 +6226,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   inspirationSaveHandlers.current = {
     onResolved: async (intent, result, initiated, assertCurrent) => {
       if (intent.operation !== 'inspiration' || intent.profileId !== memoryScopeRef.current?.profileId) return;
+      const since = initiated && saveSince.current || sinceNow();
       const {remaining,preserveNewer} = await settleSubmittedInspiration(submittedOf(intent), result.inspiration.id, assertCurrent);
       setMouthNote('');
       const made = result.inspiration, detail = toInspirationDetail(made);
@@ -6199,7 +6295,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
            lost: it is the first dot, as an early guess is. */
         /* ONE THAT WENT BY ITSELF WAITS ITS TURN (2026-12-30): sent again when the page was loaded, or the network was
            back, it said "Saved" over what they were reading. It is one more dot behind, as what waited in the outbox is. */
-        if (!initiated && !mouthOpen && memoryScope && somethingIsRead.current()) {
+        const wentOn = initiated && !since.here();
+        if ((wentOn || !initiated && !mouthOpen) && memoryScope && somethingIsRead.current()) {
+          /* And so does one they saved and pressed on from before it was in: the bar says that it is. */
+          if (wentOn) { closeAfterSave.current = false; saysOverBar(['worldBubbleKept']); setShareArrived(false); shareTaken.current(); shareTaken.current = () => undefined; viewNavigationRef.current.closeComposer(); }
           keptRef.current.join({ owner: `${memoryScope.accountId}:${memoryScope.profileId}`, id: made.id, text: displayText, own: made.text, attachments: detail.attachments, came: true });
           return;
         }
@@ -6207,7 +6306,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         setKeptSaves(n => n + 1);
         /* NOT OVER A SITTING (2026-12-27): a pick saved from its card is
            answered by the card leaving, and the next one is asked. */
-        if (!reviewingRef.current) setCharSay(atWallRef.current.kind === 'self' ? say('worldBubbleKept') : formatMessage(locale, 'worldSavedToProfile', { name: atWallRef.current.name }));
+        if (!reviewingRef.current) since.say(atWallRef.current.kind === 'self' ? say('worldBubbleKept') : formatMessage(locale, 'worldSavedToProfile', { name: atWallRef.current.name }), !somethingIsRead.current());
         feel('success');
         if (initiated) { setShareArrived(false); shareTaken.current(); shareTaken.current = () => undefined; }
         if (initiated && closeAfterSave.current) { closeAfterSave.current = false; window.setTimeout(() => window.close(), 1700); }
@@ -6376,7 +6475,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
        six: Save stood dead, and why was only in a title no phone shows. They
        come in as the first ones do, and as the week page has always split
        them (`week-outbox`). */
-    if (files.length > KEEP_FILE_LIMIT && storageScope && !importAbort.current) { startImport(files, 'photos', undefined, fromMoment); return; }
+    if (files.length > KEEP_FILE_LIMIT && storageScope && !importAbort.current) { startImport(files, 'photos', sinceNow(), undefined, fromMoment); return; }
     freshNoteFromHome(); startNewInspiration(); if (fromMoment) setNoteMomentId(fromMoment); void addInspirationFiles(files);
   };
   /** What was dragged or pasted in: a picture goes through the picture
@@ -6402,7 +6501,6 @@ const RETRY_READ_LIMIT_MS = 20_000;
      STATES RENDER, NUMERALS NEVER: the bubble says "Bringing them in…" and
      then "Reading them now…", never how many. */
   const [importAnsweredHere, setImportAnsweredHere] = useState(() => importAnswered(storageScope));
-  const [importRun, setImportRun] = useState<null | 'bringing' | 'reading'>(null);
   /* WHAT DID NOT COME IN, said above the bar rather than in the bubble, so a
      hunch or a reading landing in the bubble does not take it away (code
      review, 2026-11-27). It stands for `IMPORT_NOTICE_MS`, or until pressed. */
@@ -6434,10 +6532,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const saveUnderway = outbox.waiting || importLights.length > 0;
   /* THEIR LINE OF THE DAY BEFORE, with nothing better written (`line-from-before`).
      A press of WAKA goes on to what home asks. */
-  /** No thought that may stand: WAKA alone. */
-  const hereAlone = stillDays && readingPlaceFree && !standingAsAgent && !importRun && notQuite === null && !lead && !(hunch && !guessAsks(hunch.body) && !tellsToDo(hunch.body));
   const lineBack = before.line && !refusedWords.includes(feltSave(before.line.id)) && !stillDays && (linesFirst || !hunch && !claimQueue.some(claim => claim.status === 'emerging')) && !saveUnderway && !importRun && hunchAsked ? before.line : null;
-  passLineRef.current = lineBack ? before.pass : null;
+  lineTurned.current = () => { if (readsOf && atWall.kind === 'self') turnedLine(readsOf); };
+  passLineRef.current = calmNow && hereAlone ? () => { calmPassed.current = savesMade.current; passCalm(storageScope); setCalmPassed(times => times + 1); } : lineBack ? before.pass : null;
   const lineBackShown = lineBack && readingPlaceFree && atNowView ? lineBack.id : null;
   const wasSaid = useRef(before.wasSaid); wasSaid.current = before.wasSaid;
   useEffect(() => lineBackShown ? whenInFront(SAID_MS, () => wasSaid.current()) : undefined, [lineBackShown]);
@@ -6552,17 +6649,18 @@ const RETRY_READ_LIMIT_MS = 20_000;
     if (news.kind === 'landed') cameIn.current.add(news.made.id);
     if (news.kind === 'landed' && news.among) { if (news.among === 'behind') landImported(news.made); else void riseAndLand(news.made, () => !readingMountedRef.current); return; }
     if (news.kind === 'landed') { if (saysWaiting && weekOutboxWaiting(news.scope) <= 1) setCharSay(say('worldSavedAfterWait')); void riseAndLand(news.made, () => !readingMountedRef.current); return; }
-    if (news.kind === 'added') { if (quiet) setCharSay(storageScope && !networkGone && !weekOutboxWaiting(storageScope, true) ? say('worldImportBringing') : waitLine); return; }
+    /* Of what they brought in and pressed on from: that it waits is not said over what they read by then. */
+    if (news.kind === 'added') { if (quiet) (importSince.current ?? sinceNow()).say(storageScope && !networkGone && !weekOutboxWaiting(storageScope, true) ? say('worldImportBringing') : waitLine); return; }
     if (news.kind !== 'rested' || news.among === 'behind' || mouthOpen || reviewing) return;
-    const made = news.newest, detail = toInspirationDetail(made);
+    const made = news.newest, detail = toInspirationDetail(made), since = sinceNow();
     importTimers.current.push(window.setTimeout(() => {
       const line = { owner: `${news.scope.accountId}:${news.scope.profileId}`, id: made.id, text: detail.preview, own: made.text, attachments: detail.attachments, ...(news.among ? {} : { came: true as const }) };
       /* Nobody pressed the line that stands away: this one is a dot behind it. Over the word that it waits, it is what came of it. */
       /* SAID ONCE, WHEN ALL OF IT IS IN (2026-12-30): where it was said to wait, else over the bar. */
       const more = Boolean(storageScope && weekOutboxWaiting(storageScope, !news.among));
-      if (more || !saysWaiting && !saysIn && (kept.holds() || !quiet || !charSayRef.current && (lead || hunch || promptLines.length > 1))) { kept.join(line); if (!more) cameIn.current.clear(); if (!more) saysOverBar([news.among ? 'worldBubbleKept' : 'worldSavedAfterWait']); return; }
+      if (more || !since.here() || !saysWaiting && !saysIn && (kept.holds() || !quiet || !charSayRef.current && (lead || hunch || promptLines.length > 1))) { kept.join(line); if (!more) cameIn.current.clear(); if (!more) saysOverBar([news.among ? 'worldBubbleKept' : 'worldSavedAfterWait']); return; }
       savesAnswered.current = new Set([...cameIn.current, made.id]); cameIn.current.clear();
-      kept.put(line); setKeptSaves(n => n + 1); setCharSay(say('worldBubbleKept'));
+      kept.put(line); setKeptSaves(n => n + 1); since.say(say('worldBubbleKept'));
     }, prefersStillness() ? 0 : IMPORT_FLIGHT_MS));
   };
   useEffect(() => watchOutbox(news => arrived.current(news)), []);
@@ -6602,16 +6700,19 @@ const RETRY_READ_LIMIT_MS = 20_000;
   };
   const heapAway = () => { heap.current?.clear(); heap.current = null; };
   useEffect(() => heapAway, []);
-  const startImport = (files: File[], door: ImportDoor, letGo?: { x: number; y: number }, fromMoment?: string) => {
+  const importSince = useRef<SincePress | null>(null);
+  /** `since`: taken as they chose them, before any of it was read. */
+  const startImport = (files: File[], door: ImportDoor, since: SincePress, letGo?: { x: number; y: number }, fromMoment?: string) => {
     if (!storageScope || importAbort.current) return;
     answerImport(door);
     const controller = new AbortController(); importAbort.current = controller;
+    importSince.current = since;
     const sim = simApiRef.current;
     if (letGo && sim) heap.current = wakaHands.current?.layHeap(files, letGo, { at: () => sim.creatureAt({ resting: true }), take: (thing, way) => sim.take(thing, way) }) ?? null;
     setImportRun('bringing'); setImportNotice(null); setImportLanded(false);
     /* ANSWERED WHERE ANY SAVE IS (2026-12-30): ten pictures were met with three lights, and with no word
        that they were in. The words stand from the choosing to the last of them, or until a press. */
-    if (!reviewingRef.current) setCharSay(say('worldImportBringing'));
+    if (!reviewingRef.current) since.say(say('worldImportBringing'));
     const flights: Promise<void>[] = [], first = noneSavedRef.current, guessedBefore = hunchRef.current?.id, brought = new Set<string>();
     let newest: ApiInspiration | null = null;
     void bringInImports({ files, door, profileId: storageScope.profileId, signal: controller.signal, fromMoment,
@@ -6623,10 +6724,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
       await Promise.all(flights);
       heapAway();
       if (controller.signal.aborted) return;
-      importAbort.current = null;
+      importAbort.current = null; importSince.current = null;
       /* NOTHING LANDED: no reading is coming from this, so the bubble goes
          straight back to what it says and does not claim to be reading. */
-      const made = newest as ApiInspiration | null, stillSaid = charSayRef.current === say('worldImportBringing'), waits = weekOutboxWaiting(storageScope) > 0;
+      const made = newest as ApiInspiration | null, stillSaid = since.here() && charSayRef.current === say('worldImportBringing'), waits = weekOutboxWaiting(storageScope) > 0;
       const reads = landed > 0 && !leadRef.current && !hunchRef.current && !(first && landed === 1 && !leftOut);
       setImportRun(reads ? 'reading' : null); setImportLanded(landed > 0);
       /* AND ASK FOR THE HUNCH THE WAY A SAVE DOES, with its retries, however
@@ -6635,9 +6736,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
       const saysSaved = () => {
         if (!made || !memoryScope) return;
         const detail = toInspirationDetail(made);
+        const line = { owner: `${memoryScope.accountId}:${memoryScope.profileId}`, id: made.id, text: detail.preview, own: made.text, attachments: detail.attachments };
+        /* They pressed on while it was read: it is one more dot behind what they read. */
+        const nothingIsRead = !somethingIsRead.current();
+        if (!since.here() && !nothingIsRead) { kept.join(line); return; }
         savesAnswered.current = brought;
-        kept.put({ owner: `${memoryScope.accountId}:${memoryScope.profileId}`, id: made.id, text: detail.preview, own: made.text, attachments: detail.attachments });
-        setKeptSaves(n => n + 1); setCharSay(say('worldBubbleKept'));
+        kept.put(line); setKeptSaves(n => n + 1); since.say(say('worldBubbleKept'), nothingIsRead);
       };
       /* With nothing better by then, "Saved" is what stays. */
       if (reads) importTimers.current.push(window.setTimeout(() => { if (importRunRef.current !== 'reading') return; setImportRun(null); if (!charSayRef.current) saysSaved(); }, IMPORT_READING_MS));
@@ -6647,7 +6751,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       if (landed) savedHere.current();
       /* A guess that came of them while they came is what follows; that they are saved is the bar's to say. */
       const guessed = Boolean(hunchRef.current && hunchRef.current.id !== guessedBefore);
-      if (stillSaid) { if (reads || guessed && landed) setCharSay(''); else if (waits) setCharSay(waitLineRef.current()); else if (landed) saysSaved(); else setCharSay(''); }
+      if (stillSaid) { if (reads || guessed && landed) since.say(''); else if (waits) since.say(waitLineRef.current()); else if (landed) saysSaved(); else since.say(''); }
       if (leftOut) {
         /* SAID PLAINLY, WITH A DOOR THAT WORKS. Photos can go again through
            the bar's photo button; the bar has no file door, so files are only
@@ -6674,6 +6778,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const myName = auth?.profile?.name;
   const bringNotes = async (texts: string[]) => {
     if (!storageScope || !toBring) return;
+    saveSince.current = sinceNow();
     await enqueueBrought(storageScope, pairLast(texts));
     const { note, share } = toBring;
     setToBring(null); answerImport('files');
@@ -6682,11 +6787,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
     else setMenuRound(was => ({ n: was.n + 1 }));
   };
   const pickImports = (files: File[], door: ImportDoor, letGo?: { x: number; y: number }) => {
-    if (door === 'photos') { startImport(files, door, letGo); return; }
+    const since = sinceNow();
+    if (door === 'photos') { startImport(files, door, since, letGo); return; }
     setImportNotice(null); // what the last file could not do is not said over this one
     void siftNotes(files, myName).then(({ rest, notes, others, nothing, unread, ...how }) => {
       if (!readingMountedRef.current) return;
-      if (rest.length) startImport(rest, door, letGo);
+      if (rest.length) startImport(rest, door, since, letGo);
       if (notes.length) setToBring({ notes, ...how });
       if (others || nothing || unread) {
         /* each file is told for itself: an earlier one's end does not end this */
@@ -6880,6 +6986,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const pressedAt = useRef(0);
   const leaveForTheLine = async (pressed: { id: string; revision: number } | undefined, text: string, keys: string[], byPress = true) => {
     if (!memoryScope) return;
+    const since = byPress && saveSince.current || sinceNow();
     /* THE PAGE WENT WHILE THIS WAS BEING HANDED OVER (2026-12-29): the session
        ended with the press. Its words are in the line now, so what the phone
        still holds of them goes too, or coming back shows them unsaved and a
@@ -6891,11 +6998,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
     if (!readingMountedRef.current) return letGo();
     const { remaining, preserveNewer } = await settleSubmittedInspiration({ accountId: memoryScope.accountId, profileId: memoryScope.profileId, draft: pressed, text, keys }, 'waiting', () => {});
     if (!readingMountedRef.current) return letGo();
-    setMouthNote(''); setChatPasted(false); setCharSay('');
+    setMouthNote(''); setChatPasted(false); since.say('');
     if (remaining || preserveNewer || composerDraft.current.current.media.length) return;
     /* The press is answered, and with the truth: not "Saved" yet. */
     /* One nobody pressed here (another tab's, or from before this page) says it only where nothing is read. */
-    if (weekOutboxWaiting(memoryScope) && (byPress || !somethingIsRead.current())) setCharSay(waitLine);
+    if (weekOutboxWaiting(memoryScope) && (byPress || !somethingIsRead.current())) since.say(waitLine, !somethingIsRead.current());
     /* The window a share opened stays: the save has not arrived yet. */
     setMouthOpen(false); setShareArrived(false); closeAfterSave.current = false; shareTaken.current(); shareTaken.current = () => undefined;
     viewNavigationRef.current.closeComposer();
@@ -6996,7 +7103,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     preparingInspirationRef.current = true; setPreparingInspiration(true); setMouthNote('');
     const epoch = ++composerEpoch.current, controller = new AbortController(); uploadController.current = controller;
     const current = () => { if (controller.signal.aborted || composerEpoch.current !== epoch) throw new Error('Save owner changed'); };
-    pressedAt.current = Date.now();
+    pressedAt.current = Date.now(); saveSince.current = sinceNow();
     const arrivedVia = shareArrived ? 'share' as const : chatPasted ? 'chat' as const : undefined;
     /* A picture still going up after this long goes on by itself. */
     let late = false;
@@ -7043,7 +7150,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       if (storageScope) chooseCohortForSave(storageScope, submittedReference, inCohort);
       inspirationSave.start({ operation: 'inspiration', input, draft: submittedReference });
       setChatPasted(false);
-      setCharSay('');
+      saveSince.current?.say('');
     } catch (reason) {
       /* An `ApiError` here is the SAVE refusing (uploads throw their own
          `DraftProblem('worldComposerUploadFailed')` by now), so it is said as
@@ -7608,7 +7715,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const talkAbout = useCallback(async (kept: { id: string; text: string }) => {
     const profileId = memoryScope?.profileId;
     if (!profileId || talking) return;
-    setTalking(true); const at = presses.current;
+    setTalking(true); barDone('talk'); const since = sinceNow();
     try {
       const conversationId = crypto.randomUUID();
       /* E5: A CHAT STARTS FROM THE SAVE. A real save's id pins it as what
@@ -7623,7 +7730,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     } catch {
       /* The keep itself already landed — this failed to open a room to talk
          about it in, which is a different and much smaller thing to say. */
-      if (presses.current === at) setCharSay(say('worldTalkFailed'));
+      since.tell('talk', say('worldTalkFailed'));
     } finally {
       setTalking(false);
     }
@@ -7759,7 +7866,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const theirWords = useMemo(() => savedUp && visibleInspiration && atWall.kind === 'self' ? { hard: hurts, words: ownWords(visibleInspiration.own) } : null, [savedUp, visibleInspiration?.id, visibleInspiration?.own, hurts, atWall.kind]);
   const nothingBetter = !keptMoment || keptMoment.kind === 'looking';
   const saysQuietly = Boolean(theirWords?.hard) && nothingBetter;
-  const saysBack = theirWords && !theirWords.hard && nothingBetter && savedCount !== null && savedCount <= FIRST_FEW ? theirWords : null;
+  const saysBack = theirWords && !saysHere && !theirWords.hard && nothingBetter && savedCount !== null && savedCount <= FIRST_FEW ? theirWords : null;
   const keptReaction = saysQuietly || saysBack ? null : keptLink?.why ?? (keptLink ? keptLink.again ? wroteThen(keptLink.save, locale) : comesToMind(keptLink.save, keptLink.kept, locale) : keptMoment?.kind === 'thought' ? keptMoment.line : null);
   /* ═══ ONE QUESTION, OR NONE (founder, 2026-12-06: "right after saving only
      if it is high quality question (dont ask if not high quality). also no
@@ -7795,16 +7902,25 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const speaksFree = !(offeredShare && !standingAsAgent) && !mouthOpen && !turning && !reviewing;
   const keptFelt = savedUp && speaksFree && keptReaction && visibleInspiration ? keptMoment?.kind === 'thought' ? feltKept({ id: visibleInspiration.id, line: keptMoment.line, does: keptMoment.does })
     : keptLink ? feltKept({ id: visibleInspiration.id, line: keptLink.why, does: keptLink.does, save: keptLink.save }) : null : null;
-  const feelable: Feelable | null = standingAsAgent || atWall.kind !== 'self' || stillDays || notQuite !== null ? null
+  const feelable: Feelable | null = standingAsAgent || atWall.kind !== 'self' || stillDays || saysLate || notQuite !== null || (readingPlaceFree && firstThinks || !savedUp && lineBehind && thoughtOver(lineBehind.body)) ? null
     : savedUp ? keptFelt : readingPlaceFree ? lead ? canFeel(leadSaid) : guessSaid ?? (lineBack ? feltKept({ id: lineBack.id, line: null, save: lineBack }) : null)
-    : !bubbleFree ? null : lineBehind ? canFeel(lineBehind) : nearSaid ? { id: nearSaid.id, body: nearSaid.text, reaction: nearSaid.reaction, of: nearSaid.near }
+    : !bubbleFree ? null : lineBehind ? canFeel(lineBehind) : nearSaid ? { id: nearSaid.id, body: nearSaid.text, reaction: nearSaid.reaction, does: nearSaid.does, of: nearSaid.near }
     : companionPrompt === 'back' && plainBack ? feltKept({ id: plainBack.id, line: null, save: plainBack })
     : companionPrompt === 'principles' && todaysPrinciple ? { id: todaysPrinciple.id, body: todaysPrinciple.statement, of: 'principle' }
     : companionPrompt === 'months' && monthsAsked && !monthsAsked.closer ? { id: monthsAsked.id, body: monthsAsked.sentence, of: 'asked' }
     : companionPrompt === 'last-night' && lastNight ? { id: lastNight.id, body: lastNight.body, of: 'night' }
     : companionPrompt === 'pair' && pairGame?.picked ? feltKept({ id: pairGame.pair.own.id, line: pairGame.pair.pair.why }) : null;
+  /** What it is thinking over, in the place of its line. */
+  const behindThinks = lineBehind ? thoughtOver(lineBehind.body) : undefined;
+  const thinksOver = (one: (typeof thinking)[number]) => <>
+    <span className="waka-reading-old">{one.old}</span>
+    <span className="jar-char-bubble-reading"><BreathWords text={say(one.slow ? 'worldReadingRethinkSlow' : 'worldReadingRethinking')} /></span>
+  </>;
   const feltOf = (row: { body: string; reaction?: LineReaction | null }) => feltHere.of(row.body, row.reaction);
   const feltNow = feelable ? feltOf(feelable) : null;
+  /* At the line itself it is said there, and is then told. */
+  const toldHere = Boolean(feltGone && feltGone.body === feelable?.body && feltSays?.body === feltGone.body);
+  useEffect(() => { if (toldHere) setFeltGone(null); }, [toldHere]);
   /* What this sentence does, and so what can be said back to it (founder, 2026-12-30: "the reactions should change depending on the thing"). */
   const answers = feelable ? answeredBy(feelable.body, feelable.of, feelable.does) : 'any';
   useReactionDay(!leadAway && atNowView ? feelable?.id ?? null : null, feltNow);
@@ -7829,7 +7945,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const giveFeeling = (kind: LineReactionKind | null) => {
     /* What is on the screen now, and never while it is on its way out (`FeelFaces`). */
     if (!feelable || dissolveTimer.current !== null) return;
-    feltHere.give(feelable, kind, kind ? answers : undefined); if (kind === 'no') noGiven.current.add(feelable.body); else noGiven.current.delete(feelable.body);
+    setFeltGone(was => was?.body === feelable.body ? null : was); feltHere.give(feelable, kind, kind ? answers : undefined); if (kind === 'no') noGiven.current.add(feelable.body); else noGiven.current.delete(feelable.body);
     setFeltSays(kind ? { body: feelable.body, key: saysOf(kind, feelable.of) ?? saidAs(kind, answers).says } : null);
     feel('light');
     if (kind) {
@@ -7848,7 +7964,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /* IT CHEWS WHILE IT IS READ, from the moment it has it until the answer, and
      swallows when that comes (`SimApi.read`): the words under it may say so later.
      Never over words of pain (`isHard`): those it only holds. */
-  const chews = savedUp && awaited && !hurts && !offline && !networkGone;
+  const chews = savedUp && awaited && !hurts && !saysHere && !offline && !networkGone;
   useEffect(() => { simApiRef.current?.read(chews); return () => simApiRef.current?.read(false); }, [chews, keptSaves]);
   /* NOT SAVED IS NEVER EATEN: WAKA holds it out, back to them, for as long as
      home says so and offers it again. */
@@ -7876,7 +7992,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
      landed on a phone in a pocket waits for the day it is looked at. */
   const saidLine = charSay || !atNowView ? null : visibleInspiration?.done ? visibleInspiration
     /* Their top of mind says these very words, so it has no dot of its own: read there, it was said. */
-    : readingPlaceFree && leadSaid ? keptStands.find(row => sameWords(momentSays(row.moment!), leadSaid.body)) ?? null : null;
+    : lineReads && leadSaid ? keptStands.find(row => sameWords(momentSays(row.moment!), leadSaid.body)) ?? null : null;
   const saidId = saidLine?.id ?? null, saidMoment = saidLine?.moment ?? null;
   useEffect(() => {
     if (!saidId || !saidMoment) return undefined;
@@ -7902,8 +8018,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
      none waiting), so a check cut short by something else taking the
      bubble is asked again while the visit lasts. */
   const lateAsked = useRef(false);
-  const lateFree = atNowView && atWall.kind === 'self' && !standingAsAgent && !offline && Boolean(storageScope && memoryScope?.profileId === storageScope.profileId)
-    && !charSay && !kept.looking && !keptStands.some(row => !row.before) && !mouthOpen && !turning && !reviewing && !hunchStep && !notQuite;
+  const lateFree = !saysHere && !saysLate && !stillHeld && atNowView && atWall.kind === 'self' && !standingAsAgent && !offline && Boolean(storageScope && memoryScope?.profileId === storageScope.profileId)
+    && !charSay && !kept.looking && !keptStands.some(row => !row.before) && !mouthOpen && !turning && !reviewing && !hunchStep && !notQuite && !thinking.length;
   useEffect(() => { if (!atNowView) lateAsked.current = false; }, [atNowView]);
   /* A PHONE LEAVES HOME OPEN OVERNIGHT, and coming back on a later day is a new
      visit (2026-12-28): what was said last night has been said, and home asks
@@ -7917,7 +8033,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       /* The day opens on their top of mind (founder, 2026-12-29). A line nobody has
          seen yet is kept, as the next dot, and nothing else is asked for. */
       if (overLine.current) setCharSayNow('');
-      passKeptDay(day); stays.anew(); openAnewRef.current();
+      passKeptDay(day); calmPassed.current = null; stays.anew(); openAnewRef.current();
       promptChoiceRef.current = { scope: promptScopeRef.current, kind: 'reading' }; setPromptChoice(promptChoiceRef.current);
     };
     document.addEventListener('visibilitychange', onShown);
@@ -8002,7 +8118,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     ): Promise<boolean> | null => {
       if (offlineRef.current) return null;
       const queueAtSend=queueLoadRef.current;
-      const answeringProfile=answeringAsRef.current, at = presses.current;
+      const answeringProfile=answeringAsRef.current, since = sinceNow();
       setVerdicts((prev) => new Map(prev).set(id, value));
       const words = answeringProfile ? undefined : statementOfRef.current(targetId ?? id);
       if (words) refuseHere(words, value === 'not_true');
@@ -8035,7 +8151,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
              the pair has TWO sides — only the server knows the other one,
              so the settled light is fetched, not guessed. `partly` resolves
              nothing and the refetch honestly brings the waver back. */
-          if (value === 'not_true' && !answeringProfile) { if (presses.current === at) readingOwnMoveAtRef.current = Date.now(); readingNeedsLatestRef.current = true; verifyReadingRef.current(false); return true; }
+          if (value === 'not_true' && !answeringProfile) { if (since.here()) readingOwnMoveAtRef.current = Date.now(); readingNeedsLatestRef.current = true; verifyReadingRef.current(false); return true; }
           if (!contested) return true;
           loadPersonalReading()
             .then((tom) => absorbBoard(tom))
@@ -8083,7 +8199,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /* A save made for a candidate whose link to the basket has not landed yet. */
   const keptSavesRef = useRef(new Map<string, { made: Awaited<ReturnType<typeof createInspiration>>; savedAs: string }>());
   const keepCandidate = useCallback(async (candidate: ApiHarvestCandidate, words: string, requeue = true): Promise<boolean> => {
-    const profile = storageScope?.profileId, at = presses.current;
+    const profile = storageScope?.profileId, since = sinceNow(); barDone('keep');
     if (!profile || offlineRef.current) {
       /* Nothing was sent, so the card comes back rather than vanishing. */
       if (requeue) {
@@ -8137,7 +8253,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       if (requeue) {
         if (harvestLeavingRef.current.has(candidate.id)) harvestReturnRef.current.add(candidate.id);
         else setHarvestQueue((queue) => [candidate, ...queue.filter((row) => row.id !== candidate.id)]);
-        if (presses.current === at) setCharSay(say('worldHarvestKeepFailed'));
+        since.tell('keep', say('worldHarvestKeepFailed'));
       }
       return false;
     }
@@ -8367,7 +8483,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /** They went on to something else about this one: what they pressed before is not theirs any more. */
   const forgetPrinciplePress = (id: string) => { principleGoes.forget(id); principleWaits.current.delete(id); sayOfPrinciple(id); };
   const actOnPrinciple = useCallback((id: string, work: () => Promise<unknown>, refused: string, wrote = false) => {
-    setPBusy(true); sayOfPrinciple(id);
+    setPBusy(true); sayOfPrinciple(id); barDone(`principle:${id}`);
+    const since = sinceNow();
     void principleGoes.go(id, async () => {
       try { await work(); }
       catch (err) {
@@ -8375,11 +8492,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
         if (moved) void rereadPrinciples();
         if (mayGoYet(err)) principleWaits.current.add(id); else principleWaits.current.delete(id);
         const words = mayGoYet(err) ? say('worldSendsWhileOpen') : moved ? say('worldPrincipleChangedElsewhere') : wrote && (err as { status?: number })?.status === 400 ? say('worldPrincipleTooLong') : whyFailed(err, refused);
-        sayOfPrinciple(id, words); setCharSay(words);
+        sayOfPrinciple(id, words); if (mayGoYet(err)) since.say(words); else since.tell(`principle:${id}`, words);
         throw err;
       }
-      sayOfPrinciple(id);
-      if (principleWaits.current.delete(id)) setCharSay('');
+      sayOfPrinciple(id); barDone(`principle:${id}`);
+      if (principleWaits.current.delete(id)) since.say('');
       await rereadPrinciples();
     }).finally(() => setPBusy(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -9395,10 +9512,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
       label: atWall.kind === 'agent' ? atWall.name : undefined, section: 'field', inspirationId: row.id }, { query: seek ?? '' });
   };
   const copyInspirationLink = async (reflectionId: string | null = observedView.reflectionId) => {
+    const since = sinceNow(); barDone('copy');
     try { await navigator.clipboard.writeText(publicWebOrigin() + viewHref(!reflectionId && !observedView.wallId && observedView.inspirationId
       ? { ...EMPTY_VIEW, open: 'saves', note: observedView.inspirationId }
-      : { ...observedView, reflectionId, find: false })); setCharSay(say('worldLinkCopied')); }
-    catch { setCharSay(say('worldLinkCopyFailed')); }
+      : { ...observedView, reflectionId, find: false })); since.say(say('worldLinkCopied')); }
+    /* The page it was pressed on covers the bubble, so it is the bar's to say. */
+    catch { setBarSays({ about: 'copy', words: say('worldLinkCopyFailed') }); }
   };
 
   /* ═══ "WHY?" — THE SAVES BEHIND A READ (design F2, from #463) ═════════
@@ -9565,14 +9684,14 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /* Its address, with nothing before what stands now: there is no such page. */
   const nothingPast = viewNavigation.view?.open === 'past' && past.state === 'read' && past.thoughts.length < 2;
   useEffect(() => { if (nothingPast) viewNavigationRef.current.closeToHome(); }, [nothingPast]);
-  const leadGlows = useLeadGlow(storageScope?.profileId ?? null, leadSaid && !standingAsAgent ? leadSaid.body : null, !leadAway);
+  const leadGlows = useLeadGlow(storageScope?.profileId ?? null, leadSaid && !standingAsAgent ? leadSaid.body : null, !leadAway && !hereAlone);
   const lineOpened = useLineMet(offline || standingAsAgent || !topOfMind?.lineReports ? null : storageScope?.profileId ?? null,
     /* The server keeps this of a line of the reading; a pattern's id is not one. */
-    lead?.from ? null : lead, !leadAway);
+    lead?.from ? null : lead, !leadAway && !hereAlone);
   /* Whichever dot asks it: only a question that was really in front of them may come back (`line-met`). */
   const questionSaid = lineBehind ?? (companionPrompt === 'reading' ? lead : null);
   useQuestionShown(offline || standingAsAgent || !topOfMind?.questionReports ? null : storageScope?.profileId ?? null,
-    questionSaid && (!questionSaid.from || questionSaid.from === 'earlier') ? questionSaid : null, lineBehind ? bubbleFree && atNowView : leadSaid !== null && !leadAway);
+    questionSaid && (!questionSaid.from || questionSaid.from === 'earlier') ? questionSaid : null, lineBehind ? bubbleFree && atNowView : leadSaid !== null && !leadAway && !hereAlone);
   const monthsSaid = companionPrompt === 'months' && bubbleFree && atNowView ? monthsAsked?.id ?? null : null;
   useEffect(() => monthsSaid ? whenInFront(LINE_MET_MS, () => { void markAskedSaid(monthsSaid).catch(() => { /* it is said again next time */ }); }) : undefined, [monthsSaid]);
   useAllRead(offline || standingAsAgent || leadAway || !topOfMind?.allReadReports ? null : storageScope?.profileId ?? null, topOfMind?.id ?? null, allRead === true, dayKey(Date.now()));
@@ -9837,8 +9956,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
      from it comes back to it. */
   const inOrder = (saves: GroundSaveCard[]) => [...saves].sort((a, b) => Date.parse(a.savedAt ?? '') - Date.parse(b.savedAt ?? '') || 0);
   const backHomeTo = (then: () => void) => () => { closePage(); then(); };
-  /** Home as a picture, from the page of what it says. */
-  const sendHome = backHomeTo(() => setPicturing(true));
+  /** Home as a picture, from the page of what it says. None while home says none of it (`stillDays`): it would show whoever
+      it is sent to that WAKA only says it is here. */
+  const sendHome = stillDays || saysLate ? undefined : backHomeTo(() => setPicturing(true));
   const goOn = (chat: string) => ({ label: say('worldKeepTalking'), run: () => { chatSwap.current = false; openTalk(chat); } });
   /** The page's one question: the first of theirs that is not the line said
       again (`askBeyond`), else the plain offer, which says nothing for them: they
@@ -9849,7 +9969,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     return asks?.length ? { label: beyond ?? say('worldLineMore'), run: () => run(beyond), about } : undefined;
   };
   /** "Not quite" about what WAKA said of an inspiration: asked on home, as it is for a line. */
-  const notQuiteOf = (of: 'save' | 'pair', save: string, line: string) => backHomeTo(() => { const about = `${of}:${save}`; setCharSay(''); setNotQuite({ entryId: save, save, about, old: line, phase: 'asking', unsent: readTyped(storageScope, about)?.text }); });
+  const notQuiteOf = (of: 'save' | 'pair', save: string, line: string) => backHomeTo(() => { const about = `${of}:${save}`; setCharSay(''); setNotQuite({ entryId: save, save, about, old: line, phase: 'asking', typed: readTyped(storageScope, about)?.text, pressed: true }); });
   const wrong = (save: string, line: string | null): LineContent['acts'] => line && storageScope && !offline && !standingAsAgent
     ? [{ first: true, label: say('worldReadingNotQuite'), run: notQuiteOf('pair', save, line) }] : undefined;
   /** What a press on a line's row GIVES (founder, 2026-12-28: "저걸 왜 눌러야
@@ -9889,8 +10009,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
            the pattern itself, or that line where it stands, and a new reading is asked for. */
         ...(entry.from ? {} : { edit: { profileId: storageScope.profileId, onMutation: beginReadingMutation, onUpdated: () => verifyReadingRef.current(true) } }),
         acts: [
-          /* The guess is long past being put right: "no" is how it goes. */
-          ...(entry.old || entry.from === 'guess' ? [] : [{ first: true, label: say('worldReadingNotQuite'), run: backHomeTo(() => setNotQuite({ entryId: entry.id, ...(entry.from === 'signal' ? { signal: true as const } : {}), old: entry.body, phase: 'asking' })) }]),
+          /* The guess is long past being put right: "no" is how it goes. A line of this reading has Edit, in its own bubble with
+             its saves beside it: two ways to correct one line were one too many (2026-12-31). */
+          ...(entry.old || !entry.from || entry.from === 'guess' ? [] : [{ first: true, label: say('worldReadingNotQuite'), run: backHomeTo(() => setNotQuite({ entryId: entry.id, ...(entry.from === 'signal' ? { signal: true as const } : {}), old: entry.body, phase: 'asking' })) }]),
           ...(WAKA_CARD_OPEN && atWall.kind === 'self' ? [{ label: say('handCardOpen'), run: () => navigate(WAKA_CARD_PATH) }] : []),
         ] } : {}) };
   };
@@ -9903,7 +10024,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       ask: offline || told.closer ? undefined : chat ? goOn(chat) : askUnder(told.sentence, told.next ? [told.next] : null, next => chatOn({ ask: told.sentence, turn: true, quote: told.save.words, inspirationId: told.save.id, say: next,
         selection: { locale, text: told.sentence, source: { kind: 'inspiration', id: told.save.id, asked: true } } })),
       share: offline ? undefined : sendHome, acts: offline || told.closer ? [] : [{ first: true, label: say('worldReadingNotQuite'), run: backHomeTo(() => { setCharSay('');
-        setNotQuite({ entryId: told.id, save: told.save.id, asked: told.id, about, old: told.sentence, phase: 'asking', unsent: readTyped(storageScope, about)?.text }); }) }] };
+        setNotQuite({ entryId: told.id, save: told.save.id, asked: told.id, about, old: told.sentence, phase: 'asking', typed: readTyped(storageScope, about)?.text, pressed: true }); }) }] };
   };
   /** The page of the first line. A principle said there is the principle, on its own page; none until they are read. */
   const leadLine = (): LineContent | null => {
@@ -9912,7 +10033,21 @@ const RETRY_READ_LIMIT_MS = 20_000;
     return held ? principleLine(held) : null;
   };
   const leadPage = leadLine();
-  const guessLine = (guess: ApiHunch): LineContent => ({ id: guess.id, of: say(guess.old ? 'worldTopOfMind' : 'worldHunchEarlyGuess'), line: guess.body, old: guess.old, saves: inOrder(hunchGrounds),
+  /* THE SAME SENTENCE HAS THE SAME NAME AND THE SAME WAY ON (2026-12-30): said of one save right after it was made, and
+     then as a guess, it was "저장한 걸 보고 든 생각" with 더 들어보기 one day and "아직은 짐작" with neither the next. */
+  const guessLabel = (guess: ApiHunch): MessageKey => guess.old ? 'worldTopOfMind' : !guess.said ? 'worldHunchEarlyGuess' : guess.inspirationIds.length > 1 ? 'kindTwo' : 'kindFromSave';
+  /** And while what fits better is written: the name it was read under. */
+  const nameWhileAsked = (of: NonNullable<typeof notQuite>): string => {
+    if (openedLine.current?.id === of.entryId && openedLine.current.of) return openedLine.current.of;
+    if (of.asked) return monthsAsked ? monthsLine(monthsAsked).of! : say('worldTopOfMind');
+    if (of.save) return say(of.about?.startsWith('save:') ? 'kindFromSave' : 'kindTwo');
+    if (of.guess) return say(hunch ? guessLabel(hunch) : 'worldHunchEarlyGuess');
+    const row = [lead, ...linesBehind, openedEntry.current].find(row => row?.id === of.entryId || row?.body === of.old);
+    return say(!row || row.id === lead?.id ? lead?.from === 'principle' ? 'kindPrinciple' : 'worldTopOfMind' : row.old ? 'kindAlso' : KIND_OF[lineKind(row.body)]);
+  };
+  const guessMore = (guess: ApiHunch): BubbleRow | undefined => guess.said && !guess.old && guess.inspirationIds.length === 1 && guess.asks?.length && !offline
+    ? { at: 'talk', disabled: talking, ...(hunchChat ? goOn(hunchChat) : { chat: true, label: say('worldLineMore'), run: () => chatOnGuess(guess, null) }) } : undefined;
+  const guessLine = (guess: ApiHunch): LineContent => ({ id: guess.id, of: say(guessLabel(guess)), line: guess.body, old: guess.old, saves: inOrder(hunchGrounds),
     ask: offline || guess.old ? undefined : hunchChat ? goOn(hunchChat) : guessAsks(guess.body) ? { label: say('worldLineAnswer'), run: () => chatOnGuess(guess), about: aboutHunch(guess) } : askUnder(guess.body, guess.asks, next => chatOnGuess(guess, next), aboutHunch(guess)),
     share: offline ? undefined : sendHome, acts: offline || guess.old ? [] : [{ first: true, label: say('worldReadingNotQuite'), run: backHomeTo(() => setHunchStep({ phase: 'asking', old: guess.body })) }] });
   /* ═══ A SENTENCE STILL ASKED, AND WHAT IT CAME FROM (founder, 2026-12-28) ═══
@@ -9920,8 +10055,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
      and this is only what it stands on, so it asks nothing and has no acts. A
      save with no words is its picture or what a link calls itself, and is left
      out when neither is known; one whose words are the sentence adds nothing. */
-  const askedLine = (pr: ApiPrinciple): LineContent => ({ id: pr.id, line: pr.statement, saves: inOrder(principleSaves(pr, principleSaveCard)) });
-  const claimLine = (claim: ApiClaim): LineContent => ({ id: claim.id, line: claim.statement, saves: inOrder((claim.from ?? []).flatMap(row => {
+  const askedLine = (pr: ApiPrinciple): LineContent => ({ id: pr.id, of: say('worldPrincipleAsk'), line: pr.statement, saves: inOrder(principleSaves(pr, principleSaveCard)) });
+  const claimLine = (claim: ApiClaim): LineContent => ({ id: claim.id, of: say('worldPrincipleAsk'), line: claim.statement, saves: inOrder((claim.from ?? []).flatMap(row => {
     const known = principleSaveCard(row.id), words = linkCalls(row.preview.trim(), known?.attachments) || known?.words || '', at = inspirations?.find(item => item.id === row.id)?.capturedMs;
     return (words || known?.photoId) && words !== claim.statement.trim() ? [{ id: row.id, words, photoId: known?.photoId ?? null, savedAt: at ? new Date(at).toISOString() : null }] : [];
   })) });
@@ -9980,6 +10115,20 @@ const RETRY_READ_LIMIT_MS = 20_000;
     viewNavigation.write({ ...EMPTY_VIEW, wallId: atWall.kind === 'agent' ? atWall.id : null, open: 'line', line: page.id });
   };
   const lineAsked = openLineId;
+  /* THEIR WORDS OVER A LINE, OR OVER WHAT A RECORDING SAYS, DID NOT GO after they had left its page (2026-12-31): said on
+     the bar as a "Not quite" that did not go is, and a press on it opens the field with them. A line that says something
+     else since has no such words. */
+  const unsentRow = offline ? undefined : [lead, ...(notes ?? [])].find(row => row && !row.from && unsentWords.includes(`reword:${lineKey(row.body)}`));
+  const unsentOf = (kind: string) => offline ? undefined : unsentWords.find(about => about.startsWith(kind))?.split(':')[1];
+  const unsentHeard = unsentOf('heard:'), unsentTalk = intro.people ? unsentOf('people:') : undefined, unsentLine = intro.people ? unsentOf('peopleLine:') : undefined;
+  /* A message to somebody is one; the rest is words they put right, or wrote where nothing stood. */
+  const wordsBack: { said: 'worldFixedNotSaved' | 'worldWrittenNotSaved' | 'worldConversationNotSent'; about: string; open: () => void } | undefined
+    = unsentRow ? { said: 'worldFixedNotSaved', about: `reword:${lineKey(unsentRow.body)}`, open: () => { writesLine.current = unsentRow.id; openLine(entryLine(unsentRow)); } }
+    : unsentHeard ? { said: 'worldFixedNotSaved', about: 'heard:', open: () => openGroundSave(unsentHeard) }
+    : unsentTalk ? { said: 'worldConversationNotSent', about: 'people:', open: () => setTalkOpen(unsentTalk) }
+    : unsentLine ? { said: unsentLine === lineKey('') ? 'worldWrittenNotSaved' : 'worldFixedNotSaved', about: 'peopleLine:', open: () => setMenuRound(was => ({ n: was.n + 1, startsAt: 'people' })) } : undefined;
+  /* Put away, they still wait in their field. What a press leads to can be gone (a save deleted since), and the bar would say this for a week, over everything after it. */
+  const wordsAt = wordsBack && unsentWords.find(about => about.startsWith(wordsBack.about));
   const linePage = ((): LineContent | null => {
     if (!lineAsked) return null;
     const entry = standingAsAgent ? undefined : notes?.find(row => row.id === lineAsked) ?? [lead, openedEntry.current].find(row => row?.id === lineAsked);
@@ -10040,7 +10189,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       : { chat: true, disabled: talking, label: say('feelTryRow'), run: () => begin(say('feelTryAsk')) }; };
   /** A chat on one memo of theirs, or on what was said of it, begun with what they press. Its words are read
       whole first: the server opens a chat on a memo by exactly those. */
-  const beginOnSave = (id: string, line: string | null, saying: string, asked = false) => { const begin = (own: string) => chatOn({ ...(line ? { ask: line } : {}), turn: true, another: true, quote: own, inspirationId: id, say: saying,
+  const beginOnSave = (id: string, line: string | null, saying?: string | null, asked = false) => { const begin = (own: string) => chatOn({ ...(line ? { ask: line } : {}), turn: true, another: true, quote: own, inspirationId: id, say: saying,
       selection: { locale, text: asked && line ? line : own, source: { kind: 'inspiration', id, ...(asked ? { asked: true } : line ? { reaction: true } : {}) } } });
     void fetchInspiration(id, { profile: storageScope?.profileId }).then(one => begin(one.text.trim()), () => begin(inspirations?.find(row => row.id === id)?.preview.trim() ?? '')); };
   /** The way to today's one thing, for what is said now and is no line of a reading. */
@@ -10051,12 +10200,16 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /** The page of what stands near: the line and what it came from. The memo itself opens as the memo. */
   const nearPage = (near: ApiNear): BubbleRow | undefined => near.near === 'save' ? { at: 'from', label: say('worldLineThen'), run: () => openLinked(near.id) }
     : pageRow({ id: near.id, of: nearLabel(near), line: near.text, saves: inOrder(near.saves), share: offline ? undefined : sendHome });
+  /** What was said of one save, said again: the talk it has on the day it is saved. */
+  const nearMore = (near: ApiNear): BubbleRow | undefined => { if (near.near !== 'thought' || near.saves.length > 1 || !near.asks?.length || offline || stillDays) return undefined;
+    const begun = chatOnSubject(storageScope?.profileId, near.id), asks = asksOrOffers(near.text);
+    return { at: 'talk', disabled: talking, ...(begun ? goOn(begun) : { chat: true, label: say(asks ? 'worldLineAnswer' : 'worldLineMore'), run: () => beginOnSave(near.id, near.text, asks ? undefined : null) }) }; };
   const monthsPage = (told: ApiAsked): BubbleRow => ({ at: 'from', label: say('worldAskedOpens'), run: () => openLine(monthsLine(told)) });
   /** The memo of the day before, where it is. */
   const openLineBack = () => { const id = lineBack?.id, nav = viewNavigationRef.current;
     if (id) carryToSave(id, () => nav.write({ ...(nav.view ?? EMPTY_VIEW), open: 'saves', line: null, note: id, compose: false, conversationId: null })); };
   const nearLabel = (near: ApiNear): string => { const at = near.from ? Date.parse(near.from.length === 10 ? `${near.from}T12:00:00` : near.from) : 0;
-    return near.near === 'thought' ? say('kindFromSave') : near.near === 'save' ? say('kindBefore') : near.near === 'asked' ? formatMessage(locale, 'worldAskedIn', { month: monthName(at, locale) })
+    return near.near === 'thought' ? say(near.saves.length > 1 ? 'kindTwo' : 'kindFromSave') : near.near === 'save' ? say('kindBefore') : near.near === 'asked' ? formatMessage(locale, 'worldAskedIn', { month: monthName(at, locale) })
       : near.from === dayKey(Date.now() - 86_400_000) ? say('lastNightLine') : dateWords(at, Date.now(), locale); };
   /** The one row under a line: its page, or for a line that itself asks, the
       chat that answers it (its words open the page). Offline it is the page. */
@@ -10076,7 +10229,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
      for — and never on an agent's wall, whose patterns are the agent's. */
   const tentativeClaim = !standingAsAgent && !lead && !stillDays && !putOffHere && (oneAsk === null || oneAsk === 'review' || isOffer) ? claimQueue.find(claim => claim.status === 'emerging' && !askHadItsDays(claim.statement)) ?? null : null;
   /* Before paint, so no offer and no "nothing to say" is drawn and then taken away. */
-  const placeNow: FirstPlace = lead ? lead.from !== 'nothing' ? 'says' : restsNow ? 'rests' : 'soon' : hunch || lineBack ? 'says'
+  const placeNow: FirstPlace = askWaits ? 'loading' : lead ? lead.from !== 'nothing' ? 'says' : restsNow ? 'rests' : 'soon' : hunch || lineBack ? 'says'
     : tentativeClaim || importWaits || asksForFirst || oneAsk === 'asked' || oneAsk === 'visit' || savedInAll === 0 ? 'asks' : restsNow ? 'rests' : !hunchAsked ? 'loading' : beingRead ? 'soon' : 'quiet';
   /* While a save is on its way its place stays as it was: an ask that waits for it comes back to its own dot. */
   useLayoutEffect(() => setFirstPlace(was => saveUnderway && was !== 'loading' ? was : placeNow), [placeNow, saveUnderway]);
@@ -10090,12 +10243,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
   useEffect(() => { cancelDissolve(); }, [atNowView, reviewing, promptScope, mouthOpen, panelOpen, savedNoteOpen, seek,
     viewNavigation.view, hunch, harvestWhy, thingShare, cancelDissolve]);
   /** How often they had pressed on when they answered a card: what comes of it later is not said over what they read by then. */
-  const answeredAt = useRef(0);
+  const answeredAt = useRef<SincePress | null>(null);
   const answerTentative = async (claim: ApiClaim, value: 'true' | 'not_true') => {
     if (answering) return;
     wakaFeels(value === 'true' ? 'yes' : 'no');
     setAnswering(true); setAnswerFailed(false);
-    const at = presses.current;
+    const since = sinceNow();
     try {
       const sent = sayVerdict(claim.id, value, undefined, claim.contested, claim.statementRevision);
       const ok = sent ? await sent : false;
@@ -10104,10 +10257,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
       if (ok) {
         setClaimQueue(queue => queue.filter(row => row.id !== claim.id));
         /* Heard after they pressed on: what they read stays, and nothing is said over it. */
-        if (presses.current !== at) return;
+        if (!since.here()) return;
         breathe();
         /* And it is answered as what it was, as the sitting's last card is (2026-12-29): the next thing WAKA wanted came up in its place. */
-        if (!claimQueueRef.current.some(row => row.id !== claim.id && row.status === 'emerging')) setCharSay(say(value === 'true' ? 'worldSittingYes' : 'worldSittingNo'));
+        if (!claimQueueRef.current.some(row => row.id !== claim.id && row.status === 'emerging')) since.say(say(value === 'true' ? 'worldSittingYes' : 'worldSittingNo'));
       }
       else setAnswerFailed(true);
     } catch { setAnswerFailed(true); }
@@ -10254,6 +10407,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                 ) : null}
   </>);
   const backgroundHidden = Boolean(viewNavigation.view?.open || viewNavigation.view?.conversationId || viewNavigation.view?.principleId || viewNavigation.view?.compose || walkingHome);
+  const feltLeft = feltGone && feltGone.profile === storageScope?.profileId && feltGone.body !== feelable?.body ? feltGone : null;
   const feltHeld = feelable && !(importRun && !lead && !hunch) && !backgroundHidden && homeChromeShown && !firstLineHeld && !(unheard && !feltNow) ? feelable : null;
   /* ═══ WAKA ANSWERS A YES AND A NO WITH ITS BODY (2026-12-30) ═══ (`lib/waka-feels`).
      A no sends it behind its bubble. */
@@ -10426,7 +10580,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
               two ways out a person can actually take from here. */}
           <LoadingHome problem={phase === "failed" ? {
             message: say("homeLoadFailed"),
-            detail: failReason,
+            detail: auth?.signOutFailed ? say('profileSignOutError') : failReason,
             actions: [
               { label: say("homeTryAgain"), onClick: () => {
                 setFailReason(null);
@@ -10439,6 +10593,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                 retryReadingLoadRef.current();
               } },
               ...(auth?.isAuthenticated ? [{ label: say("signOut"), onClick: () => {
+                /* one that fails is said by `auth.signOutFailed` */
                 leaving.leave(() => { void auth.logout().then(() => navigate("/login", { replace: true })).catch(() => undefined); });
               } }] : []),
             ],
@@ -10453,11 +10608,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
             home. (A corner close laid over the message went, 2026-11-09:
             the row already said the same thing.) */}
         <p>{say(navigationProblem === 'unavailable' ? 'worldPrivateLinkUnavailable' : 'worldLinkUnavailable')}</p>
+        {auth?.signOutFailed ? <p>{say('profileSignOutError')}</p> : null}
         <div className="jar-navigation-notice-acts">
         {navigationProblem === 'retryable' ? <button type="button" onClick={() => viewNavigation.write(viewNavigation.view ?? { ...EMPTY_VIEW }, { replace: true, query: viewNavigation.query })}>{say('worldRoomHistoryRetry')}</button> : auth?.isAuthenticated ?
           <button type="button" onClick={() => {
             const from = viewNavigation.href;
-            leaving.leave(() => { void auth.logout().then(() => navigate('/login', { replace: true, state: { from } })).catch(() => setCharSay(say('profileSignOutError'))); });
+            leaving.leave(() => { void auth.logout().then(() => navigate('/login', { replace: true, state: { from } })).catch(() => undefined); });
           }}>{say('worldSwitchAccount')}</button> : null}
         <button type="button" onClick={() => viewNavigation.write({ ...EMPTY_VIEW }, { replace: true })}>{say('worldBackHome')}</button>
         </div>
@@ -11314,11 +11470,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
                                 rows asking the person something on one page;
                                 this row asks nothing. It is home, taken as a
                                 picture, with the line in WAKA's bubble. */}
-                            {storageScope && !offline ? (
+                            {storageScope && !offline && sendHome ? (
                               <button
                                 type="button"
                                 className="jar-board-act"
-                                onClick={backHomeTo(() => setPicturing(true))}
+                                onClick={sendHome}
                               >
                                 {say("worldShare")}
                               </button>
@@ -11965,7 +12121,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
               tap reads as the next line before it is pressed. Light only.
               One line has no next, so it draws no dot (2026-12-26). And
               they come with the first line, not before it (`firstLineHeld`). */}
-          {!backgroundHidden && !mouthOpen && !reviewing && atNowView && (!(firstLineHeld && !importRun) ) && homeChromeShown && promptLines.length > 1 ? (() => {
+          {!saysLate && !backgroundHidden && !mouthOpen && !reviewing && atNowView && (!(firstLineHeld && !importRun) ) && homeChromeShown && promptLines.length > 1 ? (() => {
             return (
               <span className="jar-char-lines" data-jar-chrome="1" data-jar-interactive="1">
                 {promptLines.map((kind, index) => <button key={kind} type="button" className="jar-char-line-go"
@@ -11977,7 +12133,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
               </span>
             );
           })() : null}
-          <UnderWaka value={underWaka}>
+          <UnderWaka value={saysLate && !(savedUp && keptHelp) ? null : underWaka}>
           {introSays && visit ? <visit.IntroductionBubble intro={intro} locale={locale} /> : null}
           {people && intro.stage === 'people' ? <people.PeopleDoor intro={intro} locale={locale} size={introSays && homeChromeShown && atNowView && !backgroundHidden ? simApiRef.current?.creatureAt()?.size ?? 110 : null}
             onLook={() => setMenuRound(was => ({ n: was.n + 1, startsAt: 'people' }))} onTalk={setTalkOpen} home={simApiRef} onAway={setCreatureOut} /> : null}
@@ -12025,7 +12181,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                 const candidate = harvestQueue[0]!;
                 harvestLeavingRef.current.add(candidate.id);
                 if (answer === 'keep') {
-                  const at = presses.current; void keepCandidate(candidate, candidate.text).then((kept) => { if (kept && presses.current === at) setCharSay(say('worldHarvestKept')); });
+                  const since = sinceNow(); void keepCandidate(candidate, candidate.text).then((kept) => { if (kept) since.say(say('worldHarvestKept')); });
                 } else {
                   /* LET GO NOW; THE REASON IS A SECOND, OPTIONAL THOUGHT.
                      The decline lands on the swipe, so a closed tab or an
@@ -12086,7 +12242,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
               onOpen={pageFrom(claimLine(claimQueue[0]))}
               onAnswer={(answer) => {
                 const claim = claimQueue[0]!;
-                wakaFeels(answer === 'keep' ? 'yes' : 'no'); answeredAt.current = presses.current;
+                wakaFeels(answer === 'keep' ? 'yes' : 'no'); answeredAt.current = sinceNow();
                 /* Keep is `true`, not is `not_true`, filed now — a judgement
                    about yourself should not wait on a slip finishing its
                    trip. `partly` is not reachable from here; see the note
@@ -12116,7 +12272,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                 const answered = claimQueue[0]?.id;
                 setClaimQueue((queue) => queue.filter((claim) => claim.id !== answered));
                 /* Of those it asks: one that home is saying waits, and is not asked now. */
-                if (answeredAt.current === presses.current && !claimQueueRef.current.some((claim) => claim.id !== answered)) setCharSay(say(said === 'keep' ? 'worldSittingYes' : 'worldSittingNo'));
+                if (!claimQueueRef.current.some((claim) => claim.id !== answered)) answeredAt.current?.say(say(said === 'keep' ? 'worldSittingYes' : 'worldSittingNo'));
               }}
             >
               {/* ASKED AGAIN, AND SAYS SO. Founder, 2026-10-15: "is this
@@ -12142,11 +12298,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
               line of its own under the card). The creature, a press of it,
               Escape and the platform's back all leave the same way
               (`leaveReview`). */}
-          {hereAlone && saysHere ? (
+          {hereAlone && !stillHeld ? (
             <div className="jar-char-bubble" data-jar-chrome="1" data-jar-interactive="1">
               <span className="jar-char-bubble-body"><span className="jar-char-bubble-reading"><BreathWords text={say('stillHere')} /></span></span>
               {/* The way to somebody who answers, for as long as home is still (2026-12-30): an hour after "아빠가 때려" it was gone. */}
-              <BubbleFoot row={{ label: say('thereRow'), run: toSomebody }} />
+              {saysHere ? <BubbleFoot row={{ label: say('thereRow'), run: toSomebody }} /> : null}
             </div>
           ) : null}
           {!introSays && readingPlaceFree && !hereAlone ? (
@@ -12356,7 +12512,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                          re-reads the reading returns early on
                          `atWall.kind !== "self"`. So the data layer and the
                          empty state both knew; only the sentence did not. */
-                      (lead || notQuite?.save) && !standingAsAgent && notQuite ? (
+                      (lead || notQuite?.save || notQuite?.guess) && !standingAsAgent && notQuite ? (
                         /* ═══ NOT QUITE, IN FRONT OF YOU (insight goal,
                            phase 4; canvas "Not quite") ═══ The line stays to be
                            looked at while the bar asks what is closer, then the
@@ -12364,15 +12520,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
                            and the new reading takes its place when it lands. */
                         notQuite.phase === 'asking'
                           ? <>
-                            {lead && [lead.body, lead.old].includes(notQuite.old) ? <span className="jar-char-bubble-of">{say('worldTopOfMind')}</span> : null}
+                            <span className="jar-char-bubble-of">{nameWhileAsked(notQuite)}</span>
                             <span className="jar-char-bubble-reading">{notQuite.old}</span>
                           </>
                           : notQuite.phase === 'heard' ? <ReadingBubbleText key="heard" text={notQuite.closer!} old={notQuite.old} locale={locale} />
-                          : <>
-                            <span className="waka-reading-old">{notQuite.old}</span>
-                            <span className="jar-char-bubble-reading"><BreathWords text={say(notQuite.phase === 'slow' ? 'worldReadingRethinkSlow' : 'worldReadingRethinking')} /></span>
-                          </>
-                      ) : lead && !standingAsAgent ? (
+                          : null
+                      ) : firstThinks && !standingAsAgent ? thinksOver(firstThinks) : lead && !standingAsAgent ? (
                         <>
                           {/* THE FIRST LINE HAS A NAME (founder, 2026-12-28: "first
                               speech bubble should be labeled in smaller text as
@@ -12380,7 +12533,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                               a question is never first (`home-lines`). What it was
                               written from, the next question, Not quite, Edit and
                               Share are its page's (`entryLine`). */}
-                          <ReadingBubbleText of={say('worldTopOfMind')} heading key={atWall.kind === 'agent' ? atWall.id : 'human'} text={lead.body} comes={!lead.old && !saysHere} old={lead.old} locale={locale}
+                          <ReadingBubbleText of={say(lead.from === 'principle' ? 'kindPrinciple' : 'worldTopOfMind')} heading key={atWall.kind === 'agent' ? atWall.id : 'human'} text={lead.body} comes={!lead.old && !saysHere} old={lead.old} locale={locale}
                             row={stillDays ? undefined : lead.from === 'principle' ? tryHere() ?? (leadPage ? pageRow(leadPage) : undefined) : entryRow(lead)} page={leadPage && !stillDays ? pageRow(leadPage) : undefined} still={stillDays} onWhole={leadPage ? () => openLine(leadPage) : undefined} />
                         </>
                       ) : agentSays ? (
@@ -12449,7 +12602,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                           /* ═══ A HUNCH (insight goal, phase 3) ═══ See
                              `pollHunch`: asked, then answered in place. */
                           hunchStep?.phase === 'asking'
-                            ? <><span className="jar-char-bubble-of">{say('worldHunchEarlyGuess')}</span><span className="jar-char-bubble-reading">{hunchStep.old}</span></>
+                            ? <><span className="jar-char-bubble-of">{say(hunch ? guessLabel(hunch) : 'worldHunchEarlyGuess')}</span><span className="jar-char-bubble-reading">{hunchStep.old}</span></>
                             : hunchStep?.phase === 'thinking' ? <>
                               <span className="waka-reading-old">{hunchStep.old}</span>
                               <span className="jar-char-bubble-reading"><BreathWords text={say('worldReadingRethinking')} /></span>
@@ -12466,8 +12619,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
                                     (founder, 2026-12-27: "now two things to
                                     read"); the ⋯ at the foot shows them
                                     (2026-12-28). */}
-                                <ReadingBubbleText key="hunch" of={say(hunch.old ? 'worldTopOfMind' : 'worldHunchEarlyGuess')} text={hunch.body} old={hunch.old} locale={locale}
-                                  row={stillDays ? undefined : tryRow(hunch, saying => chatOnGuess(hunch, saying, true)) ?? (guessAsks(hunch.body) && !hunch.old && !offline ? { at: 'talk', chat: true, disabled: talking, ...guessLine(hunch).ask! } : pageRow(guessLine(hunch)))}
+                                <ReadingBubbleText key="hunch" of={say(guessLabel(hunch))} text={hunch.body} old={hunch.old} locale={locale}
+                                  row={stillDays ? undefined : tryRow(hunch, saying => chatOnGuess(hunch, saying, true)) ?? (guessAsks(hunch.body) && !hunch.old && !offline ? { at: 'talk', chat: true, disabled: talking, ...guessLine(hunch).ask! } : guessMore(hunch) ?? pageRow(guessLine(hunch)))}
                                   page={stillDays ? undefined : pageRow(guessLine(hunch))} />
                               </>
                         ) : tentativeClaim && !lineBack ? (
@@ -12589,13 +12742,13 @@ const RETRY_READ_LIMIT_MS = 20_000;
           ) : null}
           {!(offeredShare && !standingAsAgent) && !mouthOpen && !charSay && !turning && !reviewing && lineBehind ? (
             <div className="jar-char-bubble" data-jar-chrome="1" data-jar-interactive="1">
-              <span className="jar-char-bubble-body"><ReadingBubbleText of={say(lineBehind.from === 'principle' ? 'kindPrinciple' : lineBehind.old ? 'kindAlso' : KIND_OF[lineKind(lineBehind.body)])} key={lineBehind.id} text={lineBehind.body} old={lineBehind.old} locale={locale} row={(lineBehind.from === 'principle' ? tryHere() : undefined) ?? entryRow(lineBehind)} page={pageRow(entryLine(lineBehind))} /></span>
+              <span className="jar-char-bubble-body">{behindThinks ? thinksOver(behindThinks) : <ReadingBubbleText of={say(lineBehind.from === 'principle' ? 'kindPrinciple' : lineBehind.old ? 'kindAlso' : KIND_OF[lineKind(lineBehind.body)])} key={lineBehind.id} text={lineBehind.body} old={lineBehind.old} locale={locale} row={(lineBehind.from === 'principle' ? tryHere() : undefined) ?? entryRow(lineBehind)} page={pageRow(entryLine(lineBehind))} />}</span>
             </div>
           ) : null}
           {bubbleFree && nearSaid ? (
             <div className="jar-char-bubble" data-jar-chrome="1" data-jar-interactive="1">
               <span className="jar-char-bubble-body">
-                <ReadingBubbleText of={nearLabel(nearSaid)} key={nearKey(nearSaid)} text={nearSaid.near === 'save' && nearSaid.saves[0] ? comesToMind(nearSaid.saves[0], false, locale) : nearSaid.text} locale={locale} row={tryHere() ?? nearPage(nearSaid)} page={nearPage(nearSaid)} />
+                <ReadingBubbleText of={nearLabel(nearSaid)} key={nearKey(nearSaid)} text={nearSaid.near === 'save' && nearSaid.saves[0] ? comesToMind(nearSaid.saves[0], false, locale) : nearSaid.text} locale={locale} row={tryHere() ?? nearMore(nearSaid) ?? nearPage(nearSaid)} page={nearPage(nearSaid)} />
               </span>
             </div>
           ) : null}
@@ -12798,8 +12951,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
               what they can feel about it, held out by WAKA in a curve, and where it asks, the answer. */}
           <div className="waka-under" data-jar-chrome="1" data-jar-interactive="1">
             <div ref={setUnderWaka} className="waka-under-acts" />
-            {saysHere && !hereAlone && bubbleFree && atNowView && !backgroundHidden && homeChromeShown ? <>
-              <p className="waka-feel-says">{say('stillHere')}</p>
+            {(saysLate || saysHere && !hereAlone && (bubbleFree || savedUp)) && atNowView && !backgroundHidden && homeChromeShown ? <>
+              {saysHere && bubbleFree ? <p className="waka-feel-says">{say('stillHere')}</p> : null}
               {savedUp && keptHelp ? null : <span className="waka-here-way"><button type="button" className="jar-char-bubble-act" onClick={toSomebody}>{say('thereRow')}</button></span>}
             </> : null}
             {/* Held out for one thought at a time; between two of them they go back into WAKA. */}
@@ -12881,14 +13034,14 @@ const RETRY_READ_LIMIT_MS = 20_000;
                 failed={harvestWhy.failed}
                 onReason={(reason, note) => { void letCandidateGo(harvestWhy.candidate, reason, note); }}
                 onKeepFixed={(words) => {
-                  const candidate = harvestWhy.candidate;
+                  const candidate = harvestWhy.candidate, since = sinceNow();
                   setHarvestWhy({ candidate, busy: true, failed: false });
                   void keepCandidate(candidate, words, false).then((kept) => {
                     /* Kept: the question is finished. Not kept: it stays
                        open with the corrected words and says so — the swipe
                        already declined it, so putting the original back in
                        the queue would only lose the edit. */
-                    if (kept) { setHarvestWhy(null); setCharSay(say('worldHarvestKept')); }
+                    if (kept) { setHarvestWhy(null); since.say(say('worldHarvestKept')); }
                     else setHarvestWhy({ candidate, busy: false, failed: true });
                   });
                 }}
@@ -13123,10 +13276,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
               room routes gone, nothing in the product reads `visibility` to
               decide who may see a memory — the only remaining readers are the
               column itself and the flag this page no longer renders. */}
-          <button type="button" className="jar-copy-link" title={say('worldCopyInspirationLink')}
-            aria-label={say('worldCopyInspirationLink')} onClick={() => void copyInspirationLink()}>
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="m10 14 4-4m-7 3-2 2a4 4 0 0 0 6 6l4-4m-4-10 2-2a4 4 0 0 1 6 6l-4 4" /></svg>
-          </button>
+          <button type="button" className="jar-copy-link" onClick={() => void copyInspirationLink()}>{say('worldCopyInspirationLink')}</button>
           </div>
           {/* THE "MAKE THIS PUBLIC?" SHEET WENT WITH THE PAIR ABOVE. It was
               a warning and two words — keep private, make public — and the
@@ -14260,15 +14410,21 @@ const RETRY_READ_LIMIT_MS = 20_000;
              UNLESS AN EARLIER CHAT STANDS: the circle is the one way from
              home back to it, so it is drawn with nothing saved too. Known
              without a request of home's own (`chat-stands`). */
-          onChat={!standingAsAgent && (!inspirations || (inspirations.length + fieldBeyond === 0 && !earlierChat)) ? undefined : () => openNewChat()}
+          onChat={!standingAsAgent && (!inspirations || (inspirations.length + fieldBeyond === 0 && !earlierChat)) && cohort.seats.length === 0 ? undefined : () => openNewChat()}
           /* Fresh only: a bar mounted again later (back from Principles)
              does not replay an old answer. */
           beckon={beckonLit.n && Date.now() - beckonLit.at < 1700 && beckonLit.to !== 'star' ? { n: beckonLit.n, to: beckonLit.to } : undefined}
-          answer={notQuite?.phase === 'asking' ? { text: notQuite.unsent ?? notQuite.typed, resumed: notQuite.typed !== undefined, onText: text => keepTyped(storageScope, notQuite.about ?? `line:${notQuite.entryId}`, { text }), placeholder: say('worldReadingCloser'), onSend: sendNotQuite, onCancel: () => { answerPutAway(notQuite.about ?? `line:${notQuite.entryId}`); setNotQuite(null); } }
-            : hunchStep?.phase === 'asking' ? { text: hunchStep.unsent ?? hunchStep.typed, resumed: hunchStep.typed !== undefined, onText: text => { if (hunch) keepTyped(storageScope, `guess:${hunch.id}`, { text }); }, placeholder: say('worldReadingCloser'), onSend: sendHunchCorrection, onCancel: () => { if (hunch) answerPutAway(`guess:${hunch.id}`); setHunchStep(null); } }
+          /* The words as they stand on the device: the bar is drawn again after a page, and began empty. */
+          answer={notQuite?.phase === 'asking' ? { about: notQuite.about ?? `line:${notQuite.entryId}`, text: readTyped(storageScope, notQuite.about ?? `line:${notQuite.entryId}`)?.text ?? notQuite.unsent ?? notQuite.typed, resumed: notQuite.typed !== undefined && !notQuite.pressed, onText: text => keepTyped(storageScope, notQuite.about ?? `line:${notQuite.entryId}`, { text }), placeholder: say('worldReadingCloser'), onSend: sendNotQuite, onCancel: () => { answerPutAway(notQuite.about ?? `line:${notQuite.entryId}`); setNotQuite(null); } }
+            : hunchStep?.phase === 'asking' ? { about: `guess:${hunchStep.old}`, text: (hunch && readTyped(storageScope, `guess:${hunch.id}`)?.text) ?? hunchStep.unsent ?? hunchStep.typed, resumed: hunchStep.typed !== undefined && !hunchStep.pressed, onText: text => { if (hunch) keepTyped(storageScope, `guess:${hunch.id}`, { text }); }, placeholder: say('worldReadingCloser'), onSend: sendHunchCorrection, onCancel: () => { if (hunch) answerPutAway(`guess:${hunch.id}`); setHunchStep(null); } }
             : undefined}
-          notice={notQuite?.unsent || hunchStep?.unsent ? { text: say('worldConversationNotSent') }
-            : bringBack && !standingAsAgent ? { text: say(notGone?.asked.unsent === undefined ? 'worldAnswerKept' : 'worldConversationNotSent'), onOpen: bringBack }
+          /* STILL SIGNED IN GOES FIRST, whatever they pressed since: on a shared computer they would walk away from it. */
+          notice={auth?.signOutFailed ? { text: say('profileSignOutError'), onDismiss: auth.signOutHeard }
+            : notQuite?.unsent || hunchStep?.unsent ? { text: say('worldFixedNotSavedHere') /* the field stands open: nothing to press */ }
+            : bringBack && !standingAsAgent ? { text: say(notGone?.asked.unsent === undefined ? 'worldAnswerKept' : 'worldFixedNotSaved'), onOpen: bringBack }
+            : wordsBack && !notQuite && !hunchStep && !standingAsAgent ? { text: say(wordsBack.said), onOpen: wordsBack.open, onDismiss: () => { if (wordsAt) wordsSeen(storageScope, wordsAt); } }
+            : barSays ? { text: barSays.words, onDismiss: () => setBarSays(null) }
+            : feltLeft && !standingAsAgent ? { text: say('feelFailedBehind'), onOpen: feltLeft.again, onDismiss: () => setFeltGone(null) }
             : importNotice ? { text: importNotice.map(key => say(key)).join(' '), onDismiss: importNotice[0] === IMPORT_ALL_IN ? undefined : () => setImportNotice(null) }
             : standingAsAgent ? undefined
             : importRun === 'bringing' && !importInBubble && !outbox.waiting ? { text: say('worldImportBringing'), waiting: saysWaiting ? 'light' as const : 'said' as const }
@@ -14466,7 +14622,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
            after a walk actually drawn home: a close with no walk has no
            walk's last frame to continue from. */
         onCrossed={(crossed, walked) => { if (walked && crossed && crossed === principlesCrossing && crossed.going === 'out') simApiRef.current?.settleIn(); setPrinciplesCrossing((current) => (current === crossed ? null : current)); }}/>:null}
-      {lineAsked ? <LinePage key={besideLines.current.get(lineAsked)?.root ?? lineAsked} content={linePage && offline ? { ...linePage, ask: undefined } : linePage} arrives={lineArrives.current} from={cameFrom.current} locale={locale} asking={talking}
+      {lineAsked ? <LinePage key={besideLines.current.get(lineAsked)?.root ?? lineAsked} writes={writesLine.current === lineAsked} content={linePage && offline ? { ...linePage, ask: undefined } : linePage} arrives={lineArrives.current} from={cameFrom.current} locale={locale} asking={talking}
         onOpen={id => { lineArrives.current = false; openGroundSave(id); }} gesture={viewNavigation.href} onBack={pDraft ? leavePDraft : backPage} /> : null}
       {storageScope && viewNavigation.view?.open === 'past' ? <PastThoughts key={storageScope.profileId} past={past} now={lead && lead.from !== 'nothing' ? lead.body : null} cards={pageSaves} locale={locale} gesture={viewNavigation.href} feltAt={feltAt} onBack={backPage}
         onOpen={one => { openedEntry.current = null; openedLine.current = pastLine(one); lineArrives.current = true; cameFrom.current = null; viewNavigation.write({ ...EMPTY_VIEW, open: 'line', line: one.id }); }}

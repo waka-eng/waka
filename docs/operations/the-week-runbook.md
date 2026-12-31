@@ -32,7 +32,10 @@ person can be both, except during a talk.
       people are in it. 150 can press in the same minute, from one wifi. Someone who types
       `waka.im` by hand and signs up has no link and counts in the fifty. Signing in to an
       existing account is not limited. **A leaked link** can make at most 180 accounts in a
-      week; nobody can close one link alone yet, so the only way to stop it is the switch below. **Do not post the
+      week. **링크 닫기** beside 참여 링크 in the console closes that one link: nobody new comes in, whoever is in
+      stays, and 링크 열기 opens the same link again. The button is there only when
+      `WAKA_ADMIN_HUB_PRODUCTION` is `1` ("The one switch", below). Without it the only way to stop a link is
+      to turn the cohort off. **Do not post the
       link anywhere public before the first day, and look at the number of people who have
       joined that morning:** somebody with the link and invented addresses could use its places up.
 - [ ] The link has been opened **from KakaoTalk, on one iPhone and one Android**: the large
@@ -89,8 +92,20 @@ If the switch is on and an organizer is missing, or is not an admin as well, the
 deploy stops before it changes anything and says which setting. **To turn it off**,
 delete the variable, or make it `0`, and deploy again. Nothing saved is deleted.
 
-`WAKA_ADMIN_HUB` is not needed. The rule is in `scripts/stage-env-policy.mjs`, and
+The rule is in `scripts/stage-env-policy.mjs`, and
 `packages/api/test/sst-config-env.test.ts` holds that empty means off.
+
+**One more setting, to close a link.** The week runs without `WAKA_ADMIN_HUB`, but **링크 닫기** does not
+show without it: closing a link is the admin menu's act. To have it, add the variable
+`WAKA_ADMIN_HUB_PRODUCTION` (for `dev.waka.im`, `WAKA_ADMIN_HUB_DEVELOPMENT`) with the value `1`, and deploy.
+It also opens the admin menu, `/admin`, to everybody in `WAKA_ADMIN_EMAILS`: every program, and the
+people in WAKA by name and address. Turn it on before a leak, not during one, since it is a deploy.
+
+**If the deploy stops at "Apply production database migrations"** (on dev, the step for the
+database there), run it again. When WAKA is busy, a database change tries for about 15 seconds to
+have what it needs, then gives up. It is all or nothing: nothing in the database has changed, the site
+is still the old one, and nobody's save is lost. If it stops there twice more, wait for a quieter hour.
+If it says something other than *lock timeout*, call whoever wrote the change.
 
 | Who | What changes the moment it is on |
 | --- | --- |
@@ -121,10 +136,11 @@ says nothing about how good the lines are; January 10 does.
 - [ ] **프로그램 하나의 한 달 한도**: 지금은 35달러. 150명의 한 주에는 모자라요. 200달러를 권해요.
 - [ ] **한 사람의 한 달 한도**: 지금은 1달러. 많이 저장하는 사람은 먼저 멈춰요. 3달러를 권해요.
 - [ ] **AI 회사 계정의 1분 한도와 한 달 한도**: 그 회사 설정 화면에서만 보여요. 우리 한도를 올려도 여기가 낮으면 똑같이 멈춰요.
+- [ ] **서버가 한 번에 받는 요청 수**: 1월 7일 전에 Service Quotas → Lambda → Concurrent executions, Oregon에서 읽어 주세요. 150명이 같이 열면 1000이 필요해요. 10이면 거의 모두 오류를 봐요 (`production-readiness.md`).
 - [ ] **데이터베이스가 한 번에 받는 연결 수**: 호스팅 화면에서만 보여요. 23일 전에 적어 두세요.
 - [ ] **호스팅 회사가 한 번에 받아 주는 사람 수**: 1월 7일에 다시 보세요. 아직 낮으면 Google과 Apple 로그인이 알아서 다시 시도하게 고쳐야 해요. 지금은 흰 화면에 영어 한 줄이 나오면 10분 안에 새로고침하면 이어져요.
 - [ ] **`WAKA_TRUSTED_PROXY_HOPS`는 비워 두세요.** 1로 넣으면 같은 와이파이의 모두가 한 사람으로 세어져요. 한 명이 비밀번호를 여러 번 틀리면 옆 사람도 못 들어와요.
-- [ ] **링크는 우리 사람들에게만.** 새어 나가면 7일에 180명까지 가입할 수 있고, 링크 하나만 닫는 방법은 아직 없어요. 프로그램 기능을 통째로 꺼야 해요.
+- [ ] **링크는 우리 사람들에게만.** 새어 나가면 7일에 180명까지 가입할 수 있고, 콘솔의 ‘링크 닫기’로 그 링크 하나만 닫을 수 있어요. 이미 들어온 사람은 그대로예요. 이 버튼은 `WAKA_ADMIN_HUB_PRODUCTION`이 `1`일 때만 보여요. 미리 켜 두지 않으면, 샜을 때 배포부터 해야 해요. 켜면 관리자 화면(`/admin`)도 함께 열려요.
 - [ ] **배포**: 이 변경에는 데이터베이스 변경이 하나 들어 있어요. 23일보다 며칠 먼저 배포하고, 링크로 한 명 가입해 보세요.
 
 **150명의 한 주, 얼마가 드나요** (비싼 쪽이 아니라 지금 기본으로 쓰는 AI 회사 기준, 150명 모두 자기 한 주를 읽는다고 봤어요)

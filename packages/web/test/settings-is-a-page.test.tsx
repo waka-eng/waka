@@ -259,6 +259,8 @@ describe("leaving (SET-07)", () => {
     const home = read("pages/Home.tsx");
     /* REPLACES the same line without `leaving.leave`: something taken back that others still see is said first (2026-12-29) */
     expect(home).toMatch(/onSignOut=\{auth \? \(\) => leaving\.leave\(\(\) => \{ signOutAsHomeLeaves\.current = true; navigate\("\/login", \{ replace: true \}\); \}\) : undefined\}/);
-    expect(home).toMatch(/useEffect\(\(\) => \(\) => \{ if \(signOutAsHomeLeaves\.current\) void authAtLeave\.current\?\.logout\(\); \}, \[\]\);/);
+    expect(home).toMatch(/useEffect\(\(\) => \(\) => \{ if \(signOutAsHomeLeaves\.current\) void authAtLeave\.current\?\.logout\(\)\.catch\(\(\) => backStillIn\.current\(\)\); \}, \[\]\);/);
+    /* one that fails brings them back to home, whose bar says so (2026-12-30) */
+    expect(home).toMatch(/backStillIn\.current = \(\) => navigate\('\/', \{ replace: true \}\);/);
   });
 });

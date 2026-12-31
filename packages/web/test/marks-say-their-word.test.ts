@@ -1,0 +1,43 @@
+/**
+ * WHAT THIS MOCKS, AND WHY (gate G6): nothing. It reads the source.
+ *
+ * A MARK OF OUR OWN SAYS ITS WORD (founder, 2026-12-30: "이모콘만 있으니깐 뭐가 뭔지 모르겠음").
+ * Every press in the product that is a drawn mark and no word is one of a short list that
+ * everybody reads. Anything else says its word, or goes.
+ */
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import ts from 'typescript';
+import { expect, it } from 'vitest';
+
+const src = join(__dirname, '../src');
+/** Read by everybody without help: a photo, a camera, a microphone, play and pause, ＋. */
+const EVERYBODY_READS = new Set(['photo', 'camera', 'record', 'play', 'pause', 'plus']);
+const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(one => one.isDirectory() ? files(join(dir, one.name)) : one.name.endsWith('.tsx') ? [join(dir, one.name)] : []);
+
+/** The marks drawn alone in a press: [where, which]. */
+function alone(path: string, text: string): Array<[string, string]> {
+  const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX), found: Array<[string, string]> = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isJsxElement(node) && ['button', 'a', 'Link', 'label'].includes(node.openingElement.tagName.getText())) {
+      const inside = node.children.map(child => child.getText()).join('').replace(/\{\/\*[\s\S]*?\*\/\}/g, '');
+      const words = inside.replace(/<HomeActionIcon[^>]*\/>/g, '').replace(/<[^>]+>/g, '').trim();
+      if (!words) for (const [, kind, either] of inside.matchAll(/<HomeActionIcon[^>]*?kind=(?:"([a-z]+)"|\{([^}]*)\})/g))
+        for (const one of kind ? [kind] : [...either!.matchAll(/'([a-z]+)'/g)].map(match => match[1]!)) found.push([`${path.slice(src.length + 1)}:${source.getLineAndCharacterOfPosition(node.getStart()).line + 1}`, one]);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return found;
+}
+
+it('draws nothing alone in a press but what everybody reads', () => {
+  const marks = files(src).flatMap(path => alone(path, readFileSync(path, 'utf8')));
+  expect(marks.length, 'the reading of the source found no mark at all').toBeGreaterThan(5);
+  expect(marks.filter(([, kind]) => !EVERYBODY_READS.has(kind)), 'a mark without its word').toEqual([]);
+});
+
+it('finds one that has no word, and lets one that has it be', () => {
+  expect(alone(`${src}/a.tsx`, `const A = <button aria-label="x"><HomeActionIcon kind="more" /></button>;`)).toEqual([['a.tsx:1', 'more']]);
+  expect(alone(`${src}/a.tsx`, `const A = <button><HomeActionIcon kind="more" /><span>{say('more')}</span></button>;`)).toEqual([]);
+});

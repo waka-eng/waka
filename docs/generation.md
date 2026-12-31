@@ -1620,7 +1620,14 @@ extra run); and a Not quite, run at once (the person is waiting). A settled job 
 seconds) from now with fresh attempts, inside the half minute the home screen
 polls. A pending job keeps its time: a burst's later asks join it, its wake
 is armed once, and no save pulls it earlier than a retry backoff or a budget
-deferral (only a Not quite moves it sooner). A running job is flagged to run
+deferral (only a Not quite moves it sooner, and a save left without a line:
+since 2026-12-30, when the newest save's own line ends `refused`, or is
+kept and not said (`anythingSaid`), nothing else is coming, so its waiting job is made
+due then (`bringHunchForward`): not while a retry or the hour is waited out, not within two windows of the last run,
+not on a still home, not while a reader still has another one that nobody has judged, and only for a save a reader said is
+nothing to leave alone. One that is held with less than a burst left may be brought forward too: that costs a claim, which
+the same reason holds again, and no call. Same job, so no call more for one
+save; one run more at most for a burst that goes on after it). A running job is flagged to run
 once more, a window after the first ask that landed mid-run (the settle reads
 `payload.rerunAfter`, through one helper: every path that clears the flag
 (a settle on success or failure, a lock deferral, a hold, an embedding
@@ -2431,6 +2438,29 @@ line either may be from before anybody was asked (`JUDGED_SINCE`), if our lists 
 ends "잘 들었어요" over their words, and puts off "캡처나 메모도 있죠?" for a day (`later`, beside `still`,
 told to the person's own page only). The risk that stays: an old one that speaks of pain in words no list
 knows, which nobody has judged, can still be named in a line written about another.
+
+**While it is not judged yet, WAKA says nothing from it** (2026-12-30, `beingRead`). A guess is written a burst after
+a save and a reading can take longer, or fail, so one that spoke of pain in words no list knows was written from and
+shown until its yes came. One not judged for the words it has now is handed to no writer, and each asks again at its
+commit: while a `react_to_save`, `derive_signals` or `enrich_attachment` job of its own is pending or running, and
+after a `derive_signals` that failed. The daily sweep has that one read again when nobody read it, for 14 days, or
+when its tries were spent, once; one whose words may have been refused stays out until they are edited. That is the
+guess, the line of another save, the related ones beside an extraction, a reading and its far pairs, a principle, the
+week, the evening, a pod's step, an old question's answer (which waits), a follow-up question, what a chat opens with,
+a reply, and what comes back at home. With all of a day still being read at nine, the evening looks again 20 and 45
+minutes later, then lets it go: no try is spent and nobody is told. `writers-of-saves.test.ts` names every file that
+looks saves up and counts the looks of those that write: a new one fails it (what it cannot see is at its top).
+**Their choice is another matter:** a chat begun on it has it, by the lists. A save under the LINE a chat was begun on
+is not: given an answer since, it waits like any other. The chat's search, by words or by meaning, leaves out what is
+unread before it picks its few, so that it takes no place, and the writer is told only that something is still being
+read (`stillReading`), so it never says that they saved no such thing. A reading that ended with an answer that did
+not say, and what was saved before anybody was asked (`JUDGED_SINCE`), go by the lists as before. A reply keeps what
+was unread at the press (`payload.unread`), so a reading that ends meanwhile does not end the reply. The cost: the
+last of many brought in at once is looked at beside those already read only, so it is joined to none that still waits
+for its turn. What they save next can be. **The guess still comes:** its run writes down what it left out
+(`payload.leftOut`), and when that reading ends with no yes (`guessAfterReading`) it is asked for once more, when the
+last of them is over, or at the first if nothing else was there. With nothing left no guess is written and no model is
+asked. One run more at most for a reading slower than the burst.
 
 **Where they go by choice nothing changes:** its own page, search, a chat on it. Only 비슷한 메모 is not
 there, on its page or with it on another's: nobody asked for that. That

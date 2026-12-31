@@ -15,6 +15,10 @@
  * counts or dates), and it may not say one save over again or name something
  * no save holds. A line that fails is asked for once more. Then silence,
  * which is a valid evening.
+ *
+ * AFTER DANGER OR SOMETHING HARD, NONE (2026-12-31). While home holds its thoughts back
+ * (`still-days.ts`) no line is written, and nothing is kept of why: the evening leaves what a
+ * day with no saves leaves, which is no row, so no count can tell the two apart.
  */
 import { borrowsFeeling, onlyAlike, pointsAtText } from './borrowed-feeling.js';
 import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, sql } from 'drizzle-orm';
@@ -27,8 +31,10 @@ import { judgeSaveReaction, saysWord } from './save-reaction-gates.js';
 import { MAX_TONIGHT_LINE_SAVES } from '../queue/gemini.js';
 import { saveGround, saveVoice } from './save-reaction-material.js';
 import { hasSaveMaterial, renderSaveMaterial, type SaveMaterial } from './save-material.js';
-import { loadLiftable, noneTender, notTender } from './tender.js';
+import { BackgroundJobHeldError } from './background-job-hold.js';
+import { beingRead, loadLiftableRead, noneTender, notTender } from './tender.js';
 import { saveTalks } from './save-talks.js';
+import { homeIsStill, newestIsHard } from './still-days.js';
 import { allOrNone, heldBack } from './outcomes-report.js';
 import { saidNo, saysItAgain } from './said-no.js';
 import { eachOnce } from './shared-words.js';
@@ -42,6 +48,8 @@ const EVENING = '21:00';
 const TONIGHT_SAVE_CHARS = 600;
 /** Later than this and the evening is over: nothing is written. */
 const TONIGHT_STALE_MS = 12 * 3_600_000;
+/** With all of the day still being read, it looks again this long after nine, twice, and then lets the evening go. */
+const LOOKS_AGAIN_MS = [20 * 60_000, 45 * 60_000];
 /** Changes when what the line may say changes; kept on every row. */
 const TONIGHT_RULE = 'tonight-3';
 
@@ -110,10 +118,18 @@ export async function writeTonightLine(db: Db, provider: Pick<ModelProvider, 'na
     .where(and(eq(inspirations.profileId, input.profileId), isNull(inspirations.memoryExcludedAt), notTender(),
       gte(inspirations.createdAt, new Date(input.due.getTime() - 24 * 3_600_000)), lt(inspirations.createdAt, input.due)))
     .orderBy(desc(inspirations.createdAt), desc(inspirations.id)).limit(MAX_TONIGHT_LINE_SAVES);
-  const materials = await loadLiftable(db, input.profileId, rows.map((row) => row.id));
+  const materials = await loadLiftableRead(db, input.profileId, rows.map((row) => row.id));
   const saves = eachOnce(rows.flatMap((row) => { const save = materials.get(row.id); return save && hasSaveMaterial(save) ? [save] : []; }),
     (save) => save.attachments.length ? null : save.text);
-  if (!saves.length) return 'skipped';
+  /* Before the wait: a held evening looks for nothing again. */
+  if (await holdsBack(db, input.profileId, now)) return 'skipped';
+  if (!saves.length) {
+    /* Nothing was asked and nothing written down, so a wait costs nothing and nobody is told of it. */
+    const again = LOOKS_AGAIN_MS.map((after) => input.due.getTime() + after).find((time) => time > now.getTime());
+    if (again && (await db.select({ id: inspirations.id }).from(inspirations).where(and(inArray(inspirations.id, rows.map((row) => row.id)), beingRead())).limit(1)).length)
+      throw new BackgroundJobHeldError(new Date(again), "All of the day is still being read");
+    return 'skipped';
+  }
 
   const [profile] = await db.select({ locale: profiles.preferredLocale }).from(profiles).where(eq(profiles.id, input.profileId)).limit(1);
   const preferredLocale = isSupportedLocale(profile?.locale) ? profile!.locale as TonightLineInput['preferredLocale'] : 'ko-KR';
@@ -133,6 +149,8 @@ export async function writeTonightLine(db: Db, provider: Pick<ModelProvider, 'na
     else if (saysItAgain(judged.line, no)) trace.refused.push('said_no');
     else said = judged;
   }
+  /* Said while the writer ran: the same, and still no row. */
+  if (await holdsBack(db, input.profileId, now)) return 'skipped';
   return db.transaction(async (tx) => {
     /* what it quotes must still be theirs to be quoted: a save deleted while
        the writer ran takes the line with it */
@@ -143,11 +161,14 @@ export async function writeTonightLine(db: Db, provider: Pick<ModelProvider, 'na
   });
 }
 
-/** Whether every one of these saves is still this person's, in memory and not left alone (`tender.ts`),
+/** No thought of WAKA's comes by itself just now: danger was said, or the newest they saved is hard. */
+const holdsBack = async (db: Db, profileId: string, now: Date): Promise<boolean> => await homeIsStill(db, profileId, now) || newestIsHard(db, profileId, now);
+
+/** Whether every one of these saves is still this person's, in memory, not left alone and not being read anew (`tender.ts`),
     held until the transaction ends so none can go in between. */
 export async function stillKept(tx: Pick<Db, 'select'>, profileId: string, ids: string[]): Promise<boolean> {
   const held = await tx.select({ id: inspirations.id }).from(inspirations)
-    .where(and(eq(inspirations.profileId, profileId), inArray(inspirations.id, ids), isNull(inspirations.memoryExcludedAt), notTender())).for('share');
+    .where(and(eq(inspirations.profileId, profileId), inArray(inspirations.id, ids), isNull(inspirations.memoryExcludedAt), notTender(), sql`NOT ${beingRead()}`)).for('share');
   return held.length === new Set(ids).size;
 }
 

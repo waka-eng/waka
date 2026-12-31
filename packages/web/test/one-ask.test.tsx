@@ -81,6 +81,8 @@ const says = () => { const all = line([...world!.container.querySelectorAll('.ja
   return NAMES.find(([words]) => all.includes(line(words)))?.[1] ?? (all.includes(en.kindAsks) ? `asks? ${all}` : all); };
 const everyDot = async (waits: readonly Waits[]) => {
   for (const one of waits) WAITS[one]();
+  /* who is at the door is a piece of its own; a slow machine brings it after the dots are counted */
+  if (waits.includes('consent')) await import('../src/components/IntroductionVisit');
   world = await mountWorld(FACTS, { still: waits.includes('quiet 48 h') }); await settle(14);
   const dots = () => [...world!.container.querySelectorAll<HTMLButtonElement>('.jar-char-line-go')];
   if (!dots().length) return [says()];
@@ -122,8 +124,8 @@ const TABLE: readonly (readonly [readonly Waits[], readonly string[]])[] = [
   [['resting', 'week'], ['rests']],
   [['resting', 'week', 'pattern'], ['pattern?']],
   [['resting', 'week read'], ['rests', 'week read?']],
-  [['quiet 48 h', 'guess', 'principle', 'pattern', 'month'], ['guess']],
-  [['quiet 48 h', 'reading', 'principle', 'pattern', 'month'], ['reading']],
+  [['quiet 48 h', 'guess', 'principle', 'pattern', 'month'], ['I’m here.']],
+  [['quiet 48 h', 'reading', 'principle', 'pattern', 'month'], ['I’m here.']],
   [['reading', 'pair'], ['reading', 'pair?']],
   [['reading', 'month', 'pair'], ['reading', 'month?']],
   [['reading', 'month', 'notices'], ['reading', 'month?']],

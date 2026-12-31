@@ -21,7 +21,7 @@ import { alias } from 'drizzle-orm/pg-core';
 
 import { groupInspirations, inspirations, profiles } from '../db/index.js';
 import type { getDb } from './db.js';
-import { notTender } from './tender.js';
+import { beingRead, notTender } from './tender.js';
 
 type Db = ReturnType<typeof getDb>;
 const newest = alias(groupInspirations, 'newest'), theirs = alias(inspirations, 'theirs');
@@ -63,7 +63,7 @@ export async function shownInCohort(db: Pick<Db, 'select'>, input: { groupId: st
         db.select({ id: newest.inspirationId }).from(newest).innerJoin(theirs, and(eq(theirs.profileId, newest.profileId), eq(theirs.id, newest.inspirationId)))
           .where(and(eq(newest.groupId, input.groupId), input.momentId ? eq(newest.groupMomentId, input.momentId) : undefined, ne(newest.profileId, input.before.viewerProfileId)))
           .orderBy(desc(theirs.createdAt), asc(newest.inspirationId)).limit(input.before.first))) : undefined,
-      input.inMemory ? and(isNull(inspirations.memoryExcludedAt), notTender()) : undefined))
+      input.inMemory ? and(isNull(inspirations.memoryExcludedAt), notTender(), sql`NOT ${beingRead()}`) : undefined))
     .orderBy(sql`${inspirations.createdAt} DESC`, asc(groupInspirations.inspirationId));
   return input.limit ? query.limit(input.limit) : query;
 }

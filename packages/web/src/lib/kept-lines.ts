@@ -60,17 +60,22 @@ const untilLooked = (ms: number) => new Promise<void>(resolve => {
 });
 
 export function useKeptLines(state: { visit?: HomeVisit; owner: string | null; profileId: string | null; /** Whether anything may be asked now. */ online: boolean; /** Whether "Saved" is still up over the newest. */ saying: () => boolean;
-  /** A quiet home: nothing is looked for late. */ quiet?: boolean; /** Which of these is on the screen. */ reads?: () => string | null }) {
+  /** The still days (`lib/still-days`): what they save is answered with "Saved", and nothing is looked for in front of them or kept to say later. */ silent?: boolean;
+  /** A quiet home, for whatever reason: nothing is looked for late. */ quiet?: boolean; /** Which of these is on the screen. */ reads?: () => string | null }) {
   const now = useVisitRef<KeptLine[]>(state.visit, 'kept', () => []), beats = useVisitRef(state.visit, 'kept beats', () => 0);
   const [all, setAll] = useState(now.current);
   const saying = useRef(state.saying); saying.current = state.saying;
+  const silent = useRef(state.silent); silent.current = state.silent;
+  /** Where somebody answers is never held back. */
+  const told = (moment: SavedMoment | null) => silent.current && moment?.kind !== 'help' ? null : moment;
   const profile = useRef(state.profileId); profile.current = state.profileId;
   const change = useCallback((next: (lines: KeptLine[]) => KeptLine[]) => { const to = next(now.current); if (to !== now.current) { now.current = to; setAll(to); } }, []);
-  const fresh = (line: KeptSave & Partial<KeptLine>): KeptLine => ({ moment: line.done ? null : savedMoment(null, false, line.attachments.some(readFirst)), done: false, ...line, beat: beats.current += 1 });
+  const fresh = (line: KeptSave & Partial<KeptLine>): KeptLine => ({ moment: line.done ? null : told(savedMoment(null, false, line.attachments.some(readFirst))), done: false, ...line, beat: beats.current += 1 });
 
   const reads = useRef(state.reads); reads.current = state.reads;
   const arrive = useCallback((save: KeptSave, answer: SaveReaction) => {
-    const moment = savedMoment(answer);
+    /* Danger heard since says no thought, however late this comes. Its own way to somebody is put under WAKA by `lib/still-days`. */
+    const moment = told(savedMoment(answer));
     if (!moment || moment.kind === 'looking' || moment.kind === 'help') return;
     change(lines => {
       const row = lines.find(one => one.id === save.id);
@@ -123,7 +128,7 @@ export function useKeptLines(state: { visit?: HomeVisit; owner: string | null; p
     void (async () => {
       let answer: SaveReaction | null = null, waited = 0, misses = 0, stands = line.moment, since = { waited, at: Date.now() };
       const show = async (over: boolean) => {
-        const next = savedMoment(answer, over, media, waited);
+        const next = told(savedMoment(answer, over, media, waited));
         if (!sameSaying(stands, next)) {
           /* only what is on the screen is read: a line behind another waits for nobody */
           const left = saying.current() && !saidAtOnce(next, answer) ? readFor(stands) - Math.max(waited - since.waited, Date.now() - since.at) : 0;
@@ -132,7 +137,7 @@ export function useKeptLines(state: { visit?: HomeVisit; owner: string | null; p
         }
         if (!live) return;
         const done = over || Boolean(answer && momentSettled(answer));
-        const moment = savedMoment(answer, over, media, waited);
+        const moment = told(savedMoment(answer, over, media, waited));
         change(rows => (moment && done && rows.some(row => row.beat === beat && !row.after) ? rows.filter(row => !row.before) : rows).map(row => row.beat !== beat ? row : { ...row, moment, done, ...(answer?.phase === 'none' && answer.still ? { quiet: true as const } : {}), ...(done && !saying.current() ? { after: true as const } : {}) }));
       };
       for (const wait of [...reactionLooks(media), null]) {

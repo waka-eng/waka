@@ -96,15 +96,15 @@ it('puts the caret in the first field the sign-in page unfolds, at a desk', asyn
 });
 
 it('names every mark that has no word beside it, and a dimmed one says why instead', async () => {
-  await act(async () => root.render(<><BackChevron locale="ko-KR" onBack={() => undefined} /><NoteBarAttach photoLabel="사진" fileLabel="파일" onPhotos={() => undefined} onFiles={() => undefined} /></>));
+  await act(async () => root.render(<><BackChevron locale="ko-KR" onBack={() => undefined} /><NoteBarAttach photoLabel="사진" fileLabel="파일" fileWord="파일" onPhotos={() => undefined} onFiles={() => undefined} /></>));
   expect([...host.querySelectorAll('button')].map(button => button.title)).toEqual([host.querySelector('.waka-back .sr-only')!.textContent, '사진', '파일']);
-  await act(async () => root.render(<NoteBarAttach photoLabel="사진" title="여섯 개까지예요." disabled />));
+  await act(async () => root.render(<NoteBarAttach photoLabel="사진" fileWord="파일" title="여섯 개까지예요." disabled />));
   expect(host.querySelector('button')!.title).toBe('여섯 개까지예요.');
   /* Read from the source, one line each: every icon-only press in these files. */
   for (const [file, marks] of Object.entries({
-    'components/Menu.tsx': ['waka-corner--settings"[^>]*'], 'components/LineMore.tsx': ['waka-home-bar-round"[^>]*'],
-    'components/SavesOverlay.tsx': ['waka-days-find-open"[^>]*'], 'components/ConversationsOverlay.tsx': ['waka-days-find-open"[^>]*', 'waka-row-more"[^>]*'],
-    'components/NoteTools.tsx': ['jar-note-actions-trigger"[^>]*'], 'components/InspirationAttachments.tsx': ['waka-voice-press"[^>]*'],
+    'components/Menu.tsx': ['waka-corner--settings"[^>]*'],
+    'components/SavesOverlay.tsx': ['waka-days-find-open"[^>]*'], 'components/ConversationsOverlay.tsx': ['waka-days-find-open"[^>]*'],
+    'components/InspirationAttachments.tsx': ['waka-voice-press"[^>]*'],
   })) for (const mark of marks) expect(source(file), `${file}: ${mark}`).toMatch(new RegExp(mark + ' title='));
 });
 

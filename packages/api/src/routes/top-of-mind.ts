@@ -347,7 +347,7 @@ async function loadEntries(
     ...(earlier ? [{ id: `states:${visible[0]!.id}`, signalIds: earlier.signalIds, storedSaveIds: earlier.groundSaveIds, min: 1 }] : []),
     ...signalsStand.map((row) => ({ id: `also:${row.id}`, signalIds: [row.id], min: 1 })),
     ...earliers.map((row) => ({ id: `also:${row.id}`, signalIds: row.signalIds, storedSaveIds: row.groundSaveIds, min: 1 })), ...visible.map((row) => ({
-    id: row.id, signalIds: (citationsByEntry.get(row.id) ?? []).map((cited) => cited.id),
+    id: row.id, signalIds: row.lockedAt ? citationRows.flatMap((cited) => cited.entryId === row.id && cited.came && cited.signalId ? [cited.signalId] : []) : (citationsByEntry.get(row.id) ?? []).map((cited) => cited.id),
     storedSaveIds: Array.isArray(row.groundSaveIds) ? row.groundSaveIds.filter((id): id is string => typeof id === "string") : null }))]);
 
   /* WHAT A PRESS ON THE LINE OPENS, CARRIED WITH THE LINE (founder,

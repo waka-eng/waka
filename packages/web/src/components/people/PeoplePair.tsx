@@ -28,6 +28,8 @@ import { colourLight } from "../../lib/people-colour";
 import { refusedAs } from "../../lib/people-refused";
 import { peopleSay, type PeopleWord } from "../../lib/people-words";
 import { textLang } from "../../lib/text-lang";
+import { keepTyped, leftUnanswered, lineKey, onlyTyped, readTyped, wordsSeen, wordsWent } from "../../lib/typed-answers";
+import { useTyper } from "../../lib/use-typer";
 import { Companion } from "../Companion";
 import { DialogSurface } from "../DialogSurface";
 import { SettingsWait } from "../SettingsFrame";
@@ -42,6 +44,9 @@ export function PeoplePair({ id, locale, onClose, onAnswered }: { id: string; lo
   const [state, setState] = useState<{ me: ApiPeople; found: ApiPeopleFound } | null>(null);
   const [unread, setUnread] = useState(false);
   const [draft, setDraft] = useState<LineDraft | null>(null);
+  /* The line they type, over the one others see now, until the server has it (as in `PeopleLine`). */
+  const scope = useTyper(), over = useRef(""), about = () => `peopleLine:${lineKey(over.current)}`;
+  const type = (next: LineDraft) => { setDraft(next); keepTyped(scope, about(), next.line === over.current ? null : { text: next.line }); };
   const [busy, setBusy] = useState(false);
   const [reporting, setReporting] = useState(false);
   /** Where help is, for them alone: with their line taken or refused. */
@@ -56,7 +61,9 @@ export function PeoplePair({ id, locale, onClose, onAnswered }: { id: string; lo
     const found = "stopped" in next ? undefined : next.found.find((one) => one.id === id && one.state === "asked" && one.person);
     if ("stopped" in next || !found) { told.current({ kind: "passed" }); return; }
     setUnread(false); setState({ me: next, found });
-    setDraft(next.finding.line ? null : { line: "", from: null });
+    over.current = next.finding.line ?? ""; onlyTyped(scope, "peopleLine:", about()); wordsSeen(scope, about());
+    const left = readTyped(scope, about())?.text;
+    setDraft(left ? { line: left, from: null } : next.finding.line ? null : { line: "", from: null });
     return next;
   }, () => { if (alive.current) setUnread(true); return undefined; }), [id]);
   useEffect(() => { void load(); }, [load]);
@@ -64,18 +71,20 @@ export function PeoplePair({ id, locale, onClose, onAnswered }: { id: string; lo
 
   const keepLine = async () => {
     if (!state || !draft || busy) return;
+    const was = about(), before = over.current, sent = draft.line.trim();
     setBusy(true); setTrouble(null);
     try {
       const now = await setFinding({ on: true, line: draft.line.trim(), from: draft.from, revision: state.me.finding.revision });
+      wordsWent(scope, was, sent); over.current = now.finding.line ?? "";
       if (alive.current) { setState({ ...state, me: { ...state.me, ...now } }); setDraft(null); setHelp(now.help ?? null); }
     } catch (error) {
-      if (!alive.current) return;
+      if (!alive.current) { void leftUnanswered(scope, was, sent, async () => { const now = await fetchPeople(); return !("stopped" in now) && (now.finding.line ?? "") !== before; }); return; }
       const moved = error instanceof ApiError && error.status === 409;
       const refused = refusedAs(error);
       setTrouble(moved ? "elsewhere" : refused.word ?? "failed"); setHelp(refused.help);
       const now = moved ? await load() : null;
       /* What they typed stays in the field, under what the other device says now; Cancel takes that one. */
-      if (alive.current && now && !("stopped" in now)) { setDraft({ line: draft.line, from: null }); if (now.finding.line) setTrouble("elsewhereLine"); }
+      if (alive.current && now && !("stopped" in now)) { type({ line: draft.line, from: null }); if (now.finding.line) setTrouble("elsewhereLine"); }
     } finally { if (alive.current) setBusy(false); }
   };
   const answer = async (yes: boolean) => {
@@ -121,7 +130,7 @@ export function PeoplePair({ id, locale, onClose, onAnswered }: { id: string; lo
         <Side colour={state.found.me} name={say("me")} side="mine">
           {draft ? <>
             {line ? null : <p className="waka-people-rule">{say("mineNone")}</p>}
-            <LineEdit locale={locale} draft={draft} thoughts={state.me.thoughts} busy={busy} onDraft={setDraft} onDone={() => void keepLine()} onCancel={line ? () => { setDraft(null); setTrouble(null); } : null} />
+            <LineEdit locale={locale} draft={draft} thoughts={state.me.thoughts} busy={busy} onDraft={type} onDone={() => void keepLine()} onCancel={line ? () => { keepTyped(scope, about(), null); setDraft(null); setTrouble(null); } : null} />
           </> : <>
             <p className="waka-people-lit" lang={textLang(line ?? "")}>{line}</p>
             <p className="waka-people-fine">{say("mine")}{" "}<button type="button" data-people-act="swap" disabled={busy} onClick={() => setDraft({ line: line ?? "", from: null })}>{say("swap")}</button></p>

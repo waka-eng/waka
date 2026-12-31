@@ -101,11 +101,11 @@ it('puts Add photo and Add file directly on the note bar, with no ＋ menu', asy
      Link, File and Quote, which a phone's row has no room for. Photo and
      File still open their choosers in one press. */
   const menus = [...bar.querySelectorAll('button[aria-haspopup="menu"]')];
-  expect(menus.map(node => node.getAttribute('aria-label')), 'the ＋ menu is back on the note bar').toEqual(['More']);
+  expect(menus.map(node => node.textContent), 'the ＋ menu is back on the note bar').toEqual(['More']);
   const photo = bar.querySelector<HTMLButtonElement>('button[aria-label="Add photo"]');
   const file = bar.querySelector<HTMLButtonElement>('button[aria-label="Add file"]');
   expect(photo?.querySelector('[data-home-action-icon="photo"]'), 'no photo press on the bar').toBeTruthy();
-  expect(file?.querySelector('[data-home-action-icon="file"]'), 'no file press on the bar').toBeTruthy();
+  expect(file?.textContent, 'no file press on the bar').toBe('File');
   const clicked: string[] = [];
   for (const input of world.container.querySelectorAll<HTMLInputElement>('.jar-inspiration-composer input[type="file"]'))
     input.addEventListener('click', event => { event.preventDefault(); clicked.push(input.accept); });
@@ -169,7 +169,7 @@ it('gives a saved note open in the archive the same direct presses, and attaches
   /* Looked at first (2026-12-30): the tools come with a press into its words. */
   await write();
   expect(lent()?.querySelector('button[aria-label="Add photo"] [data-home-action-icon="photo"]'), 'the saved note has no Add photo').toBeTruthy();
-  expect(lent()?.querySelector('button[aria-label="Add file"] [data-home-action-icon="file"]'), 'the saved note has no Add file').toBeTruthy();
+  expect(lent()?.querySelector('button[aria-label="Add file"]')?.textContent, 'the saved note has no Add file').toBe('File');
   await choose(accept => accept.includes('application/pdf'), new File(['plain words'], 'notes.md', { type: '' }));
   /* A `.md` arrives with no type; the verdict's type is the one sent. */
   expect(vi.mocked(presignAttachment).mock.calls[0]![0]).toMatchObject({ filename: 'notes.md', contentType: 'text/markdown' });

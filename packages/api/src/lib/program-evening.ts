@@ -12,7 +12,8 @@
  *           offered again.
  *   NONE    before the day's last session ends, after five the next morning,
  *           where fewer than two sessions have a line, once it was shown, and
- *           on the days home asks for nothing (`still-days.ts`).
+ *           on the days home asks for nothing, or opens quietly because the
+ *           newest thing they saved is hard (`still-days.ts`).
  *   WAITS   for what is their own. While home has something of theirs to bring
  *           back (`brought-back.ts`), and for the rest of the night they answered
  *           it, no line is brought: the lines stand in the program's place. On
@@ -30,7 +31,7 @@ import { whoseMoments } from './cohort-groupings.js';
 import type { getDb } from './db.js';
 import { overlapSpans } from './shared-words.js';
 import { speakerSentence } from './speaker-yes.js';
-import { homeIsStill } from './still-days.js';
+import { homeIsStill, newestIsHard } from './still-days.js';
 import { notTender } from './tender.js';
 import { together } from './together.js';
 
@@ -90,7 +91,7 @@ export async function readProgramEvening(db: Db, input: { profileId: string; coh
   const day = await dayThatEnded(db, profileId, now);
   if (!day) return null;
   const moments = day.sessions.map((one) => one.id);
-  const [[shown], said, still, theirs] = await together(
+  const [[shown], said, still, hard, theirs] = await together(
     () => db.select({ night: programEvenings.night }).from(programEvenings).where(and(eq(programEvenings.profileId, profileId), eq(programEvenings.night, day.night))),
     () => db.select({ id: broadcastItems.id, listId: broadcastLists.id, revision: broadcastItems.revision, body: broadcastItems.body, original: broadcastItems.secondaryText, attribution: broadcastItems.attribution,
       phrases: broadcastItems.phrases, session: groupMoments.id, title: groupMoments.title, startsAt: groupMoments.startsAt, endsAt: groupMoments.endsAt })
@@ -101,8 +102,9 @@ export async function readProgramEvening(db: Db, input: { profileId: string; coh
         eq(broadcastLists.status, 'published'), isNotNull(broadcastLists.publishedAt), isNotNull(broadcastLists.speakerYesAt), isNull(broadcastItemSaves.itemId), isNull(broadcastItemDismissals.itemId)))
       .orderBy(asc(broadcastLists.publishedAt), asc(broadcastLists.id), asc(broadcastItems.position), asc(broadcastItems.id)),
     () => homeIsStill(db, profileId, now),
+    () => newestIsHard(db, profileId, now),
     () => theirOwnFirst(db, profileId, { today: day.today, began: day.began, now }));
-  if (shown || still || theirs || new Set(said.map((line) => line.session)).size < FEWEST) return null;
+  if (shown || still || hard || theirs || new Set(said.map((line) => line.session)).size < FEWEST) return null;
 
   const own = await db.select({ text: inspirations.text, createdAt: inspirations.createdAt }).from(inspirations)
     .where(and(eq(inspirations.profileId, profileId), eq(inspirations.source, 'app'), or(isNull(inspirations.arrivedVia), eq(inspirations.arrivedVia, 'chat')),

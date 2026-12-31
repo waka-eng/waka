@@ -114,8 +114,9 @@
 .waka-over--note .waka-became-helps { scroll-margin-bottom: calc(var(--bar-height) + var(--bar-bottom) + var(--sp-16)); }
 .waka-over--note .waka-became-part { flex: none; width: calc(min(100%, var(--bar-width)) - var(--sp-12)); margin: var(--sp-16) auto var(--sp-8); scroll-margin-bottom: calc(var(--bar-height) + var(--bar-bottom) + var(--sp-16)); }
 
-/* Looked at, the foot is a line's page's: the round "<" and the round ⋯. */
-.waka-over--note .waka-over-one > .waka-note-row > .waka-note-bar--saved.waka-note-bar--looking { flex: none; box-sizing: border-box; width: var(--bar-height); height: var(--bar-height); margin-inline-start: auto; padding: 0; border-radius: 50%; background: var(--waka-raised); box-shadow: none; color: var(--ink); }
+/* Looked at, the foot is a line's page's: the round "<", and across from it "More", the word alone. */
+.waka-over--note .waka-over-one > .waka-note-row > .waka-note-bar--saved.waka-note-bar--looking { flex: none; box-sizing: border-box; width: auto; min-width: 0; height: var(--bar-height); margin-inline-start: auto; padding: 0; background: none; box-shadow: none; }
+.waka-over--note .waka-note-bar--saved.waka-note-bar--looking .jar-note-actions-trigger.waka-says-word.waka-says-word { width: auto; min-width: var(--sp-64); height: var(--bar-height); padding: 0 var(--sp-16); border-radius: var(--bar-radius); background: var(--waka-raised); }
 .waka-over--note .waka-over-one > .waka-note-row > .waka-note-bar--saved.waka-note-bar--looking::before { content: none; }
 .waka-over--note .waka-note-bar--saved.waka-note-bar--looking .jar-note-actions-trigger { color: var(--ink); }
 .waka-note-bar--looking .waka-note-bar-row.waka-note-bar-row { display: flex; align-items: center; justify-content: center; }
@@ -125,7 +126,8 @@
 @media (max-width: 899px) { .waka-over--note .waka-note-row:has(> .waka-note-bar--looking) > .chat-back-now:is(.waka-compose-back, #waka-back) { width: var(--bar-height); padding: 0; border-radius: 50%; background: var(--waka-raised); color: var(--ink); } }
 /* MEASURED at 1000x800: "<" stands at the top there, and the ⋯ across from it, as on a line's page; at the foot its menu lay over WAKA's bubble. */
 @media (min-width: 900px) {
-  .waka-over--note .waka-over-one > .waka-note-row > .waka-note-bar--saved.waka-note-bar--looking { position: fixed; z-index: 66; top: var(--sp-16); right: var(--back-edge); width: var(--sp-44); height: var(--sp-44); min-height: 0; margin: 0; }
+  .waka-over--note .waka-over-one > .waka-note-row > .waka-note-bar--saved.waka-note-bar--looking { position: fixed; z-index: 66; top: var(--sp-16); right: var(--back-edge); height: var(--sp-44); min-height: 0; margin: 0; }
+  .waka-over--note .waka-note-bar--saved.waka-note-bar--looking .jar-note-actions-trigger.waka-says-word.waka-says-word { height: var(--sp-44); }
 }
 @media (min-width: 900px) and (pointer: fine) { .waka-note-bar--looking.waka-note-bar .jar-note-actions > .waka-add-menu.jar-draft-menu { top: calc(100% + var(--sp-8)); bottom: auto; left: auto; right: 0; } }
 /* MEASURED at 700 with a mouse: opened from the ⋯'s left edge it ran off the column. */
@@ -140,6 +142,8 @@
 @media (max-width: 359px) {
   .waka-over--note .waka-note-bar--saved:not(.waka-note-bar--looking) :is(.waka-dock-tool:not(.waka-dock-save), .jar-note-actions-trigger) { width: var(--sp-36); min-width: 0; }
   .waka-over--note .waka-note-bar--saved .waka-dock-save.waka-dock-tool { padding-inline: var(--sp-10); }
+  /* Stop is a word: at 200% "Done" was 80px in these 36, over the photo and the clock. */
+  .waka-over--note .waka-note-bar.waka-note-bar--saved:not(.waka-note-bar--looking) .waka-dock-tool.waka-dock-tool--live { width: auto; min-width: var(--sp-36); padding-inline: var(--sp-4); --bar-word: min(var(--t-input), 18px); font-size: var(--bar-word); }
 }
 
 /* MEASURED at 1000x800, 1440x900 and 844x390: beside a picture their words, the older one and WAKA are its second column. */
