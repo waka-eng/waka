@@ -96,6 +96,8 @@ import type { ProfileStorageScope } from "../lib/profile-storage";
 import { anotherAccountHere } from "../lib/whose-session";
 import { finishInspirationDelete, readAfterInspirationDeletes, trackInspirationDelete } from '../lib/pending-inspiration-deletes';
 import { textLang } from "../lib/text-lang";
+import { helpIn, orHeard, type Help } from "../lib/help-heard";
+import { HelpHere, useHelpOver } from "./HelpHere";
 import { wordsCanStand } from "../lib/note-words";
 import { useListFilters, useListScroll, useNothingFound, type ListViewState } from '../lib/list-view-state';
 import { forgetFilmPick, useFilmIsThere } from '../lib/season-film';
@@ -764,10 +766,15 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
     setStored((held) => (held && held.id === id && held.text === was ? { ...held, text: words } : held));
     if (words.trim() !== was.trim()) setRewritten(was => ({ visit: at, times: was.times + 1 }));
   }, [clearEdit]);
+  /* CHANGED, AND LEFT BY "<" (2026-12-31): the page that would have had the way to somebody is gone, so it stands on the list. */
+  /* With no network the page of this inspiration could not be read again: who answers lies over it. */
+  const [helpOver, helpPage] = useHelpOver(locale);
+  const [leftHelp, setLeftHelp] = useState<Help | null>(null);
   const leaveNote = useCallback(async () => {
     const note = open;
     const words = draft.trim();
     if (!note) return;
+    if (stored?.id === note.id && stored.text !== null && words !== stored.text.trim()) { const heard = helpIn(words); if (heard) setLeftHelp(was => orHeard(was, heard)); }
     /* Pressed while it is still being sent: it is on its way, and if it does
        not arrive it goes by itself. A dead network held the page for a minute. */
     if (saving) { if (sendNoteEditLater(scope, note.id, editRevision.current)) setOpen(null); return; }
@@ -1749,6 +1756,7 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
   );
   return (
     <>
+      {helpPage}
       {open ? (
         /* ═══ AN OPEN NOTE IS A PAGE, NOT A COLUMN IN THE ARCHIVE ═════════
            Founder: "it should go to the same exact UI as when I'm creating a
@@ -1901,7 +1909,7 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
                     only while no unsaved word could be left behind. Its reads
                     begin with the press; it stands once the words do. What it said of
                     the old words goes when the new ones are saved, and is asked again. */}
-                {!stored?.failed ? <SaveBecame key={`became-${open.id}-${rewritten.times}`} saved={rewritten.visit === opened.current} onSomebody={onWaka?.somebody} onSaid={setWakaSays} onRead={spaceRead} stands={loaded} theirs={stored?.text ?? open.preview} id={open.id} profileId={profileId ?? null} locale={locale}
+                {!stored?.failed ? <SaveBecame key={`became-${open.id}-${rewritten.times}`} saved={rewritten.visit === opened.current} waits={saveWaits ? draft : undefined} onSomebody={saveWaits ? helpOver : onWaka?.somebody} onSaid={setWakaSays} onRead={spaceRead} stands={loaded} theirs={stored?.text ?? open.preview} id={open.id} profileId={profileId ?? null} locale={locale}
                   onAsk={onWaka?.ask ? (sentence, asks) => onWaka.ask?.({ id: open.id, text: (stored?.text ?? "").trim(), sentence, asks }) : undefined}
                   onOpen={saving || draft.trim() !== (stored?.text ?? "").trim() ? undefined : toConnected} /> : null}
                 </div>
@@ -2071,6 +2079,7 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
               </div>
               {listGone ? <p className="waka-over-status" data-list-gone role="status">{say("listUnavailable")}</p> : null}
               {noteGone ? <p className="waka-over-status" role="alert">{say(noteGone === "kept" ? "worldNoteGoneKept" : "worldNoteGone")}</p> : null}
+              {leftHelp ? <HelpHere help={leftHelp} locale={locale} /> : null}
               {eraseFailed ? <p className="waka-over-status" role="alert">{say("worldDeleteFailed")}</p> : null}
 
               {seat ? (

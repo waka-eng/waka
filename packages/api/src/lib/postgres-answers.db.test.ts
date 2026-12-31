@@ -228,6 +228,18 @@ it('a refusal that only sounds like a stale statement is said, and not asked aga
     expect((await client.unsafe(said, ['me']))[0]).toMatchObject({ who: 'me', yes: true });
   } finally { await beside.unsafe(`DROP FUNCTION ${table}_refuses()`); await beside.unsafe(`DROP SEQUENCE ${table}_times`); }
 });
+/* A function closes a line it has left idle (`db.ts`), by a timer that can go off as the next page asks. */
+it.each([1, 3])('a line closed for being idle, just as the next page asks: every answer is its own (%i at once)', async max => {
+  const client = preparedPostgresClient(answersToTheirAskers(one => postgres(url, { prepare: true, ssl: false, onnotice: () => undefined, idle_timeout: 0.05, ...one }), { max, silentMs: SILENT }, promptly(url)));
+  close.push(() => client.end({ timeout: 0 }));
+  const seen = new Set<string>(), backends = new Set<number>();
+  for (let turn = 0; turn < 60; turn += 1) {
+    seen.add(await outcome(client, `idle ${turn}`));
+    backends.add((await client.unsafe('SELECT pg_backend_pid() AS pid'))[0]!.pid as number);
+    await new Promise(done => setTimeout(done, 40 + turn % 20));
+  }
+  expect([...seen]).toEqual(['right']); expect(backends.size, 'none was closed').toBeGreaterThan(1);
+});
 /* What `postgres-answers.ts` knows of the driver was read in this version. Another one: read it again, then change this. */
 it('the driver is the one this was written against', async () => {
   const { readFile } = await import('node:fs/promises'), { fileURLToPath } = await import('node:url');

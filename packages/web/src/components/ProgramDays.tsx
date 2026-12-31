@@ -18,6 +18,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
 import type { ApiProgramLine } from "../lib/api/lists";
+import { formatListItemSaveText } from "../lib/broadcast-lists";
+import { helpIn, type Help } from "../lib/help-heard";
 import { t, type SupportedLocale } from "../lib/i18n";
 import type { ProgramMonth, ProgramSession } from "../lib/program-days";
 import { textLang } from "../lib/text-lang";
@@ -25,6 +27,7 @@ import type { LineAdded } from "../lib/use-program-lines";
 import { dayKey } from "../lib/archive-days";
 import { dayWords, monthWords, timeIn } from "../lib/words";
 import { HeldMonth, ThreadDay } from "./ArchiveDays";
+import { HelpHere } from "./HelpHere";
 
 /** A session shown to its last line, in the same set as those standing open. */
 export const wholeOf = (session: string): string => `${session}*`;
@@ -33,8 +36,8 @@ const FIRST_LINES = 5;
 /** Half of a line on the screen is a line seen. */
 const HALF = 0.5;
 
-function Line({ line, added, refused, locale, onAdd, onOpen }: {
-  line: ApiProgramLine; added: LineAdded; refused: boolean; locale: SupportedLocale;
+function Line({ line, added, refused, help, locale, onAdd, onOpen }: {
+  /** What was heard in it as it was added on this visit. */ help: Help | null; line: ApiProgramLine; added: LineAdded; refused: boolean; locale: SupportedLocale;
   onAdd: () => void; onOpen: (id: string) => void;
 }): JSX.Element {
   const host = line.kind === "link" && line.url ? hostOf(line.url) : null;
@@ -53,6 +56,7 @@ function Line({ line, added, refused, locale, onAdd, onOpen }: {
       {host ? <a className="waka-from-link" href={line.url!} target="_blank" rel="noopener noreferrer">{host}</a> : null}
       {added === "waiting" ? <p className="waka-from-refused" aria-hidden="true">{t(locale, "programLineWaits")}</p> : null}
       {refused ? <p className="waka-from-refused" role="alert">{t(locale, "listSaveError")}</p> : null}
+      {help && added ? <HelpHere help={help} locale={locale} /> : null}
     </li>
   );
 }
@@ -85,6 +89,7 @@ export function ProgramDays({ programId, timezone, months, now, locale, added, r
 }): JSX.Element {
   const place = useRef<HTMLDivElement>(null);
   const [pressed, setPressed] = useState<ApiProgramLine | null>(null);
+  const [heard, setHeard] = useState<ReadonlyMap<string, Help>>(() => new Map());
   /* THE KEYBOARD STAYS WHERE IT WAS: what was pressed goes as it opens, so
      focus moves to the session's name, or to the first line that came. */
   const next = useRef<string | null>(null);
@@ -127,7 +132,7 @@ export function ProgramDays({ programId, timezone, months, now, locale, added, r
         {!one.lines.length ? <p className="waka-from-none">{t(locale, one.on ? "weekNoteLabel" : "programSessionNone")}</p> : stands ? (
           <ul className="waka-from-lines">
             {(all ? one.lines : one.lines.slice(0, FIRST_LINES)).map((line) => (
-              <Line key={line.id} line={line} added={added(line)} refused={refused === line.id} locale={locale} onAdd={() => { setPressed(line); onAdd(line); }} onOpen={onOpenSave} />
+              <Line key={line.id} line={line} added={added(line)} refused={refused === line.id} help={heard.get(line.id) ?? null} locale={locale} onAdd={() => { setPressed(line); const help = helpIn(formatListItemSaveText(line)); if (help) setHeard((was) => new Map(was).set(line.id, help)); onAdd(line); }} onOpen={onOpenSave} />
             ))}
             {all ? null : <li><button type="button" className="waka-from-more" data-act="whole-session" onClick={() => { next.current = `[data-line="${one.lines[FIRST_LINES]!.id}"] .waka-from-row`; onWhole(one.key); }}>{t(locale, "worldMoreInspirations")}</button></li>}
           </ul>

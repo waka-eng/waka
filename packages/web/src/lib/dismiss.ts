@@ -66,6 +66,9 @@
  * The question before anything goes to an AI company (`components/AiAsk.tsx`, 2026-12-31)
  * makes 20 modal call sites. A press beside it is no answer: it has a yes, a no as easy
  * to press, and Escape, which is a no.
+ * Who answers, over a page that is not home (`components/SomebodyThere.tsx`,
+ * 2026-12-31) makes 21 modal call sites. It covers the window, so there is no away
+ * to press. Its <, Escape and the phone's Back are back to the page it opened over.
  *
  * That is worse than an uncovered sheet, because the file holding the rule
  * was the one place anybody auditing dismissal would look, and it reported
