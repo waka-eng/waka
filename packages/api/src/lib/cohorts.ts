@@ -37,10 +37,11 @@ import type { getDb } from './db.js';
 import { whoseMoments } from './cohort-groupings.js';
 import { COHORT_NOTICE_VERSION, cohortNotice } from './cohort-notice.js';
 import { recordPutIn, recordTakenOut } from './cohort-sharing-record.js';
-import { shownInCohort, type ShownSave } from './cohort-shown.js';
+import { shownInCohort, shownMark, type ShownSave } from './cohort-shown.js';
 import { takeBackWhatWasSaid } from './broadcast-lists.js';
 import { leavePods } from './pods.js';
 import type { SupportedLocale } from './locales.js';
+import { forgetAlike } from './who-else.js';
 
 type Db = ReturnType<typeof getDb>;
 
@@ -170,6 +171,7 @@ export async function leaveCohort(db: Db, groupId: string, profileId: string): P
     await tx.delete(groupMembers).where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.profileId, profileId)));
     /* Leaving the cohort leaves its pods too (task F4). */
     await leavePods(tx as unknown as Db, groupId, profileId);
+    await forgetAlike(tx, [profileId]);
   });
 }
 
@@ -352,9 +354,14 @@ export interface CohortFieldSave {
  * The cohort's visible saves, newest first, optionally under one moment.
  * What of each is shown is decided in `cohort-shown.ts`, for this and for
  * whatever writes for the cohort.
+ *
+ * `first` is what a page shows before "more" is pressed: every one of the
+ * viewer's own, and that many of the others'. What a page does not show is not
+ * sent to it, and so is not a read of the person whose it is.
  */
-export async function readCohortField(db: Db, input: { groupId: string; viewerProfileId: string; momentId?: string }): Promise<CohortFieldSave[]> {
-  const rows = await shownInCohort(db, { groupId: input.groupId, momentId: input.momentId, limit: COHORT_FIELD_LIMIT });
+export async function readCohortField(db: Db, input: { groupId: string; viewerProfileId: string; momentId?: string; first?: number }): Promise<CohortFieldSave[]> {
+  const rows = await shownInCohort(db, { groupId: input.groupId, momentId: input.momentId, limit: COHORT_FIELD_LIMIT,
+    ...(input.first === undefined ? {} : { before: { viewerProfileId: input.viewerProfileId, first: input.first + 1 } }) });
   return rows.map((row) => ({
     inspirationId: row.inspirationId,
     text: row.text,
@@ -364,6 +371,19 @@ export async function readCohortField(db: Db, input: { groupId: string; viewerPr
     savedAt: row.savedAt.toISOString(),
     mine: row.profileId === input.viewerProfileId,
   }));
+}
+
+/** One more than was asked for was read, to know whether there is more; it is not sent. */
+export function firstOf(saves: CohortFieldSave[], first: number | undefined): { saves: CohortFieldSave[]; more: boolean } {
+  if (first === undefined) return { saves, more: false };
+  const others = saves.filter((save) => !save.mine);
+  const sent = new Set(others.slice(0, first));
+  return { saves: saves.filter((save) => save.mine || sent.has(save)), more: others.length > first };
+}
+
+/** Whether anything in the field has changed, asked of the database without bringing the field out of it. */
+export async function fieldStands(db: Db, input: { groupId: string; momentId?: string }): Promise<string> {
+  return shownMark(db, { groupId: input.groupId, momentId: input.momentId, limit: COHORT_FIELD_LIMIT });
 }
 
 /** The cohorts the caller belongs to, for the client to find its own. With a
@@ -1075,6 +1095,7 @@ export async function removeCohortMemberForAdmin(
     const [countRow] = (await tx.execute(sql`
       SELECT count(*)::int AS people FROM group_members WHERE group_id = ${input.groupId}::uuid AND role <> 'owner'
     `)) as unknown as Array<{ people: number }>;
+    await forgetAlike(tx, [input.profileId]);
     return { ok: true as const, people: Number(countRow?.people ?? 0) };
   });
 }

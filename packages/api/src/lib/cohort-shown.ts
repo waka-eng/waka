@@ -16,13 +16,15 @@
  * A new column here is shown to a whole cohort: do not add one that its owner
  * did not see themselves put there.
  */
-import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 
 import { groupInspirations, inspirations, profiles } from '../db/index.js';
 import type { getDb } from './db.js';
 import { notTender } from './tender.js';
 
 type Db = ReturnType<typeof getDb>;
+const newest = alias(groupInspirations, 'newest'), theirs = alias(inspirations, 'theirs');
 
 export interface ShownSave {
   inspirationId: string;
@@ -40,7 +42,8 @@ export interface ShownSave {
  * Newest first. `inMemory` leaves out what its owner keeps out of WAKA's
  * reading: the field shows it still, a writer is not given it.
  */
-export async function shownInCohort(db: Pick<Db, 'select'>, input: { groupId: string; momentId?: string; profileIds?: readonly string[]; inMemory?: true; limit?: number }): Promise<ShownSave[]> {
+export async function shownInCohort(db: Pick<Db, 'select'>, input: { groupId: string; momentId?: string; profileIds?: readonly string[]; inMemory?: true; limit?: number;
+  /** Only the viewer's own and the newest few of the others'. */ before?: { viewerProfileId: string; first: number } }): Promise<ShownSave[]> {
   if (input.profileIds && !input.profileIds.length) return [];
   const query = db.select({
     inspirationId: groupInspirations.inspirationId,
@@ -56,9 +59,24 @@ export async function shownInCohort(db: Pick<Db, 'select'>, input: { groupId: st
     .where(and(eq(groupInspirations.groupId, input.groupId),
       input.momentId ? eq(groupInspirations.groupMomentId, input.momentId) : undefined,
       input.profileIds ? inArray(groupInspirations.profileId, [...input.profileIds]) : undefined,
+      input.before ? or(eq(groupInspirations.profileId, input.before.viewerProfileId), inArray(groupInspirations.inspirationId,
+        db.select({ id: newest.inspirationId }).from(newest).innerJoin(theirs, and(eq(theirs.profileId, newest.profileId), eq(theirs.id, newest.inspirationId)))
+          .where(and(eq(newest.groupId, input.groupId), input.momentId ? eq(newest.groupMomentId, input.momentId) : undefined, ne(newest.profileId, input.before.viewerProfileId)))
+          .orderBy(desc(theirs.createdAt), asc(newest.inspirationId)).limit(input.before.first))) : undefined,
       input.inMemory ? and(isNull(inspirations.memoryExcludedAt), notTender()) : undefined))
     .orderBy(sql`${inspirations.createdAt} DESC`, asc(groupInspirations.inspirationId));
   return input.limit ? query.limit(input.limit) : query;
+}
+
+/** The same rows, as a fingerprint of all that is shown of them: made in the database, so nothing of theirs leaves it. */
+export async function shownMark(db: Pick<Db, 'execute'>, input: { groupId: string; momentId?: string; limit: number }): Promise<string> {
+  const [row] = await db.execute(sql`SELECT coalesce(md5(string_agg(md5(shown::text), '' ORDER BY shown.at DESC, shown.id)), '') AS mark FROM (
+    SELECT gi.inspiration_id AS id, i.created_at AS at, i.text, gi.group_moment_id, gi.profile_id, p.name,
+      (SELECT a.type::text FROM attachments a WHERE a.inspiration_id = gi.inspiration_id AND a.profile_id = gi.profile_id AND a.type IN ('image', 'link', 'audio') ORDER BY a.type, a.id LIMIT 1) AS kind
+    FROM group_inspirations gi JOIN inspirations i ON i.id = gi.inspiration_id AND i.profile_id = gi.profile_id JOIN profiles p ON p.id = gi.profile_id
+    WHERE gi.group_id = ${input.groupId}::uuid ${input.momentId ? sql`AND gi.group_moment_id = ${input.momentId}::uuid` : sql``}
+    ORDER BY i.created_at DESC, gi.inspiration_id LIMIT ${input.limit}) shown`) as unknown as Array<{ mark: string }>;
+  return row!.mark;
 }
 
 const KIND = { image: 'a photo', link: 'a link', audio: 'a voice note' } as const;

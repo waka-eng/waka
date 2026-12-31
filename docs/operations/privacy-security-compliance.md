@@ -135,6 +135,7 @@ A second bucket, "Vault", is retired but still exists.
 | Feedback: true / partly / not true, knew / new | `feedback`, `save_reactions` | |
 | Cohort: membership, **consent (notice version, language, time, withdrawal)**, schedule, which saves are in the cohort | `groups`, `group_members`, `group_consents`, `group_moments`, `group_inspirations` | |
 | Cohort records: each put-in and take-out with time and reason; first showing of "who else"; nameless counts of declines and erasures | `group_placement_events`, `who_else_first_shown`, `group_tallies` | append-only |
+| Who kept the same, worked out once for a whole cohort: ids only | `group_alike` | derived; used only while everything it was made from is unchanged; rows with somebody in them are deleted when they leave, are removed or erase; served as it is to nobody |
 | **Read ledger**: whose data, who read, seat, door, day | `group_read_ledger` | ids and a time, never words |
 | Pods: opt-in, city (free text), proposals, steps, "we met" | `pod_*`, `meetings` | |
 | **Which team, bus and tours a student said are theirs** | `cohort_grouping_members` | their own word, changed or taken back whenever they like; served to nobody else: the organizer has how many picked each, and none while a number would point at 1 to 4 people; used to suggest who to meet and to know which tour a save was made on; in the export; deleted when they leave or are erased. The notice (`2026-12-29-draft-3`) does not say it yet |

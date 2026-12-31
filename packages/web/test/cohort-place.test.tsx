@@ -53,6 +53,7 @@ const net = vi.hoisted(() => ({
   empty: [] as string[],
   many: false,
   gone: false,
+  asked: [] as Array<Record<string, unknown>>,
   hold: null as null | Promise<void>,
 }));
 
@@ -66,6 +67,13 @@ const save = (id: string, text: string, name: string, mine = false, kind: 'image
   mine,
 });
 
+/** As the server sends it: mine and the first few of the others', or that nothing changed. */
+function sent(saves: ReturnType<typeof save>[], { first, seen }: { first?: number; seen?: string }) {
+  const others = saves.filter((one) => !one.mine), few = new Set(first === undefined ? others : others.slice(0, first));
+  const answer = { saves: saves.filter((one) => one.mine || few.has(one)), more: few.size < others.length }, mark = JSON.stringify(answer);
+  return seen === mark ? { same: true } : { ...answer, seen: mark };
+}
+
 vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
   ...await importOriginal<typeof import('../src/lib/api/cohorts')>(),
   listCohortPeople: async () =>
@@ -75,33 +83,39 @@ vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
           { profileId: 'p-a', name: '지민 Jimin', hue: 10, organizer: net.organizer, me: true },
           { profileId: 'p-b', name: '학생 B', hue: 200, organizer: !net.organizer, me: false },
         ],
-  listCohortSaves: async (_g: string, momentId: string) => {
+  readCohortField: async (_g: string, momentId: string, how: { first?: number; seen?: string }) => {
+    net.asked.push({ field: momentId, ...how });
     if (net.gone) throw new TypeError('Failed to fetch');
     if (net.hold) await net.hold;
-    if (net.placed.length) return net.placed.map((id) => save(id, '', '지민 Jimin', true));
-    return net.many
+    return sent(net.placed.length ? net.placed.map((id) => save(id, '', '지민 Jimin', true)) : net.many
       ? ['하나 one', '둘 two', '셋 three', '넷 four', '다섯 five'].map((text, at) => save(`s-${at}`, text, '학생 B'))
       : net.empty.includes(momentId)
         ? []
-        : [save('s-b', '학생 B: small teams 같은 생각', '학생 B'), save('s-mine', '내 것, in the cohort', '지민 Jimin', true)];
+        : [save('s-b', '학생 B: small teams 같은 생각', '학생 B'), save('s-mine', '내 것, in the cohort', '지민 Jimin', true)], how);
   },
-  readCohortAfter: async (_groupId: string, momentId: string) =>
-    momentId === 'm-1'
-      ? {
-          ended: true,
-          mine: [
-            {
-              inspirationId: 's-mine',
-              text: '내 것, in the cohort',
-              quote: 'small teams learn faster',
-              quoteKo: '작은 팀이 더 빨리 배워요',
-              alsoBy: [{ profileId: 'p-b', name: '학생 B', hue: 200 }],
-            },
-            { inspirationId: 's-time', text: '', alsoBy: [] },
-          ],
-          others: [save('s-b', '학생 B: small teams 같은 생각', '학생 B'), save('s-photo', '', '학생 B', false, 'image')],
-        }
-      : { ended: false, mine: momentId === 'm-taken' ? [{ inspirationId: 's-shot', text: '', kind: 'image', photoId: 'a-shot', alsoBy: [] }, { inspirationId: 's-voice', text: '첫차 얘기를 말로 저장', kind: null, photoId: null, alsoBy: [] }] : [], others: [] },
+  readCohortAfter: async (_groupId: string, momentId: string, how: { first?: number; seen?: string }) => {
+    net.asked.push({ after: momentId, ...how });
+    if (momentId !== 'm-1') return { ended: false, mine: momentId === 'm-taken' ? [{ inspirationId: 's-shot', text: '', kind: 'image', photoId: 'a-shot', alsoBy: [] }, { inspirationId: 's-voice', text: '첫차 얘기를 말로 저장', kind: null, photoId: null, alsoBy: [] }] : [], others: [], placed: [], more: false, seen: 'x' };
+    const others = [save('s-b', '학생 B: small teams 같은 생각', '학생 B'), save('s-photo', '', '학생 B', false, 'image')];
+    if (how.seen === 'after') return { same: true };
+    return {
+      ended: true,
+      mine: [
+        {
+          inspirationId: 's-mine',
+          text: '내 것, in the cohort',
+          quote: 'small teams learn faster',
+          quoteKo: '작은 팀이 더 빨리 배워요',
+          alsoBy: [{ profileId: 'p-b', name: '학생 B', hue: 200 }],
+        },
+        { inspirationId: 's-time', text: '', alsoBy: [] },
+      ],
+      others,
+      placed: [save('s-mine', '내 것, in the cohort', '지민 Jimin', true)],
+      more: false,
+      seen: 'after',
+    };
+  },
   placeInCohort: async (id: string) => {
     if (net.eats) throw new TypeError('Failed to fetch');
     net.placed.push(id);
@@ -252,6 +266,18 @@ it('CohortTalk shows classmates saves and my marks with who else; mine is made p
   expect(says()).toEqual(['비공개', '비공개']);
 });
 
+it('an ended talk is asked for once, and coming back to it brings nothing again and changes nothing', async () => {
+  net.asked = [];
+  await openTalk(m1);
+  expect(net.asked).toEqual([{ after: 'm-1', first: 3, seen: undefined }]);
+  const was = host.innerHTML;
+  await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+  await settle();
+  expect(net.asked.at(-1)).toEqual({ after: 'm-1', first: 3, seen: 'after' });
+  expect(net.asked).toHaveLength(2);
+  expect(host.innerHTML).toBe(was);
+});
+
 /* January 10 walked (2026-12-30): both were gone from the page they were taken on. */
 it('what was taken from a talk’s page stands on it while the talk is on, private, a photo as its picture', async () => {
   net.empty = ['m-taken'];
@@ -263,10 +289,21 @@ it('what was taken from a talk’s page stands on it while the talk is on, priva
 });
 
 it('CohortTalk folds classmates saves after 3 behind More, distinguishes unread vs empty, and re-reads on visibilitychange', async () => {
+  net.asked = [];
   net.many = true;
   await openTalk(m2);
   expect(texts('[data-others] .waka-cohort-save-words')).toEqual(['하나 one', '둘 two', '셋 three']);
+  // What is not shown was not sent: only the first few were asked for
+  expect(net.asked.filter((one) => 'field' in one)).toEqual([{ field: 'm-2', first: 3, seen: undefined }]);
   await click(host.querySelector('[data-act="more"]'));
+  await settle();
+  expect(texts('[data-others] .waka-cohort-save-words')).toHaveLength(5);
+  expect(host.querySelector('[data-act="more"]')).toBeNull();
+  // Back again: asked only whether what it has still stands, and it stays open
+  net.asked = [];
+  await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+  await settle();
+  expect(net.asked.filter((one) => 'field' in one)).toEqual([{ field: 'm-2', seen: expect.stringContaining('다섯') }]);
   expect(texts('[data-others] .waka-cohort-save-words')).toHaveLength(5);
 
   await act(async () => root.unmount());

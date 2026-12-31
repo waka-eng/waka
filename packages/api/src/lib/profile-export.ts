@@ -290,6 +290,7 @@ export const LEFT_OUT: Record<string, string> = {
   /* people who find each other: what stands between them, and what waits */
   peopleFound: "how many were asked and until when: their own side of it is in peopleFound", peopleChats: "the talk itself, no words but the topic, which is in peopleChats for whoever wrote it", peopleReportReads: "who of the two that read reports read one, and when: never whose", peoplePairs: "that WAKA once brought two people up: about both, told to neither", peopleAsks: "WAKA's own questions, with no person in them", peopleLinks: "a hash of a key", peopleLinkTries: "a counter against misuse, by a hash", peopleTellings: "a notice waiting to be sent, no words",
   /* other people's, or everybody's */
+  groupAlike: "ids only, worked out for a whole program at once so it is not done for each: who kept the same. No word of anybody's, and made again from what is in the file",
   groupMoments: "the program's own schedule", cohortGroupings: "the program's own list of teams, buses and tours", talkRecordings: "a speaker's words", talkPassages: "a speaker's words", talkTranscriptLines: "a speaker's words",
   podSteps: "written from several people's inspirations", podProposals: "an organizer's, about several people", podProposalMembers: "an organizer's, about several people", podLasting: "about a pod, no person in it", groupTallies: "a count, no person in it",
   broadcastItems: "authored list items belong to a shared list, not a profile", accountActivityDays: "daily aggregate activity date, no words",

@@ -107,16 +107,22 @@ export async function listCohortPeople(groupId: string, signal?: AbortSignal): P
 
 export interface ApiCohortSave { inspirationId: string; text: string; /** what it is, when it is not only words; what it holds is not in the field */ kind?: "image" | "link" | "audio" | null; saver: { profileId: string; name: string }; momentId: string | null; savedAt: string; mine: boolean }
 
+/** What the page had last time, said back: the server then says only that it is the same, or sends what is new. */
+export interface SaysSame { same: true }
+/** `first`: every one of mine, and that many of the others'. Without it, all of them: only for whoever asked for more. */
+const asking = ({ first, seen = "" }: { first?: number; seen?: string }) => `${first === undefined ? "" : `first=${first}&`}seen=${encodeURIComponent(seen)}`;
+export interface ApiCohortField { saves: ApiCohortSave[]; /** the others have more, never how many */ more: boolean; seen: string }
+
 /** The saves their owners put in the cohort, under one talk. */
-export async function listCohortSaves(groupId: string, momentId: string, signal?: AbortSignal): Promise<ApiCohortSave[]> {
-  return (await getJson<{ saves: ApiCohortSave[] }>(apiPath(`/groups/${encodeURIComponent(groupId)}/field?moment=${encodeURIComponent(momentId)}`), "Could not read the cohort", signal)).saves;
+export async function readCohortField(groupId: string, momentId: string, how: { first?: number; seen?: string } = {}, signal?: AbortSignal): Promise<ApiCohortField | SaysSame> {
+  return getJson<ApiCohortField | SaysSame>(apiPath(`/groups/${encodeURIComponent(groupId)}/field?moment=${encodeURIComponent(momentId)}&${asking(how)}`), "Could not read the cohort", signal);
 }
 
-export interface ApiCohortAfter { ended: boolean; mine: Array<{ inspirationId: string; text: string; /** what the speaker was saying, as spoken and in Korean; mine alone */ quote?: string | null; quoteKo?: string | null; /** what it is, when it is not only words */ kind?: ApiCohortSave["kind"]; photoId?: string | null; alsoBy: ApiWhoElsePerson[] }>; others: ApiCohortSave[] }
+export interface ApiCohortAfter { ended: boolean; mine: Array<{ inspirationId: string; text: string; /** what the speaker was saying, as spoken and in Korean; mine alone */ quote?: string | null; quoteKo?: string | null; /** what it is, when it is not only words */ kind?: ApiCohortSave["kind"]; photoId?: string | null; alsoBy: ApiWhoElsePerson[] }>; others: ApiCohortSave[]; /** my own under the talk */ placed: ApiCohortSave[]; more: boolean; seen: string }
 
 /** During a talk, what I took from its page that is no line of my note; after it, my marks with who else kept the same, and the classmates' saves under it. */
-export async function readCohortAfter(groupId: string, momentId: string, signal?: AbortSignal): Promise<ApiCohortAfter> {
-  return getJson<ApiCohortAfter>(apiPath(`/groups/${encodeURIComponent(groupId)}/moments/${encodeURIComponent(momentId)}/after`), "Could not read the talk", signal);
+export async function readCohortAfter(groupId: string, momentId: string, how: { first?: number; seen?: string } = {}, signal?: AbortSignal): Promise<ApiCohortAfter | SaysSame> {
+  return getJson<ApiCohortAfter | SaysSame>(apiPath(`/groups/${encodeURIComponent(groupId)}/moments/${encodeURIComponent(momentId)}/after?${asking(how)}`), "Could not read the talk", signal);
 }
 
 const recordingPath = (groupId: string, momentId: string) => apiPath(`/groups/${encodeURIComponent(groupId)}/moments/${encodeURIComponent(momentId)}/recording`);

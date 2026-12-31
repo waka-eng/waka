@@ -12,14 +12,15 @@
  * - Preserves visibility re-read, auto-retry on network trouble, waiting presses,
  *   and never repeating lines already lit in the note.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { useAgainByItself } from "../lib/again-by-itself";
 import {
-  listCohortSaves,
   readCohortAfter,
+  readCohortField,
   type ApiCohortAfter,
+  type ApiCohortField,
   type ApiCohortMoment,
   type ApiCohortSave,
   type ApiWhoElsePerson,
@@ -59,9 +60,15 @@ export function SaveWords({ text, empty }: { text: string; empty: string }): JSX
   );
 }
 
+/**
+ * What the page has been sent. Before "more" is pressed that is only what it shows: my own and the first few of the
+ * others', so nobody's save is read by somebody it was not shown to.
+ */
 interface SeenTalk {
   saves: ApiCohortSave[];
   after: ApiCohortAfter | null;
+  /** The others have more than was sent. */
+  more?: boolean;
   waiting?: boolean;
   unread?: boolean;
 }
@@ -137,18 +144,44 @@ export function CohortTalk({
     return kept?.what === "save" && kept.in;
   };
 
+  /* What was sent last, to ask only whether it still stands. */
+  const had = useRef<{ after?: ApiCohortAfter; few?: ApiCohortField; every?: ApiCohortField }>({});
+  const everyone = useRef(false);
+  const ends = useRef(moment.endsAt);
+  ends.current = moment.endsAt;
   const look = useCallback(async (): Promise<SeenTalk> => {
+    const kept = had.current, ended = Date.parse(ends.current) <= Date.now(), every = everyone.current;
     let unread = false;
-    const none = <T,>(nothing: T) => () => { unread = true; return nothing; };
-    const [saves, after] = await Promise.all([
-      listCohortSaves(cohortId, moment.id).catch(none([] as ApiCohortSave[])),
-      readCohortAfter(cohortId, moment.id).catch(none(null)),
-    ]);
-    return { saves, after, ...(unread ? { unread } : {}) };
+    const none = () => { unread = true; return null; };
+    const field = async (which: "few" | "every") => {
+      const said = await readCohortField(cohortId, moment.id, { ...(which === "few" ? { first: MORE_AFTER } : {}), seen: kept[which]?.seen });
+      if (!("same" in said)) kept[which] = said;
+      return kept[which] ?? null;
+    };
+    const itself = async () => {
+      const said = await readCohortAfter(cohortId, moment.id, { first: MORE_AFTER, seen: kept.after?.seen });
+      if (!("same" in said)) kept.after = said;
+      return kept.after ?? null;
+    };
+    /* While it is on, what I took from its page and what stands under it so far, together; once over, one answer holds both. */
+    const [after, whole, early] = await Promise.all([itself().catch(none), every ? field("every").catch(none) : null, ended || every ? null : field("few").catch(none)]);
+    const few = after?.ended || whole ? null : early ?? await field("few").catch(none);
+    /* "More" was pressed while this was away: what it brings is no longer the whole of what is shown. */
+    if (every !== everyone.current && had.current === kept) return look();
+    const saves = (whole ?? few)?.saves ?? (after?.ended ? [...after.placed, ...after.others] : []);
+    return { saves, after, more: whole ? false : Boolean(few?.more ?? after?.more), ...(unread ? { unread } : {}) };
   }, [cohortId, moment.id]);
+  const more = () => {
+    const kept = had.current;
+    everyone.current = true;
+    setAll(true);
+    void look().then((result) => { if (had.current === kept) setSeen((cur) => (result.unread ? { ...cur, unread: true } : result)); });
+  };
 
   useEffect(() => {
     let alive = true;
+    had.current = {};
+    everyone.current = false;
     setSeen({ saves: [], after: null, waiting: true });
     setLineInCohort(false);
     setLit([]);
@@ -194,7 +227,7 @@ export function CohortTalk({
     void keepPress(scope, to ? { ...about(inspirationId), in: true, momentId: moment.id } : { ...about(inspirationId), in: false }).catch(() => undefined);
   };
 
-  const others = seen.after?.ended ? seen.after.others : seen.saves.filter((save) => !save.mine);
+  const others = seen.saves.filter((save) => !save.mine);
   const placed = seen.saves.filter((save) => save.mine);
   const wordless = (kind: ApiCohortSave["kind"]) => say(kind ? KINDS[kind] : "cohortOnlyTheTime");
   const mine: MineHere[] = [
@@ -344,7 +377,7 @@ export function CohortTalk({
               <div className="waka-week-part" data-others>
                 <h2 className="waka-week-head">{say("cohortClassmatesKept")}</h2>
                 <ul className="waka-cohort-saves">
-                  {(all ? others : others.slice(0, MORE_AFTER)).map((save) => (
+                  {(all && !seen.more ? others : others.slice(0, MORE_AFTER)).map((save) => (
                     <li key={save.inspirationId}>
                       <span className="waka-cohort-saver" lang={textLang(save.saver.name)}>
                         {save.saver.name}
@@ -353,8 +386,8 @@ export function CohortTalk({
                     </li>
                   ))}
                 </ul>
-                {others.length > MORE_AFTER && !all ? (
-                  <button type="button" className="waka-back-act" data-act="more" onClick={() => setAll(true)}>
+                {seen.more ? (
+                  <button type="button" className="waka-back-act" data-act="more" aria-busy={all} onClick={more}>
                     {say("worldMoreInspirations")}
                   </button>
                 ) : null}

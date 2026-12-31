@@ -57,6 +57,7 @@ import {
   topOfMinds,
 } from "../db/index.js";
 import { getDb } from "./db.js";
+import { forgetAlike } from "./who-else.js";
 import { countErasure } from "./cohort-sharing-record.js";
 import { leaveEveryGroup } from "./group-departure.js";
 import { holdEverythingOf } from "./people-base.js";
@@ -174,6 +175,7 @@ export async function eraseAccount(
       removedJobPayloads = jobs.map(row => row.payload);
     }
     await tx.delete(accounts).where(eq(accounts.id, accountId));
+    await forgetAlike(tx, profileIds);
     return [];
   });
   const eraseRowsWithRetry = async (): Promise<string[]> => {

@@ -23,6 +23,7 @@
  */
 import { cohortSpendStep } from '../lib/cohort-spend.js';
 import { PRINCIPLE_SHARE_CONSENT_VERSION, readSharedPrinciples, sharePrinciple, sharedPrinciplesAvailable, unsharePrinciple } from '../lib/cohort-principles.js';
+import { createHash } from 'node:crypto';
 import { bodyLimit } from 'hono/body-limit';
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { z } from 'zod';
@@ -64,6 +65,8 @@ import {
   cohortsAvailable,
   createCohort,
   joinCohort,
+  fieldStands,
+  firstOf,
   leaveCohort,
   listCohortsFor,
   listMoments,
@@ -148,6 +151,18 @@ export interface CohortRouteDependencies {
 
 async function readBody<T>(c: Context, schema: z.ZodType<T>): Promise<T | null> {
   try { const parsed = schema.safeParse(await c.req.json()); return parsed.success ? parsed.data : null; } catch { return null; }
+}
+
+/** How many of the others' saves a page shows before "more": only those are read and sent. Not said, everything is. */
+const firstAsked = (c: Context): number | undefined => { const first = c.req.query('first'); return first !== undefined && /^\d{1,2}$/.test(first) ? Number(first) : undefined; };
+/** What a page was sent, as it says it back to ask whether that still stands. A day has its own: the first look of a day is sent whole, and so is written down as a read of that day. */
+const pageSeen = (c: Context<AuthEnv>, what: string) => createHash('sha256').update(`${new Date().toISOString().slice(0, 10)}\n${c.get('session').profile.id}\n${what}`).digest('base64url').slice(0, 22);
+/** The answer with what to say back, or only that it is the same, which names nobody and sends nothing again. */
+function sameAsSeen<T extends object>(c: Context<AuthEnv>, answer: T): (T & { seen: string }) | T | { same: true } {
+  const had = c.req.query('seen');
+  if (had === undefined) return answer;
+  const seen = pageSeen(c, JSON.stringify(answer));
+  return seen === had ? { same: true } : { ...answer, seen };
 }
 
 const podStepNotAsked = (error: unknown) => console.error('a lost pod step was not asked for', error instanceof Error ? error.name : 'error');
@@ -362,12 +377,14 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
   routes.get('/:groupId/moments/:momentId/after', async (c) => {
     if (!available()) return c.json(NOT_AVAILABLE, 404);
     const momentId = uuid.safeParse(c.req.param('momentId'));
-    const membership = momentId.success ? await seatAnd(c, (groupId) => readCohortAfter(getDatabase(), { groupId, momentId: momentId.data, profileId: me(c) })) : null;
+    const membership = momentId.success ? await seatAnd(c, (groupId) => readCohortAfter(getDatabase(), { groupId, momentId: momentId.data, profileId: me(c), first: firstAsked(c) })) : null;
     if (!membership) return c.json(NOT_FOUND, 404);
     const after = membership.value;
     const named = after?.mine.filter((mark) => mark.alsoBy.length).map((mark) => mark.inspirationId) ?? [];
     if (named.length) await whoElseShown(getDatabase(), { profileId: me(c), inspirationIds: named, groupId: membership.groupId });
-    return after ? c.json(after) : c.json(NOT_FOUND, 404);
+    if (!after) return c.json(NOT_FOUND, 404);
+    /* A page from before this asks for neither: it is answered as it was. */
+    return c.json(firstAsked(c) === undefined && c.req.query('seen') === undefined ? { ended: after.ended, mine: after.mine, others: after.others } : sameAsSeen(c, after));
   });
 
   /* Pods (task F4, ruling 2). A student's own yes, and their pod once the
@@ -788,9 +805,21 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
   routes.get('/:groupId/field', async (c) => {
     if (!available()) return c.json(NOT_AVAILABLE, 404);
     const moment = c.req.query('moment'), unknown = moment !== undefined && !uuid.safeParse(moment).success;
-    const seen = await seatAnd(c, async (groupId) => unknown ? [] : readCohortField(getDatabase(), { groupId, viewerProfileId: me(c), momentId: moment }));
+    const first = firstAsked(c), had = c.req.query('seen');
+    /* The whole field is long: somebody who has it is asked whether it changed before it leaves the database. */
+    const seen = await seatAnd(c, async (groupId) => {
+      if (unknown) return null;
+      /* Before the field, never after: a save put in between is then asked for again, not missed. */
+      const now = first === undefined && had !== undefined ? pageSeen(c, await fieldStands(getDatabase(), { groupId, momentId: moment })) : null;
+      if (now !== null && now === had) return { same: true as const };
+      const saves = await readCohortField(getDatabase(), { groupId, viewerProfileId: me(c), momentId: moment, first });
+      return { ...firstOf(saves, first), ...(now === null ? {} : { seen: now }) };
+    });
     if (!seen) return c.json(NOT_FOUND, 404);
-    return unknown ? c.json({ error: 'Invalid moment' }, 400) : c.json({ saves: seen.value });
+    if (!seen.value) return c.json({ error: 'Invalid moment' }, 400);
+    if ('same' in seen.value || (first === undefined && had !== undefined)) return c.json(seen.value);
+    /* A page from before this asks for neither: it is answered as it was. */
+    return c.json(first === undefined ? { saves: seen.value.saves } : sameAsSeen(c, seen.value));
   });
 
   return routes;

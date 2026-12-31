@@ -997,6 +997,19 @@ agent's relayed excerpt, an agent's own observation.
   `cohort-baseline.ts --assumptions` prints counts with a floor of five.
   Erasure removes the person's lines.
 
+  **Who kept the same is worked out once for a whole cohort
+  (2026-12-30).** `group_alike` holds, for one cohort, the ids of who to name
+  under each placed save: no word, no vector, no score. It is never believed
+  by itself: the query that reads it works out a fingerprint of everything it
+  rests on (the compared saves' words, readings, links and places in memory,
+  tender and its revision, consents, the cohort, who is apart from whom, and
+  the rule's own version) and does not use the row unless they match, and who
+  may be named is asked again there. So a leaving, a deletion or a changed
+  save needs no clearing up to take effect. Leaving, being removed and
+  erasure delete the rows with that person in them all the same. No route
+  serves it, it is in no export (the reason stands in `LEFT_OUT`), and it can
+  be emptied at any time: the next reader makes it again.
+
   **Every read of a person by someone else is kept, for that person
   (2026-12-26).** When a cohort door answers somebody with another person in
   the answer, one line is added to `group_read_ledger` before the answer

@@ -112,8 +112,10 @@ async function whoElse(person: Person, inspirationId: string) {
 
 beforeAll(async () => {
   t = await createTestDatabase();
-  recording = new Proxy(t.db as object, {
+  /* What is said inside a transaction is recorded as well. */
+  const record = (db: object): object => new Proxy(db, {
     get(target, key, receiver) {
+      if (key === 'transaction') return (body: (tx: object) => unknown, ...how: unknown[]) => (target as { transaction: (...all: unknown[]) => unknown }).transaction((tx: object) => body(record(tx)), ...how);
       if (key !== 'execute') return Reflect.get(target, key, receiver);
       return (query: Parameters<PgDialect['sqlToQuery']>[0]) => {
         statements.push(dialect.sqlToQuery(query).sql);
@@ -121,6 +123,7 @@ beforeAll(async () => {
       };
     },
   });
+  recording = record(t.db as object);
 });
 afterAll(async () => { await t?.cleanup(); });
 beforeEach(async () => { await t.truncateAll(); flagOn = true; statements.length = 0; });
@@ -234,28 +237,42 @@ describe('who else kept this', () => {
     expect(ledger[0]!.match(/\b(?:FROM|JOIN|INTO)\s+([a-z_]+)/g)!.map((part) => part.split(/\s+/)[1]).filter((table) => !['wrote', 'stood'].includes(table!)).sort())
       .toEqual(['group_members', 'group_members', 'group_read_ledger', 'group_read_ledger', 'groups']);
     expect(ledger[0]).not.toMatch(/inspirations|attachments|notes/);
-    for (const statement of statements.filter((statement) => !kept.includes(statement) && !ledger.includes(statement))) {
+    /* Nobody had asked yet, so A's asking worked it out for the cohort: one
+       takes the lock and puts down one row, held to its own shape, which
+       names the cohort and no table a save lives in. */
+    const locks = statements.filter((statement) => /^SELECT pg_try_advisory_xact_lock\(hashtextextended\(\$1, 0\)\) AS got$/.test(statement));
+    expect(locks).toHaveLength(1);
+    const worked = statements.filter((statement) => /\bINSERT INTO group_alike\b/.test(statement));
+    expect(worked).toHaveLength(1);
+    expect(worked[0]!.replace(/\s+/g, ' ')).toMatch(/^INSERT INTO group_alike \(group_id, without, made_from, read_at, said\) SELECT g\.id, [^A-Z]*FROM groups g WHERE g\.id = \$5::uuid ON CONFLICT \(group_id, without\) DO UPDATE SET made_from = excluded\.made_from, read_at = excluded\.read_at, said = excluded\.said$/);
+    /* and looks once whether anybody in that row has left since: ids and seats only. */
+    const gone = statements.filter((statement) => /^DELETE FROM group_alike\b/.test(statement));
+    expect(gone).toHaveLength(1);
+    expect([...gone[0]!.matchAll(/\b(?:FROM|JOIN) ([a-z_]+)/g)].map((m) => m[1])).toEqual(['group_alike', 'jsonb_array_elements_text', 'group_members']);
+    const reads = statements.filter((statement) => ![kept, ledger, locks, worked, gone].some((others) => others.includes(statement)));
+    expect(reads.length).toBeGreaterThanOrEqual(3);
+    for (const statement of reads) {
       const s = statement.replace(/\s+/g, ' ').trim();
       expect(s).toMatch(/^WITH mine AS \( SELECT [^)]* FROM group_inspirations gi/);
       /* inspirations is never a FROM, and every JOIN of it is pinned to a
-         placement row of this cohort, by id AND owner: o (another's row in
-         group_inspirations) or gi (the asker's own rows in the same cohort).
-         A save with no placement row has nothing to join to. */
+         placement row of this cohort (gi), by id AND owner. A save with no
+         placement row has nothing to join to. */
       expect(s).not.toMatch(/\bFROM inspirations\b/);
       const joins = [...s.matchAll(/\bJOIN inspirations (\w+) ON ([^)]*?)(?= JOIN | WHERE | UNION | ORDER | GROUP | LIMIT | SELECT |\)|$)/g)];
       expect(joins.length).toBe((s.match(/\bJOIN inspirations\b/g) ?? []).length);
-      for (const [, alias, on] of joins) {
-        expect(on).toMatch(new RegExp(`^${alias}\\.id = (o|gi)\\.inspiration_id AND ${alias}\\.profile_id = \\1\\.profile_id$`));
-      }
+      for (const [, alias, on] of joins) expect(on).toMatch(new RegExp(`^${alias}\\.id = gi\\.inspiration_id AND ${alias}\\.profile_id = gi\\.profile_id$`));
       /* so is every read of what was attached: a link, or what was read off a photo */
-      const attached = [...s.matchAll(/\bFROM attachments(?: (a))? WHERE (\w+)\.inspiration_id = (o|gi)\.inspiration_id AND \2\.profile_id = \3\.profile_id\b/g)];
+      const attached = [...s.matchAll(/\bFROM attachments(?: (a))? WHERE (\w+)\.inspiration_id = gi\.inspiration_id AND \2\.profile_id = gi\.profile_id\b/g)];
       expect(attached.length).toBe((s.match(/\b(?:FROM|JOIN) attachments\b/g) ?? []).length);
+      /* and every vector: of a placement row, or of a row of `facts`, which is read from one */
+      const vectors = [...s.matchAll(/\b(?:FROM|JOIN) inspiration_embeddings e (?:ON|WHERE) e\.inspiration_id = (gi|f)\.inspiration_id AND e\.profile_id = \1\.profile_id\b/g)];
+      expect(vectors.length).toBe((s.match(/\binspiration_embeddings\b/g) ?? []).length);
       /* An answer given under a save is private: the one thing asked of it is
          whether there is one, to leave that placement's vector out (2026-12-29). */
-      expect((s.match(/\breflections\b/g) ?? []).length).toBe((s.match(/ NOT EXISTS \(SELECT 1 FROM reflections r WHERE r\.inspiration_id = c\.inspiration_id AND r\.profile_id = c\.profile_id AND NOT r\.skipped AND coalesce\(btrim\(r\.answer\), ''\) <> ''\)/g) ?? []).length);
+      expect((s.match(/\breflections\b/g) ?? []).length).toBe((s.match(/ NOT EXISTS \(SELECT 1 FROM reflections r WHERE r\.inspiration_id = gi\.inspiration_id AND r\.profile_id = gi\.profile_id AND NOT r\.skipped AND coalesce\(btrim\(r\.answer\), ''\) <> ''\)/g) ?? []).length);
       const tables = new Set([...s.matchAll(/\b(?:FROM|JOIN) ([a-z_]+)/g)].map((m) => m[1]).filter((table) => table !== 'reflections'));
-      const allowed = new Set(['group_inspirations', 'groups', 'profiles', 'attachments', 'inspiration_embeddings', 'inspirations',
-        'mine', 'others', 'my_vector', 'candidates']);
+      const allowed = new Set(['group_inspirations', 'groups', 'group_members', 'group_consents', 'group_alike', 'profiles', 'attachments', 'inspiration_embeddings', 'inspirations',
+        'mine', 'people', 'facts', 'made', 'newest', 'jsonb_array_elements_text']);
       for (const table of tables) expect(allowed.has(table!), `reads ${table}`).toBe(true);
     }
   });
@@ -401,7 +418,11 @@ describe('who else kept this', () => {
     const asked = [w.aSave, second, alone, unplaced];
     statements.length = 0;
     const each = await readWhoElseEach(recording as never, { inspirationIds: asked, profileId: w.a.profileId, groupId: w.cohort.id });
-    expect(statements).toHaveLength(2);
+    /* the one large read, however many are asked about */
+    expect(statements.filter((statement) => /AS vectors/.test(statement))).toHaveLength(1);
+    statements.length = 0;
+    expect(await readWhoElseEach(recording as never, { inspirationIds: asked, profileId: w.a.profileId, groupId: w.cohort.id })).toEqual(each);
+    expect(statements).toHaveLength(1);
     for (const id of asked) expect(each.get(id) ?? []).toEqual(await readWhoElse(t.db as never, { inspirationId: id, profileId: w.a.profileId }));
     expect(each.get(w.aSave)!.length).toBeGreaterThan(0);
     expect(each.has(unplaced)).toBe(false);
@@ -417,7 +438,7 @@ describe('who else kept this', () => {
     const mine = await save(a, '당도계 brix 수확량');
     for (const { cohort } of [one, two]) expect((await keep(a, mine, cohort.id)).status).toBe(200);
     expect((await keep(b, await save(b, '당도계 brix 수확량'), two.cohort.id)).status).toBe(200);
-    const within = async (groupId: string) => (await readWhoElseEach(t.db as never, { inspirationIds: [mine], profileId: a.profileId, groupId })).get(mine)!.map((p) => p.name);
+    const within = async (groupId: string) => (await readWhoElseEach(t.db as never, { inspirationIds: [mine], profileId: a.profileId, groupId })).get(mine)?.map((p) => p.name) ?? [];
     expect(await within(one.cohort.id)).toEqual([]);
     expect(await within(two.cohort.id)).toEqual(['Ben 벤']);
   });
