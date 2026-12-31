@@ -156,7 +156,7 @@ it('saves the person’s latest words as a save in one press, lights the mark, a
     {id:last,profileId:scope.profileId,conversationId:id,position:3,role:'user',content:'  Ship before it feels ready.  ',createdAt:'2026-12-26T00:00:09Z'}]} as ApiConversation;
   replyState={...replyState,phase:'idle',revision:3,messageId:last,requestId:null};
   let settle!:()=>void;vi.mocked(createInspiration).mockImplementation(()=>new Promise(resolve=>{settle=()=>resolve({id:'kept'} as never);}));
-  await act(async()=>root.render(<ConversationPanel scope={scope} id={id} locale="en-US" initialConversation={stored} onChoose={choose}/>));await tick(0);
+  const kept=vi.fn();await act(async()=>root.render(<ConversationPanel scope={scope} id={id} locale="en-US" initialConversation={stored} onChoose={choose} onKeptWords={kept}/>));await tick(0);
   const marks=()=>[...host.querySelectorAll<HTMLButtonElement>('.chat-keep-words')];
   expect(marks(),'one mark, on the latest own message only').toHaveLength(1);
   expect(marks()[0]!.closest('.chat-message')?.textContent).toContain('Ship before it feels ready.');
@@ -165,7 +165,7 @@ it('saves the person’s latest words as a save in one press, lights the mark, a
   await act(async()=>marks()[0]!.click());await act(async()=>marks()[0]!.click());
   expect(createInspiration).toHaveBeenCalledTimes(1);
   expect(createInspiration).toHaveBeenCalledWith({text:'Ship before it feels ready.',source:'app',arrivedVia:'chat'},{profile:scope.profileId,requestId:last});
-  await act(async()=>settle());
+  expect(kept).not.toHaveBeenCalled();await act(async()=>settle());expect(kept,'home does not hear of it').toHaveBeenCalledExactlyOnceWith({id:'kept'});
   expect(marks()[0]!.hasAttribute('data-kept')).toBe(true);expect(marks()[0]!.getAttribute('aria-label')).toBe('Saved');
   /* The word itself says it (2026-12-28; it was a disk that only lit), and the message is still there. */
   expect(host.querySelector('[role="alert"]')).toBeNull();expect(marks()[0]!.textContent).toBe('Saved');expect(marks()[0]!.querySelector('svg')).toBeNull();

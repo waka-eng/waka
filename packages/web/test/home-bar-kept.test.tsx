@@ -34,8 +34,13 @@ async function draw(locale: SupportedLocale, onOpen?: () => void): Promise<HTMLE
 it('stands Saves, the pill and Talk in that order, and says no numeral', async () => {
   const row = await draw('en-US', () => undefined);
   expect([...row.children].map(child => child.getAttribute('aria-label') ?? child.textContent)).toEqual(['Inspirations', 'Save', 'Chat']);
-  /* The two outer places say their word, seen and heard once (2026-12-30): a drawing alone said nothing. */
-  for (const place of ['saves', 'chat']) expect(host.querySelector(`.waka-home-bar-${place} :is(svg, [aria-hidden])`), place).toBeNull();
+  /* The two outer places are drawn, a bulb and a chat, as the founder asked (2026-12-31); the word is their name and is not written. */
+  for (const place of ['saves', 'chat']) {
+    const press = host.querySelector(`.waka-home-bar-${place}`)!;
+    expect(press.querySelector('svg')?.getAttribute('data-home-action-icon'), place).toBe(place);
+    expect(press.textContent, `${place} is drawn and written both`).toBe('');
+    expect(press.querySelector('[data-says]')?.getAttribute('data-says'), `${place} says nothing to a pointer`).toBe(press.getAttribute('aria-label'));
+  }
   expect(host.querySelectorAll('.waka-home-bar-pill .waka-home-bar-glyph svg')).toHaveLength(2);
   expect(host.querySelector('.waka-home-bar-pill .waka-home-bar-field')?.textContent?.trim()).toBe('Save');
   expect(host.textContent, 'a numeral reached the bar').not.toMatch(/\d/);
@@ -44,7 +49,7 @@ it('stands Saves, the pill and Talk in that order, and says no numeral', async (
 
 it('names Saves in Korean', async () => {
   await draw('ko-KR', () => undefined);
-  expect(host.querySelector('.waka-home-bar-saves')?.textContent).toBe('내 영감'); expect(host.querySelector('.waka-home-bar-chat')?.textContent).toBe('대화');
+  expect(host.querySelector('.waka-home-bar-saves')?.getAttribute('aria-label')).toBe('내 영감'); expect(host.querySelector('.waka-home-bar-chat')?.getAttribute('aria-label')).toBe('대화');
 });
 
 it('opens Saves once per press', async () => {

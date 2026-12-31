@@ -94,8 +94,8 @@ import { glowLayer as makeGlowLayer, vignetteLayer } from "./light-layers";
 import { mix, rgbCss, VIGNETTE } from "./sprites";
 import type { Measured } from "./measured";
 import { ANTICIPATE_MS, ANTICIPATE_SQ, HOP_MS, hopLift } from "../character/hop";
-import { brush, BodyPlayer, FOOT, featureScale, GESTURE_EASE_MS, type BodyPose, type Feeling, type Gesture, type Shape } from "../character/gesture";
-import { HAND_NEAR, bentPath, bentRow, paintBody } from "../character/bend";
+import { brush, BodyPlayer, FOOT, featureScale, GESTURE_EASE_MS, GLAD, type BodyPose, type Feeling, type Shape } from "../character/gesture";
+import { bentPath, bentRow, paintBody } from "../character/bend";
 import { SETTLE_IN_MS, glowAt, glowRamp, type GlowRamp } from "../character/walk";
 import { BODY_FLOOR, BODY_TIERS, EYE_INK, EYE_LON, EYE_R, EYE_SHUT, FLARE_REACH, FLARE_SECONDS, FLARE_SPREAD, FACE_R, GAZE_LAT, GLASS_MAGNIFY, LOOK_DOWN, LOOK_YAW, NUB_DIM, NUB_LIT, NUB_LON, NUB_R_DIM, NUB_R_LIT, NUB_X, NUB_Y, THINK_EYE_X, THINK_EYE_Y, THINK_SQUINT, drawGlasses, glassLenses, towards } from "../character/raster";
 import { agentBeing, OWNER_BEING, unit, type Being } from "../character/body";
@@ -496,8 +496,6 @@ const THINK_EASE = 0.004;
 /** After the glasses lift off, the blink that brings the eyes back to you. */
 const THINK_OFF_BLINK_MS = 420;
 /** A head turning to look (`look`): most of the way in 0.2s, no overshoot. */
-/** How far behind its bubble it is while wholly hidden; from here on it looks over the top. */
-const HID = 0.72;
 const LOOK_EASE = 1e-5;
 /** Where the creature's middle stands while a review sits under it: room for
     a one or two line bubble above it and the top corners, and no more. */
@@ -739,8 +737,8 @@ export interface SimApi {
   read: (on: boolean) => void;
   /** What was not saved, held out to them; null once there is none. */
   offer: (thing: HTMLCanvasElement | null) => void;
-  /** They answered. `screen` is where its bubble is, to hide behind. Says which move it was. */
-  feel: (feeling: Feeling, screen?: () => { top: number; bottom: number } | null) => Gesture;
+  /** They answered, and it becomes what they felt; null, and it is itself again. */
+  feel: (feeling: Feeling | null) => void;
   /** Its secret: one shape with its whole body, held until null brings it back. */
   shape: (kind: Shape | null) => void;
   /** The world stands still, eyes open, on one drawn frame; off, it goes on from there. */
@@ -2024,8 +2022,8 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
       thing: null as HTMLCanvasElement | null,
       /** The large shape that stands drawn: where, and how. */
       heldAs: "",
-      /** Its bubble, while it is behind it: asked where it is at every frame. */
-      screen: null as (() => { top: number; bottom: number } | null) | null,
+      /** What it became last (`SimApi.feel`). */
+      felt: null as Feeling | null,
       /** Waiting on the moves to land (`settleMoves`). */
       landed: [] as Array<{ tell: () => void; backstop: number }>,
       /* THE GLOW'S HAND OVERS (`SimApi.settleIn` / `settleOut`): a ramp of
@@ -4078,22 +4076,14 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
        as the tap, and like the tap it is not gated on reduced motion: it is
        light, not movement, and it decays rather than animates. */
     /** How far a move carries it up, in px: its own lift, its feet staying down
-        in a squash, and the way up behind its bubble (over the top at 1). */
+        in a squash. */
     function liftOf(move: BodyPose | null): number {
-      if (!move) return 0;
-      const size = companion.size, own = (move.lift + FOOT * (1 - move.sy)) * size;
-      const bubble = move.behind > 0.001 ? companion.screen?.() : null;
-      if (!bubble) return own;
-      const stands = canvas!.getBoundingClientRect().top + companion.y + companion.lift + companion.asideNow - cam.y;
-      const over = bubble.top - size * 0.11 - stands, ducked = Math.min(bubble.top + size * 0.42, bubble.bottom - size * 0.37) - stands;
-      return own + (move.behind < HID ? ducked * move.behind / HID : lerp(ducked, over, (move.behind - HID) / (1 - HID)));
+      return move ? (move.lift + FOOT * (1 - move.sy)) * companion.size : 0;
     }
     function pressFlare() {
       companion.flare = 1;
       wake();
     }
-    /** Its bubble stands over it and not beside it: there is something to hide behind. */
-    const overIt = () => { const bubble = companion.screen?.(); return Boolean(bubble && bubble.bottom <= canvas.getBoundingClientRect().top + companion.y + companion.asideNow - cam.y && bubble.top > companion.size * 0.3); };
     pressFlareRef.current = pressFlare;
     /**
      * AN ORB DROPS IN AND EASES INTO ITS HOME — THE DIAL'S OWN ANIMATION.
@@ -4711,11 +4701,9 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
           pen.beginPath();
           pen.arc(nx, ny, nr, 0, TAU);
           pen.fill();
-          if (near > 0) brush.hand(pen, nx, ny, lerp(nr, companion.size * NUB_R_LIT * HAND_NEAR, near), near, NUB_LIT, NUB_DIM);
+          /* at its sides, under the body's edge, until one of its moves brings them round in front of it */
+          if (move) brush.hand(pen, nx, ny, nr, companion.size, move);
         };
-        /* its hands are at its sides, under the body's edge, until one of its
-           moves brings them round in front of it */
-        const near = move?.front ?? 0;
         pen.globalAlpha = 1;
         drawNub(-NUB_LON, true);
         drawNub(NUB_LON, true);
@@ -4792,7 +4780,7 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
            foreshortens, and fades out over the last quarter-radian rather
            than popping off the edge. */
         pen.fillStyle = EYE_INK;
-        const er = companion.size * ownScale * EYE_R;
+        const er = companion.size * ownScale * EYE_R * (1 + (move?.wide ?? 0));
         /* THE LOOK, AS LATITUDE. The eyes sit on the surface of a turning
            form, so looking up or down is a latitude offset in exactly the way
            the yaw is a longitude one: it moves them across the face, and it
@@ -4864,6 +4852,7 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
             );
             continue;
           }
+          if (move && brush.lid(pen, ex, eyY, companion.size, ca, move)) continue;
           /* behind a lens the eye reads a touch larger, as through glass */
           const mag = lerp(1, GLASS_MAGNIFY, companion.thinkNow);
           pen.beginPath();
@@ -4886,7 +4875,7 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
         pen.restore();
 
         /* the near nub last of all: it passes IN FRONT of the face */
-        if (move && companion.thing) brush.held(pen, companion.thing, companion.size, move);
+        if (move) brush.held(pen, companion.thing, companion.size, move);
         drawNub(-NUB_LON, false);
         drawNub(NUB_LON, false);
         pen.restore();
@@ -6232,13 +6221,13 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
         else if (companion.body.kind === "offer") companion.body.settle(performance.now());
         wake();
       },
-      feel: (feeling, screen) => {
-        companion.screen = screen ?? null;
-        const move = feeling === "yes" ? "shy" : feeling === "later" ? "nod" : overIt() ? "hide" : "cower";
-        companion.body.play(move, performance.now());
-        if (feeling === "yes") companion.flare = Math.max(companion.flare, 0.72);
+      feel: (feeling) => {
+        const was = companion.felt;
+        companion.felt = feeling;
+        if (!feeling) { if (was && companion.body.kind === was) { companion.body.settle(performance.now()); wake(); } return; }
+        companion.body.play(feeling, performance.now());
+        if (GLAD.has(feeling)) companion.flare = Math.max(companion.flare, 0.72);
         wake();
-        return move;
       },
       shape: (kind) => {
         const size = companion.size;

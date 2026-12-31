@@ -17,11 +17,11 @@
  * its own typeface. Larger than its one size in the last shot, and only there. No
  * canvas `filter` anywhere: Safari has none.
  */
-import "../character/answers";
+import { NEAR } from "../character/answers";
 import { rampFromCss, rasterGrain } from "../canvas/palette";
 import { OWNER_BEING } from "../character/body";
 import { brush, type BodyPose } from "../character/gesture";
-import { NUB_DIM, NUB_LIT, NUB_R_LIT, NUB_X, turnedPose } from "../character/raster";
+import { NUB_R_LIT, NUB_X, turnedPose } from "../character/raster";
 import { FACE } from "../lib/face";
 import { together } from "../lib/held-words";
 import { AFTER, BEAT, cuesOf, SAFE, seatOf } from "./last-shot";
@@ -266,7 +266,7 @@ export function filmOn(sheet: HTMLCanvasElement, script: FilmScript, photos: rea
       g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(behind, 0, 0); g.restore();
     }
     const holds = along(since, [[AFTER.hands, 0], [AFTER.hands + 170, 1]]);
-    if (holds > 0) for (const seat of seats) brush.hand(g, seat.x, seat.y - (1 - holds) * 7, r * (0.6 + 0.4 * holds), holds, NUB_LIT, NUB_DIM);
+    if (holds > 0) for (const seat of seats) { const large = r * (0.6 + 0.4 * holds); brush.hand(g, seat.x, seat.y - (1 - holds) * 7, large, large / NEAR.r, { ...TUCKED, front: holds }); }
     /* the letters go over everything, so nothing can ever be on one */
     for (const { word, x, y, from } of placed) type([word], x, y, { size: line.size, weight: HEAVY, glow: 0.5, lead: LEAD, alpha: soft((ms - from) / (alone ? BEAT.fades : 380)) });
     const named = soft((since - AFTER.named) / 350);

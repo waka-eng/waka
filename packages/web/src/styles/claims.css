@@ -2663,6 +2663,9 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
   pointer-events: none;
 }
 
+/* It answers there: its drawing is larger than it, for a raised hand, and what is pressed is not. */
+.waka-ground-being .waka-companion-body { pointer-events: none; }
+
 /* THE AURA IS THE PROGRESS. The companion's own light, at the strength the
    waiting has earned: faint with nothing holding, full when every seat is. */
 .waka-ground-being .waka-companion {
@@ -6530,31 +6533,26 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
    words (2026-11-10). */
 .waka-home-bar-row { display: flex; align-items: center; justify-content: center; gap: var(--bar-gap); }
 .waka-home-bar-row > .waka-home-bar-round { flex: none; }
-/* ═══ THE OUTER TWO SAY THEIR WORD (2026-12-30; docs/six-laws.md, Law 1) ═══
-   Two equal places whichever word is longer, so the pill keeps WAKA's own line. A Korean word fits the
-   circle that was there. MEASURED: "Inspirations" is 77px at 15 and 67 at 13. */
+/* ═══ THE OUTER TWO ARE DRAWN (founder, 2026-12-31: "I want very left and very right buttons to have icons") ═══
+   Two equal circles hold the pill on WAKA's own line. */
 .waka-home-bar:not(.waka-home-bar--page) { container: home-bar / inline-size; }
-.waka-home-bar-row:has(> nav):has(> .waka-home-bar-saves.waka-home-bar-word) { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); width: fit-content; max-width: 100%; margin-inline: auto; }
-.waka-home-bar-row > nav { grid-column: 2; }
-.waka-home-bar-row > .waka-home-bar-word.waka-home-bar-chat { grid-column: 3; }
-.waka-home-bar-row > .waka-home-bar-round.waka-home-bar-word.waka-home-bar-word { width: auto; padding: 0 var(--bar-word-pad, var(--sp-4)); border-radius: var(--bar-radius); font-family: var(--waka-face); font-size: var(--bar-word, min(var(--t-body), 18px)); line-height: 1; white-space: nowrap; }
-/* As wide as the circle until there is no room for that. */
-.waka-home-bar-word > span:last-child { box-sizing: border-box; flex: 0 1 auto; min-width: max-content; width: calc(var(--bar-word-round, var(--bar-height)) - 2 * var(--bar-word-pad, var(--sp-4))); text-align: center; }
-.waka-home-bar:lang(en) { --bar-word: min(var(--t-ui), 3.7vw); }
-/* MEASURED at 390, English: "Inspirations" is 67px of a round of 75, so its letters lay on the round's ends (2026-12-30).
-   The round takes 8 more at each end, and the picture and the microphone give it. */
-@media (max-width: 479px) {
-  .waka-home-bar { --bar-word-pad: var(--sp-8); }
-  .waka-home-bar .waka-home-bar-glyph { width: var(--sp-44); }
+/* A mark alone in a round is larger than two in a pill: at their 20 it was lost in the middle of 64. The line is as heavy as
+   theirs, so it is thinner on its own grid. Tried at 28, where the chat was the first thing seen in the bar. */
+.waka-home-bar-round:has(> .waka-home-bar-says) > svg { width: var(--sp-26); height: var(--sp-26); stroke-width: 1.3; }
+/* ITS WORD, FOR A POINTER AND FOR THE KEYBOARD: over the circle while it is pointed at or stood on, and never on a phone,
+   where a finger would leave it standing. A browser's own tooltip answers to a pointer alone. */
+@media (hover: hover) and (pointer: fine) {
+  .waka-home-bar-says::before {
+    content: attr(data-says); position: absolute; z-index: 1; bottom: calc(100% + var(--sp-8)); left: 50%; transform: translateX(-50%);
+    padding: var(--sp-4) var(--sp-10); border-radius: var(--r-pill); background: var(--mat-raised); color: var(--ink);
+    font-family: var(--waka-face); font-size: var(--t-ui); line-height: 1.4; white-space: nowrap; pointer-events: none;
+    opacity: 0; transition: opacity var(--dur-press) var(--ease-settle);
+  }
+  .waka-home-bar-round:is(:hover, :focus-visible) > .waka-home-bar-says::before { opacity: 1; }
+  /* The halo of what the keyboard stands on is drawn on the light, not round its word as well. */
+  .waka-home-bar .waka-home-bar-round:focus-visible:has(> .waka-home-bar-says) { --focus-halo: brightness(1); }
+  .waka-home-bar .waka-home-bar-round:focus-visible:has(> .waka-home-bar-says) > svg { filter: var(--glow-glyph-lit); }
 }
-/* MEASURED at 360 and 375, English, 2026-12-31: the picture and the microphone had 36 for a thumb. They have 44, and the
-   pill's own ends and gaps give it: it is the 141 it was. */
-@media (max-width: 389px) {
-  .waka-home-bar:lang(en) .waka-home-bar-pill { padding-inline: var(--sp-2); gap: 0; }
-  .waka-home-bar:lang(en) .waka-home-bar-field.waka-home-bar-field { padding-inline: var(--sp-12) 0; }
-}
-/* MEASURED from 480 up: room for the size a button's word has everywhere, and for air at its ends. */
-@media (min-width: 480px) { .waka-home-bar.waka-home-bar { --bar-word: min(var(--t-body), 20px); --bar-word-pad: var(--sp-10); } }
 /* Saves first, Talk last, whatever stands between them (an answer, the pill). */
 .waka-home-bar-row > .waka-home-bar-saves { order: -1; }
 .waka-home-bar-row > .waka-home-bar-chat { order: 1; }
@@ -6583,14 +6581,8 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
   .waka-home-bar .waka-home-bar-row { gap: var(--sp-4); }
   .waka-home-bar .waka-home-bar-pill { padding-inline: 0; gap: 0; }
   .waka-home-bar .waka-home-bar-field { padding-inline: var(--sp-14) 0; }
+  .waka-home-bar .waka-home-bar-glyph { width: var(--sp-44); }
   .waka-home-bar .waka-home-bar-row > .waka-home-bar-round { width: var(--sp-56); height: var(--sp-56); }
-  /* and MEASURED at 320, Korean, 2026-12-30: "내 영감" lay on the round's ends as well: 4 more at each.
-     2026-12-31: a picture and a microphone of 44, not 36. The words are a little smaller, and the pill's ends and the gaps give the rest. */
-  .waka-home-bar { --bar-word: min(var(--t-body), 4.9vw); --bar-word-round: var(--sp-56); --bar-word-pad: var(--sp-6); }
-  /* MEASURED at 320, English: 69px for a word of 67. It is a size smaller, and has 6 at each end. */
-  .waka-home-bar:lang(en) { --bar-word: min(var(--t-meta), 5.2vw); }
-  .waka-home-bar:lang(en) .waka-home-bar-pill { padding-inline: 0; }
-  .waka-home-bar:lang(en) .waka-home-bar-field.waka-home-bar-field { padding-inline: var(--sp-10) 0; }
 }
 /* MEASURED 2026-12-29 at 300, 260 and 195 (390 zoomed to 130, 150 and 200
    percent; no phone is this narrow): "저…". The glyphs come in to 36, which is
@@ -6601,7 +6593,6 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
   .waka-home-bar .waka-home-bar-field { padding-inline: var(--sp-8) 0; }
   .waka-home-bar .waka-home-bar-glyph { width: var(--sp-36); }
   .waka-home-bar .waka-home-bar-row > .waka-home-bar-round { width: var(--sp-48); height: var(--sp-48); }
-  .waka-home-bar { --bar-word-round: var(--sp-48); }
 }
 /* MEASURED at 260 and 195: no room for the glyphs and the words both. */
 @media (max-width: 289px) {
@@ -6613,16 +6604,12 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
   .waka-home-bar .waka-home-bar-row { gap: var(--sp-4); }
   .waka-home-bar .waka-home-bar-field { padding-inline: var(--sp-4); }
   .waka-home-bar .waka-home-bar-row > .waka-home-bar-round { width: var(--sp-40); height: var(--sp-40); }
-  .waka-home-bar.waka-home-bar { --bar-word-round: var(--sp-40); --bar-word: min(var(--t-ui), 6vw); }
-  .waka-home-bar.waka-home-bar:lang(en) { --bar-word: min(var(--t-ui), 5.2vw); }
 }
-/* LARGER TEXT ON A NARROW PHONE: THE PICTURE AND THE MIC GIVE WAY, and the three words are whole. The page the middle one
+/* LARGER TEXT ON A NARROW PHONE: THE PICTURE AND THE MIC GIVE WAY, and the words between them are whole. The page the middle one
    opens has both. MEASURED at 320 with the text at 200%: with them there "영감 저장" had 60px for 74, and read "영감…". */
 @container home-bar (min-width: 287px) and (max-width: 343px) and (max-width: 17.5rem) {
   .waka-home-bar-row > nav > .waka-home-bar-glyph.waka-home-bar-glyph { display: none; }
   .waka-home-bar.waka-home-bar .waka-home-bar-row > nav > .waka-home-bar-field.waka-home-bar-field { padding-inline: var(--sp-12); }
-  .waka-home-bar-row:has(> nav) { --bar-word: min(var(--t-body), 20px); }
-  .waka-home-bar-row:has(> nav):lang(en) { --bar-word: min(var(--t-ui), 17px); }
 }
 /* MEASURED 2026-12-28, Korean, all three standing: at 360 the pill was 184px
    and "저장하기", 55px, was given 46, so it read "저장…"; at 375 and wider it
@@ -8258,8 +8245,20 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   border: 0; border-radius: 50%; background: none; color: var(--jar-live);
   cursor: pointer; pointer-events: auto;
 }
-/* Its word, always, as the faces have theirs (2026-12-30). */
-.waka-principles-spark > small { position: absolute; top: calc(100% - var(--sp-6)); left: 50%; transform: translateX(-50%); color: color-mix(in srgb, var(--ink) 66%, transparent); font-family: var(--waka-face); font-size: var(--t-ui); line-height: 1.25; white-space: nowrap; pointer-events: none; }
+/* ITS WORD, FOR A POINTER AND FOR THE KEYBOARD, as the marks at the ends of the bar have theirs (2026-12-31). Under it,
+   where the word stood for a day: over it is what WAKA says. */
+@media (hover: hover) and (pointer: fine) {
+  .waka-principles-says::before {
+    content: attr(data-says); position: absolute; z-index: 1; top: calc(100% - var(--sp-2)); left: 50%; transform: translateX(-50%);
+    padding: var(--sp-4) var(--sp-10); border-radius: var(--r-pill); background: var(--mat-raised); color: var(--ink);
+    font-family: var(--waka-face); font-size: var(--t-ui); line-height: 1.4; white-space: nowrap; pointer-events: none;
+    opacity: 0; transition: opacity var(--dur-press) var(--ease-settle);
+  }
+  .waka-principles-spark:is(:hover, :focus-visible) > .waka-principles-says::before { opacity: 1; }
+  /* The halo of what the keyboard stands on is drawn on the star, not round its word as well. */
+  .waka-principles-spark.waka-principles-spark:focus-visible:has(> .waka-principles-says) { --focus-halo: brightness(1); }
+  .waka-principles-spark:focus-visible .waka-principles-mark svg { filter: var(--glow-glyph-lit); }
+}
 /* Principles no longer wears the mark to walk home: it leaves by the one
    "<" on the bar line, as every page does (2026-12-26, `PrinciplesOverlay`).
    The star is home's alone, the door to Principles. */

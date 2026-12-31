@@ -28,7 +28,7 @@ import { colourLight } from "../../lib/people-colour";
 import { refusedAs } from "../../lib/people-refused";
 import { peopleSay, type PeopleWord } from "../../lib/people-words";
 import { textLang } from "../../lib/text-lang";
-import { keepTyped, leftUnanswered, lineKey, onlyTyped, readTyped, wordsSeen, wordsWent } from "../../lib/typed-answers";
+import { keepTyped, leftUnanswered, lineKey, onlyTyped, readTyped, useRefusedHere, wordsSeen, wordsWent } from "../../lib/typed-answers";
 import { useTyper } from "../../lib/use-typer";
 import { Companion } from "../Companion";
 import { DialogSurface } from "../DialogSurface";
@@ -45,7 +45,7 @@ export function PeoplePair({ id, locale, onClose, onAnswered }: { id: string; lo
   const [unread, setUnread] = useState(false);
   const [draft, setDraft] = useState<LineDraft | null>(null);
   /* The line they type, over the one others see now, until the server has it (as in `PeopleLine`). */
-  const scope = useTyper(), over = useRef(""), about = () => `peopleLine:${lineKey(over.current)}`;
+  const scope = useTyper(), refusedHere = useRefusedHere(scope), over = useRef(""), about = () => `peopleLine:${lineKey(over.current)}`;
   const type = (next: LineDraft) => { setDraft(next); keepTyped(scope, about(), next.line === over.current ? null : { text: next.line }); };
   const [busy, setBusy] = useState(false);
   const [reporting, setReporting] = useState(false);
@@ -72,7 +72,7 @@ export function PeoplePair({ id, locale, onClose, onAnswered }: { id: string; lo
   const keepLine = async () => {
     if (!state || !draft || busy) return;
     const was = about(), before = over.current, sent = draft.line.trim();
-    setBusy(true); setTrouble(null);
+    setBusy(true); setTrouble(null); refusedHere(was, null);
     try {
       const now = await setFinding({ on: true, line: draft.line.trim(), from: draft.from, revision: state.me.finding.revision });
       wordsWent(scope, was, sent); over.current = now.finding.line ?? "";
@@ -82,6 +82,7 @@ export function PeoplePair({ id, locale, onClose, onAnswered }: { id: string; lo
       const moved = error instanceof ApiError && error.status === 409;
       const refused = refusedAs(error);
       setTrouble(moved ? "elsewhere" : refused.word ?? "failed"); setHelp(refused.help);
+      if (!moved && !refused.word) refusedHere(was, sent);
       const now = moved ? await load() : null;
       /* What they typed stays in the field, under what the other device says now; Cancel takes that one. */
       if (alive.current && now && !("stopped" in now)) { type({ line: draft.line, from: null }); if (now.finding.line) setTrouble("elsewhereLine"); }

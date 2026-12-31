@@ -316,22 +316,20 @@ it('comes back from the chat it opened', async () => {
   expect(bubble()).toBe(thought);
 });
 
-it('is one more dot, and takes nothing\'s place, when they pressed on before it landed', async () => {
+/* 2026-12-31: while a save has no answer, what was made of earlier ones stands nowhere, also not after a press. */
+it('stays with their save until it has its answer, whatever they press; then what was there is one press away', async () => {
   vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'pending', candidates: [] });
   world = await mountWorld(FACTS); await settle();
   const before = bubble();
   await saveWords('Glued the chair myself.'); await settle(200, 8);
   expect(bubble()).toBe('Saved.\nLet me think about it.');
   await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-press')!.click()); await settle(100, 10);
-  expect(bubble(), 'a press on "Saved" went past the first line').toBe(before);
+  expect(bubble(), 'a press went past a save with no answer').toBe('Saved.\nLet me think about it.'); expect(dots()).toHaveLength(0);
   vi.mocked(fetchSaveReaction).mockResolvedValue({ phase: 'ready', outcome: null, link: null, thought: 'A thought of its own.', ask: null });
   await settle(400, 12);
-  expect(bubble(), 'it took the place of what was being read').toBe(before);
-  expect(dots().map(one => one.getAttribute('aria-current'))).toEqual(['true', null]);
-  expect(vi.mocked(markReactionSaid), 'counted as said before it was read').not.toHaveBeenCalled();
-  await act(async () => dots()[1]!.click()); await settle();
-  expect(bubble()).toBe('A thought of its own.');
-  expect(vi.mocked(markReactionSaid)).toHaveBeenCalledTimes(1);
+  expect(bubble()).toBe('A thought of its own.'); expect(dots()).toHaveLength(2);
+  await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-press')!.click()); await settle(100, 10);
+  expect(bubble(), 'what was there did not come back').toBe(before);
 });
 
 it('a line whose words the first line now says too is one dot, not two', async () => {

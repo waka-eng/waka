@@ -140,7 +140,7 @@ trying again.
    screenshot. Then off.** A small light stands over the bar while they wait.
    Both arrive with nobody pressing anything.
 9. **Press 더 들어보기 under what it said, and write one sentence.** A reply comes.
-   Not there? Press the round 대화 at the bottom right.
+   Not there? Press the chat mark at the bottom right (대화).
 10. **Delete that second account**: the gear at the top right (설정) → 계정 → 계정
     삭제, twice. Under **참여한 사람** in the console, its name is gone.
 11. The evening of the 9th: open the link once more, change nothing, charge everything. Put the numbers and names on a sheet that stays with you.
@@ -187,8 +187,8 @@ nobody is told that it is being watched.
 | | Say only this | Watch for | What you should see |
 | --- | --- | --- | --- |
 | 5. No network | Airplane mode on, **with WAKA open**. "하나 더 저장해 보세요." Then off. | Whether it arrives with nobody doing anything. | "인터넷 연결을 기다리는 중이에요. 연결되면 알아서 보낼게요." and a small light over the bar while it is off. They can go on saving. Then the light rises and it says "기다리던 걸 저장했어요.", once, when all of it is in. A slow network says "보내는 중…" before that; "아직 못 보냈어요. 알아서 다시 보낼게요." only after a try has failed. |
-| 6. A talk | "WAKA가 한 말로 이야기해 보세요." Three minutes. **Before the ten pictures**: after them a reply may wait an hour. | Who brings the next thought, them or WAKA. | 더 들어보기, or the round 대화 at the bottom right, opens the chat. |
-| 7. Ten at once | Back on home (**<**, bottom left). "오늘 찍은 것 열 개를 한 번에 넣어 보세요." Different things, not ten of one. | Whether all ten are there. | "가져오는 중이에요…", in the bubble or over the bar, then "저장했어요". Then 내 영감 (bottom left) has ten more. The name beside it, WAKA 첫 모임, is the program's talks and holds nothing of theirs. |
+| 6. A talk | "WAKA가 한 말로 이야기해 보세요." Three minutes. **Before the ten pictures**: after them a reply may wait an hour. | Who brings the next thought, them or WAKA. | 더 들어보기, or the chat mark at the bottom right (대화), opens the chat. |
+| 7. Ten at once | Back on home (**<**, bottom left). "오늘 찍은 것 열 개를 한 번에 넣어 보세요." Different things, not ten of one. | Whether all ten are there. | "가져오는 중이에요…", in the bubble or over the bar, then "저장했어요". Then the bulb at the bottom left (내 영감) has ten more. The name beside it, WAKA 첫 모임, is the program's talks and holds nothing of theirs. |
 | 8. The answer | Nothing. Wait two minutes. | Whether they press WAKA, and what they do next. | **What WAKA said before may still be standing.** Something new behind it is one more small dot under WAKA; a press of WAKA shows it. One line about several saves together, not ten; or nothing new at all, and that is written down too. If they never press, write that. |
 | 9. Going home | "오늘은 여기까지예요. 고마워요." Nothing about saving. Write down 숫자 → 저장 → **메모** now. | On the night of the 11th, the same number: higher means that somebody saved again at home. | At nine a line about the day is written. **Nothing on home says so that night.** The next day it is one small dot under WAKA, for that day, named 어젯밤. Somebody who saved nothing after joining has none. Do not mention it; if they find it first, write that. |
 | 10. Next morning, first | `pick-of-three.md`, **before** they open WAKA. | Which of the three they pick. | A person WAKA has only guessed about ("아직은 짐작") has no sheet: skip, and write "no line". |
