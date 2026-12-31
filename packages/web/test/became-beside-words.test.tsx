@@ -94,7 +94,7 @@ it('lets them call the thought wrong from the \u22ef, naming the very sentence t
 /* THEIRS ON THE LEFT, WAKA ON THE RIGHT, WHERE THERE IS ROOM (founder, 2026-12-30). A phone is as it was. */
 describe('in a wide window', () => {
   const was = window.matchMedia;
-  const wide = (yes: boolean) => Object.defineProperty(window, 'matchMedia', { configurable: true, value: (query: string) => ({ matches: yes && query.includes('min-width: 900px'), media: query, addEventListener: () => undefined, removeEventListener: () => undefined }) });
+  const wide = (yes: boolean) => Object.defineProperty(window, 'matchMedia', { configurable: true, value: (query: string) => ({ matches: yes && query.includes('min-width: 56.25em'), media: query, addEventListener: () => undefined, removeEventListener: () => undefined }) });
   const again = async () => {
     await act(async () => root.unmount()); root = createRoot(host);
     await act(async () => root.render(<Archive locale="en-US" title="Inspirations" onBack={() => undefined} onWaka={{ ask: reads.ask, notQuite: reads.notQuite }} />)); await settle();
@@ -142,5 +142,29 @@ describe('in a wide window', () => {
     expect(word()?.textContent).toBe(en.worldComposeLeadPlaceholder); expect(word()!.textContent).toMatch(/optional/i);
     await act(async () => word()!.click()); await settle();
     expect(host.querySelector('.waka-note-page')).toBeTruthy(); expect(word(), 'asked for while they write it').toBeNull();
+    expect(host.querySelectorAll('.waka-note-day'), 'the day was said twice').toHaveLength(1);
+    expect(host.querySelector('.waka-note-said > .waka-note-day'), 'beside a picture the day is with what is said of it').toBeTruthy();
+  });
+
+  it('beside a photo the place of the word is kept from the first, so nothing moves when WAKA speaks', async () => {
+    let say: (row: unknown) => void = () => undefined;
+    row.attachments = [{ id: 'p1', type: 'image', url: 'https://example.com/gate.jpg', label: 'gate' }] as never;
+    reads.reaction.mockImplementation(() => new Promise(done => { say = done; })); reads.words.mockImplementation(() => new Promise(done => { arrive = () => done({ ...row, preview: 'Photo', text: '', reflections: [] }); }));
+    wide(true); await again();
+    expect(word()?.style.visibility, 'it could be pressed before it is seen').toBe('hidden');
+    await act(async () => say({ phase: 'none' })); await settle();
+    expect(word()?.style.visibility).toBe('');
+  });
+
+  it('a few words of theirs are the largest on the page, and what they type does not change their size', async () => {
+    const page = () => host.querySelector<HTMLElement>('.waka-over-one')!;
+    wide(true); await again();
+    expect(page().hasAttribute('data-large')).toBe(true);
+    const field = host.querySelector<HTMLTextAreaElement>('.waka-note-page')!;
+    await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, WORDS.repeat(6)); field.dispatchEvent(new Event('input', { bubbles: true })); });
+    expect(page().hasAttribute('data-large'), 'the words shrank under the caret').toBe(true);
+    reads.words.mockImplementation(() => new Promise(done => { arrive = () => done({ ...row, text: WORDS.repeat(6), reflections: [] }); }));
+    await again(); expect(page().hasAttribute('data-large'), 'a long text is read at reading size').toBe(false);
+    wide(false); await again(); expect(page().hasAttribute('data-large')).toBe(false);
   });
 });

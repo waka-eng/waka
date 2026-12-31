@@ -154,20 +154,31 @@
   .waka-over-one[data-beside] .waka-became-says { margin-top: var(--sp-32); }
 }
 /* ═══ THEIRS ON THE LEFT, WAKA ON THE RIGHT (founder, 2026-12-30), as the page of two stands ═══
-   MEASURED at 1728x993: one column of 324 stood in 1,400 of night. WAKA has its own place, level with the middle of the
-   window, and its bubble opens over it: whenever it comes, nothing moves. Theirs begins level with it and goes on from
-   there; a long text begins at the top. */
-@media (min-width: 900px) and (min-height: 560px) {
-  .waka-over-one[data-note] { --room: calc(100vw - 2 * (var(--sp-44) + var(--sp-56)) - var(--apart)); --theirs: min(480px, var(--room) * 0.53); --wakas: min(440px, var(--room) * 0.47); --apart: clamp(var(--sp-24), 6vw, 96px); }
+   MEASURED at 1728x993: one column of 324 stood in 1,400 of night. The two are one group in the middle of the window.
+   WAKA has its own place, level with the middle, and its bubble opens over it: whenever it comes, nothing moves. A few
+   words of theirs are as wide as their lines and level with that bubble (`lib/theirs-in-place`); a long text begins at
+   the top. MEASURED at 1440x800: 277px of words in a column of 480, and a hole of 300 before the bubble.
+   In em, so 900 by 560 grows with the reader's own text: MEASURED with it at 200%, at 1440x800, WAKA's longest line went
+   369px over the top of the window. There the page is one column, as on a phone. */
+@media (min-width: 56.25em) and (min-height: 35em) {
+  .waka-over-one[data-note] { --apart: clamp(var(--sp-40), 5vw, 88px); --room: calc(100vw - 2 * (var(--sp-44) + var(--sp-56)) - var(--apart)); --theirs: min(var(--theirs-wide, 480px), var(--room) * 0.53); --wakas: min(440px, var(--room) * 0.47); }
+  .waka-over-one[data-large] { --t-page-body: var(--t-theirs); }
+  .waka-over--note .waka-over-one[data-large] .waka-note-page { line-height: 1.45; }
+  .waka-over-one:is([data-large], [data-beside]):not([data-has]) :is(.waka-note-page, .waka-note-day, .waka-became-says) { visibility: hidden; }
+  .waka-over-one[data-large][data-has]:not([data-beside]) :is(.waka-note-page, .waka-note-day) { animation: waka-soft-in var(--dur-fade) var(--ease-settle) backwards; --reduced-fade: var(--dur-fade); }
+  /* Where WAKA had nothing to say as the page opened it stands nearer; what it says later is as wide as its place. */
+  .waka-over-one[data-note][data-has="none"]:not([data-beside]) { --wakas: min(300px, var(--room) * 0.47); }
   .waka-over-one[data-note]:not([data-beside]) { --left: calc((100% - var(--theirs) - var(--apart) - var(--wakas)) / 2); }
   .waka-over--note .waka-over-one[data-note]:not([data-beside]) > .waka-note-day { width: var(--theirs); margin-inline: var(--left) auto; text-align: start; }
-  .waka-over--note .waka-over-one[data-note][data-brief]:not([data-beside]) > .waka-note-day { margin-top: 38dvh; }
+  .waka-over--note .waka-over-one[data-large]:not([data-beside]) > .waka-note-day { margin-top: var(--theirs-top, 30dvh); }
   .waka-over-one[data-note]:not([data-beside]) > .waka-note-two { display: flex; flex-direction: column; flex: none; width: var(--theirs); margin-inline: var(--left) auto; }
   .waka-over--note .waka-over-one[data-note]:not([data-beside]) .waka-note-said > *, .waka-over--note .waka-over-one[data-note]:not([data-beside]) .waka-became > :not(.waka-became-says) { width: 100%; max-width: none; margin-inline: 0; }
   .waka-over--note .waka-over-one[data-note]:not([data-beside]) .waka-note-page.waka-note-page { margin-top: 0; text-align: start; }
   .waka-over-one[data-note] .waka-became-two { justify-items: start; }
   .waka-over--note .waka-over-one[data-note] .waka-became-two > .waka-linked-save { justify-items: start; max-width: none; padding-inline: 0; text-align: start; }
   .waka-over-one[data-note] .waka-became-two .waka-list-words { justify-items: start; }
+  /* The older one is what theirs goes with, and quieter than it. */
+  .waka-over-one[data-note] .waka-became-two .waka-list-lead { color: var(--ink-soft); font-size: var(--t-lead); }
   .waka-became-says > .waka-became-near { margin: var(--sp-16) auto 0; }
   /* What goes under the foot goes out across the page: across the bar's own width it cut a long text down its middle. */
   .waka-over--note .waka-over-one[data-note] > .waka-note-row::before { inset-inline: auto; left: 50%; width: 100vw; translate: -50% 0; }
@@ -178,19 +189,42 @@
   .waka-over-one[data-note]:not([data-beside]) .waka-became-says > .jar-char-bubble-body { grid-row: 1; align-self: end; }
   .waka-over-one[data-note]:not([data-beside]) .waka-became-says > .waka-became-waka { grid-row: 2; }
   .waka-over-one[data-note]:not([data-beside]) .waka-became-says > :not(.jar-char-bubble-body, .waka-became-waka) { grid-row: 3; align-self: start; }
-  .waka-over-one[data-note] .waka-became-says.waka-became-says > .jar-char-bubble-acts { position: static; margin-top: var(--sp-16); }
-  /* Beside a picture: its day at its own edge, their words from the top, and WAKA under them from the first, with the
-     talk's place kept under it. With no words WAKA is level with the middle, and the way to some is under it. */
-  .waka-over--note .waka-over-one[data-note][data-beside] > .waka-note-day { text-align: start; }
-  .waka-over-one[data-note][data-beside] > .waka-note-two, .waka-over-one[data-note][data-beside][data-has="late"] > .waka-note-two { grid-template-columns: fit-content(56%) var(--wakas); justify-content: space-between; column-gap: var(--sp-40); align-items: stretch; }
+  .waka-over-one[data-note] .waka-became-says.waka-became-says.waka-became-says.waka-became-says > .jar-char-bubble-acts { position: static; margin-top: var(--sp-16); }
+  /* BESIDE A PICTURE the two are one group too, in the middle of the window. The day and their words are from the top of
+     WAKA's column, and WAKA under them from the first, with the talk's place kept. With no words WAKA is level with the
+     middle of the picture, the way to some is under it, and then the day: it is in one place whatever WAKA says over it. */
+  .waka-over-one[data-note][data-beside] { --wakas: 380px; }
+  .waka-over-one[data-note][data-beside] > .waka-note-two, .waka-over-one[data-note][data-beside][data-has="late"] > .waka-note-two { grid-template-columns: fit-content(56%) minmax(0, var(--wakas)); justify-content: center; column-gap: clamp(var(--sp-40), 4.5vw, 72px); align-items: stretch; margin-block: var(--pair-top, auto) auto; padding-block: var(--sp-16); }
+  .waka-over-one[data-note][data-beside] > .waka-note-two { flex: none; }
+  /* With nothing said and nothing written WAKA's column is only as wide as what is in it, so WAKA is near the picture. A
+     press to write makes room for words. */
+  .waka-over-one[data-note][data-beside][data-has="none"] > .waka-note-two:has(.waka-became-says[data-quiet] > .waka-became-word):not(:has(.waka-became-near)) { --wakas: 236px; }
+  /* As much room over the two as the bar has under them, so they are in the middle of the window; gone when they need it. */
+  .waka-over-one[data-note][data-beside]:not([style*="--pair-top"])::before { content: ""; flex: 0 1000 calc(var(--bar-height) + var(--bar-bottom)); min-height: 0; }
   .waka-over-one[data-note][data-beside] .waka-note-seen { align-self: center; }
-  .waka-over-one[data-note][data-beside] .waka-note-said { min-height: 420px; padding-block: clamp(0px, 7dvh, 88px); }
-  .waka-over--note .waka-over-one[data-note][data-beside] .waka-note-page.waka-note-page { text-align: start; }
-  .waka-over-one[data-note][data-beside] .waka-became-says { flex: 1 0 auto; align-content: stretch; margin-top: var(--sp-32); padding: 0; grid-template-rows: 1fr auto minmax(calc(var(--bubble-act-h) + var(--sp-16)), auto); }
+  /* A long text is read down past the picture, which stays where the reading began. */
+  .waka-over-one[data-note][data-beside]:not([data-large]) .waka-note-seen { align-self: start; }
+  .waka-over-one[data-note][data-beside][style*="--seen-top"] .waka-note-seen { align-self: start; margin-top: var(--seen-top); }
+  .waka-over-one[data-note][data-beside] .waka-note-said { position: relative; min-height: 420px; }
+  .waka-over--note .waka-over-one[data-note][data-beside] .waka-note-said > .waka-note-day { margin: 0 0 var(--sp-10); color: var(--compose-quiet); font-family: var(--waka-face); font-size: var(--t-ui); font-weight: 400; line-height: normal; text-align: start; }
+  .waka-over--note .waka-over-one[data-note][data-beside] .waka-note-page.waka-note-page { margin-top: 0; text-align: start; }
+  .waka-over-one[data-note][data-beside] .waka-became-says { flex: 1 0 auto; min-height: var(--says-high, 0px); align-content: stretch; margin-top: var(--sp-32); padding: 0; grid-template-rows: 1fr auto minmax(calc(var(--bubble-act-h) + var(--sp-16)), auto); }
   .waka-over-one[data-note][data-beside] .waka-became-says:has(> .waka-became-word) { margin-top: 0; grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr); }
+  .waka-over-one[data-note] .waka-became-says > * { grid-column: 1; }
+  /* A press to write opens the field over WAKA: the picture and WAKA stay as high as they were, until the words need it. */
+  .waka-over-one[data-note][data-beside][style*="--pair-left"] > .waka-note-two { grid-template-columns: var(--seen-wide) minmax(0, var(--wakas)); justify-content: start; padding-inline-start: var(--pair-left); }
+  .waka-over-one[data-note][data-beside][style*="--under-waka"] .waka-note-said:not(:has(.waka-became-word)) { min-height: var(--says-high); }
+  .waka-over-one[data-note][data-beside][style*="--under-waka"] .waka-became-says:not(:has(> .waka-became-word)) { min-height: 0; margin-top: 0; grid-template-rows: 1fr auto minmax(var(--under-waka), auto); }
   .waka-over-one[data-note][data-beside] .waka-became-says > .jar-char-bubble-body { grid-row: 1; align-self: end; }
   .waka-over-one[data-note][data-beside] .waka-became-says > .waka-became-waka { grid-row: 2; }
   .waka-over-one[data-note][data-beside] .waka-became-says > :not(.jar-char-bubble-body, .waka-became-waka) { grid-row: 3; align-self: start; }
+  .waka-over-one[data-note][data-beside] .waka-note-said:has(.waka-became-word) { --under: calc(var(--sp-44) + var(--sp-16)); }
+  .waka-over-one[data-note][data-beside] .waka-note-said:has(.waka-became-says > :is(.jar-char-bubble-acts, .waka-became-near) ~ .waka-became-word), .waka-over-one[data-note][data-beside][data-has="late"] .waka-note-said:has(.waka-became-word) { --under: calc(var(--sp-44) + var(--bubble-act-h) + var(--sp-24)); }
+  .waka-over--note .waka-over-one[data-note][data-beside] .waka-note-said:has(.waka-became-word) > .waka-note-day { position: absolute; top: calc(var(--says-high, 100%) / 2 + var(--under) + var(--sp-44) + var(--sp-12)); left: 0; right: 0; margin: 0; text-align: center; }
+  /* Looked at, there is no bar at the foot of a wide window to keep the close ones over. */
+  .waka-over--note .waka-became-part { scroll-margin-bottom: var(--sp-24); }
+  /* The close ones begin under the day, and not under the empty half of WAKA's place. */
+  .waka-over--note .waka-over-one[data-note][data-beside] .waka-note-said:has(.waka-became-word) .waka-became-part { margin-top: calc(var(--under) + 2 * var(--sp-44) + var(--sp-44) - var(--says-high, 0px) / 2); }
   .waka-became-word { margin-top: var(--sp-16); }
   /* What is still to be said has its place over it. */
   .waka-became-says > :is(.jar-char-bubble-acts, .waka-became-near) ~ .waka-became-word, .waka-over-one[data-has="late"] .waka-became-word { margin-top: calc(var(--bubble-act-h) + var(--sp-24)); }

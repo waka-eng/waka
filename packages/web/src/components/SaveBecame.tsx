@@ -90,7 +90,7 @@ function useBecame(id: string, profileId: string | null, saved: boolean, onRead?
 /** A page their eyes have been on for this long is a page something arrives on; before that it opens whole. */
 const STOOD_MS = 300;
 /** Room for theirs on the left and WAKA on the right (`styles/opened.css` lays them out at the same size). */
-const BESIDE = '(min-width: 900px) and (min-height: 560px)';
+export const BESIDE = '(min-width: 56.25em) and (min-height: 35em)';
 /** Said aloud, the words for the ear go: they are on the page. */
 const SAID_MS = 8_000;
 
@@ -190,7 +190,8 @@ export function SaveBecame({ id, profileId, locale, onOpen, stands = true, their
     return () => window.clearTimeout(timer);
   }, [says]);
   const beside = useMediaQuery(BESIDE);
-  const word = beside && onWord ? <button key="word" type="button" className="waka-line-ask waka-became-word" onClick={onWord}>{t(locale, 'worldComposeLeadPlaceholder')}</button> : null;
+  /* Its place is there before WAKA's own is known: the page is laid out once. */
+  const word = beside && onWord ? <button key="word" type="button" className="waka-line-ask waka-became-word" style={read ? undefined : { visibility: 'hidden' }} onClick={onWord}>{t(locale, 'worldComposeLeadPlaceholder')}</button> : null;
   const near = useRef<HTMLDivElement>(null), [open, setOpen] = useState(() => stoodOpen.has(id));
   const listed = Boolean(stands && read && open);
   useLayoutEffect(() => {
@@ -213,7 +214,7 @@ export function SaveBecame({ id, profileId, locale, onOpen, stands = true, their
     </section>
   );
   if (!stands || !read || read.help || (!read.link && !read.thought && !read.close.length && !who.length)) return !beside ? null : (
-    <section className="waka-became"><div key="says" className="waka-became-says" data-quiet><div key="waka" className="waka-became-waka"><Companion size={CREATURE_MARK} /></div>{read && word}</div></section>
+    <section className="waka-became"><div key="says" className="waka-became-says" data-quiet><div key="waka" className="waka-became-waka"><Companion size={CREATURE_MARK} /></div>{word}</div></section>
   );
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const { link } = read;

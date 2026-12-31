@@ -1,0 +1,52 @@
+/**
+ * WHERE THEIR WORDS STAND, IN A WINDOW WITH ROOM FOR THEM BESIDE WAKA (founder, 2026-12-30: "못생겼고 헷갈림").
+ *
+ * WAKA's place is known: the middle of the window. Theirs is made to go with it: the column is as wide as their lines are,
+ * so the two are one group with no hole between them, and the middle of their words is level with the middle of WAKA's
+ * bubble, or of WAKA itself when it has nothing to say. Measured once, before they are seen, and again only for a window
+ * of another size: nothing moves for a letter typed, for a bubble that comes late, or for the close ones opened.
+ */
+const LEAST = 300, UNDER_TOP = 24;
+const px = (value: string) => parseFloat(value) || 0;
+
+export function standTheirs(page: HTMLElement, field: HTMLElement, words: string, /** WAKA has, or may still have, something to say. */ speaks: boolean): void {
+  for (const name of ['--theirs-wide', '--theirs-top']) page.style.removeProperty(name);
+  const day = page.querySelector<HTMLElement>('.waka-note-day'), said = field.parentElement, waka = page.querySelector<HTMLElement>('.waka-became-says > .waka-became-waka');
+  if (!day || !said) return;
+  /* A field cannot say how wide its lines are; the same words in the same type can. */
+  const twin = document.createElement('div'), type = getComputedStyle(field), most = field.clientWidth;
+  for (const part of ['fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'wordBreak'] as const) twin.style[part] = type[part];
+  Object.assign(twin.style, { position: 'absolute', visibility: 'hidden', width: `${most}px`, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' });
+  twin.style.setProperty('text-wrap', 'balance'); twin.lang = field.lang; twin.textContent = words; said.append(twin);
+  const lines = document.createRange(); lines.selectNodeContents(twin);
+  const wide = Math.max(0, ...[...(lines.getClientRects?.() ?? [])].map(line => line.width)), high = twin.offsetHeight;
+  twin.remove();
+  if (!wide || !high) return;
+  page.style.setProperty('--theirs-wide', `${Math.min(most, Math.max(Math.min(LEAST, most), Math.ceil(wide) + 2))}px`);
+  const bubble = page.querySelector<HTMLElement>('.waka-became-says > .jar-char-bubble-body');
+  const two = 2 * px(getComputedStyle(document.documentElement).fontSize) * 1.4 * 2 + 72;
+  const middle = window.innerHeight / 2 - (speaks ? (waka?.offsetHeight ?? 88) / 2 + (bubble?.offsetHeight || two) / 2 : 0);
+  const scrolled = page.closest<HTMLElement>('.waka-over--note')?.scrollTop ?? 0;
+  const from = day.getBoundingClientRect().top + scrolled - px(getComputedStyle(day).marginTop);
+  const over = field.getBoundingClientRect().top - day.getBoundingClientRect().top + px(type.paddingTop);
+  page.style.setProperty('--theirs-top', `${Math.round(Math.max(UNDER_TOP, middle - high / 2 - over) - from)}px`);
+}
+
+/** Beside a picture: the two stand in the middle of the window, and stay where they stood. The close ones opened under
+    WAKA go down from there and push nothing up. */
+export function standPair(page: HTMLElement): void {
+  leavePair(page);
+  const [pair, seen, says] = theTwo(page);
+  if (!pair || !seen) return;
+  const top = pair.getBoundingClientRect().top;
+  hold(page, { '--pair-top': top - page.getBoundingClientRect().top, '--seen-top': seen.getBoundingClientRect().top - top - px(getComputedStyle(pair).paddingTop), '--says-high': says?.offsetHeight ?? 0 });
+}
+/** At the press to write: the field opens over WAKA, and the picture and WAKA stay as high as they are. */
+export function standWord(page: HTMLElement): void {
+  const [pair, seen, says] = theTwo(page), waka = says?.querySelector<HTMLElement>('.waka-became-waka');
+  if (!pair || !seen || !says || !waka) return;
+  hold(page, { '--pair-left': seen.getBoundingClientRect().left - pair.getBoundingClientRect().left, '--seen-wide': seen.offsetWidth, '--under-waka': says.getBoundingClientRect().bottom - waka.getBoundingClientRect().bottom });
+}
+export function leavePair(page: HTMLElement): void { for (const name of ['--pair-top', '--seen-top', '--says-high', '--under-waka', '--pair-left', '--seen-wide']) page.style.removeProperty(name); }
+const theTwo = (page: HTMLElement) => ['.waka-note-two', '.waka-note-seen', '.waka-became-says'].map(name => page.querySelector<HTMLElement>(name));
+const hold = (page: HTMLElement, held: Record<string, number>) => { for (const [name, value] of Object.entries(held)) page.style.setProperty(name, `${Math.max(0, Math.round(value))}px`); };
