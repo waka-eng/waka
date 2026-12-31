@@ -146,7 +146,7 @@ import type { Heap } from "../lib/give-to-waka";
 import { useJustStart, wordsAreComing } from "../lib/just-start";
 import { plainListText } from "../lib/pasted-list";
 import { profileStorageKey, readProfileText, writeProfileText, type ProfileStorageScope } from "../lib/profile-storage";
-import { dropOldTyped, keepTyped, readTyped, typedOfSave } from "../lib/typed-answers";
+import { dropOldTyped, keepTyped, lineKey, readTyped, typedOfSave, useUnsentWords, wordsSeen } from "../lib/typed-answers";
 import { lineBeingAnswered } from "../lib/line-being-answered";
 import { dropConversationDrafts, leftUnsent } from "../lib/conversation-drafts";
 import { useTopOfMindRefresh } from "../lib/use-top-of-mind-refresh";
@@ -2687,6 +2687,10 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      they read now stays: the bar says it did not go, and a press on that brings the
      words back (2026-12-30). Never over another answer they have begun since. */
   const [notGone, setNotGone] = useState<null | { profile: string | undefined; asked: NonNullable<typeof notQuite> }>(null);
+  /* Also where there is no reading, and also what somebody else left here. */
+  useEffect(dropOldTyped, [storageScope?.accountId, storageScope?.profileId]);
+  const unsentWords = useUnsentWords(storageScope), writesLine = useRef<string | null>(null);
+  useEffect(() => { writesLine.current = null; }, [openLineId]);
   const profileNow = useRef(storageScope?.profileId); profileNow.current = storageScope?.profileId;
   const didNotGo = (asked: NonNullable<typeof notQuite>, text: string) => { if (profileNow.current !== storageScope?.profileId) return;
     const here = notQuiteRef.current?.entryId === asked.entryId, thought = thinkingNow.current.some(one => one.asked.entryId === asked.entryId);
@@ -2928,7 +2932,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   useEffect(() => {
     const ofSave = notes && !standingAsAgent && !offline ? typedOfSave(storageScope) : null;
     if (typedBack.current || standingAsAgent || offline || !lead && !hunch && !ofSave) return;
-    typedBack.current = true; dropOldTyped(storageScope);
+    typedBack.current = true;
     /* A pattern or an earlier line said first is not among the reading's own lines. */
     const row = lead ? [...(leadSaid?.from ? [leadSaid] : []), ...(notes ?? [])].find(row => readTyped(storageScope, `line:${row.id}`)) : undefined;
     const left = row ? readTyped(storageScope, `line:${row.id}`) : !lead && hunch ? readTyped(storageScope, `guess:${hunch.id}`) : null;
@@ -3481,6 +3485,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      sends the language wanted at the moment of sending, so a name write
      queued behind a language change cannot put the old language back. */
   const settingsWrites = useSettingsWrites({
+    scope: storageScope,
     owner: auth?.profile?.id ?? '',
     accountName,
     locale,
@@ -10096,6 +10101,20 @@ const RETRY_READ_LIMIT_MS = 20_000;
     viewNavigation.write({ ...EMPTY_VIEW, wallId: atWall.kind === 'agent' ? atWall.id : null, open: 'line', line: page.id });
   };
   const lineAsked = openLineId;
+  /* THEIR WORDS OVER A LINE, OR OVER WHAT A RECORDING SAYS, DID NOT GO after they had left its page (2026-12-31): said on
+     the bar as a "Not quite" that did not go is, and a press on it opens the field with them. A line that says something
+     else since has no such words. */
+  const unsentRow = offline ? undefined : [lead, ...(notes ?? [])].find(row => row && !row.from && unsentWords.includes(`reword:${lineKey(row.body)}`));
+  const unsentOf = (kind: string) => offline ? undefined : unsentWords.find(about => about.startsWith(kind))?.split(':')[1];
+  const unsentHeard = unsentOf('heard:'), unsentTalk = intro.people ? unsentOf('people:') : undefined, unsentLine = intro.people ? unsentOf('peopleLine:') : undefined;
+  /* A message to somebody is one; the rest is words they put right, or wrote where nothing stood. */
+  const wordsBack: { said: 'worldFixedNotSaved' | 'worldWrittenNotSaved' | 'worldConversationNotSent'; about: string; open: () => void } | undefined
+    = unsentRow ? { said: 'worldFixedNotSaved', about: `reword:${lineKey(unsentRow.body)}`, open: () => { writesLine.current = unsentRow.id; openLine(entryLine(unsentRow)); } }
+    : unsentHeard ? { said: 'worldFixedNotSaved', about: 'heard:', open: () => openGroundSave(unsentHeard) }
+    : unsentTalk ? { said: 'worldConversationNotSent', about: 'people:', open: () => setTalkOpen(unsentTalk) }
+    : unsentLine ? { said: unsentLine === lineKey('') ? 'worldWrittenNotSaved' : 'worldFixedNotSaved', about: 'peopleLine:', open: () => setMenuRound(was => ({ n: was.n + 1, startsAt: 'people' })) } : undefined;
+  /* Put away, they still wait in their field. What a press leads to can be gone (a save deleted since), and the bar would say this for a week, over everything after it. */
+  const wordsAt = wordsBack && unsentWords.find(about => about.startsWith(wordsBack.about));
   const linePage = ((): LineContent | null => {
     if (!lineAsked) return null;
     const entry = standingAsAgent ? undefined : notes?.find(row => row.id === lineAsked) ?? [lead, openedEntry.current].find(row => row?.id === lineAsked);
@@ -14387,8 +14406,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
             : undefined}
           /* STILL SIGNED IN GOES FIRST, whatever they pressed since: on a shared computer they would walk away from it. */
           notice={auth?.signOutFailed ? { text: say('profileSignOutError'), onDismiss: auth.signOutHeard }
-            : notQuite?.unsent || hunchStep?.unsent ? { text: say('worldConversationNotSent') }
-            : bringBack && !standingAsAgent ? { text: say(notGone?.asked.unsent === undefined ? 'worldAnswerKept' : 'worldConversationNotSent'), onOpen: bringBack }
+            : notQuite?.unsent || hunchStep?.unsent ? { text: say('worldFixedNotSavedHere') /* the field stands open: nothing to press */ }
+            : bringBack && !standingAsAgent ? { text: say(notGone?.asked.unsent === undefined ? 'worldAnswerKept' : 'worldFixedNotSaved'), onOpen: bringBack }
+            : wordsBack && !notQuite && !hunchStep && !standingAsAgent ? { text: say(wordsBack.said), onOpen: wordsBack.open, onDismiss: () => { if (wordsAt) wordsSeen(storageScope, wordsAt); } }
             : barSays ? { text: barSays.words, onDismiss: () => setBarSays(null) }
             : feltLeft && !standingAsAgent ? { text: say('feelFailedBehind'), onOpen: feltLeft.again, onDismiss: () => setFeltGone(null) }
             : importNotice ? { text: importNotice.map(key => say(key)).join(' '), onDismiss: importNotice[0] === IMPORT_ALL_IN ? undefined : () => setImportNotice(null) }
@@ -14588,7 +14608,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
            after a walk actually drawn home: a close with no walk has no
            walk's last frame to continue from. */
         onCrossed={(crossed, walked) => { if (walked && crossed && crossed === principlesCrossing && crossed.going === 'out') simApiRef.current?.settleIn(); setPrinciplesCrossing((current) => (current === crossed ? null : current)); }}/>:null}
-      {lineAsked ? <LinePage key={besideLines.current.get(lineAsked)?.root ?? lineAsked} content={linePage && offline ? { ...linePage, ask: undefined } : linePage} arrives={lineArrives.current} from={cameFrom.current} locale={locale} asking={talking}
+      {lineAsked ? <LinePage key={besideLines.current.get(lineAsked)?.root ?? lineAsked} writes={writesLine.current === lineAsked} content={linePage && offline ? { ...linePage, ask: undefined } : linePage} arrives={lineArrives.current} from={cameFrom.current} locale={locale} asking={talking}
         onOpen={id => { lineArrives.current = false; openGroundSave(id); }} gesture={viewNavigation.href} onBack={pDraft ? leavePDraft : backPage} /> : null}
       {storageScope && viewNavigation.view?.open === 'past' ? <PastThoughts key={storageScope.profileId} past={past} now={lead && lead.from !== 'nothing' ? lead.body : null} cards={pageSaves} locale={locale} gesture={viewNavigation.href} feltAt={feltAt} onBack={backPage}
         onOpen={one => { openedEntry.current = null; openedLine.current = pastLine(one); lineArrives.current = true; cameFrom.current = null; viewNavigation.write({ ...EMPTY_VIEW, open: 'line', line: one.id }); }}

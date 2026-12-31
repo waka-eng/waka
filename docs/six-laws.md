@@ -6424,6 +6424,28 @@ a pill with 10px beside them.
 **Held by** `marks-say-their-word`, which reads every press in the source. **Look next** at the two arrows in a picture's
 corner: the whole picture is the press, so they are decoration, but they are a mark of ours.
 
+### Words outlive the press (2026-12-31)
+
+Found on a walk: a line rewritten, Save, back home, and five seconds later the server refused. The bar said nothing, the
+old line stood, and Edit gave the old words. "Not quite" had been mended for this the day before, on its own screen.
+**The class: words let go of when they are sent, and not when they have arrived.** **The rule: what somebody typed is on
+the device until the server has it, or until they put it away. Leaving the page is neither.**
+
+- **Said on the bar**, where "Not quite" says it, in words for what it is: words put right are not saved yet, a
+  message was not sent, and where a press opens them it asks. Only once it is known and only after they left; one press opens
+  the field with what they wrote. The line they are reading by then does not move.
+- **Words belong to the sentence they were put over.** When that says something else, because the send had landed after
+  all or by another device, they are not offered.
+- **Seven days from when they were typed** they go, whoever opens home on that device. On the bar they can be put away;
+  they still wait in the field.
+- **Closed before the answer**, they wait in the field and nothing is claimed about them.
+- The same for the words of a recording, a message to somebody and the line others see. A message goes again under the
+  id it had, so they are given it once. The question that begins a group waits in its field and is not said on the bar. A name typed in Settings goes by itself at the next opening.
+
+**Held by** `words-outlive-a-press`, `stay-on-this-one` and `settings-writes`. **Look next** at the reason a sentence brought in is not theirs, and a message to somebody
+introduced, which has no id: both are held by the open page alone. Then at any field whose words are
+React state alone when its button is pressed.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often

@@ -136,7 +136,7 @@ it('gives the words back when the correction of a guess does not go', async () =
   await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field(), 'Room to grow.'); field()!.dispatchEvent(new Event('input', { bubbles: true })); });
   await act(async () => world!.container.querySelector<HTMLFormElement>('.waka-home-bar-answer')!.requestSubmit()); await settle();
   expect(field()?.value).toBe('Room to grow.');
-  expect(world.container.querySelector('.waka-home-bar-notice')?.textContent).toContain('Couldn’t send');
+  expect(world.container.querySelector('.waka-home-bar-notice')?.textContent).toContain('Your words aren’t saved yet.');
   expect(bubble()).not.toContain('Rethinking');
 });
 

@@ -42,11 +42,17 @@
  * the new name while the account kept the old one, and only typing it again
  * sent it. Each waits on the shared clock, the newest of its kind only; one
  * the server refuses waits for the person.
+ *
+ * A NAME IS ON THE DEVICE UNTIL THE ACCOUNT HAS IT (2026-12-31). Closed within the
+ * settle time, or before the answer, the app forgot it. It is kept under the name it
+ * replaces and goes when the app is next open; a name given elsewhere since wins.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { mayGoYet, useAgainByItself } from "./again-by-itself";
 import type { SupportedLocale } from "./locales";
+import type { ProfileStorageScope } from "./profile-storage";
+import { keepTyped, lineKey, onlyTyped, readTyped, wordsDidNotGo } from "./typed-answers";
 
 type Trouble = "waits" | "refused" | null;
 
@@ -55,6 +61,8 @@ export interface SettingsWritesInput {
       it is dropped here when another person is signed in on this page, and one
       already on its way says whose it is, so the server refuses it. */
   owner: string;
+  /** Where what is typed is kept until it is the account's. */
+  scope?: ProfileStorageScope | null;
   accountName: string;
   /** The language the account holds now. */
   locale: SupportedLocale;
@@ -106,7 +114,7 @@ export function useSettingsWrites(input: SettingsWritesInput) {
     if (timer.current !== null) window.clearTimeout(timer.current);
     timer.current = null; nameToken.current += 1; localeToken.current += 1;
     owedName.current = null; owedLocale.current = null; lastSent.current = null; confirmedRef.current = null;
-    setTyped(null); setConfirmed(null); setNameTrouble(null); setLocaleTrouble(null); setNameBusy(false); setLocaleBusy(false);
+    typedNow.current = null; setTyped(null); setConfirmed(null); setNameTrouble(null); setLocaleTrouble(null); setNameBusy(false); setLocaleBusy(false);
   }, [input.owner]);
 
   /** Run after every write already queued; never rejects the queue itself. */
@@ -116,8 +124,29 @@ export function useSettingsWrites(input: SettingsWritesInput) {
     return run;
   }, []);
 
+  /* Over the name the account holds now. */
+  const typedNow = useRef<string | null>(null);
+  const holdName = (value: string | null) => {
+    const { scope, accountName } = live.current;
+    if (scope) keepTyped(scope, `name:${lineKey(accountName)}`, value?.trim() && value.trim() !== accountName ? { text: value } : null);
+  };
+  const scopeKey = input.scope ? `${input.scope.accountId}:${input.scope.profileId}` : null;
+  useEffect(() => {
+    const { scope, accountName, owner: as } = live.current;
+    if (!scope || !as || scope.profileId !== as) return;
+    const about = `name:${lineKey(accountName)}`;
+    onlyTyped(scope, "name:", about);
+    /* One the server refused goes nowhere by itself, so it is not put over a name given elsewhere since. */
+    if (typedNow.current !== null) { if (timer.current !== null || namePending.current > 0 || owedName.current !== null) holdName(typedNow.current); return; }
+    const left = readTyped(scope, about);
+    if (!left?.text.trim()) return;
+    typedNow.current = left.text; setTyped(left.text);
+    if (left.unsent) setNameTrouble("refused"); else void sendName(left.text);
+  }, [scopeKey, input.owner, input.accountName]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const onName = useCallback((value: string) => {
-    setTyped(value); setNameTrouble(null); owedName.current = null;
+    setTyped(value); setNameTrouble(null); owedName.current = null; typedNow.current = value;
+    holdName(value);
     if (timer.current !== null) window.clearTimeout(timer.current);
     const trimmed = value.trim();
     /* AN EMPTY NAME IS NOT A RENAME. The field may be empty while somebody
@@ -147,6 +176,7 @@ export function useSettingsWrites(input: SettingsWritesInput) {
             /* Hand the field back ONLY if it still holds what was sent:
                whatever was typed while the write was out stays. */
             setTyped(current => (current === value ? null : current));
+            if (typedNow.current === value) { holdName(null); typedNow.current = null; }
           },
           (reason: unknown) => {
             if (mine !== nameToken.current) return;
@@ -155,6 +185,7 @@ export function useSettingsWrites(input: SettingsWritesInput) {
             if (timer.current !== null) return;
             owedName.current = mayGoYet(reason) ? value : null;
             setNameTrouble(owedName.current === null ? "refused" : "waits");
+            if (owedName.current === null) wordsDidNotGo(live.current.scope ?? null, `name:${lineKey(live.current.accountName)}`, value);
           },
         )
         .finally(() => {
