@@ -49,6 +49,8 @@ it.each([320, 344, 360, 375, 376, 390, 393, 412, 430])("a phone of %i has room f
     expect(room(width, text), `${language}, text at ${text * 100}%`).toBeGreaterThanOrEqual(words * Math.min(16 * text, 20) / 16);
 });
 it("nothing round the words is of a fixed size, so a longer word takes the room before it is cut", () => {
-  expect(CSS).toMatch(/\.waka-home-bar-field::before, \.waka-home-bar-field::after \{ content: ""; flex: 0 1 /);
+  expect(CSS).toMatch(/\.waka-home-bar-field::before, \.waka-home-bar-field::after \{ content: ""; flex: 0 1 auto; width: /);
+  /* A basis is not counted when the pill sizes itself to what is in it: it came out 32px too narrow at every width. */
+  for (const [, rule] of CSS.matchAll(/\.waka-home-bar-(?:field|glyph)[^{}]*\{([^}]*)\}/g)) expect(rule).not.toMatch(/flex: [\d.]+ [\d.]+ (?!auto)/);
   expect(CSS).not.toMatch(/\.waka-home-bar-field[^{},]*\{[^}]*padding/);
 });

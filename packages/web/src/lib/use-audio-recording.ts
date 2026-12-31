@@ -59,7 +59,7 @@ export function useAudioRecording(onRecorded: (file: File) => Promise<void> | vo
       const ended = () => { if (mounted.current && media.current === recorder) void stop('interrupted'); };
       input.getTracks().forEach(track => track.addEventListener?.('ended', ended));
       clearTrackListeners.current = () => input.getTracks().forEach(track => track.removeEventListener?.('ended', ended));
-      const chunks: Blob[] = []; let bytes = 0, failed = false;
+      const chunks: Blob[] = []; let bytes = 0, failed = false, broke = false;
       const started = performance.now();
       pending.current = new Promise<void>((resolve) => {
         recorder.ondataavailable = event => {
@@ -68,13 +68,15 @@ export function useAudioRecording(onRecorded: (file: File) => Promise<void> | vo
           if (bytes > MAX_BYTES) { failed = true; setError('worldRecordingTooLarge'); if (recorder.state === 'recording') recorder.stop(); return; }
           chunks.push(event.data);
         };
-        recorder.onerror = () => { failed = true; if (mounted.current) setError('worldRecordingInterrupted'); release(); if (recorder.state !== 'inactive') recorder.stop(); };
+        /* What was said until then is still sound: it is kept, and says that it broke off. */
+        recorder.onerror = () => { broke = true; release(); if (recorder.state !== 'inactive') recorder.stop(); };
         recorder.onstop = async () => {
           release(); media.current = null;
           try {
             if (!failed && mounted.current && epoch.current === currentEpoch) {
               const blob = new Blob(chunks, { type: recorder.mimeType || mimeType });
               if (!blob.size) { if (mounted.current) setError('worldRecordingEmpty'); return; }
+              if (broke) setNotice('worldRecordingInterrupted');
               const extension = mimeType.includes('mp4') ? 'm4a' : mimeType.includes('ogg') ? 'ogg' : 'webm';
               await finishCallback.current(new File([blob], `Recording.${extension}`, { type: blob.type }));
             }
