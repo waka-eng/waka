@@ -58,6 +58,7 @@ beforeEach(async () => {
   signupCfg = { mode: 'off', creation: { stage: 'production', limits: { createHour: 50 } } };
   process.env.WAKA_ADMIN_EMAILS = `${ADMIN_EMAIL},unverified@analytics.test,agent@analytics.test,key@analytics.test`;
   process.env.WAKA_COHORTS = '1';
+  process.env.WAKA_FIRST_VISIT = '1';
 });
 
 async function seedPerson(
@@ -193,15 +194,15 @@ describe('/api/admin/analytics auth, cohorts-off, and fault isolation', () => {
     expect(fullRes.headers.get('cache-control')).toBe('private, no-store');
     const body = await fullRes.json() as Record<string, { state: string }>;
     expect(body.running!.state).toBe('ok');
-    expect(body.people!.state).toBe('ok');
-    expect(body.memory!.state).toBe('ok');
+    expect(body.journey!.state).toBe('ok');
+    expect(body.totals!.state).toBe('ok');
     expect(body.sharedLists).toEqual({ state: 'off' });
     expect(body.programs).toEqual({ state: 'off' });
   });
 
   it('isolates each failing section so the remaining four stay ok', async () => {
     const admin = await seedPerson('Admin', { email: ADMIN_EMAIL, verified: true });
-    const sections = ['running', 'people', 'memory', 'sharedLists', 'programs'] as const;
+    const sections = ['running', 'journey', 'totals', 'sharedLists', 'programs'] as const;
     for (const failing of sections) {
       const res = await appFor(admin, {
         [failing]: async () => { throw new Error('boom'); },
@@ -532,7 +533,7 @@ describe('/api/admin/analytics seeded metrics, privacy allow-list, Seoul boundar
     const data = JSON.parse(rawText) as Awaited<ReturnType<typeof readAdminAnalytics>>;
 
     // Allow-listed top-level & section keys
-    expect(Object.keys(data).sort()).toEqual(['asOf', 'days', 'memory', 'people', 'programs', 'running', 'sharedLists']);
+    expect(Object.keys(data).sort()).toEqual(['asOf', 'days', 'journey', 'programs', 'running', 'sharedLists', 'totals']);
     expect(data.days).toEqual({ from: '2027-01-13', to: '2027-01-19' });
 
     // Running
@@ -553,60 +554,56 @@ describe('/api/admin/analytics seeded metrics, privacy allow-list, Seoul boundar
       expect(smallSpend.paceUsd).toBeGreaterThan(2);
     }
 
-    // People (20 total eligible: 5 earlier + 5 yesterday + 4 small + 6 veterans; 2 post-midnight & 4 non-eligible excluded;
-    // 10 live signed-out guests: 5 with 11 total saves, 5 started yesterday; expired & post-midnight guests excluded)
-    const { weekly, ...people } = numbersOf(data.people) as { weekly: Array<Record<string, unknown>> };
+    // How people move (`admin-journey.db.test.ts` holds each count to known people): 5 joined on Jan 15 and
+    // 5 on Jan 19, in a program; the veterans only opened WAKA, which is no taking part
+    expect(data.journey.state).toBe('ok');
+    if (data.journey.state === 'ok') {
+      expect(data.journey.weeks[0]).toEqual({ from: '2027-01-13', to: '2027-01-19' });
+      const { program, other } = data.journey.groups;
+      expect(program.weeks[0]).toMatchObject({ took: 10, stayed: 5, fresh: 5, back: 0, quiet: 0 });
+      expect(program.joiners[0]).toEqual({ joined: 10, kept: [], stops: null });
+      expect(other.weeks[0]).toMatchObject({ took: 0, quiet: 0 });
+      expect(program.weeks[0]!.ways).toEqual({ words: 5, photo: 0, link: 0, voice: 5, file: 0, chat: 0, share: 0, list: 5 });
+      // 5 yes on a line of home and 5 partly on the week's reading; nobody said no
+      expect(program.weeks[0]!.answers).toMatchObject({ home: { me: 5, partly: 0, no: 0 }, week: { me: 0, partly: 5 }, save: { me: 0 } });
+    }
+
+    // Totals (20 eligible: 5 earlier + 5 yesterday + 4 small + 6 veterans; 2 post-midnight & 4 non-eligible excluded;
+    // 25 inspirations without bulk imports; 10 live guests, 5 of them with 11 saves; 6 week readings given, 5 answered in time)
+    const { weekly, ...totals } = numbersOf(data.totals) as { weekly: Array<Record<string, unknown>> };
     // Twelve whole weeks; the last is the cards' own week, and nothing was written down before Jan 5
     expect(weekly).toHaveLength(12);
-    expect(weekly[11]).toEqual({ from: '2027-01-13', to: '2027-01-19', activeUsers: 15, tookPart: 10, newAccounts: 10, savedInspirations: 15 });
-    expect(weekly[10]).toMatchObject({ from: '2027-01-06', to: '2027-01-12', activeUsers: 0, tookPart: 5 });
-    expect(weekly[9]).toMatchObject({ from: '2026-12-30', to: '2027-01-05', activeUsers: 5, newAccounts: 10 });
-    expect(weekly[8]).toMatchObject({ to: '2026-12-29', activeUsers: null, newAccounts: 0 });
-    expect(people).toEqual({
+    expect(weekly[11]).toEqual({ from: '2027-01-13', to: '2027-01-19', opened: 15, tookPart: 10, joined: 10, saved: 15 });
+    expect(weekly[10]).toMatchObject({ from: '2027-01-06', to: '2027-01-12', opened: 0, tookPart: 5 });
+    expect(weekly[9]).toMatchObject({ from: '2026-12-30', to: '2027-01-05', opened: 5, joined: 10 });
+    expect(weekly[8]).toMatchObject({ to: '2026-12-29', opened: null, joined: 0 });
+    expect(totals).toEqual({
       state: 'ok',
-      totalAccounts: 20,
-      newAccounts: { yesterday: 5, earlier: 5, week: 10 },
-      firstDay: { saved: 5, gotLine: 5 },
-      active: { yesterday: 10, week: 15, month: 15 },
-      activeSince: '2027-01-05',
+      accounts: 20,
+      newAccounts: { yesterday: 5, week: 10 },
+      firstDay: { joined: 5, saved: 5, gotLine: 5 },
       // 5 earlier (saves, a chat, verdicts) + 5 yesterday; the 5 veterans only opened WAKA
-      tookPart: { yesterday: 5, week: 10, month: 10 },
-      returningWeek: 5,
+      tookPart: 10,
+      returning: 5,
+      daily: ([['13', 0, 0, 0, 0], ['14', 0, 0, 0, 0], ['15', 10, 5, 5, 5], ['16', 0, 0, 0, 0], ['17', 0, 0, 0, 0], ['18', 0, 5, 0, 0], ['19', 10, 5, 5, 10]] as const)
+        .map(([day, opened, tookPart, joined, saved]) => ({ from: `2027-01-${day}`, to: `2027-01-${day}`, opened, tookPart, joined, saved })),
+      savers: { people: 10, middle: 1 },
+      layers: { inspirations: 10, signals: 5, activeSignals: 10, topOfMind: 5, principles: 5, heldPrinciples: 5 },
+      opened: { yesterday: 10, week: 15, month: 15 },
+      openedSince: '2027-01-05',
       guests: { live: 10, withSaves: 5, saves: 11, startedYesterday: 5 },
-      daily: [
-        { day: '2027-01-13', activeUsers: 0, tookPart: 0, newAccounts: 0, savedInspirations: 0 },
-        { day: '2027-01-14', activeUsers: 0, tookPart: 0, newAccounts: 0, savedInspirations: 0 },
-        { day: '2027-01-15', activeUsers: 10, tookPart: 5, newAccounts: 5, savedInspirations: 5 },
-        { day: '2027-01-16', activeUsers: 0, tookPart: 0, newAccounts: 0, savedInspirations: 0 },
-        { day: '2027-01-17', activeUsers: 0, tookPart: 0, newAccounts: 0, savedInspirations: 0 },
-        { day: '2027-01-18', activeUsers: 0, tookPart: 5, newAccounts: 0, savedInspirations: 0 },
-        { day: '2027-01-19', activeUsers: 10, tookPart: 5, newAccounts: 5, savedInspirations: 10 },
-      ],
-    });
-
-    // Memory (25 all-time non-import inspirations, 15 this week, 10 yesterday, 10 own / 5 lists; 4-layer depth, chats, MCP;
-    // 10 savers: 5 words + 5 voice, bulk imports ignored; 5 from shared lists in window; 5 true + 5 partly + 0 notTrue;
-    // week readings: 6 given in window, 5 answered in window (6 - 5 = 1 -> answered held back, post-midnight answer excluded); 5 putRight)
-    expect(numbersOf(data.memory)).toEqual({
-      state: 'ok',
       inspirations: { total: 25, week: 15, yesterday: 10, ownWeek: 10, fromListsWeek: 5 },
-      layers: {
-        peopleWithInspirations: 10,
-        peopleWithSignals: 5,
-        activeSignals: 10,
-        peopleWithTopOfMind: 5,
-        peopleWithPrinciples: 5,
-        heldPrinciples: 5,
-      },
-      chats: { peopleWeek: 5, messagesWeek: 10, totalMessages: 10 },
+      chats: { peopleWeek: 5, messagesWeek: 10, medianPerPerson: 2, totalMessages: 10 },
       mcp: { peopleMonth: 5, readsMonth: 15 },
-      savers: 10,
-      medianPerSaver: 1,
-      waysToSave: { words: 5, link: 0, photo: 0, voice: 5, file: 0, chat: 0 },
-      fromSharedLists: 5,
-      answers: { true: 5, partly: 5, notTrue: 0 },
       weekReadings: { given: 6, answered: 5 },
       putRight: 5,
+      work: {
+        lineMedianMs: 10_000,
+        lineP90Ms: 10_000,
+        days: ['13', '14', '15', '16', '17', '18', '19'].map((day) => ({
+          day: `2027-01-${day}`, lineMedianMs: day === '15' ? 10_000 : null, saves: 0, noLine: 0, replies: 0, failedReplies: 0, failedWork: 0,
+        })),
+      },
     });
 
     // Shared lists (10 eligible students in SNU Winter, all 10 saved -> 10 opened via opened∪saved, 10 saved; afterSaving: 10 savers, 5 withThought, 5 settled, 5 ownSaveWithin7Days)
@@ -641,7 +638,7 @@ describe('/api/admin/analytics seeded metrics, privacy allow-list, Seoul boundar
     }
 
     // THE QUERY SHOWN IS THE QUERY THAT RAN: each can be pasted and run as it stands, and says nobody's address
-    const shown = [data.running, data.people, data.memory, data.sharedLists, data.programs]
+    const shown = [data.running, data.journey, data.totals, data.sharedLists, data.programs]
       .flatMap((section) => (section.state === 'ok' ? section.queries ?? [] : []));
     expect(shown.map((query) => query.id).sort()).toEqual([...analyticsQueryIds].sort());
     for (const query of shown) {
@@ -649,10 +646,10 @@ describe('/api/admin/analytics seeded metrics, privacy allow-list, Seoul boundar
       await expect(t.sql.unsafe(query.sql), query.id).resolves.toBeDefined();
     }
     const byId = new Map(shown.map((query) => [query.id, query.sql]));
-    expect(byId.get('active')).toContain(ADMIN_ADDRESS);
+    expect(byId.get('opened')).toContain(ADMIN_ADDRESS);
     const [pasted] = await t.sql.unsafe(byId.get('accounts')!);
     expect(pasted!.total_accounts).toBe(20);
-    expect(data.people.state === 'ok' && data.people.countedAt).toBe(NOW.toISOString());
+    expect(data.journey.state === 'ok' && data.journey.countedAt).toBe(NOW.toISOString());
 
     // Frozen daily snapshot check: converting a guest, deleting an account, and removing a cohort student
     // MUST NOT change the already-frozen Seoul day snapshot on reload!
@@ -665,37 +662,37 @@ describe('/api/admin/analytics seeded metrics, privacy allow-list, Seoul boundar
     const reloadRes = await appFor(admin).request('/api/admin/analytics');
     expect(reloadRes.status).toBe(200);
     const reloaded = await reloadRes.json() as Awaited<ReturnType<typeof readAdminAnalytics>>;
-    expect(reloaded.people).toEqual(data.people);
-    expect(reloaded.memory).toEqual(data.memory);
+    expect(reloaded.journey).toEqual(data.journey);
+    expect(reloaded.totals).toEqual(data.totals);
     expect(reloaded.sharedLists).toEqual(data.sharedLists);
     expect(reloaded.programs).toEqual(data.programs);
 
-    // Per-section partial snapshot immutability: if only `people` was frozen before a timeout,
-    // a retry MUST preserve frozen `people` while atomically merging the remaining sections!
+    // Per-section partial snapshot immutability: if only `journey` was frozen before a timeout,
+    // a retry MUST preserve frozen `journey` while atomically merging the remaining sections!
     await t.sql`
       UPDATE admin_analytics_snapshots
-      SET payload = jsonb_build_object('version', payload->'version', 'people', payload->'people')
+      SET payload = jsonb_build_object('version', payload->'version', 'journey', payload->'journey')
       WHERE cohorts_on = true`;
     const partialRetryRes = await appFor(admin).request('/api/admin/analytics');
     expect(partialRetryRes.status).toBe(200);
     const partialRetry = await partialRetryRes.json() as Awaited<ReturnType<typeof readAdminAnalytics>>;
-    expect(partialRetry.people).toEqual(data.people); // frozen pre-mutation people preserved!
-    expect(partialRetry.memory.state).toBe('ok');
+    expect(partialRetry.journey).toEqual(data.journey); // frozen pre-mutation journey preserved!
+    expect(partialRetry.totals.state).toBe('ok');
     expect(partialRetry.sharedLists.state).toBe('ok');
     expect(partialRetry.programs.state).toBe('ok');
     const [mergedSnap] = await t.sql`SELECT payload FROM admin_analytics_snapshots WHERE cohorts_on = true`;
-    expect((mergedSnap!.payload as Record<string, unknown>).people).toEqual(data.people);
-    expect((mergedSnap!.payload as Record<string, unknown>).memory).toBeTruthy();
+    expect((mergedSnap!.payload as Record<string, unknown>).journey).toEqual(data.journey);
+    expect((mergedSnap!.payload as Record<string, unknown>).totals).toBeTruthy();
 
     // A day kept while a number meant something else is read again, whole, and kept under the new meaning
     await t.sql`
       UPDATE admin_analytics_snapshots
-      SET payload = jsonb_build_object('version', 1, 'people', jsonb_build_object('state', 'ok', 'totalAccounts', 999))
+      SET payload = jsonb_build_object('version', 1, 'journey', jsonb_build_object('state', 'ok', 'weeks', 999))
       WHERE cohorts_on = true`;
     const newMeaning = await (await appFor(admin).request('/api/admin/analytics')).json() as Awaited<ReturnType<typeof readAdminAnalytics>>;
-    expect(newMeaning.people.state === 'ok' && newMeaning.people.totalAccounts).not.toBe(999);
+    expect(newMeaning.journey.state === 'ok' && newMeaning.journey.weeks).not.toBe(999);
     const [keptAnew] = await t.sql`SELECT payload FROM admin_analytics_snapshots WHERE cohorts_on = true`;
-    expect(keptAnew!.payload).toMatchObject({ people: newMeaning.people, memory: { state: 'ok' } });
+    expect(keptAnew!.payload).toMatchObject({ journey: newMeaning.journey, totals: { state: 'ok' } });
     expect((keptAnew!.payload as { version: number }).version).not.toBe(1);
 
     // Verify clean sequential execution over a `max: 1` single-connection Postgres pool (`WAKA_DB_POOL_MAX=1`),
@@ -713,8 +710,8 @@ describe('/api/admin/analytics seeded metrics, privacy allow-list, Seoul boundar
         signupConfig: signupCfg,
       });
       expect(singleResult.running.state).toBe('ok');
-      expect(singleResult.people.state).toBe('ok');
-      expect(singleResult.memory.state).toBe('ok');
+      expect(singleResult.journey.state).toBe('ok');
+      expect(singleResult.totals.state).toBe('ok');
       expect(singleResult.sharedLists.state).toBe('ok');
       expect(singleResult.programs.state).toBe('ok');
 
@@ -726,8 +723,8 @@ describe('/api/admin/analytics seeded metrics, privacy allow-list, Seoul boundar
         bypassSnapshot: true,
       });
       expect(liveSingle.running.state).toBe('ok');
-      expect(liveSingle.people.state).toBe('ok');
-      expect(liveSingle.memory.state).toBe('ok');
+      expect(liveSingle.journey.state).toBe('ok');
+      expect(liveSingle.totals.state).toBe('ok');
       expect(liveSingle.sharedLists.state).toBe('ok');
       expect(liveSingle.programs.state).toBe('ok');
 
@@ -738,7 +735,7 @@ describe('/api/admin/analytics seeded metrics, privacy allow-list, Seoul boundar
         adminProfileId: admin.profileId,
         signupConfig: signupCfg,
         readers: {
-          memory: async (tx) => {
+          totals: async (tx) => {
             await tx.execute(sql`SET LOCAL statement_timeout = '50'`);
             await tx.execute(sql`SELECT pg_sleep(0.2)`);
             throw new Error('should have timed out');
@@ -746,8 +743,8 @@ describe('/api/admin/analytics seeded metrics, privacy allow-list, Seoul boundar
         },
       });
       expect(timedOut.running.state).toBe('ok');
-      expect(timedOut.people.state).toBe('ok');
-      expect(timedOut.memory).toEqual({ state: 'failed' });
+      expect(timedOut.journey.state).toBe('ok');
+      expect(timedOut.totals).toEqual({ state: 'failed' });
       expect(timedOut.sharedLists.state).toBe('ok');
       expect(timedOut.programs.state).toBe('ok');
 
@@ -760,8 +757,8 @@ describe('/api/admin/analytics seeded metrics, privacy allow-list, Seoul boundar
         deadlineMs: 0,
       });
       expect(expired.running).toEqual({ state: 'failed' });
-      expect(expired.people).toEqual({ state: 'failed' });
-      expect(expired.memory).toEqual({ state: 'failed' });
+      expect(expired.journey).toEqual({ state: 'failed' });
+      expect(expired.totals).toEqual({ state: 'failed' });
       expect(expired.sharedLists).toEqual({ state: 'failed' });
       expect(expired.programs).toEqual({ state: 'failed' });
       // Unlimited signup mode falls back to eligible accounts created in the last 24h instead of returning 0

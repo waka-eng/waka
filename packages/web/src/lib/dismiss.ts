@@ -61,6 +61,8 @@
  * How a dashboard number is counted (`components/admin/AdminQuery.tsx`, the
  * same day) makes 18 modal call sites. It is only read, and its own scrim
  * closes it on a press away, as Back and Escape do, without this hook.
+ * The numbers behind a dashboard chart (`components/admin/AdminOverviewDetails.tsx`,
+ * the same day) makes 19 modal call sites, only read and closed the same way.
  *
  * That is worse than an uncovered sheet, because the file holding the rule
  * was the one place anybody auditing dismissal would look, and it reported

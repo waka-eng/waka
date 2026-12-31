@@ -125,7 +125,7 @@ export function AdminShell({
         </div>
 
         <Link
-          to="/admin/analytics"
+          to="/admin"
           className={`waka-adm-pulse${needsLook ? " waka-adm-pulse--look" : ""}`}
           data-admin-status={statusKind}
         >
@@ -137,11 +137,11 @@ export function AdminShell({
           <span className="waka-adm-rail-label">{say("adminNavWorkspace")}</span>
           <nav className="waka-adm-nav" data-admin-doors>
             <Link
-              to="/admin/analytics"
+              to="/admin"
               className={`waka-adm-nav-link${activeNav === "overview" ? " waka-adm-nav-link--active" : ""}`}
               data-door="analytics"
             >
-              <span className="waka-adm-nav-name">{say("adminDoorAnalytics")}</span>
+              <span className="waka-adm-nav-name">{say("adminNavAnalytics")}</span>
             </Link>
             {reports ? (
               <Link

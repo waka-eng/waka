@@ -48,7 +48,7 @@ type Said = boolean | 'later' | 'hello' | 'calm';
 const waits = new Map<string, Said>();
 /** Away this long, coming back opens home anew. */
 const OPENS_MS = 30 * 60_000;
-let turn = 0;
+let turn = 0, landed = 0;
 /** Asked, and not answered yet; or asked twice with no answer. What a save just made may be is not known until then (`lib/save-first`). */
 const asks = new Map<string, 'asking' | 'failed'>();
 const tell = () => hears.forEach(hear => hear());
@@ -74,8 +74,11 @@ export function heardStill(profile: string, said: Said, since: number | null = n
   else calm.add(profile);
   tell();
 }
-/** Words of theirs were just saved, changed or deleted. */
-export function wordsChanged(): void { for (const profile of heardAt.keys()) askStill(profile, null, true, Date.now()); }
+/** Something of theirs has landed. What was asked before then, heard or still on its way, was of the day without it
+    (as the network came back a no was heard 20 ms too soon, and a guess stood over "나 진짜 죽고 싶어", 2026-12-31). */
+export function wordsLanded(): void { landed = ++turn; }
+/** Words of theirs were just changed, deleted or brought back, where no answer of a save's own will tell. */
+export function wordsChanged(): void { for (const profile of [...newest.keys()]) askStill(profile, null, true, Date.now()); }
 /** `since`: when home was come back to, if that is why it is asked. `own`: when they did what it is asked for. */
 function askStill(profile: string, since: number | null = null, again = true, own: number | null = since, tries = 0): void {
   const mine = ++turn, isNewest = () => newest.get(profile) === mine;
@@ -114,11 +117,13 @@ export function readsThere(profile: string, is: boolean): void { if (is) reads.a
 /** Not known to be a no: a new chat opened just then opens empty, rather than on a thought that may have no place. */
 export const stillUnheard = (scope: ProfileStorageScope | null | undefined): boolean =>
   Boolean(scope) && (late.has(scope!.profileId) || waiting.has(scope!.profileId) && readProfileText(scope!, NOT) !== '1');
-/** Something just read may bear on it (`still` of a save's or a talk's answer): asked, and not more than once a while. */
+/** Something just read may bear on it (`still` of a save's or a talk's answer): asked, and not more than once a while; but at once
+    where the last asking was before theirs landed. */
 export function mayBeStill(profile: string): void {
-  if (still.has(profile) || calm.has(profile) || lateCalm.has(profile) || waiting.has(profile)) return;
+  const before = (newest.get(profile) ?? 0) < landed;
+  if (still.has(profile) || !before && (calm.has(profile) || lateCalm.has(profile) || waiting.has(profile))) return;
   /* Not read by anyone when it was asked, and it is now: asked at once (`newestRead`). */
-  if (another.has(profile) || Date.now() - (heardAt.get(profile) ?? 0) > 2_000) askStill(profile);
+  if (before || another.has(profile) || Date.now() - (heardAt.get(profile) ?? 0) > 2_000) askStill(profile);
 }
 /** One of theirs has been read since: whether more may be asked for is asked again (`savedSomethingHard`). */
 export function newestRead(profile: string): void { if (another.has(profile) && !waiting.has(profile)) askStill(profile); }

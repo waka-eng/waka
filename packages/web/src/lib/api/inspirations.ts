@@ -1,4 +1,4 @@
-import { mayBeStill, newestRead, wordsChanged } from "../still-days";
+import { mayBeStill, newestRead, wordsChanged, wordsLanded } from "../still-days";
 import { talkOwed } from "../talk-owed";
 import { measureJourney } from '../journey-performance';
 /**
@@ -238,6 +238,7 @@ export async function createInspiration(
     intent.signal,
     intent.requestId,
   ), intent, 'inspiration'));
+  wordsLanded();
   /* Kept by a server from before, which knew nothing of the talk: it is put there once a newer one answers. */
   if (payload.fromMoment && !body.knowsTalks && intent.requestId && intent.profile) talkOwed(intent.profile, intent.requestId, payload);
   return { ...body.inspiration, ...(body.knowsTalks ? { knowsTalks: true as const } : {}), ...(body.processing ? { processing: body.processing } : {}), ...(body.saveRequest ? { saveRequest: body.saveRequest } : {}) };
@@ -357,6 +358,7 @@ export async function listDeletedInspirations(options: ProfileScoped & { after?:
 /** Back under the same id and its original date; the reading runs again. */
 export async function restoreInspiration(id: string, options: ProfileScoped = {}): Promise<void> {
   await requestVoid(apiPath(`/inspirations/deleted/${encodeURIComponent(id)}/restore${options.profile ? `?profile=${encodeURIComponent(options.profile)}` : ''}`), "POST", undefined, "Failed to bring this back");
+  wordsChanged();
 }
 
 /** WHAT THE MOMENT AFTER A SAVE COMES TO (founder, 2026-12-26: the earlier
@@ -517,6 +519,7 @@ export async function addInspirationReflection(
     'reflection',
     inspirationId,
   );
+  wordsChanged();
   return { ...body.reflection, ...(body.processing ? { processing: body.processing } : {}), ...(body.saveRequest ? { saveRequest: body.saveRequest } : {}) };
 }
 

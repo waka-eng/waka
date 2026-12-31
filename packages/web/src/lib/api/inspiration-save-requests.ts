@@ -1,5 +1,6 @@
 import { ApiError, apiPath, getJson, type ProfileScoped } from './http';
 import type { ApiInspirationProcessingReceipt } from './inspiration-processing';
+import { wordsLanded } from '../still-days';
 
 export interface InspirationSaveOptions extends ProfileScoped {
   /** One UUID per authored intent. Reuse it after an ambiguous response. */
@@ -28,5 +29,7 @@ export async function fetchInspirationSaveRequest(requestId: string, options: Pr
     (saved.operation === 'reflection' && !saved.reflectionId)) {
     throw new ApiError({ status: 200, message: 'Could not verify this save' });
   }
+  /* It landed, and its own answer was lost. */
+  wordsLanded();
   return saved;
 }

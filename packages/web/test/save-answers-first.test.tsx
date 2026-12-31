@@ -4,8 +4,8 @@
  * waiting; the next save was met with "내 얘기 같아요?" where "저장했어요" belongs: all the twenty seconds a save about a
  * death was being read, and for a moment after "나 진짜 죽고 싶어". Every frame is looked at here, from the press on Save.
  *
- * WHAT THIS MOCKS, AND WHY (gate G6): `lib/data` and `lib/api` (`helpers/render-home`: the saves, a save that lands when the
- * test says so, what is heard of it, and everything that waits for home's first place), `lib/api/still` (whether these are
+ * WHAT THIS MOCKS, AND WHY (gate G6): `lib/data` and `lib/api` (`helpers/render-home`: the saves, and everything that waits for home's first
+ * place), but not the saving itself: that is the app's own, over a `fetch` that lands it when the test says so and tells what is heard of it, `lib/api/still` (whether these are
  * still days, and when that is heard), what waits by rules of its own (`lib/api/principles`, `lib/api/brought-back`,
  * `lib/use-together-door`, a group's list; `lib/season-film`; `lib/last-night`; `lib/notices`), `lib/inspiration-photo` and
  * `lib/inspiration-media-upload` (a picture and a recording pass through: no real bytes; the phone's `MediaRecorder` is played here), `lib/auth-context` (a signed-in owner), `components/ConversationPanel` (it hands home what was kept in a chat;
@@ -20,21 +20,19 @@ import en from '../src/lib/i18n/messages/en-US.json';
 import { SHARED_KEY } from '../src/components/ShareArrival';
 import { forgetStill, wordsChanged } from '../src/lib/still-days';
 import { ApiError } from '../src/lib/api/http';
+import { createInspiration } from '../src/lib/api/inspirations';
 import { flushWeekOutbox } from '../src/lib/week-outbox';
 
 const FACTS = vi.hoisted(() => ({ inspirations: [1, 2].map(daysAgo => ({ id: `kept-${daysAgo}`, text: `Something ${daysAgo}`, daysAgo })) }));
 const HAS = vi.hoisted(() => ({ entries: [] as unknown[], hunch: null as unknown, claims: [] as unknown[], principles: [] as unknown[], back: null as unknown, intro: null as unknown, shared: [] as unknown[], film: false, notices: false, night: null as unknown, pair: null as unknown,
-  goes: null as null | Promise<unknown>, says: (async () => ({ phase: 'none' })) as (id: string) => Promise<unknown>, still: (async () => false) as () => Promise<unknown>, saves: 0, chat: null as null | ((made: unknown) => void), close: () => {} }));
+  goes: null as null | Promise<unknown>, says: (async () => ({ phase: 'none' })) as (id: string) => Promise<unknown>, still: (async () => false) as () => Promise<unknown>, saves: 0, landed: new Map<string, { id: string; text: string }>(), before: null as null | (() => Promise<void>), chat: null as null | ((made: unknown) => void), close: () => {} }));
 const made = vi.hoisted(() => (text: string, id: string, pictures: unknown[] = []) => ({ id, profileId: 'profile-viewer', text, kind: 'note', source: 'app', visibility: 'private', attachments: pictures.map((_, at) => ({ id: `${id}-${at}`, type: 'image', url: '', name: 'a.png' })), reflections: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }));
 vi.mock('../src/lib/data', async original => ({ ...await original<typeof import('../src/lib/data')>(), ...dataMockFrom(FACTS),
   loadTopOfMind: async () => HAS.entries.length ? { id: 'reading', version: 1, reason: 'initial', createdMs: Date.now(), entries: HAS.entries } : null }));
-vi.mock('../src/lib/api', async original => { const { mayBeStill, wordsChanged } = await import('../src/lib/still-days');
-  return { ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS),
-    createInspiration: vi.fn(async (input: { text: string; attachments?: unknown[] }) => { await HAS.goes; wordsChanged(); HAS.saves += 1; return made(input.text, `new-${HAS.saves}`, input.attachments); }),
+/* The saving, the looking whether it landed and what is heard of it are the app's own, over a server played in `fetch` (`plays`). */
+vi.mock('../src/lib/api', async original => { const real = await original<typeof import('../src/lib/api')>();
+  return { ...real, ...apiMockFrom(FACTS), createInspiration: vi.fn(real.createInspiration), fetchInspirationSaveRequest: real.fetchInspirationSaveRequest, fetchSaveReaction: real.fetchSaveReaction,
     presignAttachment: async (input: { filename: string }) => ({ profileId: 'profile-viewer', uploadUrl: `https://bucket.test/${input.filename}`, key: `uploads/${input.filename}`, expiresAt: new Date(Date.now() + 60_000).toISOString(), headers: { 'Content-Type': 'image/png', 'Content-Length': '8' } }), uploadToPresignedUrl: async () => undefined,
-    fetchInspirationSaveRequest: async () => { throw new ApiError({ status: 404, code: 'save_not_found', message: 'Not saved yet' }); },
-    /* as the real one: a save that hurts has home asked about again */
-    fetchSaveReaction: async (id: string) => { const answer = await HAS.says(id) as { still?: boolean }; if (answer.still) mayBeStill('profile-viewer'); return answer; },
     fetchHunch: async () => HAS.hunch, listClaims: async () => ({ claims: HAS.claims, more: false }), fetchPrinciples: async () => HAS.principles, fetchPairToFind: async () => HAS.pair, fetchIntroductions: async () => HAS.intro, fetchUnsaidReaction: async () => null, markReactionSaid: async () => undefined }; });
 vi.mock('../src/lib/inspiration-media-upload', () => ({ uploadInspirationMedia: async ({ media }: { media: Array<Record<string, unknown> & { id: string }> }) => media.map(item => ({ ...item, uploaded: { key: `k/${item.id}`, contentType: 'audio/webm', size: 3 } })) }));
 vi.mock('../src/lib/inspiration-photo', async original => ({ ...await original<typeof import('../src/lib/inspiration-photo')>(), inspectInspirationPhoto: async (file: File) => file }));
@@ -69,6 +67,12 @@ const EARLIER: Record<string, readonly [() => void, string]> = {
   'the ask for what they have elsewhere': [() => {}, 'Got screenshots'],
   'a pattern, a film, a list and a guess': [() => { for (const one of ['a pattern', 'the film of the evening', 'a line from their group', 'a guess']) EARLIER[one]![0](); }, 'before the end'],
 };
+const plays = async (input: RequestInfo | URL, init?: RequestInit) => { const url = new URL(String(input instanceof Request ? input.url : input), 'http://localhost'), path = url.pathname, method = init?.method ?? 'GET', says = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+  if (path.includes('/inspirations/save-requests/')) { const id = path.split('/').at(-1)!, landed = HAS.landed.get(id); return landed ? says({ saveRequest: { requestId: id, operation: 'inspiration', inspirationId: landed.id, reflectionId: null, processing: { inspirationId: landed.id, profileId: 'profile-viewer' }, createdAt: at } }) : says({ error: 'Not saved yet', code: 'save_not_found' }, 404); }
+  if (/\/inspirations$/.test(path) && method === 'POST') { const sent = JSON.parse(String(init!.body)) as { text: string; attachments?: unknown[] }, id = new Headers(init!.headers).get('idempotency-key') ?? ''; await HAS.goes; await HAS.before?.(); HAS.saves += 1; const row = made(sent.text, `new-${HAS.saves}`, sent.attachments); HAS.landed.set(id, row); return says({ inspiration: row, knowsTalks: true }, 201); }
+  if (/\/reaction$/.test(path)) return says(await HAS.says(path.split('/').at(-2)!));
+  const known = [...HAS.landed.values()].find(row => path.endsWith(`/inspirations/${row.id}`)); if (known) return says({ inspiration: known });
+  return says({ error: 'Nothing here' }, 404); };
 let world: MountedWorld, frames: Array<{ words: string; dots: number; under: string }> = [], watcher: MutationObserver | undefined;
 const all = (what: string) => [...world.container.querySelectorAll<HTMLElement>(what)], bubble = () => world.container.querySelector('.jar-char-bubble')?.textContent ?? '', dots = () => all('.jar-char-line-go').length;
 const settle = async (turns = 6, ms = 200) => { for (let turn = 0; turn < turns; turn += 1) { await world.step(20); await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); } };
@@ -86,8 +90,8 @@ const onlyTheirSave = () => { expect(frames.length, 'nothing was drawn, so this 
   for (const one of frames) { expect(EVERY.filter(words => one.words.includes(words)), one.words).toEqual([]); expect(one.dots, `a dot beside "${one.words}"`).toBe(0); expect(one.under).not.toContain(en.worldBubbleYes); } };
 
 beforeAll(() => { installCanvasStub(); setViewport(390, 664); (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
-beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] }); vi.stubGlobal('indexedDB', new IDBFactory()); localStorage.clear(); sessionStorage.clear(); forgetStill(); history.replaceState(null, '', '/');
-  Object.assign(HAS, { entries: [], hunch: null, claims: [], principles: [], back: null, intro: null, shared: [], film: false, notices: false, night: null, pair: null, goes: null, says: async () => ({ phase: 'none' }), still: async () => false, saves: 0, chat: null }); });
+beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] }); vi.stubGlobal('indexedDB', new IDBFactory()); vi.stubGlobal('fetch', plays); localStorage.clear(); sessionStorage.clear(); forgetStill(); history.replaceState(null, '', '/');
+  Object.assign(HAS, { entries: [], hunch: null, claims: [], principles: [], back: null, intro: null, shared: [], film: false, notices: false, night: null, pair: null, goes: null, says: async () => ({ phase: 'none' }), still: async () => false, saves: 0, landed: new Map(), before: null, chat: null }); });
 afterEach(() => { watcher?.disconnect(); world?.unmount(); vi.restoreAllMocks(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 vi.setConfig({ testTimeout: 60_000 });
 const open = async (waits: string) => { EARLIER[waits]![0](); world = await mountWorld(FACTS); await settle(16); };
@@ -126,12 +130,20 @@ const DOORS: Record<string, (text: string) => Promise<void>> = {
     await act(async () => all('button').find(one => one.textContent === en.worldShareAddNote)!.click()); await settle(6); await presses(); },
   'written, and its page closed while it is sent': async text => { HAS.goes = after(4_000); await save(text); await settle(2); await closeOverlay(world.container); },
   'written after another that has no answer yet': async text => { await save('The first of two'); await settle(10); onlyTheirSave(); await save(text); },
-  'kept from a chat': async text => { await act(async () => all('.waka-home-bar-chat')[0]!.click()); await settle(6); expect(HAS.chat).not.toBeNull(); await act(async () => HAS.chat!(made(text, 'new-chat'))); await settle(2); looks(); await act(async () => HAS.close()); },
+  'kept from a chat': async text => { await act(async () => all('.waka-home-bar-chat')[0]!.click()); await settle(6); expect(HAS.chat).not.toBeNull(); const kept = createInspiration({ text }, { profile: VIEWER_ID, requestId: crypto.randomUUID() }).then(one => HAS.chat!(one)); await settle(8); await act(async () => { await kept; }); await settle(2); looks(); await act(async () => HAS.close()); },
   'sent later, from where it waited': async text => { await online(false); await save(text); await settle(10); onlyTheirSave(); expect(bubble()).not.toBe(''); looks(); await online(true); await act(async () => { await flushWeekOutbox({ accountId: 'owner', profileId: VIEWER_ID }); }); },
 };
 describe.each(Object.keys(DOORS))('a save %s', door => {
   it.each(['a pattern', 'a pattern, a film, a list and a guess'])('%s waits until it is answered', async waits => {
     await open(waits); HAS.says = () => new Promise(() => undefined); await DOORS[door]!(MINE); await settle(door === 'of one picture' ? 260 : 40); onlyTheirSave(); expect(bubble()).toMatch(/Saved|saved|bench|Sending|send|Bringing|Photo|picture/); await waka(); onlyTheirSave();
+  });
+  /* The network comes back, and home is asked about 20 ms before what waited lands: its no was taken for that save, and the first
+     press brought the guess in place of the way to somebody (2026-12-31). A save's own answer was the only other to ask, and it was "too soon". */
+  it.each(['was heard', 'was on its way'])('that says they are in danger, and a no %s as it landed: nothing earlier comes, not at a press either', async no => {
+    await open('a pattern'); const danger = () => [...HAS.landed.values()].some(row => row.text !== 'The first of two');
+    HAS.still = async () => { const is = danger(); if (!is && no === 'was on its way') await after(1_500); return is; }; HAS.says = async id => id === [...HAS.landed.values()].find(row => row.text !== 'The first of two')?.id ? { phase: 'none', still: true, help: 'now' } : { phase: 'none' };
+    HAS.before = async () => { wordsChanged(); for (let turn = 0; turn < 9; turn += 1) await null; };
+    await DOORS[door]!(HURTS); await settle(door === 'of one picture' ? 320 : 60); onlyTheirSave(); expect(world.container.textContent).toContain('See who you can call'); looks(); await waka(); onlyTheirSave(); expect(world.container.textContent).toContain('See who you can call'); await waka(); onlyTheirSave();
   });
   it('and found to be hard, home is still with nothing between', async () => {
     await open('a pattern'); let hard = false; HAS.still = async () => { const is = hard; await after(1_000); return is ? 'calm' : 'later'; }; HAS.says = async () => { await after(7_000); hard = true; return { phase: 'none', still: true }; };

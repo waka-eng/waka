@@ -198,9 +198,10 @@ describe("docs/generation.md stays true to the code", () => {
      "90일") has to state the server's. The matcher is checked on a sample
      first, so the scan cannot pass by matching nothing. */
   it('keeps any interval the copy states aligned with the server',()=>{
-    const stated=(text:string):number[]=>[...text.matchAll(/(\d+)(?:\s|-)?(?:days?\b|일(?!요일))/gi)].map(hit=>Number(hit[1]));
+    const stated=(text:string):number[]=>[...text.matchAll(/(?<!월\s?|\d)(\d+)(?:\s|-)?(?:days?\b|일(?!요일))/gi)].map(hit=>Number(hit[1]));
     expect(stated('asked again after 90 days, a 90-day wait, 90일 뒤')).toEqual([90,90,90]);
-    expect(stated('{month}의 모습, 일요일, a month')).toEqual([]);
+    /* "12월 29일" is a date, as "December 29" is. */
+    expect(stated('{month}의 모습, 일요일, a month, 12월 29일부터')).toEqual([]);
     for(const locale of ['en-US','ko-KR'] as const){
       const catalog=JSON.parse(readFileSync(resolve(REPO_ROOT,`packages/web/src/lib/i18n/messages/${locale}.json`),'utf8')) as Record<string,string>;
       for(const [key,value] of Object.entries(catalog)){

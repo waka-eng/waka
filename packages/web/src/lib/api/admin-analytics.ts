@@ -24,69 +24,74 @@ interface ApiAdminRunningSection {
   spend: Array<{ groupId: string; name: string; usd: AnalyticsCount; paceUsd: AnalyticsCount; ceilingUsd: number }>;
 }
 
-export interface ApiAdminDailyPoint {
-  day: string;
-  /** Null for a day before openings were written down. */
-  activeUsers: AnalyticsCount;
-  tookPart?: AnalyticsCount;
-  newAccounts: AnalyticsCount;
-  savedInspirations: AnalyticsCount;
+export type JourneyWay = "words" | "photo" | "link" | "voice" | "file" | "chat" | "share" | "list";
+export type JourneyHabit = "answered" | "savedThree" | "chatted" | "share" | "photo" | "voice";
+export type AnswerAbout = "save" | "guess" | "home" | "week";
+export type AnswerSaid = "me" | "moved" | "think" | "try" | "partly" | "no";
+
+export interface JourneyWeek {
+  /** People who saved, wrote or answered: stayed + fresh + back. */
+  took: number;
+  stayed: number;
+  fresh: number;
+  back: number;
+  /** Took part the week before, and nothing this week. */
+  quiet: number;
+  /** On one day of the week, on two, up to seven. */
+  days: number[];
+  ways: Record<JourneyWay, number>;
+  answers: Record<AnswerAbout, Record<AnswerSaid, number>>;
+  /** Monday to Sunday, each in eight parts of three hours. */
+  times: number[];
 }
+export interface JourneyStop {
+  people: number;
+  saves: number;
+  did: Record<JourneyHabit, number>;
+  /** Null until everybody who joined that week has had two whole weeks. */
+  cameBack: number | null;
+  didAndCameBack: Record<JourneyHabit, number> | null;
+}
+export interface JourneyJoiners {
+  joined: number;
+  /** Still here in their own first week, second, and on. */
+  kept: number[];
+  /** Saved nothing, saw no line, answered nothing, answered. */
+  stops: JourneyStop[] | null;
+}
+export interface JourneyGroup { weeks: JourneyWeek[]; joiners: JourneyJoiners[] }
+/** Two groups that share nobody; the newest week first. */
+export interface ApiAdminJourney { weeks: Array<{ from: string; to: string }>; groups: Record<"program" | "other", JourneyGroup> }
 
-export interface ApiAdminWeeklyPoint extends Omit<ApiAdminDailyPoint, "day"> { from: string; to: string }
-
-interface ApiAdminPeopleSection {
-  totalAccounts?: AnalyticsCount;
-  newAccounts: { yesterday: AnalyticsCount; earlier: AnalyticsCount; week: AnalyticsCount };
-  firstDay: { saved: AnalyticsCount; gotLine: AnalyticsCount };
-  active: { yesterday: AnalyticsCount; week: AnalyticsCount; month?: AnalyticsCount };
+export interface ApiAdminWorkDay { day: string; lineMedianMs: AnalyticsCount; saves: number; noLine: number; replies: number; failedReplies: number; failedWork: number }
+/** One finished day, or one whole week of them. */
+export interface ApiAdminActivityPoint { from: string; to: string; opened: AnalyticsCount; tookPart: number; joined: number; saved: number }
+export interface ApiAdminTotals {
+  accounts: number;
+  newAccounts: { yesterday: number; week: number };
+  /** Of those who joined this week and have had their first 24 hours. */
+  firstDay: { joined: number; saved: number; gotLine: number };
+  /** Opened it this week and in the three weeks before. */
+  returning: AnalyticsCount;
+  tookPart: number;
+  /** Seven days, and twelve whole weeks; the oldest first. */
+  daily: ApiAdminActivityPoint[];
+  weekly: ApiAdminActivityPoint[];
+  opened: { yesterday: AnalyticsCount; week: AnalyticsCount; month: AnalyticsCount };
   /** The first day an opening was written down. */
-  activeSince?: string | null;
-  tookPart?: { yesterday: AnalyticsCount; week: AnalyticsCount; month: AnalyticsCount };
-  returningWeek?: AnalyticsCount;
-  guests?: {
-    live: AnalyticsCount;
-    withSaves: AnalyticsCount;
-    saves: AnalyticsCount;
-    startedYesterday: AnalyticsCount;
-  };
-  daily?: ApiAdminDailyPoint[];
-  /** Twelve whole weeks, the last one the week the cards show. */
-  weekly?: ApiAdminWeeklyPoint[];
-}
-
-interface ApiAdminMemorySection {
-  inspirations?: {
-    total: AnalyticsCount;
-    week: AnalyticsCount;
-    yesterday: AnalyticsCount;
-    ownWeek: AnalyticsCount;
-    fromListsWeek: AnalyticsCount;
-  };
-  layers?: {
-    peopleWithInspirations: AnalyticsCount;
-    peopleWithSignals: AnalyticsCount;
-    activeSignals: AnalyticsCount;
-    peopleWithTopOfMind: AnalyticsCount;
-    peopleWithPrinciples: AnalyticsCount;
-    heldPrinciples: AnalyticsCount;
-  };
-  chats?: {
-    peopleWeek: AnalyticsCount;
-    messagesWeek: AnalyticsCount;
-    totalMessages: AnalyticsCount;
-  };
-  mcp?: {
-    peopleMonth: AnalyticsCount;
-    readsMonth: AnalyticsCount;
-  };
-  savers: AnalyticsCount;
-  medianPerSaver: AnalyticsCount;
-  waysToSave: Record<"words" | "link" | "photo" | "voice" | "file" | "chat", AnalyticsCount>;
-  fromSharedLists: AnalyticsCount;
-  answers: Record<"true" | "partly" | "notTrue", AnalyticsCount>;
-  weekReadings: { given: AnalyticsCount; answered: AnalyticsCount };
-  putRight: AnalyticsCount;
+  openedSince: string | null;
+  /** Null while nobody can use WAKA without an account. */
+  guests: { live: number; withSaves: number; saves: number; startedYesterday: number } | null;
+  inspirations: { total: number; week: number; yesterday: number; ownWeek: number; fromListsWeek: number };
+  /** People who saved one of their own this week, and how many the one in the middle saved. */
+  savers: { people: number; middle: AnalyticsCount };
+  /** What people have now. */
+  layers: { inspirations: number; signals: number; activeSignals: number; topOfMind: number; principles: number; heldPrinciples: number };
+  chats: { peopleWeek: number; messagesWeek: number; medianPerPerson: AnalyticsCount; totalMessages: number };
+  mcp: { peopleMonth: number; readsMonth: number };
+  weekReadings: { given: number; answered: number };
+  putRight: number;
+  work: { lineMedianMs: AnalyticsCount; lineP90Ms: AnalyticsCount; days: ApiAdminWorkDay[] };
 }
 
 interface ApiAdminSharedListsSection {
@@ -136,8 +141,8 @@ export interface ApiAdminAnalytics {
   asOf: string;
   days: { from: string; to: string };
   running: AnalyticsSection<ApiAdminRunningSection>;
-  people: AnalyticsSection<ApiAdminPeopleSection>;
-  memory: AnalyticsSection<ApiAdminMemorySection>;
+  journey: AnalyticsSection<ApiAdminJourney>;
+  totals: AnalyticsSection<ApiAdminTotals>;
   sharedLists: AnalyticsCohortSection<ApiAdminSharedListsSection>;
   programs: AnalyticsCohortSection<ApiAdminProgramsSection>;
 }
