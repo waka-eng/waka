@@ -126,7 +126,7 @@ it('brings a heap in as a save each, and opens no note that cannot hold it', asy
 it('goes back exactly when the drag leaves the window or ends, and a crossing inside it is not leaving', async () => {
   await home();
   /* What home asks is the last to come, later than `home` waits on a busy machine: until then it is not yet as it was. */
-  await vi.waitFor(async () => { await act(async () => {}); expect(world!.container.textContent).toContain('Bring them in'); });
+  await vi.waitFor(async () => { await act(async () => {}); expect(world!.container.querySelector('[data-heard]')?.textContent, 'it is said aloud last').toContain('Bring them in'); });
   const before = world!.container.innerHTML;
   await act(async () => { drag('dragover', { files: [shot()] }); });
   expect(root().hasAttribute('data-dropping')).toBe(true);
