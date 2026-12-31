@@ -128,10 +128,8 @@ export default function Together({
       if (!cohort.asked) return <LoadingHome />;
       return <Navigate to="/" replace />;
     }
-    if (seats.length === 1 && cohort.asked) {
-      return <Navigate to={`/together/c/${seats[0]!.id}`} replace />;
-    }
-    if (seats.length === 1 && !cohort.asked) {
+    if (seats.length === 1) {
+      if (!cohort.asked) return <LoadingHome />;
       return <Navigate to={`/together/c/${seats[0]!.id}`} replace />;
     }
 

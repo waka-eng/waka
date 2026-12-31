@@ -106,4 +106,83 @@ describe('bounded transcription', () => {
     await expect(run(fetchFn, { bytes: Buffer.from('not audio'), reserve })).rejects.toMatchObject({ transient: false });
     expect(reserve).not.toHaveBeenCalled(); expect(fetchFn).not.toHaveBeenCalled();
   });
+
+  it('does not refund reserved quota when a caller aborts mid-flight after dispatch, and refunds on timeout', async () => {
+    const giveBack = vi.fn(async () => undefined);
+    const reserve = vi.fn(async () => giveBack);
+    const controller = new AbortController();
+    const fetchFn = vi.fn<typeof fetch>().mockImplementation((_url, init) => new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')), { once: true });
+      queueMicrotask(() => controller.abort());
+    }));
+    await expect(run(fetchFn, { reserve, signal: controller.signal })).rejects.toMatchObject({ code: 'transcription_canceled', transient: false });
+    expect(reserve).toHaveBeenCalledOnce();
+    expect(giveBack).not.toHaveBeenCalled();
+
+    // Server timeout refunds cleanly so slow providers do not burn daily quota.
+    giveBack.mockClear();
+    const slowFetch = vi.fn<typeof fetch>().mockImplementation((_url, init) => new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(new DOMException('timed out', 'AbortError')), { once: true });
+    }));
+    await expect(run(slowFetch, { reserve, timeoutMs: 25 })).rejects.toMatchObject({ code: 'transcription_timeout', transient: true });
+    expect(giveBack).toHaveBeenCalledOnce();
+  });
+
+  it('parses iOS fragmented MP4 (mvex/trex defaultSampleDuration), rejects video MP4s, and floors forged-header duration by byte size', async () => {
+    const box = (type: string, ...parts: Buffer[]) => {
+      const body = Buffer.concat(parts);
+      const head = Buffer.alloc(8);
+      head.writeUInt32BE(body.length + 8, 0);
+      head.write(type, 4, 4, 'ascii');
+      return Buffer.concat([head, body]);
+    };
+    const fullBox = (type: string, version: number, flags: number, body: Buffer) => {
+      const vf = Buffer.alloc(4);
+      vf.writeUInt32BE(((version & 0xff) << 24) | (flags & 0xffffff), 0);
+      return box(type, vf, body);
+    };
+    const makeFragmentedMp4 = (handler: 'soun' | 'vide', samples: number, padBytes = 0) => {
+      const ftyp = box('ftyp', Buffer.from('iso5\x00\x00\x00\x01iso5mp41', 'latin1'));
+      const mvhdBody = Buffer.alloc(96);
+      mvhdBody.writeUInt32BE(48000, 8); // timescale (offset +12 from fullBox bodyStart = +8 after vf)
+      mvhdBody.writeUInt32BE(0, 12); // duration 0 in fragmented mp4
+      const tkhdBody = Buffer.alloc(80);
+      tkhdBody.writeUInt32BE(1, 8); // trackId = 1
+      const mdhdBody = Buffer.alloc(20);
+      mdhdBody.writeUInt32BE(48000, 8); // timescale
+      mdhdBody.writeUInt32BE(0, 12); // duration 0
+      const hdlrBody = Buffer.concat([Buffer.alloc(4), Buffer.from(handler, 'ascii'), Buffer.alloc(13)]);
+      const trak = box('trak', fullBox('tkhd', 0, 1, tkhdBody), box('mdia', fullBox('mdhd', 0, 0, mdhdBody), fullBox('hdlr', 0, 0, hdlrBody)));
+      const trexBody = Buffer.alloc(20);
+      trexBody.writeUInt32BE(1, 0); // trackId = 1
+      trexBody.writeUInt32BE(1, 4); // defaultSampleDescriptionIndex
+      trexBody.writeUInt32BE(1024, 8); // defaultSampleDuration (1024 / 48000 = 21.33ms)
+      trexBody.writeUInt32BE(256, 12); // defaultSampleSize
+      const mvex = box('mvex', fullBox('trex', 0, 0, trexBody));
+      const moov = box('moov', fullBox('mvhd', 0, 0, mvhdBody), trak, mvex);
+      const tfhdBody = Buffer.alloc(4);
+      tfhdBody.writeUInt32BE(1, 0); // trackId = 1, NO default-sample-duration flag -> relies on trex!
+      const trunBody = Buffer.alloc(4);
+      trunBody.writeUInt32BE(samples, 0); // sampleCount, no per-sample flags -> relies on trex!
+      const moof = box('moof', box('traf', fullBox('tfhd', 0, 0, tfhdBody), fullBox('trun', 0, 0, trunBody)));
+      const mdat = box('mdat', Buffer.alloc(Math.max(16, padBytes)));
+      return Buffer.concat([ftyp, moov, moof, mdat]);
+    };
+
+    // 48 AAC frames @ 1024/48000 = 1.024s
+    const iosFmp4 = makeFragmentedMp4('soun', 48);
+    const inspected = await inspectTranscriptionAudio(iosFmp4, 'audio/mp4');
+    expect(inspected.mimeType).toBe('audio/mp4');
+    expect(inspected.durationSeconds).toBeCloseTo((48 * 1024) / 48000, 3);
+
+    // Reject video track in fMP4
+    const videoFmp4 = makeFragmentedMp4('vide', 48);
+    await expect(inspectTranscriptionAudio(videoFmp4, 'audio/mp4')).rejects.toMatchObject({ code: 'audio_unreadable', transient: false });
+
+    // Forged small header duration on a 240 KB MP4 must be floored by byte size (>= 240_000 / 40_000 = 6s)
+    const spoofed = makeFragmentedMp4('soun', 10, 240_000);
+    const floored = await inspectTranscriptionAudio(spoofed, 'audio/mp4');
+    expect(floored.durationSeconds).toBeGreaterThanOrEqual(6);
+    expect(floored.durationIsUpperBound).toBe(true);
+  });
 });

@@ -2,7 +2,7 @@
  * Client for `/api/devices/push` — app-wide mobile push-token registration.
  * Independent of `WAKA_PEOPLE`; works for all signed-in human mobile sessions.
  */
-import { ApiError, getJson, requestVoid } from './http';
+import { ApiError, apiPath, getJson, requestVoid } from './http';
 
 export interface PushDevicePayload {
   installation: string;
@@ -20,10 +20,10 @@ export interface ApiPushAvailability {
   registeredDevices: number;
 }
 
-export async function fetchPushAvailability(): Promise<ApiPushAvailability | 'off'> {
+export async function fetchPushAvailability(): Promise<ApiPushAvailability | 'off' | 'error'> {
   try {
     const res = await getJson<Partial<ApiPushAvailability>>(
-      '/devices/push',
+      apiPath('/devices/push'),
       'Push availability could not be checked',
     );
     if (res.available !== true) return 'off';
@@ -35,14 +35,14 @@ export async function fetchPushAvailability(): Promise<ApiPushAvailability | 'of
     };
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) return 'off';
-    return { available: false, offer: false, peopleEnabled: false, registeredDevices: 0 };
+    return 'error';
   }
 }
 
 export async function registerPushDevice(device: PushDevicePayload): Promise<void> {
-  await requestVoid('/devices/push', 'PUT', device, 'This phone was not registered for notifications');
+  await requestVoid(apiPath('/devices/push'), 'PUT', device, 'This phone was not registered for notifications');
 }
 
 export async function unregisterPushDevice(installation: string): Promise<void> {
-  await requestVoid('/devices/push', 'DELETE', { installation }, 'This phone was not removed from notifications');
+  await requestVoid(apiPath('/devices/push'), 'DELETE', { installation }, 'This phone was not removed from notifications');
 }

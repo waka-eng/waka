@@ -379,9 +379,10 @@ export function registerCaptureRoutes(
 
     /* Tonight's line (goal the-week-comes-home, F1). After the commit and on
        its own: it can never cost anyone a save, nor keep the worker from
-       starting on what was just saved. */
+       starting on what was just saved. Skip its own worker wake because
+       `wakeCommittedBackgroundJobs()` already wakes the worker for this save. */
     await Promise.all([wakeCommittedBackgroundJobs(), cohortsAvailable()
-      ? enqueueTonightLine(target.profileId).catch(() => { recordOperationalFault('maintenance'); }) : null]);
+      ? enqueueTonightLine(target.profileId, new Date(), { skipWake: true }).catch(() => { recordOperationalFault('maintenance'); }) : null]);
 
     /* `knowsTalks`: so the page can tell this server from the one before it. */
     return c.json({ ...persisted.response, ...(parsed.data.fromMoment ? { knowsTalks: true } : {}), ...(persisted.saveRequest ? { saveRequest: persisted.saveRequest } : {}) }, persisted.replayed ? 200 : 201);

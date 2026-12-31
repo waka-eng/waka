@@ -82,7 +82,7 @@ export function createNoteRoutes(deps: NoteRouteDependencies = {}): Hono<AuthEnv
     if (!marked.ok && marked.reason === 'not_found') return c.json(NOT_AVAILABLE, 404);
     if (!marked.ok) return c.json({ error: marked.reason === 'changed' ? 'The note changed' : 'Too long for one save', reason: marked.reason }, marked.reason === 'changed' ? 409 : 413);
     /* a marked line is a save too: it asks for tonight's line (F1) */
-    try { await enqueueTonightLine(me(c)); } catch { recordOperationalFault('maintenance'); }
+    try { await enqueueTonightLine(me(c), new Date(), { skipWake: true }); } catch { recordOperationalFault('maintenance'); }
     /* and if the talk's recording is already in, for what was being said (F3) */
     try {
       const momentId = (await readNoteById(getDatabase(), me(c), id.data))?.momentId;

@@ -1,5 +1,5 @@
 /**
- * ═══ BEING TOLD ON THE PHONE (2026-12-29, extended 2026-12-31) ══════════
+ * ═══ BEING TOLD ON THE PHONE (2026-12-29, hardened 2026-12-31) ══════════
  *
  * Only in the installed mobile app (`VITE_PUSH_PLATFORMS`). Supports both:
  * - App-wide & program notifications (`/api/devices/push`, always available on
@@ -8,14 +8,16 @@
  * - People chat notifications (`/api/people/device`, mirrored when `WAKA_PEOPLE`
  *   is enabled on the server).
  *
- * A phone asks once. Asked at the first opening it is asked about nothing, and
- * a no there is for good. So WAKA waits until there is a program or somebody to
- * hear from, says in one line what will be told, and the phone's own question
- * comes only from their press on it. Any answer is the last; Settings keeps the way.
- *
- * THEIR ANSWER IS THEIR PROFILE'S, not the phone's: the next person to sign in
- * here said nothing yet, though the phone may already allow it (and Android 12
- * and older allow it before anybody was asked).
+ * Hardening invariants:
+ * - Transient network failures never degrade `/api/devices/push` into a
+ *   `people`-only fallback or prematurely set `told = true`.
+ * - Timezone (`nightHere()`) or locale changes trigger an automatic resync on
+ *   the next foreground check.
+ * - `listenForNotices` binds the native press listener once at module level
+ *   with a swappable router callback and pending-tap buffer so React StrictMode
+ *   remounts never drop a cold-start push tap.
+ * - Sign-out / account deletion call `unregisterNoticesForSignOut()` to drop
+ *   the OS registration and server device row before clearing credentials.
  */
 import { useSyncExternalStore } from 'react';
 
@@ -37,9 +39,9 @@ interface Now {
 
 const NOBODY: Now = { profileId: null, phone: null, available: false, somebody: false, answer: null };
 let now: Now = NOBODY;
-let told = false;
+let syncedKey = '';
 let off = false;
-let devicesOn = false;
+let devicesMode: 'unknown' | 'on' | 'off' = 'unknown';
 let peopleOn = false;
 let round = 0;
 
@@ -93,61 +95,83 @@ function thisInstallation(): string {
 export const nightHere = (at = new Date()): number =>
   (((22 * 60 + at.getTimezoneOffset()) % 1440) + 1440) % 1440;
 
-const phoneNotices = async (): Promise<PhoneNotices | null> =>
-  isMobileBuild ? (await platformServices().catch(() => null))?.notices ?? null : null;
+const currentSyncKey = (profileId: string) => `${profileId}:${nightHere()}:${readStoredLocale()}`;
 
-async function syncTokenToServer(platform: 'ios' | 'android', token: string): Promise<boolean> {
+const phoneNotices = async (): Promise<PhoneNotices | null> => {
+  if (!isMobileBuild) return null;
+  try {
+    return (await platformServices())?.notices ?? null;
+  } catch {
+    return null;
+  }
+};
+
+async function syncTokenToServer(platform: 'ios' | 'android', token: string, profileId: string): Promise<boolean> {
   const id = thisInstallation();
   const night = nightHere();
   const locale = readStoredLocale();
-  const tasks: Array<Promise<void>> = [];
-  if (devicesOn) {
-    tasks.push(registerPushDevice({ installation: id, platform, token, night, locale }));
+  if (devicesMode === 'on') {
+    const devicesPromise = registerPushDevice({ installation: id, platform, token, night, locale });
+    const peoplePromise = peopleOn ? tellThisPhone({ installation: id, platform, token, night }).catch(() => undefined) : Promise.resolve();
+    const [devicesRes] = await Promise.allSettled([devicesPromise, peoplePromise]);
+    if (devicesRes.status === 'fulfilled') {
+      syncedKey = `${profileId}:${night}:${locale}`;
+      return true;
+    }
+    return false;
   }
-  if (peopleOn || !devicesOn) {
-    tasks.push(tellThisPhone({ installation: id, platform, token, night }));
+  if (devicesMode === 'off' && peopleOn) {
+    try {
+      await tellThisPhone({ installation: id, platform, token, night });
+      syncedKey = `${profileId}:${night}:${locale}`;
+      return true;
+    } catch {
+      return false;
+    }
   }
-  const results = await Promise.allSettled(tasks);
-  return results.some((r) => r.status === 'fulfilled');
+  return false;
 }
 
 async function register(notices: PhoneNotices): Promise<void> {
   const profileId = now.profileId;
+  if (!profileId || (devicesMode !== 'on' && !(devicesMode === 'off' && peopleOn))) return;
   await notices
     .register(t(readStoredLocale(), 'noticesName'), (token) => {
       if (now.profileId !== profileId || now.answer !== 'yes') return;
       /* Not reached: asked again when they come back to the app. */
-      void syncTokenToServer(notices.platform, token).then((ok) => {
-        if (ok) told = true;
-      });
+      void syncTokenToServer(notices.platform, token, profileId);
     })
     .catch(() => undefined);
 }
 
 /** Who is signed in now, or nobody. Again whenever they come back to the app:
-    a program or somebody may have arrived, and the phone's own settings may have changed. */
+    a program or somebody may have arrived, and the phone's own settings or timezone may have changed. */
 export async function noticesFor(profileId: string | null): Promise<void> {
   if (!isMobileBuild) return;
   if (profileId !== now.profileId) {
-    told = false;
+    syncedKey = '';
     off = false;
-    devicesOn = false;
+    devicesMode = 'unknown';
     peopleOn = false;
     become({ ...NOBODY, profileId, answer: profileId ? readAnswer(profileId) : null });
   }
   const mine = ++round;
   const notices = profileId ? await phoneNotices() : null;
-  if (!notices) return;
+  if (!notices || !profileId) return;
   const phone = await notices.permission().catch(() => null);
   if (mine !== round) return;
   become({ phone });
 
-  if (!off && !devicesOn) {
+  if (!off && devicesMode === 'unknown') {
     const availability = await fetchPushAvailability();
     if (mine !== round) return;
+    if (availability === 'error') {
+      // Transient failure: do not downgrade to people-only or mark off; retry next foreground.
+      return;
+    }
     if (availability !== 'off') {
       if (availability.available) {
-        devicesOn = true;
+        devicesMode = 'on';
         peopleOn = availability.peopleEnabled;
         let offer = availability.offer;
         if (!offer && availability.peopleEnabled) {
@@ -158,6 +182,7 @@ export async function noticesFor(profileId: string | null): Promise<void> {
         become({ available: true, somebody: offer });
       }
     } else {
+      devicesMode = 'off';
       const fromPeople = await anybodyToHearFrom();
       if (mine !== round) return;
       if (fromPeople === 'off') {
@@ -168,10 +193,10 @@ export async function noticesFor(profileId: string | null): Promise<void> {
         become({ available: false, somebody: fromPeople === true });
       }
     }
-  } else if (devicesOn && !now.somebody) {
+  } else if (devicesMode === 'on' && !now.somebody) {
     const availability = await fetchPushAvailability();
     if (mine !== round) return;
-    if (availability !== 'off' && availability.available) {
+    if (availability !== 'off' && availability !== 'error' && availability.available) {
       let offer = availability.offer;
       if (!offer && availability.peopleEnabled) {
         const fromPeople = await anybodyToHearFrom();
@@ -183,7 +208,9 @@ export async function noticesFor(profileId: string | null): Promise<void> {
   }
 
   if (now.answer === 'yes' && phone === 'yes') {
-    if (!told) await register(notices);
+    if (syncedKey !== currentSyncKey(profileId)) {
+      await register(notices);
+    }
   }
 }
 
@@ -205,14 +232,46 @@ export function declineNotices(): void {
 
 export async function endNotices(): Promise<void> {
   answered('no');
-  told = false;
+  syncedKey = '';
   const notices = await phoneNotices();
   const id = thisInstallation();
   const calls: Array<Promise<unknown>> = [];
   if (notices) calls.push(notices.unregister());
-  if (devicesOn) calls.push(unregisterPushDevice(id));
-  if (peopleOn || !devicesOn) calls.push(forgetThisPhone(id));
+  if (devicesMode === 'on') calls.push(unregisterPushDevice(id));
+  if (peopleOn || devicesMode === 'off') calls.push(forgetThisPhone(id));
   await Promise.allSettled(calls);
+}
+
+/**
+ * Unregisters OS push and resets local push state after mobile sign-out or
+ * account deletion. Server-side `push_devices` and `people_devices` rows are
+ * deleted automatically via `ON DELETE CASCADE` on `sessions.id` (logout /
+ * `revokeRetiredNativeSessions`) and `profiles.id` (account deletion).
+ * Bounded so offline logout never hangs.
+ */
+export async function unregisterNoticesForSignOut(profileId: string | null): Promise<void> {
+  if (!isMobileBuild) return;
+  syncedKey = '';
+  const notices = await phoneNotices();
+  if (notices) {
+    await Promise.race([
+      notices.unregister().catch(() => undefined),
+      new Promise<void>((resolve) => setTimeout(resolve, 2500)),
+    ]);
+  }
+  // Rotate installation ID and clear profile preference after sign-out so the
+  // next account starts fresh and never reuses the prior account's row ID.
+  installation = '';
+  try {
+    localStorage.removeItem('waka:installation');
+    if (profileId) localStorage.removeItem(answerKey(profileId));
+  } catch {
+    /* ignore storage failures during sign-out */
+  }
+  devicesMode = 'unknown';
+  peopleOn = false;
+  off = false;
+  become(NOBODY);
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -240,8 +299,42 @@ function placeOfNotice(data: unknown): string {
   return '/';
 }
 
+let activeGo: ((path: string) => void) | null = null;
+let pendingPath: string | null = null;
+let nativePressCleanup: (() => void) | null = null;
+let nativePressBinding: Promise<void> | null = null;
+
 export async function listenForNotices(go: (path: string) => void): Promise<() => void> {
-  return (await (await phoneNotices())?.onPress((data) => go(placeOfNotice(data)))) ?? (() => undefined);
+  activeGo = go;
+  if (pendingPath) {
+    const next = pendingPath;
+    pendingPath = null;
+    go(next);
+  }
+  if (!nativePressBinding) {
+    nativePressBinding = phoneNotices()
+      .then((notices) =>
+        notices?.onPress((data) => {
+          const target = placeOfNotice(data);
+          if (activeGo) activeGo(target);
+          else pendingPath = target;
+        }),
+      )
+      .then((cleanup) => {
+        nativePressCleanup = cleanup ?? null;
+      })
+      .catch(() => {
+        nativePressBinding = null;
+      });
+  }
+  await nativePressBinding;
+  return () => {
+    if (activeGo !== go) return;
+    activeGo = null;
+    nativePressCleanup?.();
+    nativePressCleanup = null;
+    nativePressBinding = null;
+  };
 }
 
 const current = () => now;

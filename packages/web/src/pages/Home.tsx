@@ -220,6 +220,7 @@ import { inspectAttachmentFile, FileRefused } from "../lib/api/file-accept";
 import { deleteAccount } from "../lib/api/auth";
 import { canKeep, KEEP_FILE_LIMIT, KEEP_WORDS_LIMIT, whyNotKept, type KeepReadiness } from "../lib/keep-ready";
 import { dictationAvailable, dictationErrorKey, useDictation } from "../lib/use-dictation";
+import { isMobileBuild } from "../lib/platform";
 import { useImageWords } from "../lib/use-image-words";
 import { type SavedMoment, KEPT_STAY_MS, LINE_STAY_MS, readFor, comesToMind, momentSays, momentShown, savedMoment, wroteThen } from "../lib/kept-bubble";
 import { keptKey, useKeptLines, type KeptKey } from "../lib/kept-lines";
@@ -6945,7 +6946,24 @@ const RETRY_READ_LIMIT_MS = 20_000;
     if (appliedViewKey.current !== latestViewKey.current) openedOverRef.current = latestViewKey.current;
     if (press.groupId) setNoteCohortId(press.groupId);
     if (press.kind === 'photos') handedRef.current.screenshotIntoNewNote(press.files, press.momentId);
-    else if (press.kind === 'say') { handedRef.current.sayIntoNewNote(); if (press.momentId) setNoteMomentId(press.momentId); }
+    else if (press.kind === 'say') {
+      /* On iOS/Android Capacitor builds and Safari/WebKit, calling getUserMedia
+         from a post-navigation useEffect runs outside the tap gesture and gets
+         rejected with NotAllowedError. Open the fresh composer with the mic
+         ready in the bar instead, preserving the talk's momentId. */
+      const needsDirectGesture =
+        isMobileBuild ||
+        (typeof navigator !== 'undefined' &&
+          /Safari/i.test(navigator.userAgent) &&
+          !/Chrome|Chromium|CriOS|FxiOS|Edg|Android/i.test(navigator.userAgent));
+      if (needsDirectGesture) {
+        freshNoteFromHomeRef.current();
+        handedRef.current.startNewInspiration();
+      } else {
+        handedRef.current.sayIntoNewNote();
+      }
+      if (press.momentId) setNoteMomentId(press.momentId);
+    }
     else {
       /* TYPED WHILE HOME WAS COMING, OVER WORDS ALREADY THERE (2026-12-29):
          they go on the line after them. They were thrown away. */
