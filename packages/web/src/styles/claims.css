@@ -8245,8 +8245,20 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   border: 0; border-radius: 50%; background: none; color: var(--jar-live);
   cursor: pointer; pointer-events: auto;
 }
-/* Its word, always, as the faces have theirs (2026-12-30). */
-.waka-principles-spark > small { position: absolute; top: calc(100% - var(--sp-6)); left: 50%; transform: translateX(-50%); color: color-mix(in srgb, var(--ink) 66%, transparent); font-family: var(--waka-face); font-size: var(--t-ui); line-height: 1.25; white-space: nowrap; pointer-events: none; }
+/* ITS WORD, FOR A POINTER AND FOR THE KEYBOARD, as the marks at the ends of the bar have theirs (2026-12-31). Under it,
+   where the word stood for a day: over it is what WAKA says. */
+@media (hover: hover) and (pointer: fine) {
+  .waka-principles-says::before {
+    content: attr(data-says); position: absolute; z-index: 1; top: calc(100% - var(--sp-2)); left: 50%; transform: translateX(-50%);
+    padding: var(--sp-4) var(--sp-10); border-radius: var(--r-pill); background: var(--mat-raised); color: var(--ink);
+    font-family: var(--waka-face); font-size: var(--t-ui); line-height: 1.4; white-space: nowrap; pointer-events: none;
+    opacity: 0; transition: opacity var(--dur-press) var(--ease-settle);
+  }
+  .waka-principles-spark:is(:hover, :focus-visible) > .waka-principles-says::before { opacity: 1; }
+  /* The halo of what the keyboard stands on is drawn on the star, not round its word as well. */
+  .waka-principles-spark.waka-principles-spark:focus-visible:has(> .waka-principles-says) { --focus-halo: brightness(1); }
+  .waka-principles-spark:focus-visible .waka-principles-mark svg { filter: var(--glow-glyph-lit); }
+}
 /* Principles no longer wears the mark to walk home: it leaves by the one
    "<" on the bar line, as every page does (2026-12-26, `PrinciplesOverlay`).
    The star is home's alone, the door to Principles. */

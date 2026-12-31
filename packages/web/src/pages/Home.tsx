@@ -12077,14 +12077,15 @@ const RETRY_READ_LIMIT_MS = 20_000;
             <visit.IntroductionScene intro={intro} locale={locale} size={simApiRef.current?.creatureAt()?.size ?? 110} />
           ) : null}
           {homeChromeShown && atWall.kind === 'self' && !offline && holdsPrinciples && !(introSays && visit?.introOnHome(intro.stage) && intro.stage !== 'ended') ? (
-            <button type="button" className="waka-principles-spark" aria-label={say('worldPrinciplesShortcut')} title={say('worldPrinciplesShortcut')}
+            <button type="button" className="waka-principles-spark" aria-label={say('worldPrinciplesShortcut')}
               data-jar-chrome="1" data-jar-interactive="1" onClick={() => toPrinciples()}>
               {/* A line about principles makes the asterisk flare. */}
               {beckonLit.to === 'star' && beckonLit.n && Date.now() - beckonLit.at < 1700
                 ? <span key={beckonLit.n} className="waka-principles-spark-beckon"><PrinciplesAsterisk /></span>
                 : <PrinciplesAsterisk />}
-              {/* Named, as the faces are (2026-12-30): a light beside WAKA with no word was found by nobody. */}
-              <small aria-hidden="true">{say('worldPrinciplesShortcut')}</small>
+              {/* No word on the page (founder, 2026-12-31: "remove text under the star"): it is the button's name, and
+                  stands under the star for a pointer and the keyboard, as the bar's two marks have theirs. */}
+              <span className="waka-principles-says" data-says={say('worldPrinciplesShortcut')} aria-hidden="true" />
             </button>
           ) : null}
           {/* ═══ WHAT WAS BROUGHT IN RISES INTO THE CREATURE (day one

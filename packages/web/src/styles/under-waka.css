@@ -109,8 +109,7 @@
 /* MEASURED at 320x568, 390x664, 844x390 and 667x375, at 150 and 200%: the face and its word lay on up to 64px of the line
    that says its kind, and on the arrow that opens it. Beside a face that line grows no further than the face's word does, and begins at the side. */
 [data-larger] .jar-char-bubble-body:has(> .waka-felt) .jar-char-bubble-of { align-self: flex-start; font-size: min(var(--t-ui), 15px); }
-/* So does the star's: large words fill the page up to it. */
-[data-larger] :is(.waka-feel-one, .waka-principles-spark > small) { font-size: min(var(--t-ui), 15px); }
+[data-larger] .waka-feel-one { font-size: min(var(--t-ui), 15px); }
 /* MEASURED at 390x664 and 200%: under faces that are back, three rows of it reached 10px into the bar. */
 [data-larger] .waka-under:has(> .waka-feel:not([data-felt])) > .waka-feel-says:has(> span) { font-size: min(var(--t-body), 20px); }
 [data-larger] .waka-under .jar-char-bubble-act { font-size: min(var(--bubble-act), 20px); }

@@ -1568,8 +1568,8 @@ it("shows a star at the creature's right on home that walks to Principles", asyn
   const spark = world.container.querySelector<HTMLButtonElement>('.waka-principles-spark');
   expect(spark, 'home has no spark toward Principles').not.toBeNull();
   expect(spark!.getAttribute('aria-label')).toBe('Principles');
-  /* Named, always (2026-12-30): a light with no word was found by nobody. */
-  expect(spark!.querySelector('small')?.textContent).toBe('Principles');
+  /* "remove text under the star" (founder, 2026-12-31): the word is its name, and a pointer's (`marks-say-their-word`). */
+  expect(spark!.textContent, 'a word stands under the star again').toBe('');
   await act(async () => spark!.click()); await settle();
   expect(open(), 'the spark did not open Principles').toBe('principles');
   expect(Object.keys(localStorage).some(key => /-once:/u.test(key)), 'presses are counted again').toBe(false);
