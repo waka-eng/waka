@@ -1,6 +1,6 @@
 import {isOpeningView,type ConversationOpening,type ConversationOpeningView,type OpeningSelection} from '../conversation-opening';
 import {ApiError,apiPath,deleteJson,getJson,postJson} from './http';
-import {mayBeStill,wordsChanged} from '../still-days';
+import {mayBeStill,wordsChanged,wordsLanded} from '../still-days';
 import {noteChatStands} from '../chat-stands';
 import {forgetChat} from '../chat-subjects';
 import {isApiMessageAttachment,type ApiMessageAttachment} from './attachments';
@@ -26,7 +26,7 @@ async function readWindow(profile:string,suffix:string,signal?:AbortSignal,from?
   catch(error){if(!legacyWindowRefusal(error))throw error;return getJson<{conversation:ApiConversation;generationEnabled:boolean}>(path(profile,suffix),'Could not open the conversation.',signal);}
 }
 async function writeWindow(profile:string,suffix:string,body:unknown,message:string,signal?:AbortSignal,from?:number){
-  try{return await postJson<{conversation:ApiConversation;generationEnabled:boolean}>(windowPath(profile,suffix,from),body,message,signal);}
+  try{const row=await postJson<{conversation:ApiConversation;generationEnabled:boolean}>(windowPath(profile,suffix,from),body,message,signal);wordsLanded();return row;}
   catch(error){if(!legacyWindowRefusal(error))throw error;return postJson<{conversation:ApiConversation;generationEnabled:boolean}>(path(profile,suffix),body,message,signal);}
 }
 const invalid=()=>new ApiError({status:200,code:'invalid_conversation',message:'Could not verify this conversation.'});

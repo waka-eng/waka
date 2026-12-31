@@ -123,6 +123,9 @@ describe('while it is written', () => {
     await begins(); const words_ = [...answered().querySelectorAll('.chat-piece')]; await presses(answered().querySelector('.chat-bubble')); expect(last()).toBeLessThan(1_500); expect(writes(), 'in one frame').toBe(true);
     expect([...answered().querySelectorAll('.chat-piece')]).toEqual(words_); expect(parseInt(host.querySelector<HTMLElement>('.chat-asks')!.style.getPropertyValue('--ends'), 10)).toBeLessThan(1_500); await wait(1_600); expect(writes()).toBe(false);
   });
+  it('and it is heard meanwhile that this is a hard time: all of it stands at once', async () => {
+    await begins(); still = true; await act(async () => { window.dispatchEvent(new Event('focus')); }); await wait(50); expect(writes()).toBe(false); expect(host.querySelector('.chat-asks')?.hasAttribute('data-comes') ?? false).toBe(false); expect(answered().textContent).toContain('세 번 다');
+  });
   it('what they said is held where it was, on the page drawn again with the answer in it, and not where a chat is opened later', async () => {
     const goesOn = vi.spyOn(TheirWordsStay.prototype, 'resumes'); await begins(); expect(goesOn.mock.calls).toContainEqual([ASK]); await wait(8_000); await act(async () => root.render(null)); await wait(3_000); goesOn.mockClear(); await opens({ first: CHAT }); await wait(400); expect(answered()).toBeTruthy(); expect(goesOn).not.toHaveBeenCalled(); goesOn.mockRestore();
   });
