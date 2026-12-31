@@ -68,7 +68,7 @@ it('says what will be told, asks inside the press, and hands the server this pho
   expect(PHONE.ask).toHaveBeenCalledTimes(1); expect(line().textContent).toBe(''); expect(PHONE.register).toHaveBeenCalledWith('사람들 소식 알림');
   await act(async () => PHONE.token!(TOKEN));
   const [[path, method, body]] = wire() as [[string, string, Record<string, unknown>]];
-  expect([path, method, Object.keys(body).sort()]).toEqual(['/people/device', 'PUT', ['installation', 'night', 'platform', 'token']]);
+  expect([path, method, Object.keys(body).sort()]).toEqual(['/api/people/device', 'PUT', ['installation', 'night', 'platform', 'token']]);
   expect(body).toMatchObject({ platform: 'ios', token: TOKEN, night: lib.nightHere() }); expect(body.installation).toMatch(/^[0-9a-f-]{36}$/);
   expect(row()!.dataset.settingsNotices).toBe('on');
   /* the next opening: nothing asked, the same installation told again */
@@ -81,7 +81,7 @@ it('any no is the last, on either sheet, and Settings keeps the way', async () =
   expect(line().textContent).toBe(''); expect(PHONE.ask).not.toHaveBeenCalled();
   await open(); expect(line().textContent, 'asked again').toBe('');
   expect(row()!.dataset.settingsNotices).toBe('off'); await press('[data-settings-notices]'); expect(row()!.dataset.settingsNotices).toBe('on');
-  await press('[data-settings-notices]'); expect(PHONE.unregister).toHaveBeenCalled(); expect(wire().at(-1)).toMatchObject(['/people/device', 'DELETE', {}]); expect(row()!.dataset.settingsNotices).toBe('off');
+  await press('[data-settings-notices]'); expect(PHONE.unregister).toHaveBeenCalled(); expect(wire().at(-1)).toMatchObject(['/api/people/device', 'DELETE', {}]); expect(row()!.dataset.settingsNotices).toBe('off');
   await act(async () => PHONE.token!(TOKEN)); expect(wire().at(-1)![1], 'a late token turned it on again').toBe('DELETE');
   localStorage.clear(); PHONE.permission = 'ask'; PHONE.says = 'no'; await open(); await press('[data-notices="yes"]');
   expect(PHONE.register).toHaveBeenCalledTimes(1); expect(row()!.dataset.settingsNotices).toBe('phone'); expect(row()!.tagName).toBe('DIV');
