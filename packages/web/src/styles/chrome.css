@@ -1918,7 +1918,7 @@ body:has(.jar-seek:is(.jar-thing-share, .jar-principle-share)) .waka-surface-foo
 .waka-then-frame[data-format="portrait"] { --wide:max(11rem, (100dvh - 15rem) * .5625); }
 .waka-then-frame > .jar-share-card[data-format="portrait"] { aspect-ratio:9 / 16; }
 /* One row under it and then the acts, so all of the picture and all there is to choose are in one sight. */
-.jar-seek.waka-then-now > .jar-share-body { padding-bottom:var(--sp-10); mask-image:linear-gradient(to bottom, #000 calc(100% - var(--sp-10)), transparent); }
+.jar-seek.waka-then-now > .jar-share-body { padding-bottom:var(--sp-10); mask-image:linear-gradient(to bottom, var(--w-ink) calc(100% - var(--sp-10)), transparent); }
 .waka-then-ways { display:grid; justify-items:center; padding-top:var(--sp-8); text-align:center; }
 .waka-then-row { display:flex; flex-wrap:wrap; justify-content:center; gap:var(--sp-6); }
 .waka-then-shapes { display:flex; gap:var(--sp-6); }
@@ -1929,8 +1929,8 @@ body:has(.jar-seek:is(.jar-thing-share, .jar-principle-share)) .waka-surface-foo
 @media (max-width:340px) { .waka-then-row, .waka-then-shapes { gap:var(--sp-4); } .waka-then-now .waka-pick-button { padding-inline:var(--sp-8); } }
 /* Beside each line, over the picture and never in it: a small mark in a full press. */
 .waka-then-now .waka-then-mark { position:absolute; z-index:1; display:grid; place-items:center; width:var(--sp-44); height:var(--sp-44); min-height:0; padding:0; border:0; background:none; translate:-50% -50%; }
-.waka-then-now .waka-then-mark[data-mark="back"] { margin-left:-16px; }
-.waka-then-now .waka-then-mark[data-mark="on"] { margin-left:16px; }
+.waka-then-now .waka-then-mark[data-mark="back"] { margin-left:calc(-1 * var(--sp-16)); }
+.waka-then-now .waka-then-mark[data-mark="on"] { margin-left:var(--sp-16); }
 .waka-then-now .waka-then-mark[aria-disabled="true"] { opacity:.3; cursor:default; }
 .waka-then-mark > svg { box-sizing:border-box; width:var(--sp-20); height:var(--sp-20); padding:var(--sp-2); border-radius:50%; background:var(--w-ground); color:var(--w-ink); box-shadow:0 0 0 1px var(--w-edge); }
 .waka-then-mark:is([data-mark="back"], [data-mark="on"]) > svg { width:var(--sp-24); height:var(--sp-24); }
