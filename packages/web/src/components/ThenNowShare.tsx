@@ -12,7 +12,7 @@
  * WHAT CAN BE PUT ON IT is what the page itself shows between two thoughts, which is only what was judged fit to be
  * brought up (`api/lib/past-thoughts`).
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 
 import type { ApiPastThought } from '../lib/api/top-of-mind';
 import { cardPhoto } from '../lib/card-photo';
@@ -114,6 +114,9 @@ export function ThenNowShare({ past, of, now: standing, cards, locale, onClose }
   const seen = made && made.format === format && !failed ? made : null, stands = seen && Boolean(seen.fields.then) === Boolean(above) && Boolean(seen.fields.now) === Boolean(below) ? seen : null;
   const fields = stands?.fields ?? (failed ? blankFields(format, Boolean(above), Boolean(below)) : null);
   const both = Boolean(above && below);
+  /* What could not be drawn is said on the picture, under the line it is about, so nothing under the picture moves. */
+  const ofThen = above && (!below || (failed === 'empty' ? !above.text.trim() : failed === 'too_long' && above.text.length > below.text.length));
+  const amiss = failed ? ofThen ? fields?.then : fields?.now : undefined;
   const spoken = useMemo(() => { const [, a, b] = JSON.parse(key) as [string, typeof above, typeof below]; return [a, b].flatMap(of => of ? [of.label, of.text] : []).join('\n'); }, [key]);
 
   const wrote = (of: ApiPastThought | undefined) => of !== undefined && words[of.id] !== undefined && words[of.id] !== of.text;
@@ -128,7 +131,7 @@ export function ThenNowShare({ past, of, now: standing, cards, locale, onClose }
   useEffect(() => { if (adding) list.current?.scrollIntoView?.({ block: 'end', behavior: prefersStillness() ? 'auto' : 'smooth' }); }, [adding]);
   const put = (id: string) => { setAdded(on => on === id ? null : id); setNotice(null); setAdding(false); sheet.current?.scrollTo?.({ top: 0, behavior: prefersStillness() ? 'auto' : 'smooth' }); };
   const look = (word: 'worldShareLookStory' | 'worldShareLookSquare', to: ArtifactFormat) => <button ref={to === 'portrait' ? shape : undefined} type="button" className="waka-pick-button" aria-pressed={format === to} disabled={busy} onClick={() => setFormat(to)}>{say(word)}</button>;
-  const LINES = { x: 'm7.5 7.5 9 9m0-9-9 9', back: 'm14 6.5-5.5 5.5 5.5 5.5', on: 'm10 6.5 5.5 5.5-5.5 5.5', undo: 'M8.5 5 5 8.5 8.5 12M5.5 8.5h8a5 5 0 0 1 0 10H9' };
+  const LINES = { x: 'm7.5 7.5 9 9m0-9-9 9', back: 'm14 6.5-5.5 5.5 5.5 5.5', on: 'm10 6.5 5.5 5.5-5.5 5.5' };
   /** Beside a line, over the picture and never in it. */
   const mark = (line: keyof typeof LINES, name: string, left: number, top: string, press: () => void, stopped = false) => <button key={line} type="button" className="waka-then-mark" data-mark={line} disabled={busy} aria-disabled={stopped || undefined} aria-label={name} style={{ left: `${left}%`, top }} onClick={press}>
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d={LINES[line]} /></svg></button>;
@@ -140,7 +143,7 @@ export function ThenNowShare({ past, of, now: standing, cards, locale, onClose }
     const off = who === 'then' ? `calc(${head}% - 12px)` : `calc(${foot}% + 12px)`, beside = `max(${(head + foot) / 2}%, ${head}% + 32px)`;
     return <span key={who} role="group" aria-label={label(who)}>
       {who === 'then' && at > 1 ? <>{mark('back', say('thenNowEarlier'), left, beside, () => step(-1), first === 0)}{mark('on', say('thenNowLater'), right, beside, () => step(1), first + 1 >= at)}</> : null}
-      {wrote(of) ? mark('undo', say('worldShareOriginal'), left, off, () => { setWords(({ [of.id]: _, ...rest }) => rest); setNotice(null); }) : null}
+      {wrote(of) ? <button type="button" className="waka-then-mark" data-mark="undo" disabled={busy} style={{ '--left': `${left}%`, top: off } as CSSProperties} onClick={() => { setWords(({ [of.id]: _, ...rest }) => rest); setNotice(null); }}><span>{say('thenNowOriginal')}</span></button> : null}
       {both ? mark('x', formatMessage(locale, 'thenNowLeaveOut', { words: textOf(of) }), right, off, () => leave(who)) : null}
     </span>;
   };
@@ -157,19 +160,19 @@ export function ThenNowShare({ past, of, now: standing, cards, locale, onClose }
             {seen ? <img src={seen.url} alt={spoken} /> : !failed ? <p role="status" className="jar-share-quiet">{say('worldShareRendering')}</p> : null}
             {fields ? (['then', 'now'] as const).map(who => {
               const place = fields[who], of = who === 'then' ? then : now;
-              return place && of && out !== who ? <CardWords key={who} layout={place} words={textOf(of)} label={label(who)} live={!stands} busy={busy}
+              return place && of && out !== who ? <CardWords key={who} layout={place} words={textOf(of)} label={label(who)} live={!stands} grows={!failed} busy={busy}
                 onChange={text => setWords(held => ({ ...held, [of.id]: text }))} /> : null;
             }) : null}
           </div>
           {marks('then')}{marks('now')}
           {out ? <button ref={undoes} type="button" className="waka-pick-button waka-then-again" data-of={out} onClick={() => leave(null)}>{say('thenNowPutBack')}</button> : null}
+          {failed ? <p role="alert" className="waka-then-wrong" style={{ top: `calc(${amiss ? (amiss.bubble.y + amiss.bubble.h) / amiss.height * 100 : 40}% + ${amiss === fields?.now ? 34 : 4}px)` }}>{say(failed === 'too_long' ? 'worldShareTooLongCard' : failed === 'empty' ? 'worldShareEmpty' : 'worldShareRenderFailed')}
+            {failed === 'unavailable' ? <button type="button" className="jar-share-link" onClick={() => setAttempt(n => n + 1)}>{say('worldRetry')}</button> : null}</p>
+            : photoFailed ? <p className="waka-then-wrong" data-low={out ?? ''} role="status">{say('worldSharePhotoLeftOut')}</p> : null}
           {stepped && then ? <p className="sr-only" role="status">{textOf(then)}</p> : null}
           </div>
         </div>
         <div className="waka-then-ways">
-          {failed ? <p role="alert">{say(failed === 'too_long' ? 'worldShareTooLongCard' : failed === 'empty' ? 'worldShareEmpty' : 'worldShareRenderFailed')}
-            {failed === 'unavailable' ? <button type="button" className="jar-share-link" onClick={() => setAttempt(n => n + 1)}>{say('worldRetry')}</button> : null}</p> : null}
-          {photoFailed ? <p className="jar-share-quiet" role="status">{say('worldSharePhotoLeftOut')}</p> : null}
           <div className="waka-then-row">
             <span role="group" aria-label={say('worldShareLook')} className="waka-then-shapes">{look('worldShareLookStory', 'portrait')}{look('worldShareLookSquare', 'square')}</span>
             <button type="button" className="waka-pick-button" aria-pressed={dated} disabled={busy} onClick={() => setDated(on => !on)}>{say('thenNowDates')}</button>

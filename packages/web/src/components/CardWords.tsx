@@ -35,11 +35,13 @@ export function touchEditorScale(shownPx: number, floorPx: number): number {
     measured text would break that line early. */
 const WRAP_SLACK_PX = 2;
 
-export function CardWords({ layout, words, label, live, busy, onChange }: {
+export function CardWords({ layout, words, label, live, grows = true, busy, onChange }: {
   layout: ShareCardLayout;
   words: string; label: string;
   /** Nothing drawn says these words yet, so the field shows them itself. */
   live: boolean;
+  /** False where something is said under it: it keeps its size, and what is more scrolls. */
+  grows?: boolean;
   busy: boolean;
   onChange: (words: string) => void;
 }): JSX.Element {
@@ -82,7 +84,7 @@ export function CardWords({ layout, words, label, live, busy, onChange }: {
     const box = field?.parentElement;
     if (!field) return;
     field.style.setProperty("--share-grow", "0px");
-    if (!editing && !live) return;
+    if (!grows || !editing && !live) return;
     const over = field.scrollHeight - field.clientHeight;
     if (!(over > 0)) return;
     /* The room under the field, as laid out (before the touch scale-back). */
@@ -91,7 +93,7 @@ export function CardWords({ layout, words, label, live, busy, onChange }: {
       ? cardHeight * (1 - (layout.edit.y + layout.edit.h) / layout.height) * touchScale
       : Number.POSITIVE_INFINITY;
     field.style.setProperty("--share-grow", `${Math.max(0, Math.min(over, below))}px`);
-  }, [words, editing, live, layout, touchScale]);
+  }, [words, editing, live, grows, layout, touchScale]);
 
   /* THE WORDS, EDITABLE IN THE BUBBLE. A textarea laid exactly over the
      bubble the renderer reports, in the card's own face, size and inks. At

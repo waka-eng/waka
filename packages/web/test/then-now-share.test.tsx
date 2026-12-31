@@ -92,9 +92,9 @@ it('has one line changed, and has it back as it was', async () => {
   await type(1, 'I closed on Tuesdays.'); expect(lines()).toEqual([A.text, 'I closed on Tuesdays.']);
   await type(0, 'I wanted names.');
   const back = () => [...host.querySelectorAll<HTMLButtonElement>('[data-mark="undo"]')];
-  expect(back()).toHaveLength(2);
+  expect(back().map(each => each.textContent)).toEqual([en.thenNowOriginal, en.thenNowOriginal]);
   await act(async () => { back()[1]!.click(); }); await wait(); expect(lines(), 'the other one went back too').toEqual(['I wanted names.', D.text]);
-  await press(en.worldShareOriginal); expect(lines()).toEqual([A.text, D.text]); expect(back()).toHaveLength(0);
+  await press(en.thenNowOriginal); expect(lines()).toEqual([A.text, D.text]); expect(back()).toHaveLength(0);
 });
 it('has either line taken out by one press, never both, and put back', async () => {
   await show();
@@ -154,6 +154,8 @@ it('says that a line is too long and leaves it there to be made shorter', async 
   vi.mocked(renderThenNow).mockRejectedValueOnce(new ArtifactLayoutError('too_long'));
   await type(1, 'long '.repeat(300));
   expect(host.querySelector('[role="alert"]')!.textContent).toContain(en.worldShareTooLongCard);
+  /* On the picture, under the longer of the two, and not in the row under it: nothing there moves. */
+  expect(host.querySelector('.waka-then-frame > [role="alert"]')).not.toBeNull(); expect(host.querySelector('.waka-then-ways > p')).toBeNull();
   expect(button(en.worldShareSheet)!.disabled).toBe(true);
   await type(1, 'Short.'); expect(host.querySelector('[role="alert"]')).toBeNull(); expect(lines()[1]).toBe('Short.');
 });

@@ -92,9 +92,10 @@ function field(said: Said, dim: boolean, page: { width: number; height: number }
 /** Where they are changed when nothing could be drawn at all: a line too long is made shorter where it would stand. */
 export function blankFields(format: ArtifactFormat, then: boolean, now: boolean): ThenNowPicture['fields'] {
   const tall = format === 'portrait', page = { width: 1080, height: tall ? 1920 : 1080 }, clear = CLEAR[format];
-  const half = (clear.bottom - clear.top - 40) / 2;
+  /* Room over the first for its marks, and under each for what is said of it. */
+  const [over, between, under] = tall ? [0, 200, 0] : [40, 130, 190], top = clear.top + over, half = (clear.bottom - top - between - under) / 2;
   const at = (y: number, dim: boolean) => { const one = field({ x: clear.left, y, w: clear.right - clear.left, h: half, size: tall ? 34 : 28, lines: [], label: '', labelY: 0, labelSize: 0, textY: 24, padX: 52 }, dim, page, FACE); return { ...one, edit: { ...one.edit, y, h: half, padTop: 36, radiusTop: 60 } }; };
-  return { ...(then ? { then: at(clear.top, true) } : {}), ...(now ? { now: at(clear.top + half + 40, false) } : {}) };
+  return { ...(then ? { then: at(top, true) } : {}), ...(now ? { now: at(top + half + between, false) } : {}) };
 }
 
 export interface ThenNowPicture { blob: Blob; width: number; height: number; fields: { then?: ShareCardLayout; now?: ShareCardLayout } }
