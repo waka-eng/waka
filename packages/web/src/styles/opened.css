@@ -15,6 +15,9 @@
 .waka-over--note .waka-over-one[data-note] .waka-note-page.waka-note-page { min-height: 1lh; flex: none; }
 .waka-over--note .waka-over-one[data-brief]:not([data-beside]) .waka-note-page { margin-top: clamp(var(--sp-8), 10dvh, var(--sp-88)); }
 .waka-over--note .waka-over-one[data-brief] .waka-note-page { text-align: center; }
+/* A moment of a talk: what it is stands where words would, and the field is under it. */
+.waka-over--note .waka-over-one[data-note] .waka-note-moment { width: 100%; max-width: var(--bar-width); margin: clamp(var(--sp-8), 10dvh, var(--sp-88)) auto 0; color: var(--ink); font-size: var(--t-page-body); line-height: 1.6; text-align: center; text-wrap: balance; }
+.waka-over--note .waka-over-one[data-note]:not([data-beside]) .waka-note-moment + .waka-note-page { margin-top: var(--sp-16); }
 /* A last word alone on its line reads as a mistake. Not while they write: every letter would move every line. */
 .waka-over--note .waka-over-one[data-brief="even"] .waka-note-page { text-wrap: balance; }
 

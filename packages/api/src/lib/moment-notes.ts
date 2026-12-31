@@ -24,6 +24,8 @@ export interface NoteRecord { id: string; momentId: string | null; text: string;
 
 /** Of a save that was taken from the talk's page and is no line of its note: a photo, a voice note. */
 export const NO_LINE = -1;
+/** Of a save whose words stand on no line of the note any more: past the end of the longest note there is. */
+export const OFF_PAGE = NOTE_MAX_CHARS + 1;
 
 /**
  * A PHOTO OR A VOICE NOTE TAKEN FROM A TALK'S PAGE STAYS WITH THE TALK (January 10
@@ -42,6 +44,13 @@ export async function tieToTalk(tx: Pick<Db, 'select' | 'insert'>, input: { prof
   return true;
 }
 
+/** `FROM` the note a save was pressed in, and its `talk`, while they are in the program. For a read of `inspirations`. */
+export const talkOfMoment = (profileId: string) => sql`FROM inspiration_note_origins origin
+    JOIN notes note ON note.id = origin.note_id AND note.profile_id = origin.profile_id
+    JOIN group_moments talk ON talk.id = note.group_moment_id
+    JOIN group_members seat ON seat.group_id = talk.group_id AND seat.profile_id = origin.profile_id
+    WHERE origin.profile_id = ${profileId}::uuid AND origin.inspiration_id = ${inspirations.id} AND origin.line_start > ${NO_LINE}`;
+
 /** A moment the person may write under: one of a cohort they sit in. */
 export async function momentIsTheirs(db: Db, profileId: string, momentId: string): Promise<boolean> {
   const [row] = await db.select({ id: groupMoments.id }).from(groupMoments)
@@ -50,13 +59,62 @@ export async function momentIsTheirs(db: Db, profileId: string, momentId: string
   return Boolean(row);
 }
 
-async function marksOf(db: Db, profileId: string, noteId: string) {
-  const rows = await db.select({ inspirationId: inspirationNoteOrigins.inspirationId, lineStart: inspirationNoteOrigins.lineStart,
+type Lines = { lineStart: number; lineEnd: number };
+
+/** The marks of a note, each where its words stand in it now (`onItsWords`), and where it was `held` before that. */
+async function heldMarks(db: Db, profileId: string, note: { id: string; text: string }) {
+  const rows = await db.select({ words: inspirations.text, untouched: sql<boolean>`${inspirations.updatedAt} = ${inspirations.createdAt}`, inspirationId: inspirationNoteOrigins.inspirationId, lineStart: inspirationNoteOrigins.lineStart,
     lineEnd: inspirationNoteOrigins.lineEnd, quote: inspirationNoteOrigins.quote, quoteKo: inspirationNoteOrigins.quoteKo, markedAt: inspirationNoteOrigins.markedAt })
     .from(inspirationNoteOrigins)
-    .where(and(eq(inspirationNoteOrigins.profileId, profileId), eq(inspirationNoteOrigins.noteId, noteId), gt(inspirationNoteOrigins.lineStart, NO_LINE)))
-    .orderBy(inspirationNoteOrigins.markedAt);
-  return rows.map((row) => ({ ...row, markedAt: row.markedAt.toISOString() }));
+    .innerJoin(inspirations, and(eq(inspirations.profileId, inspirationNoteOrigins.profileId), eq(inspirations.id, inspirationNoteOrigins.inspirationId)))
+    .where(and(eq(inspirationNoteOrigins.profileId, profileId), eq(inspirationNoteOrigins.noteId, note.id), gt(inspirationNoteOrigins.lineStart, NO_LINE)))
+    .orderBy(inspirationNoteOrigins.markedAt, inspirationNoteOrigins.inspirationId);
+  return onItsWords(note.text, rows.map((row) => ({ ...row, held: { lineStart: row.lineStart, lineEnd: row.lineEnd } })));
+}
+type HeldMark = Awaited<ReturnType<typeof heldMarks>>[number];
+const shownMarks = (marks: HeldMark[]): NoteRecord['marks'] => marks.map(({ words: _words, untouched: _untouched, held: _held, ...mark }) => ({ ...mark, markedAt: mark.markedAt.toISOString() }));
+const marksOf = async (db: Db, profileId: string, note: { id: string; text: string }) => shownMarks(await heldMarks(db, profileId, note));
+/** Written down in one statement, however many a line above them moved. */
+async function moveMarks(tx: Pick<Db, 'execute'>, profileId: string, marks: readonly HeldMark[]): Promise<void> {
+  const moved = marks.filter((mark) => mark.lineStart !== mark.held.lineStart || mark.lineEnd !== mark.held.lineEnd);
+  if (!moved.length) return;
+  const to = JSON.stringify(moved.map((mark) => ({ id: mark.inspirationId, a: mark.lineStart, b: mark.lineEnd })));
+  await tx.execute(sql`UPDATE inspiration_note_origins AS mark SET line_start = next.a, line_end = next.b
+    FROM jsonb_to_recordset(${to}::jsonb) AS next(id uuid, a int, b int) WHERE mark.profile_id = ${profileId}::uuid AND mark.inspiration_id = next.id`);
+}
+
+/**
+ * WHAT A MARK SAYS IS HELD TO THE SAVE ITSELF. Notes written before a mark went with
+ * its words, and a save back from Trash, have a number that may be another line's: it
+ * is put right as it is read, and nobody's words are touched. A mark stands where its
+ * save's words are, or some of its lines; else on the nearest lines that say them and
+ * are not all another save's; else on none. A save they changed since says nothing of the
+ * line it was taken from, so it stays where it is.
+ */
+export function onItsWords<T extends Lines & { words: string; untouched: boolean }>(text: string, marks: readonly T[]): T[] {
+  const lines = text.split('\n'), bare = lines.map((line) => line.trim()), taken = new Set<number>();
+  const take = (at: Lines) => { for (let line = at.lineStart; line <= at.lineEnd && line < lines.length; line += 1) taken.add(line); };
+  /** All of them, some of them (the rest was changed), or none. */
+  const says = marks.map((mark): 'all' | 'some' | 'none' => {
+    if (mark.lineStart >= lines.length) return mark.words ? 'none' : 'all';
+    const there = linesOfList(lines, mark.lineStart, mark.lineEnd);
+    if (there === mark.words || mark.words && !mark.untouched) return 'all';
+    const own = new Set(mark.words.split('\n').map((line) => line.trim()));
+    return there && there.split('\n').every((line) => !line.trim() || own.has(line.trim())) ? 'some' : 'none';
+  });
+  marks.forEach((mark, i) => { if (says[i] === 'all' && mark.words) take(mark); });
+  return marks.map((mark, i) => {
+    if (says[i] === 'all') return mark;
+    const own = mark.words.split('\n'), long = own.length - 1, first = own[0]!.trim();
+    let near = -1;
+    if (mark.words) for (let at = 0; at + long < lines.length; at += 1) {
+      if (bare[at] !== first || near >= 0 && Math.abs(at - mark.lineStart) >= Math.abs(near - mark.lineStart)) continue;
+      if (linesOfList(lines, at, at + long) === mark.words && lines.slice(at, at + long + 1).some((_, n) => !taken.has(at + n))) near = at;
+    }
+    const next = near < 0 ? (says[i] === 'some' ? { lineStart: mark.lineStart, lineEnd: mark.lineEnd } : { lineStart: OFF_PAGE, lineEnd: OFF_PAGE }) : { lineStart: near, lineEnd: near + long };
+    take(next);
+    return { ...mark, ...next };
+  });
 }
 
 function record(row: typeof notes.$inferSelect, marks: NoteRecord['marks']): NoteRecord {
@@ -67,12 +125,12 @@ export async function readNote(db: Db, profileId: string, momentId: string | nul
   const [row] = await db.select().from(notes)
     .where(and(eq(notes.profileId, profileId), momentId ? eq(notes.groupMomentId, momentId) : isNull(notes.groupMomentId)))
     .orderBy(sql`${notes.updatedAt} DESC`).limit(1);
-  return row ? record(row, await marksOf(db, profileId, row.id)) : null;
+  return row ? record(row, await marksOf(db, profileId, row)) : null;
 }
 
 export async function readNoteById(db: Db, profileId: string, noteId: string): Promise<NoteRecord | null> {
   const [row] = await db.select().from(notes).where(and(eq(notes.profileId, profileId), eq(notes.id, noteId)));
-  return row ? record(row, await marksOf(db, profileId, row.id)) : null;
+  return row ? record(row, await marksOf(db, profileId, row)) : null;
 }
 
 /**
@@ -91,16 +149,47 @@ export async function writeTalkNote(db: Db, input: { profileId: string; momentId
     if (made) return { note: record(made, []), changed: false };
     const [held] = await tx.select().from(notes).where(mine).for('update');
     if (!held) throw new Error('The note went away while it was being written');
-    const marks = await marksOf(tx as unknown as Db, input.profileId, held.id);
+    const stand = await heldMarks(tx as unknown as Db, input.profileId, held), marks = shownMarks(stand);
     if (held.text === input.text) return { note: record(held, marks), changed: false };
     if (input.was !== undefined && input.was !== held.text) return { note: record(held, marks), changed: true };
     const [row] = await tx.update(notes).set({ text: input.text, updatedAt: now }).where(mine).returning();
-    return { note: record(row!, marks), changed: false };
+    /* With its words where they went; and back on them where they were put back. */
+    const moved = onItsWords(input.text, stand.map((mark) => ({ ...mark, ...placeNow(held.text, input.text, mark) })));
+    await moveMarks(tx, input.profileId, moved);
+    return { note: record(row!, shownMarks(moved)), changed: false };
   });
 }
+
+/**
+ * A SAVED LINE IS ITS WORDS, NOT ITS NUMBER (2026-12-31). The number stayed when the
+ * note was written again: a heading typed above a saved line was shown as saved and
+ * the line was saved twice; a first line written after "save this moment", or words
+ * put into a saved line, said "저장했어요" and were in no save. A mark goes with its
+ * words, and stands on no line once they are changed or somebody wrote on its empty one.
+ */
+export function placeNow(was: string, now: string, mark: { lineStart: number; lineEnd: number }): { lineStart: number; lineEnd: number } {
+  const off = { lineStart: OFF_PAGE, lineEnd: OFF_PAGE }, { lineStart, lineEnd } = mark;
+  const words = linesOf(was, lineStart, lineEnd);
+  if (!words) return linesOf(now, lineStart, lineEnd) ? off : { lineStart, lineEnd };
+  const from = was.split('\n'), to = now.split('\n'), shorter = Math.min(from.length, to.length), moved = to.length - from.length;
+  let head = 0, foot = 0;
+  while (head < shorter && from[head] === to[head]) head += 1;
+  while (foot < shorter - head && from[from.length - 1 - foot] === to[to.length - 1 - foot]) foot += 1;
+  if (lineEnd < head) return { lineStart, lineEnd };
+  const below = from.length - foot;
+  if (lineStart >= below) return { lineStart: lineStart + moved, lineEnd: lineEnd + moved };
+  const long = lineEnd - lineStart;
+  let near = -1;
+  for (let at = 0; at + long < to.length; at += 1) if ((near < 0 || Math.abs(at - lineStart) < Math.abs(near - lineStart)) && linesOfList(to, at, at + long) === words) near = at;
+  if (near >= 0) return { lineStart: near, lineEnd: near + long };
+  /* Of several lines, the ones not touched are still saved. */
+  if (lineStart < head) return { lineStart, lineEnd: head - 1 };
+  return lineEnd >= below ? { lineStart: below + moved, lineEnd: lineEnd + moved } : off;
+}
+const linesOfList = (lines: string[], lineStart: number, lineEnd: number) => lines.slice(lineStart, lineEnd + 1).join('\n').trim();
 /** The marked lines, as they stand in the note now; '' for a line past its end. */
 export function linesOf(text: string, lineStart: number, lineEnd: number): string {
-  return text.split('\n').slice(lineStart, lineEnd + 1).join('\n').trim();
+  return linesOfList(text.split('\n'), lineStart, lineEnd);
 }
 
 /**
@@ -146,12 +235,18 @@ export async function markNote(db: Db, input: { profileId: string; noteId: strin
     if (input.expected !== undefined && words !== input.expected.trim()) return { ok: false, reason: 'changed' };
     if (words.length > MARK_MAX_CHARS) return { ok: false, reason: 'too_long' };
     const now = new Date();
-    const [saved] = await tx.insert(inspirations).values({ profileId: input.profileId, text: words, kind: 'note', source: 'app', createdAt: now, updatedAt: now })
+    /* The same line pressed on another device, or changed and put back: it is that save, while it still says these
+       words. One they changed since, or threw away, is not: these words are in no save, and are saved. */
+    const marks = words && input.clientMarkId ? await heldMarks(tx as unknown as Db, input.profileId, note) : [];
+    const same = marks.find((mark) => mark.words === words && mark.lineStart === input.lineStart && mark.lineEnd === input.lineEnd);
+    const had = same && { id: same.inspirationId };
+    if (same) await moveMarks(tx, input.profileId, [same]);
+    const [saved] = had ? [had] : await tx.insert(inspirations).values({ profileId: input.profileId, text: words, kind: 'note', source: 'app', createdAt: now, updatedAt: now })
       .returning({ id: inspirations.id });
     if (!saved) throw new Error('Failed to keep the mark');
-    await tx.insert(inspirationNoteOrigins).values({ profileId: input.profileId, inspirationId: saved.id, noteId: note.id,
+    if (!had) await tx.insert(inspirationNoteOrigins).values({ profileId: input.profileId, inspirationId: saved.id, noteId: note.id,
       markedAt: pressedAt(input.markedAt, now), lineStart: input.lineStart, lineEnd: input.lineEnd, clientMarkId: input.clientMarkId ?? null });
-    if (words) await requestSignalDerivation({ profileId: input.profileId, inspirationId: saved.id, reason: 'created' }, tx);
+    if (words && !had) await requestSignalDerivation({ profileId: input.profileId, inspirationId: saved.id, reason: 'created' }, tx);
     /* Ruling 1: private unless this mark is put in the cohort, under the
        note's own talk. Only a note written under a talk can be. */
     let placed = false;
@@ -161,6 +256,8 @@ export async function markNote(db: Db, input: { profileId: string; noteId: strin
         .where(eq(groupMoments.id, note.groupMomentId));
       if (moment) placed = await placeInCohort(tx as unknown as Db, { profileId: input.profileId, inspirationId: saved.id, groupId: moment.groupId, momentId: note.groupMomentId }) === 'ok';
     }
+    if (had && !placed) placed = Boolean((await tx.select({ id: groupInspirations.groupId }).from(groupInspirations)
+      .where(and(eq(groupInspirations.inspirationId, had.id), eq(groupInspirations.profileId, input.profileId))).limit(1)).length);
     return { ok: true, inspirationId: saved.id, text: words, inCohort: placed };
   });
 }

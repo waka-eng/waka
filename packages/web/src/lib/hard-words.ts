@@ -8,7 +8,7 @@
  * `weary-words.ts` imports nothing. Both its answers count here. Words that only
  * may mean it are not lit up over somebody either.
  *
- * `HARD_DAY`, `TENDER` AND `SOUNDS_ALIKE` HAVE A TWIN in `packages/api/src/lib/asked-before-gates.ts`,
+ * `HARD_DAY`, `TENDER` AND `SOUNDS_ALIKE` HAVE A TWIN in `packages/api/src/lib/too-tender.ts`,
  * which cannot be read from here, and are its very text. Held so by `own-words.test.ts`.
  * `SORE` is home's own, and wide on purpose: a line not repeated costs one
  * plain sentence, and a line repeated to someone who is crying costs them.
@@ -22,6 +22,12 @@ const SOUNDS_ALIKE = /(?:반죽(?!은 ?(?:듯|상태|채|거나|사람|목숨|�
 const SORE = /헤어졌|헤어지|헤어진|이별|차였|차인 ?거|바람 ?(?:폈|피)|울었|울고|울다|울 ?뻔|눈물|불합격|탈락|떨어졌|잘렸|해고|(?:^|[^의])외로[워운웠움]|외롭|쓸쓸|서럽|서러|괴롭|괴로|힘들|힘든|지쳤|지친|지친다|무서|무섭|두렵|두려|싫다|싫어|싫은|미워|미웠|밉다|망했|망한|망쳤|실패|왕따|따돌|창피|쪽팔|부끄러|죄책|후회|한심|비참|무시당|혼났|혼자(?:서)? ?(?:남|밥|였|인)|나만 ?(?:빼|없|몰|안|왜)|보고 ?싶|그립|그리워|죽이|죽여|죽겠|패버|꺼져|씨발|시발|씨바|ㅅㅂ|ㅂㅅ|ㅈㄴ|개새|새끼|병신|존나|좆|지랄|엿 ?같|여드름|살쪘|살 ?쪄|뚱뚱|못생|돈이? ?없|빚|월세|거지같|\b(?:broke up|breakup|dumped|fired|laid off|rejected|failed|failure|failing|cry|cries|cried|crying|tears|alone|lonely|loneliness|miss (?:him|her|you|them|us)|hate[sd]?|scared|afraid|ashamed|embarrass\w*|humiliat\w*|useless|worthless|stupid|idiot|loser|regret\w*|exhausted|hurts?|cheated|acne|ugly|fat|broke|debt|kill\w*|fuck\w*|shit\w*|bitch\w*|asshole|bastard)\b/iu;
 /** Everyday words with one of those inside: hoping, shaping dumplings, the tax office, a kitten, winter. */
 const NOT_SORE = /(?:희|소|열|전)망(?:했|한)|빚(?:었|어|던)|(?:만두|송편|도자기|그릇|흙)(?:을|를)? ?빚(?:는|다)|(?:세|법|업)무서|새끼 ?(?:고양이|강아지|오리|손가락|발가락|줄)|(?:겨|거|서|저|방)울(?=고|다)|바람 ?피(?=하|해)/gu;
+/** Dying, a loss, being ill or worn out; not a hard day's words. What is asked of a question WAKA offered: "보고 싶은 전시가 또 있어?" and
+    "What if it failed?" are small talk there, and `SORE` is wide on purpose for what somebody wrote of themselves. */
+export const isLoss = (text: string): boolean => {
+  const read = text.replace(SOUNDS_ALIKE, '○');
+  return weary(text) !== null || HARD_DAY.test(read) || TENDER.test(read);
+};
 /** Whether these words are left unsaid by anyone but the person who wrote them. */
 export const isHard = (text: string): boolean => {
   const read = text.replace(SOUNDS_ALIKE, '○');

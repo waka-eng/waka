@@ -992,6 +992,11 @@ describe('right after a save: the earlier save itself, or nothing', () => {
     react.mockResolvedValue({ line, connectsTo: [], links: [], next: ['Why did you save the potter?', 'What do you think of the potter?'] });
     expect(await write(p, other)).toBe('written');
     expect(await p.served(other)).toMatchObject({ thought: line }); expect(await p.served(other)).not.toHaveProperty('asks');
+    /* one of loss is left out and the rest stand; with no other the thought stands alone, from the one call (2026-12-31) */
+    for (const [day, left] of [['2026-12-23', [asks[1]!]], ['2026-12-24', []]] as const) {
+      react.mockClear(); const sad = await save(p.profileId, POTTER, `${day}T12:00:00Z`); react.mockResolvedValue({ line, connectsTo: [], links: [], next: ['Who died before the potter fired alone?', ...left.length ? left : ['What did the funeral change for the potter?']] });
+      expect(await write(p, sad)).toBe('written'); expect(react).toHaveBeenCalledTimes(1); const served = await p.served(sad); expect(served).toMatchObject({ thought: line }); expect((served as { asks?: string[] }).asks ?? []).toEqual(left);
+    }
   });
 
   it('says the best marked of three thoughts, with its own questions; says nothing, and asks nothing more, when every one is marked under the bar (2026-12-28)', async () => {

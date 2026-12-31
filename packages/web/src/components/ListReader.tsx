@@ -18,6 +18,8 @@ import {
   type ApiBroadcastItemKind,
   type ApiReaderBroadcastListDetail,
 } from "../lib/api/lists";
+import { formatListItemSaveText } from "../lib/broadcast-lists";
+import { helpIn, orHeard, type Help } from "../lib/help-heard";
 import { formatMessage, t, type SupportedLocale } from "../lib/i18n";
 import type { ProfileStorageScope } from "../lib/profile-storage";
 import { saveListItem } from "../lib/save-list-item";
@@ -26,6 +28,7 @@ import { useNetworkGone } from "../lib/use-network-gone";
 import { useSaveOutbox } from "../lib/use-save-outbox";
 import { notifyBroadcastFeedChanged } from "../lib/use-together-door";
 import { listItemsWaiting, watchOutbox } from "../lib/week-outbox";
+import { HelpHere } from "./HelpHere";
 
 export interface BroadcastReviewCard {
   id: string;
@@ -224,6 +227,7 @@ export function ListReader({
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  const [help, setHelp] = useState<Help | null>(null);
   const handleSave = useCallback(
     async (item: BroadcastReviewCard, optionalNote?: string) => {
       if (busyRef.current) return;
@@ -231,7 +235,10 @@ export function ListReader({
       setBusyId(item.id);
       setErrorByItem((prev) => ({ ...prev, [item.id]: "" }));
       try {
+        /* Heard on the device, as home hears a save: it waits for no answer. */
+        const heard = helpIn(formatListItemSaveText(item), optionalNote ?? "");
         await saveListItem({ scope, item, note: optionalNote });
+        if (heard) setHelp((was) => orHeard(was, heard));
         setWaitingCount(listItemsWaiting(scope).size);
         dispatch({ type: "decide", itemId: item.id });
         notifyBroadcastFeedChanged(scope.profileId);
@@ -439,6 +446,7 @@ export function ListReader({
         </div>
       )}
 
+      {help ? <HelpHere help={help} locale={locale} /> : null}
       {waitingCount > 0 ? (
         <p className="waka-bl-waiting" data-waiting="1" role="status">
           {say(networkGone ? "worldSaveWaits" : outbox.failed ? "worldSendsItself" : "worldChatSending")}

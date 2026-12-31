@@ -35,8 +35,9 @@ with the simulator SDK, or open the native project in Xcode/Android Studio.
 
 `build:ios:prod` produces an ad-hoc-signed simulator app with app-scoped Keychain
 entitlements (not a device/store signature); `build:android:prod`
-produces an unsigned release APK. The identities are proposed local identities;
-store registration, archives/App Bundles and production signing remain M6.
+produces an unsigned release APK. The signed builds the stores take, and the
+registrations they need, are `docs/operations/phone-app.md`: two workflows started by
+hand. Neither has been run yet.
 Different IDs allow side-by-side installation and separate protected storage.
 
 Launcher icons use the shared vector `packages/web/public/waka-icon.svg`.

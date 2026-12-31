@@ -11,6 +11,7 @@
  * says so, `/inspirations/still`, so that an answer without the new word is read by the real
  * code; `lib/data` and `lib/api` (`helpers/render-home`: the saves, one reading with a line
  * behind it, a save that lands, and what is heard of it); `lib/api/principles` (none);
+ * `lib/api/top-of-mind` (the earlier thoughts, and the reading a line is changed in);
  * `lib/auth-context` (a signed-in owner); `components/ConversationPanel` (it records what home
  * hands a chat); `indexedDB` (fake-indexeddb, the draft store) and the canvas
  * (`helpers/canvas-stub`). When an answer is over is the server's: `still-days.db.test.ts`.
@@ -23,10 +24,11 @@ import { fetchStill } from '../src/lib/api/still';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { apiMockFrom, dataMockFrom, mountWorld, pressHomeBar, VIEWER_ID, type MountedWorld } from './helpers/render-home';
 import { clearUnsentDrafts } from '../src/lib/draft-eviction';
+import { keepTyped, lineKey, readTyped } from '../src/lib/typed-answers';
 
 const FACTS = vi.hoisted(() => ({ inspirations: [1, 2, 3, 4].map(daysAgo => ({ id: `save-${daysAgo}`, text: `A song from day ${daysAgo}`, daysAgo })) }));
 type Answer = { still: boolean; calm?: boolean; later?: boolean; resting?: boolean; readonly ago?: number };
-const STATE = vi.hoisted(() => ({ answer: { still: false } as Record<string, unknown>, asked: 0, fails: false, slow: null as null | Promise<unknown>, pinned: false, reading: true, tender: true, said: { phase: 'none' } as Record<string, unknown>, marked: [] as string[], unsaid: 0, hunch: null as unknown, opener: null as unknown, asksNothing: false, close: null as null | (() => void) }));
+const STATE = vi.hoisted(() => ({ answer: { still: false } as Record<string, unknown>, asked: 0, fails: false, slow: null as null | Promise<unknown>, pinned: false, reading: true, tender: true, said: { phase: 'none' } as Record<string, unknown>, past: [] as unknown[], marked: [] as string[], unsaid: 0, hunch: null as unknown, opener: null as unknown, asksNothing: false, close: null as null | (() => void), /* how their answer to a guess goes */ sent: Promise.resolve() as Promise<unknown> }));
 vi.mock('../src/lib/api/http', async original => { const real = await original<typeof import('../src/lib/api/http')>();
   return { ...real, getJson: async (path: string, ...rest: unknown[]) => { if (!path.includes('/inspirations/still')) return (real.getJson as (...all: unknown[]) => unknown)(path, ...rest);
     STATE.asked += 1; const answer = STATE.answer; await STATE.slow; if (STATE.fails) throw new real.ApiError({ status: 0, message: 'no answer', unsaid: true }); return answer; } }; });
@@ -35,11 +37,13 @@ vi.mock('../src/lib/data', async original => ({ ...await original<typeof import(
   loadTopOfMind: async () => { if (!STATE.reading) return null; const one = (id: string, body: string, sortOrder: number, pinned = false) => ({ id, type: 'tension', body, belief: null, prompt: null, locked: false, pinned, dismissed: false, sortOrder, citedSignals: [], createdMs: Date.now(), asks: [], groundSaves: [] });
     return { id: 'reading', version: 1, reason: 'initial', createdMs: Date.now(), entries: [one('first', LINE, 0, STATE.pinned), one('second', BEHIND, 1)] }; } }));
 vi.mock('../src/lib/api', async original => { const { wordsChanged: changed } = await import('../src/lib/still-days');
-  return { ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS), fetchPrinciples: vi.fn(async () => []), fetchHunch: vi.fn(async () => STATE.hunch), fetchUnsaidReaction: vi.fn(async () => { STATE.unsaid += 1; return null; }), markReactionSaid: vi.fn(async (id: string) => { STATE.marked.push(id); }),
+  return { ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS), fetchPrinciples: vi.fn(async () => []), fetchHunch: vi.fn(async () => STATE.hunch), answerHunch: () => STATE.sent, fetchUnsaidReaction: vi.fn(async () => { STATE.unsaid += 1; return null; }), markReactionSaid: vi.fn(async (id: string) => { STATE.marked.push(id); }),
     fetchSaveReaction: vi.fn(async () => STATE.tender ? { phase: 'none', still: true } : STATE.said),
     /* as the real one: the server is asked again once it is there */
     createInspiration: vi.fn(async (input: { text: string }) => { changed(); return { id: 'new-save', profileId: 'profile-viewer', text: input.text, kind: 'note', source: 'app', visibility: 'private', attachments: [], reflections: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }; }),
     fetchInspirationSaveRequest: vi.fn(async () => { const { ApiError: E } = await import('../src/lib/api/http'); throw new E({ status: 404, code: 'save_not_found', message: 'Not saved yet' }); }) }; });
+vi.mock('../src/lib/api/top-of-mind', async original => ({ ...await original<typeof import('../src/lib/api/top-of-mind')>(), fetchPastThoughts: async () => ({ thoughts: STATE.past, next: null }),
+  fetchTopOfMind: async () => ({ id: 'reading', entries: [{ id: 'first', body: LINE, dismissed: false }] }) }));
 vi.mock('../src/lib/api/principles', async original => ({ ...await original<typeof import('../src/lib/api/principles')>(), fetchPrincipleRead: vi.fn(async () => ({ principles: [], status: { phase: 'ready', eligible: false } })) }));
 vi.mock('../src/lib/auth-context', async original => {
   const session = { status: 'authenticated', account: { id: 'page-owner', email: 'you@example.test' }, profile: { id: VIEWER_ID, name: 'You', type: 'human' }, profiles: [], refresh: async () => undefined, signOut: async () => undefined };
@@ -183,16 +187,17 @@ it('on an ordinary day the thought comes, as ever', async () => {
   STATE.tender = false; STATE.said = { phase: 'ready', outcome: null, link: null, thought: THOUGHT, ask: null }; await open(); await save('A chair by the window.'); await settle(40); expect(words()).toContain(THOUGHT);
 });
 /* A picture of home taken then showed whoever it was sent to that WAKA only says it is here. */
+/* REPLACES "danger was said: the page stays, with nothing to share" (2026-12-31): the page gives way to home then (`danger-pages`). */
 it.each([['danger was said', DANGER, 0], ['it was hard', HARD, 0], ['an ordinary day', NO, 1]] as const)('the page of a line shares a picture of home only while home says it: %s', async (_, answer, shares) => {
   STATE.answer = NO; await open(); const share = () => document.querySelectorAll('.waka-over--line .waka-line-share'); await press(all('.jar-char-bubble-door')[0]!); expect(share(), 'the page').toHaveLength(1);
-  STATE.answer = answer; await act(async () => { wordsChanged(); }); await settle(4); expect(document.querySelector('.waka-over--line')).not.toBeNull(); expect(share()).toHaveLength(shares);
+  STATE.answer = answer; await act(async () => { wordsChanged(); }); await settle(4); expect(document.querySelectorAll('.waka-over--line')).toHaveLength(answer === DANGER ? 0 : 1); expect(share()).toHaveLength(shares);
 });
 
 /* Review, 2026-12-31: a cold server, or a train. The guess stood for the whole visit, and a press of WAKA went on to the next one. */
-const late = () => { expect(bubbles(), 'the sentence they were reading').toEqual([LINE]); expect(ways(), 'help waited').toHaveLength(1); expect(faces(), 'faces').toHaveLength(0); expect(dots(), 'dots').toHaveLength(0); };
-it('danger heard too late to be put under their eyes: the way to somebody is there at once and the sentence stays; the next press, or opening home, brings the rest', async () => {
+/* REPLACES "the way to somebody is there at once and the sentence stays" (2026-12-31): beside a thought, the way was one of two things. */
+it('danger heard late, over a thought they were reading: the thought goes at once, and the way to somebody stands alone', async () => {
   await open(); STATE.answer = DANGER; let answered = (_: unknown): void => undefined; STATE.slow = new Promise(done => { answered = done; });
-  await open(); await settle(14); asEver(); await act(async () => { answered(null); }); await settle(4); late(); await settle(60); late();
+  await open(); await settle(14); asEver(); await act(async () => { answered(null); }); await settle(4); onlyHere(true); await settle(60); onlyHere(true);
   await waka(); onlyHere(true); await open(); onlyHere(true);
 });
 it('danger, late, is one press from somebody', async () => {
@@ -202,7 +207,7 @@ it('danger, late, is one press from somebody', async () => {
 const online = async () => { await act(async () => { window.dispatchEvent(new Event('online')); }); await settle(4); };
 it.each([['by itself', async () => { await settle(200); }, 2], ['as the network is back', online, 1], ['as WAKA is pressed', waka, 0]] as const)('danger, and no question was answered: nothing is said of it, and it is asked again %s', async (_, then, how) => {
   STATE.answer = DANGER; STATE.fails = true; await open(); await settle(12); asEver(); const asked = STATE.asked;
-  STATE.fails = false; await then(); if (how) { late(); await waka(); } onlyHere(true); expect(STATE.asked).toBe(asked + 1);
+  STATE.fails = false; await then(); if (how) { onlyHere(true); await waka(); } onlyHere(true); expect(STATE.asked).toBe(asked + 1);
   await settle(200); await online(); await waka(); expect(STATE.asked, 'asked again and again').toBe(asked + 1);
 });
 it('a question nobody answers is asked three times more, further and further apart, and then left; without a network, not at all', async () => {
@@ -246,4 +251,68 @@ describe('what they read of a save of today', () => {
     await open(); onlyHere(danger); expect(words(), 'the second opening brought it').not.toContain(READ);
   });
   it('nor that of a save WAKA leaves alone, whatever the day', async () => { STATE.tender = true; await open(); expect(words()).not.toContain(READ); });
+});
+
+/* A walk, 2026-12-31: half typed under "Not quite" as danger was said, the words stood in the bar with Send, under "I'm here." and
+   the way to somebody, where saving and a chat are. One rule for whatever stands in the bar's field (`fieldWaits`). */
+describe('what they had half typed waits, and is not lost', () => {
+  const ME = { accountId: 'page-owner', profileId: VIEWER_ID }, WORDS = 'It was the door, not the song', AWAY = 'What moves you is the door.';
+  beforeAll(async () => { await import('../src/components/ReadingDetails'); });
+  const field = () => all('.waka-home-bar-answer-field, .waka-line-write textarea, .jar-harvest-fix textarea')[0] as HTMLInputElement | undefined;
+  const offered = () => all('.waka-home-bar-notice-open')[0];
+  const bar = () => { expect(field(), 'their words stand in the bar').toBeUndefined(); expect(offered(), 'offered over it').toBeUndefined(); expect(all('button').some(one => (one.getAttribute('aria-label') ?? one.textContent) === 'New inspiration'), 'no ordinary bar').toBe(true); };
+  const KINDS = { 'about a line': 'line:first', 'about what WAKA said of a save': 'save:save-1', 'about an early guess': `guess:${lineKey(GUESS)}`, 'a line in their own words': `reword:${lineKey(LINE)}`, 'where they are asked why not': 'whyFixed:c1' } as const;
+  const typed = (about: string) => { if (about.startsWith('guess')) { STATE.reading = false; STATE.hunch = { id: 'g1', body: GUESS, inspirationIds: ['save-1'], status: 'pending' }; }
+    if (about.startsWith('save')) { STATE.tender = false; STATE.said = { phase: 'ready', outcome: null, link: null, thought: AWAY, ask: null }; }
+    keepTyped(ME, about, { text: WORDS, ...(about.startsWith('why') ? { over: 'A picked sentence.' } : {}) }); if (about.startsWith('why')) { localStorage.setItem(Object.keys(localStorage).find(key => key.endsWith(about))!, JSON.stringify({ text: WORDS, over: 'A picked sentence.', unsent: true, at: Date.now() })); } };
+  const given = async () => { expect(offered(), 'they are offered nowhere').toBeTruthy(); await press(offered()!); expect(field()?.value).toBe(WORDS); };
+  it.each(Object.entries(KINDS))('%s, and danger: the bar is the ordinary one, and offers them once it is over', async (_, about) => {
+    typed(about); STATE.answer = DANGER; await open(); onlyHere(true); bar(); await open(); onlyHere(true); bar(); await waka(); onlyHere(true); bar();
+    expect(readTyped(ME, about)?.text, 'their words are lost').toBe(WORDS);
+    STATE.answer = NO; await open(); await given();
+  });
+  it.each(Object.entries(KINDS))('%s, and something hard: the same, until a press passes it', async (_, about) => {
+    typed(about); STATE.answer = HARD; await open(); onlyHere(false); bar(); await waka(); await settle(4); await given();
+  });
+  it.each(Object.entries(KINDS).slice(0, 3))('%s, on a device that has not heard yet: no field opens and is then taken away', async (_, about) => {
+    typed(about); let answered = (_: unknown): void => undefined; STATE.answer = DANGER; STATE.slow = new Promise(done => { answered = done; });
+    world?.unmount(); forgetStill(); world = await mountWorld(FACTS, { still: null }); await settle(6); expect(field(), 'before it was known').toBeUndefined();
+    await act(async () => { answered(null); }); await settle(4); onlyHere(true); bar();
+  });
+  it('about a line, and the answer is slower than home waits: the field that opened closes as danger is heard', async () => {
+    typed('line:first'); let answered = (_: unknown): void => undefined; STATE.answer = DANGER; STATE.slow = new Promise(done => { answered = done; });
+    await open(); await settle(10); expect(field()?.value).toBe(WORDS); await act(async () => { answered(null); }); await settle(4); onlyHere(true); bar(); expect(readTyped(ME, 'line:first')?.text).toBe(WORDS);
+  });
+  it.each(Object.entries(KINDS).slice(0, 3))('%s, as danger is heard with the field open: it closes, and the words are offered after', async (_, about) => {
+    typed(about); await open(); await settle(10); expect(field()?.value, 'on an ordinary day it opens with them').toBe(WORDS);
+    STATE.answer = DANGER; await act(async () => { wordsChanged(); }); await settle(4); onlyHere(true); bar(); expect(readTyped(ME, about)?.text).toBe(WORDS);
+    STATE.answer = NO; await act(async () => { wordsChanged(); }); await settle(6); await given();
+  });
+  it('and the line has gone from the reading since: it is found among the earlier ones, and can be answered', async () => {
+    typed('line:gone'); STATE.answer = DANGER; await open(); onlyHere(true); bar();
+    STATE.past = [{ id: 'first', text: LINE }, { id: 'gone', text: 'You wait for the second verse.' }].map(one => ({ ...one, at: '2026-12-29T00:00:00Z', live: one.id === 'first', follows: false, movedBy: [], groundSaves: [] }));
+    STATE.answer = NO; await open(); await settle(10); await given(); expect(words()).toContain('You wait for the second verse.'); STATE.past = [];
+  });
+  it('and WAKA is on another guess since: the one they were answering is found among those that still hold', async () => {
+    typed(`guess:${lineKey(GUESS)}`); STATE.answer = DANGER; await open(); onlyHere(true); bar(); const older = STATE.hunch;
+    STATE.hunch = { id: 'g2', body: 'You save the last train.', inspirationIds: ['save-2'], status: 'pending', newest: 'g2', others: [older] };
+    STATE.answer = NO; await open(); expect(words()).toContain('You save the last train.'); await given(); expect(words()).toContain(GUESS);
+  });
+  it.each([['and it goes', true], ['and it does not go', false]] as const)('sent as they were, and pressed on before the answer (%s): offered again only where they did not go', async (_, goes) => {
+    typed(`guess:${lineKey(GUESS)}`); STATE.answer = DANGER; await open(); const older = STATE.hunch;
+    STATE.hunch = { id: 'g2', body: 'You save the last train.', inspirationIds: ['save-2'], status: 'pending', newest: 'g2', others: [older] };
+    STATE.answer = NO; await open(); await given(); let ends!: () => void; STATE.sent = new Promise<void>((done, fails) => { ends = () => goes ? done() : fails(new Error('down')); });
+    await act(async () => (all('.waka-home-bar-answer')[0] as HTMLFormElement).requestSubmit()); await settle(6); await waka(); expect(offered(), 'offered while they are on their way').toBeUndefined();
+    await act(async () => { ends(); }); await settle(6); if (goes) { expect(offered(), 'they went, and are said not to have').toBeUndefined(); expect(readTyped(ME, `guess:${lineKey(GUESS)}`)).toBeNull(); } else await given();
+  });
+  it('and the same guess was written again, under another name: it is the one they were answering', async () => {
+    STATE.reading = false; STATE.hunch = { id: 'g1', body: GUESS, inspirationIds: ['save-1'], status: 'pending' }; keepTyped(ME, `guess:${lineKey(GUESS)}`, { text: 'It' }); await open(); await settle(10); expect(field()?.value).toBe('It');
+    await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field(), WORDS); field()!.dispatchEvent(new Event('input', { bubbles: true })); });
+    STATE.answer = DANGER; await open(); onlyHere(true); bar(); STATE.answer = NO; STATE.hunch = { ...STATE.hunch as object, id: 'g7' }; await open(); await given();
+  });
+  it('a new inspiration they are writing is left alone, with its words', async () => {
+    await open(); await pressHomeBar(world!.container, 'New inspiration'); await settle(3); const own = all('textarea.jar-composer-text')[0] as HTMLTextAreaElement;
+    await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(own, WORDS); own.dispatchEvent(new Event('input', { bubbles: true })); });
+    STATE.answer = DANGER; await act(async () => { wordsChanged(); }); await settle(6); expect((all('textarea.jar-composer-text')[0] as HTMLTextAreaElement | undefined)?.value).toBe(WORDS);
+  });
 });

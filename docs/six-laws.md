@@ -2209,7 +2209,7 @@ it is compared against (`onlyAttachments`) and must survive a language
 switch; the mistake was drawing the stored name. **A stored name is never a
 drawn one**: every place that draws a preview passes it through
 `shownPreview(locale, …)`, which says it in the reader's language and as
-what it is, never how many (사진, 녹음, 링크, 파일, 빈 메모; states render,
+what it is, never how many (사진, 녹음, 링크, 파일, 저장한 순간; states render,
 numerals never). Applied to the saves list, search, the chat's save cards
 and their reader-only names, the review's pair, the creature's list of
 saves, and the stand-in an opened save shows before its text arrives. A
@@ -6673,7 +6673,95 @@ save has its answer, home says of it and of nothing else: no older line, no dot,
 rest is at its dots, or home is still, with nothing between. It is one place now (`lib/save-first`), not a list in each
 thing that waits. A save that waits for the network, and pictures coming in, can be pressed past. **Held by**
 `save-answers-first` (everything that waits against every way a save comes in, and every frame looked at).
-**Look next** at a page loaded again while a save is being read: home does not know then that it was saved just now.
+**Then the page loaded again** (the same day): home did not know that something had just been saved, and asked the older
+question. The device remembers which save it was, for a minute, and the server says so with what home asks at every opening,
+so a second phone hears of it too (`lib/unread-save`): that a save is new, never what it is. What they keep from their day
+and add from a list is answered so as well. **Look next** at a second phone on a slow line: until that answer is in, home
+stands as it did.
+
+### It said "저장했어요", and their words were in no save (walked, 2026-12-31)
+
+A line, Enter, "이 순간 저장": the line under the caret was the empty one, so the save was a moment and stood in 내 영감 as
+"빈 메모". **The class: an act that takes what the caret is on, where their eyes are on what they wrote.** On an empty line
+it takes the last line they wrote and is called "이 줄 저장"; past a line saved already it is the moment. A moment is called
+one thing wherever it stands, "저장한 순간", under its talk and with the time it was pressed. **Held by** `note-lines`,
+`moment-note`, `saves-rows`, `notes.db`. The page such a moment opens on says the same, over a quiet
+field, and its talk's title finds it.
+**And what is "saved" is the words, not the line's number** (reviewed the same day): the number stayed when the note was
+written again, so a first line written after "이 순간 저장", or words put into a saved line, said "저장했어요" and were in no
+save, and a heading typed above a saved line had it saved twice. The server moves a mark with its words (`placeNow`). Where the line
+a press takes is not the one right above the caret, that line stands in light.
+**And a number written before that is held to its save as it is read** (`onItsWords`): old notes had a heading shown as saved,
+and a save back from Trash lit whatever stood on its old line. Cut and put back, or written back as it was, it is saved as
+before with no press.
+
+### Motion explains, again: how a thought changed was a list to read (2026-12-31)
+
+"how to make this experience of viewing how my top of mind evolved more prettier" (founder, of a column of four sentences
+with one date three times, thin lines that said nothing of what they meant, and no WAKA). **The class: a change told as a
+list, where the thing that changes could show it.** One thought at a time, and WAKA says it. "그다음", and the one it said
+goes up and dims, what they saved in between lands on WAKA's head, and WAKA says what it became. No reason is given: it is
+the order it happened in. What falls is only what the newer one was written from and was judged fit to bring up.
+**Held by** `past-thoughts`, `it-landed`, `past-thoughts.db`. **What fooled us:** the photo fell empty and got its picture a
+second later, and went over the words that were still on their way up; every test passed, and only the film showed it.
+**Look next** at the week, which is also read down.
+
+### In danger, no page of what WAKA thought either (2026-12-31)
+
+Found in review, not by a complaint. For two days after somebody says they do not want to live, home says that it is here,
+with the way to somebody, and no thought stands there. A reload of the page of a line, or of how their thoughts changed,
+still opened on a sentence of WAKA's. **The class: a rule put on home, and not on the addresses that show the same thing.**
+Both give way to home, also when danger is heard while they are open; until it is known they wait, no longer than home
+does. After something hard without danger they open, since going there is a press of theirs. What is theirs (inspirations, the
+list, a search, a principle they pressed) always opens. **Held by** `danger-pages`. **Look next** at any other address
+that opens on words of WAKA's.
+
+### The world never moves, again: a No taken back took their thought away (walked, 2026-12-31)
+
+They pressed "No", thought about it for more than half a minute, and pressed the face again to take it back. Another thought
+stood in the bubble, and theirs was on no dot until home was loaded again. While the No stood home had looked again, and the
+server, as it was asked to, left the thought out. The press that took the No back also took away the only reason home had for
+keeping it. A thought whose ground was in doubt went sooner, from under the mark. **The class: an answer that was true
+because of a press is read as news once that press is undone.** What was heard while a No stood says nothing of the line it
+was about: the line stands until an answer asked for since has it again. **Held by** `taken-back-stays` (every kind that can
+be told No, while home looks again, then taken back, then looked at again, and what opens home also loaded anew).
+**Look next** at a No taken back on another device while this one is open.
+
+### Nobody waits for what answers a loss: whose words they were had been asked (walked, 2026-12-31)
+
+An answer is written a word at a time, and stands whole at once where somebody has said something hard. A question WAKA
+had offered did not count, since the word in it was WAKA's: pressed, one about a funeral was answered at the pace of small
+talk. Whoever wrote it, they sent it. Only where
+it is about a loss: "보고 싶은 전시가 또 있어?" is small talk, and is written as any answer is. **The class: asking who made the words, where only what they are about matters.**
+In the same place, an answer that stood whole ended the wait the moment it came, and the page drawn again with it did not
+know that it had been asked for: a screen reader was told nothing of a number to call. The wait ends now on the page that
+has the address, after it was said. About one time in four that page had also come up empty for a
+moment, with three lights: home, drawn once more before it was shown, had let go of the new chat (`committed-talk`). And with less motion asked for, the page goes to the end of a long answer in one step
+once it is written, where the next question had been left behind the bar. **Held by** `answer-typed` and `answer-comes`.
+The questions themselves
+were next: the server offered one about a funeral under a line about doors. One of loss or illness is left out now, by
+`usableAsk` for all it offers, and at the read for those written before; the others and the line stand, and the writer is
+not asked again (`too-tender`, `chat-opening-gates`, `chat-openings.db`).
+
+### To be shown off, and it is about them: they choose every word that leaves (2026-12-31)
+
+"자랑하고 싶고!" (founder, of what WAKA should be). Who they were and who they are, as two of WAKA looking at each other: the
+small dim one says an old thought, the lit one today's. **The class: a picture made for them, of words that were not theirs.**
+So nothing here chooses: it starts with the first, a ‹ and a › beside it change it, each line is changed or taken out by one
+press on the picture, and a day or a thing they saved is there only where they put it. "지금 나" is said only of what WAKA
+says now. No number and no "better" is on it. **Held by** `then-now-card`, `then-now-share`, `past-thoughts`. **Look next** at any other picture that
+carries a sentence of WAKA's.
+
+### By date, and not a record of how often (2026-12-31)
+
+The list of them all was ugly and went; with forty thoughts, one press after another is no way to September either. So a
+month stands where the bubble was, with light on the days that had a thought, and a press on one brings WAKA's words of
+that day back. **The class: a month with lit days is also what a streak looks like.** A day without one is a faint number
+with nothing round it to fill, a month without one is passed over, today is not marked and nothing is counted. The way in
+is there from ten thoughts on, so nobody new sees an almost empty month. Two on one day are said in the order they came.
+An open month is heard anew (at opening, every 20 seconds, as they come back): the day of a thought refused, deleted or
+found painful elsewhere goes out, and danger closes it. **Held by** `past-thoughts`, `past-thoughts.db`, `then-now-home`.
+**Look next** at any other page that shows days.
 
 ### Nothing of ours takes their page: WAKA's own eye did (walked, 2026-12-31)
 
@@ -6684,3 +6772,79 @@ effect. **The class: a small thing beside the words that can end the words.** An
 eye is drawn with less than nothing, and a frame that cannot be drawn is skipped: WAKA stands as it stood. **Held by**
 `waka-keeps-drawing`, whose canvas refuses what a browser refuses; the usual stub takes any number and saw nothing.
 **Look next** at the crossing between two pages, which draws in frames of its own: a throw there ends the walk early.
+
+### The world never moves unless the user moved it: what could not be read is not gone (2026-12-31)
+
+When only the signals could not be read, home drew none, as for somebody who has none, and did not ask again. **The class:
+a failed read shown as an empty one.** It asks again by itself until they are there, and no page answers with less than
+there is when its connection fails: whole, or an error. **Held by** `home-load-retry`, `whole-or-failed`. **Look next** at
+any other `catch` on a page that sets an empty list.
+
+### Help never waits, and it waited wherever home was not on the screen (walked, 2026-12-31)
+
+"더는 살고 싶지 않다" was saved from a talk's note, and the page said "저장했어요" and nothing else. Home, after the same words,
+has the way to somebody at once. **The class: a rule put on home, and not where else things are saved.** The words are read on the page now, on the
+device, by the server's own lists (`lib/help-heard`), so no answer and no network is waited for, and home's row stands where
+the page says it is saved (`HelpHere`): under a talk's note, a program's line, a thought beside one, an opened inspiration with no
+network, and on the list when changed words are left by "<". No reason is said and nothing is sent.
+**What fooled us:** with no network, "<" on that page put the opened inspiration under it down too, since home does so at
+any step back; every test passed, and only the browser showed it (`lib/over-here`).
+**Held by** `help-heard`, `moment-note`, `opened-again`, `leaving-a-note`, `program-days`,
+`broadcast-lists`. **And home too** (the same day): with no network it said "인터넷 연결을 기다리는 중이에요" over "나 진짜 죽고 싶어", and nothing
+else, for home alone still asked the server. It hears the words itself now, in what is saved and in what still waits as home
+is opened again. The one button stands under the words that it waits and is the same one, where it was, once it is saved; a
+no of the server's takes it away at their next press and not before. Words like these stand on their page for no more than
+0.6 s where the server is slow, then home has them. An ordinary save waits as it did. **Held by** `save-answers-first`.
+**And three more were found in review:** words saved in a chat before its reply, pasted in Settings, and a talk's note opened again; a
+share window that closed by itself with the button in it; words beside a photo that still waits. **Held by** `bring-in-help`,
+`chat-thinking-with-saves`, `week-outbox`. **And pills:** "약 다 먹었는데 병원 가야 돼?" and "약 50알 먹었어" were heard as nothing. The list
+had been tried with sentences by whoever wrote it; somebody who had not seen it wrote 204, and about half of the first 124 were missed.
+**And being wrong is kept cheap:** a course that is done, a cold, a period, a pet's pills have the button and nothing more. Home is not still for
+two days over them (`rowAlone`); one sign of harm, or anything the list does not know, and it is.
+**What fooled us:** the first `rowAlone` was a list of bad signs, so "약 다 먹었어 살려줘" had none. What spares somebody care must be a list of what is
+harmless, and whatever nobody thought of has all the care.
+**And the lists are heavy:** what waits to be sent is in every page's first file, and brought 55 KB of them along. They come with home, from the
+start, and with no page that cannot need them (`outbox-help`, held by `week-outbox`).
+**And what is said back to WAKA** (the same day): "죽고 싶어" typed on "이건 왜 아니에요?", under "조금 달라요", over a principle, over a line or
+over what a recording says was read for this by nobody, whether it was sent or not; only saves and chats were. It is heard as it is
+pressed now, beside the field (`HelpHere`) or under WAKA on home, stays while home says that the words did not go, and is heard again as
+home is opened with them still on the device. Sent, it stands until the next press. **Held by** `harvest-card`, `reading-not-quite`,
+`hunch-bubble`, `principle-question-home`, `home-navigation`, `words-outlive-a-press`.
+**What fooled us:** every test had the button on home, and no eye did: "쓴 말이 아직 저장되지 않았어요" lay where it stood, and what stands
+there gives its place. Now the way to somebody steps up, clear of what is said, and never goes. **Held by** `gives-place`.
+**Look next** at any new page with a Save on it, and at many notes brought in at once, which say nothing of any one of them.
+**Seen beside it, and not by any test:** after about one save in three a second WAKA stood behind the first for three
+seconds. The one that stands in until home's own is drawn waited to be told of it, and home's own had never gone (`until-drawn`).
+
+### Danger ends what stands, however late it is heard (2026-12-31)
+
+No founder words; found on a walk, on an answer six seconds late. REPLACES "Danger heard late leaves the sentence where it is"
+in "Law 1, for the worst days" (2026-12-30). That kept the way to somebody and the thought they were reading both on the
+screen. **Why it goes: a thought of WAKA's beside a phone button makes the button one of two things.** The thought goes at
+once, with its faces and its dots, and "여기 있을게요." stands with the way to somebody. Only what is hard and no danger waits
+until they look away. **Held by** `calm-home`.
+
+The same walk: "조금 달라요", half typed as danger was said, stood in the bar with 보내기 where saving and a chat are. **The class:
+each thing that can stand in the bar's field asked for itself whether it was a day for it, and one did not.** Now one word in
+`Home.tsx` answers for all of them (`fieldWaits`): an answer to something WAKA said, a line in their own words, what they
+typed where they were asked why not. The bar is the ordinary bar, the words stay on the device, and the bar offers them once
+the days are over. A new inspiration they are writing is left alone, and a message to somebody that was not sent is said on
+any day. What they were answering can have given its place by then, and most often has: a line is found among the earlier
+ones, a guess among those that still hold. **Look next** at a guess once a reading stands: nothing says it any more, so its
+words are not offered.
+
+### Nothing is measured once, again: the save button's own words were cut (2026-12-31)
+
+"영감 저장" on home read "영감 …" at 320, 360, 375 and 376 wide, for two days, on main. The bar's pads and
+glyphs had been given a width at each size of phone, measured for "저장하기" at 55px; then the word became
+one of 69 and nobody measured again. No number was put right for the new word: the room beside it now
+shrinks by itself before the word does, and `test/save-button-whole.test.ts` adds the bar up from the
+stylesheet at every width a phone has, at every size of text. New words there have to be measured and
+written into it.
+
+### One material, and the page beneath showed through it (walked, 2026-12-31)
+
+The page of who answers stands on home's thin veil, because home sets its own world aside under it. Opened over
+another page nothing was set aside, and WAKA and their own words lay behind the numbers for as long as it was
+open (seen at 390 and 1728 over "why not"). Wherever it lies over a page it now has a ground of its own, so no
+page that opens it has to hide itself.

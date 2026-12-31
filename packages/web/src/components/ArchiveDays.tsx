@@ -31,7 +31,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { HomeActionIcon } from "./HomeActionIcon";
 import { onlyLinks } from "../lib/inspiration-input";
 import { leadPicture, onlyAttachments, SavedPhoto } from "./SavedPhoto";
-import { shownPreview } from "../lib/inspiration-preview";
+import { calledOnList } from "../lib/inspiration-preview";
 import { archiveMonths, dayKey, lightLevel, monthKey, type ArchiveMonth } from "../lib/archive-days";
 import { dateWords, dayWords, monthWords } from "../lib/words";
 import type { ApiAttachmentSummary } from "../lib/api";
@@ -115,7 +115,7 @@ export function keptLines(attachments: readonly ApiAttachmentSummary[], locale: 
 function SaveRow({ row, locale, onOpen }: { row: Inspiration; locale: SupportedLocale; onOpen: (row: Inspiration) => void }): JSX.Element {
   /* The stored name of a save with nothing in it is said in the reader's
      language (2026-12-28, `shownPreview`). */
-  const words = shownPreview(locale, row.preview, row.attachments).trim();
+  const words = calledOnList(locale, row).trim();
   const picture = leadPicture(row.attachments);
   /* EVERY PICTURE OF THE SAVE, the one with read words first. On a desk
      they are a row that wraps across the column, the words beside them or

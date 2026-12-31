@@ -9,7 +9,8 @@ import { t, type SupportedLocale } from '../lib/locales';
 export interface BubbleRow { label: string; run: () => void; at?: 'from' | 'talk' | 'words';
   /** It opens a chat, not the line's page. */ chat?: boolean; disabled?: boolean;
   /** Words of theirs of any length: one line of them. */ theirs?: boolean;
-  /** It opens under WAKA, on the same page: whether it is open. */ open?: boolean }
+  /** It opens under WAKA, on the same page: whether it is open. */ open?: boolean;
+  /** The way to somebody who answers: nothing takes its place (`lib/gives-place`). */ helps?: boolean }
 
 /**
  * ═══ THE LABEL IS THE WAY TO WHERE IT CAME FROM (founder, 2026-12-30, of the two that stood
@@ -104,4 +105,4 @@ export const fromRow = (locale: SupportedLocale, run?: () => void): BubbleRow | 
 
 /** What stands under WAKA about what it says: the one way on, written out. A page is the label's (`BubbleOf`). */
 export const BubbleFoot = ({ row }: { row: BubbleRow }): JSX.Element | null => row.at === 'from' || row.at === 'words' ? null
-  : <BubbleActs><button type="button" className="jar-char-bubble-act" lang={row.chat ? textLang(row.label) : undefined} data-invites={row.chat || row.at === 'talk' ? 'chat' : undefined} disabled={row.disabled} onClick={row.run}>{row.theirs ? <span className="jar-char-bubble-theirs">{row.label}</span> : row.label}</button></BubbleActs>;
+  : <BubbleActs data-helps={row.helps ? '' : undefined}><button type="button" className="jar-char-bubble-act" lang={row.chat ? textLang(row.label) : undefined} data-invites={row.chat || row.at === 'talk' ? 'chat' : undefined} disabled={row.disabled} onClick={row.run}>{row.theirs ? <span className="jar-char-bubble-theirs">{row.label}</span> : row.label}</button></BubbleActs>;

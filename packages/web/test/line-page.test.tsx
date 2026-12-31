@@ -178,10 +178,11 @@ describe('the thought, what it came from, then one question', () => {
     expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{ \.waka-over--line :is\([^)]*waka-line-theirs[^)]*waka-lit[^)]*waka-line-said\) \{ animation: none; \} \}/);
   });
 
-  /* Past thoughts and the first screens stand on these: rewriting this page took them away once (2026-12-30). */
-  it('leaves the light, the line down and the day of a row to the pages that still draw them', () => {
+  /* The first screens stand on these: rewriting this page took them away once (2026-12-30). The line down is gone with
+     the column of past thoughts, the last page that drew it (2026-12-31). */
+  it('leaves the light and the day of a row to the pages that still draw them', () => {
     const css = source('styles/claims.css');
-    expect(css).toMatch(/\n\.waka-line-light \{ flex: none;[^}]*radial-gradient/); expect(css).toMatch(/\n\.waka-line-stem \{ flex: none; width: 1px;/);
+    expect(css).toMatch(/\n\.waka-line-light \{ flex: none;[^}]*radial-gradient/);
     /* The week opens this page outside home, where the bubble had no colours of its own. */
     expect(css, 'the bubble is dark on the dark').toMatch(/\n\.waka-line-page \{ --jar-live: var\(--moon-warm\); --jar-deep: var\(--moon-ground\); \}/);
     expect(css, 'an empty row stands where a day would').toMatch(/\.waka-line-from:not\(:has\(> \.waka-line-day\)\) \.waka-line-words \{ grid-area: 1 \/ 2; \}/);

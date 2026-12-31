@@ -32,7 +32,8 @@ import {sweepAttachmentObjects,drainAttachmentObjects} from './lib/attachment-sw
 import {pruneGuestKeepAttempts,sweepExpiredGuests} from './lib/first-visit.js';
 import {pruneUsedAppleNonces} from './lib/apple-sign-in.js';
 import {eraseAccount} from './lib/account-erasure.js';
-import {getDb} from './lib/db.js';
+import { getDb } from './lib/db.js';
+import { JOB_SILENT_MS } from './lib/postgres-answers.js';
 import {peopleSettingsProblem} from './lib/people-base.js';
 import {sql} from 'drizzle-orm';
 import {reconcileLegacyDerivationFailures} from './lib/job-failure-recovery.js';
@@ -140,6 +141,7 @@ type WorkerContext = { invokedFunctionArn?: string; getRemainingTimeInMillis?: (
 
 {const problem=peopleSettingsProblem();if(problem)console.warn('[people]',problem);}
 export async function handler(event?:unknown, context?: WorkerContext) {
+  process.env.WAKA_DB_SILENT_MS ??= String(JOB_SILENT_MS);
   try { return await runHandler(event, context); }
   catch (error) {
     if (error instanceof Error && error.message === 'BackgroundJobRetryScheduled') throw new Error('BackgroundJobRetryScheduled');

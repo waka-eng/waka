@@ -174,6 +174,9 @@ function focusableWithin(root: HTMLElement): HTMLElement[] {
  * is a sheet. A `<div role="dialog">` is the honest spelling of a dialog —
  * there is no HTML element for one.
  */
+/** The wait to bring a page back whose close did not take (`leaveAsModal`). It goes with the page. */
+const comesBack = new WeakMap<Element, number>();
+
 /** How long the drop-out takes; `claims.css` `waka-modal-out` is the same. */
 export const MODAL_LEAVE_MS = 180;
 
@@ -201,7 +204,7 @@ export function leaveAsModal(then: () => void, from?: Element | null): void {
     /* 1.5s, not one more drop-out: a draft's close waits on the recorder
        stopping, and the page must not flicker back while it does. Scheduled
        BEFORE `then`, so a close that throws still brings the page back. */
-    window.setTimeout(() => { if (node.isConnected) delete node.dataset.leaving; }, 1500);
+    if (node.isConnected) comesBack.set(node, window.setTimeout(() => { delete node.dataset.leaving; }, 1500));
     then();
   }, MODAL_LEAVE_MS);
 }
@@ -214,6 +217,7 @@ export const DialogSurface = forwardRef<HTMLDivElement, DialogSurfaceProps>(func
   const opener = useRef(document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : pressedControl());
   const tapped = useRef(document.activeElement === document.body);
   useImperativeHandle(forwardedRef, () => surface.current!, []);
+  useLayoutEffect(() => { const node = surface.current!; return () => window.clearTimeout(comesBack.get(node)); }, []);
   useLayoutEffect(() => {
     const node = surface.current, viewport = window.visualViewport;
     if (!active || !node || !viewport) return;

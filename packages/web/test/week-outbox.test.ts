@@ -182,6 +182,12 @@ it('a link typed on the week goes up as a link, so its page is read; words witho
 
 const picture = (id: string) => ({ id, type: 'image' as const, name: `${id}.png`, blob: new Blob([id], { type: 'image/png' }) as unknown as globalThis.Blob });
 
+it('words written beside a picture are heard as they wait, with nothing sent', async () => {
+  const { outboxHelp } = await import('../src/lib/outbox-help');
+  await enqueueWeekSaves(scope, [{ text: '오늘 본 창문', media: [picture('one')] }], null); expect(outboxHelp(scope)).toBeNull();
+  await enqueueWeekSaves(scope, [{ text: '나 진짜 죽고 싶어', media: [picture('two')] }], null); expect(outboxHelp(scope)).toBe('any');
+});
+
 it('an answer lost after the server kept the save is settled by asking: one save, sent once', async () => {
   net.up = true; net.loseAnswers = 1;
   await enqueueWeekSaves(scope, [{ text: '응답이 사라진 저장, a lost answer', media: [] }], null);
@@ -304,4 +310,9 @@ it('what they write meanwhile goes before the old notes', async () => {
   await enqueueWeekSaves(scope, [{ text: '방금 쓴 것', media: [] }], null);
   net.up = true; await flushWeekOutbox(scope);
   expect(net.created.map((row) => row.text)).toEqual(['방금 쓴 것', '옛 메모', '더 옛 메모']);
+});
+/* The line of what waits is in the app's first file: the lists beside it were 55 KB on every page (2026-12-31). */
+it('what every page has does not bring the lists of hard words with it', async () => {
+  const { readFileSync } = await import('node:fs'), { resolve } = await import('node:path');
+  for (const file of ['lib/week-outbox.ts', 'components/WeekOutboxFlush.tsx', 'lib/talk-notes.ts', 'lib/note-edit-drafts.ts']) expect(readFileSync(resolve(__dirname, '../src', file), 'utf8'), file).not.toMatch(/from ['"][^'"]*(?:help-heard|outbox-help|hard-words|weary-words|answer-typed)['"]/);
 });

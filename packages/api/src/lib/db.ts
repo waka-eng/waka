@@ -15,10 +15,17 @@
 
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
+import { SILENT_MS, answersToTheirAskers } from './postgres-answers.js';
 import { promptly } from './postgres-socket.js';
 import { preparedQueriesEnabled, preparedPostgresClient } from './postgres-transport.js';
 
 import * as schema from "../db/index.js";
+
+/** How long this process waits for an answer. The nightly and queued work set their own, longer. 0 waits for ever. */
+function silentAfter(): number {
+  const set = Number.parseInt(process.env.WAKA_DB_SILENT_MS ?? '', 10);
+  return Number.isFinite(set) && set >= 0 ? set : SILENT_MS;
+}
 
 let cachedDb: ReturnType<typeof drizzle<typeof schema>> | null = null;
 
@@ -170,16 +177,17 @@ export function getDb() {
   // max=1, a room pass serialized every page read behind its own DB work.
   const connectionString = getConnectionString();
   const prepared = preparedQueriesEnabled();
-  const sql = postgres(connectionString, {
+  const sql = answersToTheirAskers(one => postgres(connectionString, {
     prepare: prepared,
-    max: poolMax,
-    ...(process.env.AWS_LAMBDA_FUNCTION_NAME ? { idle_timeout: 20, connect_timeout: 15 } : {}),
+    /* No `idle_timeout`: a function that sleeps meets that timer on waking. The driver then says goodbye on a path that
+       may be dead, puts the next question in its own queue, and waits for an end that never comes. `QUIET_MS` looks after a quiet line. */
+    ...(process.env.AWS_LAMBDA_FUNCTION_NAME ? { connect_timeout: 15 } : {}),
     // See `requiredTlsMode`: false for a database on this machine, TLS
     // demanded of every other one, and a throw for a URL that asked for
     // cleartext across a network.
     ssl: requiredTlsMode(connectionString),
-    ...promptly(connectionString),
-  });
+    ...one,
+  }), { max: poolMax, silentMs: silentAfter() }, promptly(connectionString));
 
   cachedDb = drizzle(prepared ? preparedPostgresClient(sql) : sql, { schema });
   return cachedDb;

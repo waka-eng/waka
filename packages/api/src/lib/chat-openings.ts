@@ -28,7 +28,7 @@ import { chatOpenings, conversations, principles, profiles, topOfMindEntries, to
 import type { getDb } from './db.js';
 import { conversationHash, readConversationContext, type ConversationSource } from './conversation-context.js';
 import { prepareConversationOpening, resolveConversationOpening } from './conversation-opening.js';
-import { asksAreTheirs, ASKS_REPAIR, gateOpeningAsks } from './chat-opening-gates.js';
+import { asksAreTheirs, ASKS_REPAIR, askWords, gateOpeningAsks, offered } from './chat-opening-gates.js';
 import { hardProblems, judgeConversationReply, settleConversationReply } from './conversation-reply-gates.js';
 import { lineIsKorean } from './save-reaction-gates.js';
 import type { ConversationReference } from '../db/index.js';
@@ -78,15 +78,16 @@ export async function readStandingOpenings(db: Reader, profileId: string, hashes
   if (hashes && !hashes.length) return [];
   const out = (id: typeof chatOpenings.inspirationId | typeof chatOpenings.otherInspirationId) => sql`NOT EXISTS(SELECT 1 FROM inspirations i WHERE i.profile_id=${chatOpenings.profileId} AND i.id=${id} AND (i.memory_excluded_at IS NOT NULL OR i.tender IS TRUE))`;
   /* Questions that sound like WAKA asking them are written again, not offered. */
+  /* One of loss or illness from before that was checked is left out, and the rest stand: nothing is written again for it. */
   return (await db.select({ id: chatOpenings.id, asks: chatOpenings.asks, subjectHash: chatOpenings.subjectHash, line: chatOpenings.line, answers: chatOpenings.answers })
-    .from(chatOpenings).where(and(eq(chatOpenings.profileId, profileId), hashes ? inArray(chatOpenings.subjectHash, [...hashes]) : undefined, out(chatOpenings.inspirationId), out(chatOpenings.otherInspirationId)))).filter(row => asksAreTheirs(row.asks));
+    .from(chatOpenings).where(and(eq(chatOpenings.profileId, profileId), hashes ? inArray(chatOpenings.subjectHash, [...hashes]) : undefined, out(chatOpenings.inspirationId), out(chatOpenings.otherInspirationId)))).filter(row => asksAreTheirs(row.asks)).map(row => ({ ...row, asks: offered(row.asks) }));
 }
 
 /** The next questions written with a save's reaction, while that same line stands
     and every save it rests on is in memory. */
 export async function readReactionAsks(db: Reader, profileId: string, inspirationId: string, line: string): Promise<string[] | null> {
   const [found] = await readStandingOpenings(db, profileId, [openingSubjectHash('inspiration', inspirationId, '')]);
-  return found?.line === line ? found.asks : null;
+  return found?.line === line && found.asks.length ? found.asks : null;
 }
 
 /**
@@ -98,9 +99,9 @@ export async function readReactionAsks(db: Reader, profileId: string, inspiratio
 export function gateReadyAnswers(asks: readonly string[], written: NextQuestionsResult, line: string, saves: ReadonlyArray<Pick<ConversationSource, 'id' | 'hash' | 'text'>>, locale: ConversationReplyInput['preferredLocale']): ReadyAnswers {
   /* Two can be pressed one after the other, under the line: none says the line, or another answer, again. */
   const said = [line];
-  const rows = asks.flatMap((ask, index) => {
-    /* The gate keeps every question and its place, or refuses the set. */
-    const found = written.answers?.[index];
+  const rows = asks.flatMap(ask => {
+    /* By its question: one before it may have been left out. */
+    const found = written.answers?.[written.asks.findIndex(row => askWords(row) === ask)];
     if (!found?.answer) return [];
     const input: ConversationReplyInput = { preferredLocale: locale, history: [...said.map(content => ({ role: 'assistant' as const, content })), { role: 'user', content: ask }], groundingExpected: true, sources: saves.map(save => ({ kind: 'inspiration', text: save.text, truncated: false })) };
     const reply = settleConversationReply({ kind: 'reply', answer: found.answer, followUpQuestion: null, citations: found.citations.map(row => ({ sourceNumber: row.saveNumber, quote: row.quote })) }, input);
@@ -234,8 +235,8 @@ export async function principleOpenings(db: Reader, profileId: string, shown: Re
 export async function answerReactionAsks(db: Db, profileId: string, inspirationId: string, deps: { provider: Pick<ModelProvider, 'askNextQuestions'>; openerWork: OpenerWork; now?: Date }): Promise<boolean> {
   const ask = deps.provider.askNextQuestions?.bind(deps.provider);
   const [standing] = ask ? await readStandingOpenings(db, profileId, [openingSubjectHash('inspiration', inspirationId, '')]) : [];
-  if (!ask || !standing || standing.answers) return false;
-  const [row] = await db.select({ other: chatOpenings.otherInspirationId, locale: profiles.preferredLocale }).from(chatOpenings)
+  if (!ask || !standing?.asks.length || standing.answers) return false;
+  const [row] = await db.select({ other: chatOpenings.otherInspirationId, asks: chatOpenings.asks, locale: profiles.preferredLocale }).from(chatOpenings)
     .innerJoin(profiles, eq(profiles.id, chatOpenings.profileId)).where(and(eq(chatOpenings.id, standing.id), eq(chatOpenings.profileId, profileId)));
   if (!row) return false;
   const ids = [inspirationId, ...(row.other ? [row.other] : [])], locale = row.locale === 'ko-KR' ? 'ko-KR' as const : 'en-US' as const;
@@ -249,7 +250,7 @@ export async function answerReactionAsks(db: Db, profileId: string, inspirationI
   /* Matched by its question, never by its place: an answer under the wrong question is worse than a wait. */
   const answers = gateReadyAnswers(standing.asks, { asks: standing.asks, answers: standing.asks.map(asked => said.answers?.[said.asks.findIndex(back => back.trim() === asked)] ?? { answer: '', citations: [] }) }, standing.line, work.saves, locale);
   if ((await notForNow(db, profileId, ids)).size) return false;
-  const kept = await db.update(chatOpenings).set({ answers }).where(and(eq(chatOpenings.id, standing.id), eq(chatOpenings.profileId, profileId), eq(chatOpenings.line, standing.line), eq(chatOpenings.asks, standing.asks), isNull(chatOpenings.answers))).returning({ id: chatOpenings.id });
+  const kept = await db.update(chatOpenings).set({ answers }).where(and(eq(chatOpenings.id, standing.id), eq(chatOpenings.profileId, profileId), eq(chatOpenings.line, standing.line), eq(chatOpenings.asks, row.asks), isNull(chatOpenings.answers))).returning({ id: chatOpenings.id });
   return kept.length > 0;
 }
 

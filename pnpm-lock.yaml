@@ -31,7 +31,7 @@ importers:
   .:
     dependencies:
       postgres:
-        specifier: ^3.4.5
+        specifier: 3.4.9
         version: 3.4.9
     devDependencies:
       '@types/node':
@@ -132,7 +132,7 @@ importers:
         specifier: 11.16.1
         version: 11.16.1
       postgres:
-        specifier: ^3.4.5
+        specifier: 3.4.9
         version: 3.4.9
       undici:
         specifier: 6.29.1

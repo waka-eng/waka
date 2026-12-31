@@ -129,7 +129,8 @@ export function registerRecallRoutes(
     if (query.data.category) filters.push(eq(inspirations.category, query.data.category));
 
     /* Which of theirs it finds, and how: `inspiration-find.ts`. */
-    const matched = search ? foundInspirations(db, target.profileId, { query: search, times: query.data.when, beside: query.data.beside }) : null;
+    const talks = onTheirOwn(session, target.profileId) && cohortsAvailable();
+    const matched = search ? foundInspirations(db, target.profileId, { query: search, times: query.data.when, beside: query.data.beside, talks }) : null;
     if (matched) filters.push(sql`${matched.found} is not null`);
 
     /* THE NAMED GROUND AS A LENS (meeting, 2026-08-17). By name, because a
@@ -352,7 +353,7 @@ export function registerRecallRoutes(
     const [,[row],attachmentRows,reflectionRows,conversationOrigin]=await together(
       ()=>db.setTransaction({isolationLevel:'repeatable read',accessMode:'read only'}),
       ()=>db
-      .select({...inspirationSelection,materialRevision:inspirationRevisions.personalRevision,mayShow:notTender(),mayRecall:clearOfTender()})
+      .select({...inspirationSelection,fromProgram:savedFromProgram(target.profileId,onTheirOwn(session,target.profileId)&&cohortsAvailable()),materialRevision:inspirationRevisions.personalRevision,mayShow:notTender(),mayRecall:clearOfTender()})
       .from(inspirations)
       .leftJoin(inspirationRevisions,and(eq(inspirationRevisions.inspirationId,inspirations.id),eq(inspirationRevisions.profileId,inspirations.profileId)))
       .where(
@@ -390,7 +391,7 @@ export function registerRecallRoutes(
         inspiration: {materialRevision:row.materialRevision?.toString()??null,...serializeInspirationDetail(row, {
           attachments: attachmentRows.map(serializeAttachment),
           reflections: reflectionRows,
-        }),conversationOrigin,
+        }),conversationOrigin,...(row.fromProgram?{fromProgram:row.fromProgram}:{}),
           /* Whether WAKA may say it back to them by itself on another day: a reader said no of these very words (`tender.ts`). Told to the person's own page only, never why. */
           ...(onTheirOwn(session,target.profileId)?{mayRecall:row.mayRecall===true}:{}),
           /* Whether it is among the rows THEY may press for a picture (`fit-to-show.ts`). They press it, so one nobody has judged goes by the lists; one judged to speak of what WAKA leaves alone is not offered (`tender.ts`). Read by the picture and shown nowhere. */

@@ -8,7 +8,7 @@
  * WHAT THIS MOCKS, AND WHY (gate G6): nothing. The gate is pure.
  */
 import { describe, expect, it } from 'vitest';
-import { gateNextAsks, gateOpeningAsks } from './chat-opening-gates.js';
+import { gateNextAsks, gateOneAsk, gateOpeningAsks } from './chat-opening-gates.js';
 import { BAD_ASKS, GOOD_ASKS } from '../../test/fixtures/chat-openings.js';
 import { buildNextQuestionsRequest, CHAT_NEXT_INSTRUCTION, CONVERSATION_REPLY_INSTRUCTION, parseConversationReply, parseNextQuestions } from '../queue/gemini.js';
 
@@ -29,6 +29,19 @@ describe('the questions the person might ask next', () => {
     expect(CHAT_NEXT_INSTRUCTION).toMatch(/Never a question put to the person/);
     expect(parseNextQuestions({ asks: ['One?', 'Two?'] })).toEqual({ asks: ['One?', 'Two?'] });
   });
+});
+/* 2026-12-31: one about a funeral, under a line about doors, passed all three. */
+describe('no question of loss or illness is offered, by any of the three doors', () => {
+  const line = '문이 닫히기 직전을 자주 적어 두는 것 같아요.', plain = '몇 시에 제일 많이 적었어?', other = '비 오는 날에도 문을 적었어?';
+  const TENDER = ['할머니 돌아가신 뒤로 바뀐 게 있어?', '장례식 날에도 문을 적었어?'];
+  it.each(TENDER)('%s', (ask) => {
+    expect(gateOpeningAsks([ask, plain, other], line), 'under a line').toEqual([plain, other]); expect(gateOpeningAsks([plain, ask], line), 'and the one that is left stands').toEqual([plain]);
+    expect(gateNextAsks([ask, plain, other], { answer: line, followUpQuestion: null }, []), 'under an answer').toEqual([plain, other]); expect(gateOneAsk(ask, line)).toBeNull();
+  });
+  it('in English too', () => { expect(gateOpeningAsks(['What did the funeral change?', 'Which door comes up most?'], LINE.en)).toEqual(['Which door comes up most?']); });
+  it('with none left it is an empty set and not a refused one, so the writer is not asked again', () => { expect(gateOpeningAsks(TENDER, line)).toEqual([]); expect(gateNextAsks(TENDER, { answer: line, followUpQuestion: null }, [])).toEqual([]); });
+  it('a failed day is not tender, and neither is dough', () => { const asks = ['실패한 날엔 왜 문을 적었어?', '반죽은 언제부터 적었어?']; expect(gateOpeningAsks(asks, line)).toEqual(asks); });
+  it('a set that is wrong for another reason is still written again', () => { expect(gateOpeningAsks([TENDER[0]!, '더 알려 주세요.'], line)).toBeNull(); });
 });
 describe('a reply gives before it asks', () => {
   it('and meets a short answer with the next thought, plainly its own (founder: "정말 적극적으로 다가와야 돼")', () => {

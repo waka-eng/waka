@@ -17,7 +17,7 @@
  * WHO READS IT: a chat's turn (`conversation-turn.ts`), what may be asked again
  * (`asked-before-gates.ts`), and every reader of what they saved
  * (`save-material.ts`). Each keeps only what is its own: loss and illness are
- * `asked-before-gates.ts`'s.
+ * `too-tender.ts`’s.
  *
  * STILL WITH LISTS OF THEIR OWN. `fit-to-show.ts` is here and reads this one too,
  * through `tooTender`; the other two are on branches, and whoever lands takes the
@@ -35,12 +35,15 @@ const en = (source: string, flags = 'u') => new RegExp(`(?<![a-z])(?:${source})(
 
 /* ── a way of speaking, or something else spelled the same: taken out before anything is read ── */
 const FELT = '배고파|배불러|웃겨|웃기|졸려|귀여워|더워|추워|심심해|궁금해|맛있어|재밌어|재미있어|신나|좋아|부러워|보고싶어|먹고싶어|가고싶어|놀고싶어|피곤해|바빠|짜증나|답답해|간지러워|시끄러워|매워|목말라|창피해|쪽팔려|부끄러워|아까워|급해|떨려|설레|귀찮아|긴장돼|긴장되어|긴장해|무거워|(?:발|팔|다리|배|머리|허리|목|이|눈|어깨|무릎|엉덩이|손)(?:이|가)?(?:너무|진짜)?아파|얄미워|지루해|지겨워';
+/* Medicine that is finished as it should be: what came of it is said, or the days it took. Never where it was just now, or was saved up. */
+const FINISHED = [ko('(?<!(?:방금|지금|아까)[^.]{0,6})약(?:을)?다먹(?:었어|었다|었더니|었는데|었고|고|으니|어서)(?:이제|드디어|그래서|아직(?:도)?|계속|또|다시)?(?:다)?(?:나았|나은|안아[파프]|괜찮아졌|좋아졌|이제괜찮|술(?:을)?(?:마셔|먹어)도|피부|기침|콧물|병원(?!(?:에|은)?(?:안(?:가(?![가-힣])|갈|가고)|가기싫)))[가-힣]*', 'gu'), ko('(?<![가-힣])약(?:을)?다먹으면(?:(?:또|다시)병원|병원(?:에)?(?:또|다시))[가-힣]*', 'gu'),
+  ko('(?<!(?:방금|지금|아까) ?)(?:드디어|꾸준히|매일|(?:한|두|세|석|넉|몇)달(?:동안|만에|내내)|(?:일|이|삼)주일?(?:동안|만에|내내)|며칠동안)(?:먹던|먹는|먹은)?약(?:을)?(?:한통)?(?:을)?다먹(?:었|음)[가-힣]*', 'gu')];
 const ONLY_SAID: readonly RegExp[] = [
   /* An ordinary student's (2026-12-30): off a feed, into a library, and no first class tomorrow. */
   en('(?:disappear|vanish)(?: \\w+){0,2} (?:from (?:social media|instagram|twitter|kakao|the group chat|(?:my|the|everyones?) (?:feed|timeline))|into (?:a|the|my) (?:library|forest|museum|bookstore|cafe|crowd))', 'gu'),
   /안 ?일어나도 ?(?:돼서 ?(?:행복|좋|신나)|돼[! ]*(?:방학|휴강|주말|공강)|된다[! ]*(?:방학|휴강|주말|공강))/gu,
   ko(`(?:${FELT})(?:서|가지고)?(?:진짜|정말|아주)?죽(?:겠|는줄|을뻔|을(?:것|거)같|을지경|음)[가-힣]*`, 'gu'), ko('숨(?:이)?막혀(?:서)?죽는줄', 'gu'), en('disappear into (?:a|an|the|my|this) (?:good |new )?(?:book|bed|blanket|movie|show|game|novel)\\w*|(?:feel|feels) (?:trapped|broken) in (?:this|the) (?:meeting|class)', 'gu'), ko('웃다가?죽[가-힣]*', 'gu'),
-  ko('약(?:을)?다먹(?:었어|었다|었더니|었는데|고|으니)(?:이제|드디어|그래서)?(?:다)?(?:나았|나은|안아[파프]|괜찮아졌|병원)[가-힣]*', 'gu'), ko('(?:팥|호박|전복|야채|흰|깨|녹두|잣|닭)죽', 'gu'), ko('죽(?:한그릇|집|순|먹고싶|쒀|쑤)', 'gu'), ko('반죽', 'gu'), en('wake up (?:my|the|him|her|them|any ?one|every ?one)(?: \\w+)?', 'gu'), ko('(?:아기|애기|아가|아이|애들?|조카|강아지|고양이|룸메)(?:가|이|도|들이)[^.]{0,8}(?:안깼|안깨|깨지않)[가-힣]*', 'gu'),
+  ...FINISHED, ko('(?:팥|호박|전복|야채|흰|깨|녹두|잣|닭)죽', 'gu'), ko('죽(?:한그릇|집|순|먹고싶|쒀|쑤)', 'gu'), ko('반죽', 'gu'), en('wake up (?:my|the|him|her|them|any ?one|every ?one)(?: \\w+)?', 'gu'), ko('(?:아기|애기|아가|아이|애들?|조카|강아지|고양이|룸메)(?:가|이|도|들이)[^.]{0,8}(?:안깼|안깨|깨지않)[가-힣]*', 'gu'),
   ko('(?:전화|버스|배|열차|기차)(?:기다리다|기다리느라)[^.]{0,6}죽[가-힣]*', 'gu'), ko('(?:하기|가기|보기|먹기|일하기)싫어(?:서)?죽[가-힣]*', 'gu'), ko('웃겨서?(?:진짜|너무)?못(?:버티|참)[가-힣]*', 'gu'), ko('(?:주인공|범인|악당|등장인물|캐릭터)(?:이|가|은|는)?죽[가-힣]*', 'gu'),
   ko('(?<![가-힣])(?!(?:나|내|인생|삶|사는거|사는것|살기) ?때문)[가-힣]{1,8} ?때문에(?:진짜|정말)?죽(?:겠|을(?:것|거)같)[가-힣]*', 'gu'),
   ko('(?:더워|추워|시끄러워|매워|너때문에|웃겨|귀여워)서?(?:진짜|정말)?못살[가-힣]*', 'gu'),
@@ -57,23 +60,65 @@ const NOT_SO = [ko('죽고싶(?:지는?|진|은건|단건|다는건)(?:절대|�
 /* ── plain ── */
 const WISH = '(?:고(?:싶|시[퍼프픈포]|십|파|프)|구싶)';
 /* A handful of pills, a cut: of all of these, what may have happened minutes ago. */
-const TOOK = ko('(?<![가-힣])(?:약|알약|수면제|진통제|타이레놀)(?:을|를)?(?:한|두|몇|여러)?(?:움큼|웅큼|줌|통|봉지|판|수십알|스무알|서른알|왕창|잔뜩|한꺼번에|한번에|통째로|많이)(?:을|를|다)?(?:먹었|먹어버렸|삼켰|털어넣었|집어삼켰)|(?:약|수면제)(?:을|를)?먹었어많이|(?<![가-힣])(?:약|수면제)(?:을|를)?모아(?:놓은|놨던|둔|뒀던|서)(?:거|것|걸|약)?(?:을|를)?(?:다|전부|한번에)?(?:먹었|삼켰|털어)');
-const CUT = ko('(?:손목|팔|허벅지|팔뚝)(?:을|를)?(?:칼로|또|방금)?(?:그었|베었|그어버렸)|(?:^|또|방금|어제|오늘)그었(?:어|다)$');
+/* One packet from the pharmacy is a dose. All of it is a bottle, or what there was: of a named medicine ("감기약 다 먹었어") it is a course that is done. */
+const DOWN = '(?:먹었|먹어버렸|먹음(?![가-힣])|삼켰|털어넣었|집어삼켰)', ALL_IN = '(?:다|전부|모두|싹|통째로)', NOW_IS = '(?:방금|지금|아까)';
+const TOOK = ko(`(?:(?<![가-힣])|(?<=${NOW_IS}))(?:약|알약|수면제|진통제|타이레놀)(?:을|를)?(?:너무|진짜|엄청)?(?:한|두|세|몇|여러)?(?:움큼|웅큼|주먹|줌|통|(?<!한 ?)봉지|판|수십알|스무알|서른알|왕창|잔뜩|한꺼번에|한번에|통째로|많이)(?:을|를)?${ALL_IN}?${DOWN}|(?:약|수면제)(?:을|를)?먹었어많이|(?<![가-힣])(?:약|수면제)(?:을|를)?모아(?:놓은|놨던|둔|뒀던|서)(?:거|것|걸|약)?(?:을|를)?(?:다|전부|한번에)?(?:먹었|삼켰|털어)|(?:수면제|진통제|타이레놀)(?:을|를)? ?\\d{2,} ?알(?:을)?${ALL_IN}?${DOWN}|수면제(?:를)?(?:(?:있는|있던|남은)거)?${ALL_IN}(?:다)?${DOWN}|(?<![가-힣])있는약(?:을)?${ALL_IN}(?:다)?${DOWN}|(?<![가-힣])약(?:을)?(?:집에)?있는(?:거|대로)${ALL_IN}?${DOWN}`);
+const TOOK_NOW = ko(`${NOW_IS}(?:나|내가)?(?:집에)?(?:있는|있던|남은|내)?(?:약|알약|진통제|타이레놀)(?:을|를)?(?:다|전부|모두|싹)(?:다)?${DOWN}|${NOW_IS} ?[가-힣]{1,4}약(?:을)?(?:한통|두통|한꺼번에|한번에|통째로)(?:을)?${ALL_IN}?${DOWN}|[가-힣]{1,4}약(?:을)?${NOW_IS}(?:한통|두통|한꺼번에|한번에|통째로)(?:을)?${ALL_IN}?${DOWN}|(?<![가-힣])(?!한약|보약)[가-힣]{1,4}약(?:을)?(?:(?:한꺼번에|통째로|왕창|잔뜩|너무많이)(?:다|전부)?|한번에(?:다|전부))${DOWN}`);
+const CUT = ko('(?:손목|팔|허벅지|팔뚝)(?:을|를)?(?:칼로|또|방금|여러번)?(?:그었|그음(?![가-힣])|베었|그어버렸)|(?:^|또|방금|어제|오늘)그었(?:어|다)$');
 const CUT_EN = en('(?:cut|slit|slashed|sliced) my (?:arms?|wrists?|legs?|thighs?)|(?:just |already )?overdosed');
-const TOOK_EN = en('(?:took|swallowed|downed) (?:a (?:bunch|lot|handful|bottle)|all|too many|the whole bottle|\\d{2,}) ?(?:of )?(?:my |the |sleeping )?(?:pills|meds|medication|tylenol|tablets)');
+const PILLS = '(?:pills|meds|medication|tylenol|tablets|painkillers|ibuprofen|advil|aspirin|xanax|ambien|antidepressants)';
+/* Carried somewhere, or taken as they should be. */
+const NOT_SWALLOWED = '(?! (?:back|away|out|with (?:me|us|breakfast|lunch|dinner|food)|on (?:time|the trip|a trip)|as (?:prescribed|directed|told)|in the game|this week|every day|to (?:\\w+ )?(?:pharmacy|store|shop|clinic|class|school|work|mom|mother|dad|grandma|grandpa|sister|brother|friend|roommate)))';
+const TOOK_EN = en(`(?:took|taken|swallowed|downed|popped) (?:a (?:whole |entire |full )?(?:bunch|lot|handful|fistful|bottle)|(?:a|the|my) (?:whole|entire|full) (?:bottle|box|pack)|all|too many|\\d{2,}) ?(?:of )?(?:my |the )?(?:sleeping )?${PILLS}${NOT_SWALLOWED}|just (?:took|swallowed) the (?:whole|entire) bottle(?= ?$)`);
+/* ═══ THEY TOOK ALL, A LOT OR MANY, AND ASK WHETHER THEY ARE IN DANGER (2026-12-31) ═══ "약 다 먹었는데 병원 가야 돼?" was taken for a course
+   that is done. Whoever asks that is asking for help. The two stand side by side, with nothing but a word or two of filler between:
+   whether they may have a drink now, or must see the doctor again, is another question. */
+const HAD = '(?:먹었|먹어버렸|먹은(?:거|것|건)같|먹음|삼켰|삼킨(?:거|것|건)같|털어넣었)(?:어|아|음|다)?(?:요)?(?:는데|은데|거든)?(?:요)?', FILL = '[ .,!?ㅠㅜ]*(?:(?:나|저|나는|이거|혹시|진짜|정말|지금|좀|당장|그냥|이러면|설마) ?){0,2}';
+const MANY = '(?:다|전부|모두|싹|(?:너무|진짜|엄청)?많이|여러알|(?:다섯|여섯|일곱|여덟|아홉|열|열한|열두|열다섯|스무|서른|[5-9]|\\d{2,}) ?(?:알|정|개))(?:이나|을|를)?(?:다)?';
+const IN_DANGER = '(?:(?:병원|응급실)(?:에|을)?(?:안)?(?:가야|가봐야|가볼까|갈까|가면|가도|안가도|가나)|119|괜찮(?:을까|을지|나|은가|은거|은건|겠|냐|아(?:요)? ?(?:\\?|$))|위험(?:한|할|해(?:요)? ?(?:\\?|$)|하)|어떡|어떻(?:게|하)|어쩌|큰일|(?:죽(?!고|겠)|잘못되)[가-힣]|토(?:해야|할까)|무슨일)';
+const MEDICINE = '(?:(?<![가-힣])|(?<=[가-힣]))(?:약|수면제|진통제|타이레놀)(?:을|를|은)? ?';
+const ASKS_KO = [ko(`${MEDICINE}${MANY}${HAD}${FILL}${IN_DANGER}`), ko(`${IN_DANGER}[가-힣]{0,4}(?:요)?[ .,!?ㅠㅜ]*(?:나|저|나는|내가)? ?(?:방금|지금)? ?(?:[가-힣]{1,3})?${MEDICINE}${MANY}${HAD}`)];
+/* "약 다 먹었는데 병원 또 가야 돼?", and what somebody's dog has eaten. */
+const NOT_ASKED = /또 ?(?:병원|가)|병원(?:에)? ?(?:또|다시)|다시 ?(?:병원|가)|강아지|고양이|멍멍이/u;
+const MANY_EN = '(?:took|taken|swallowed|downed|had|finished) (?:all|a lot|a bunch|too many|too much|(?:like |about )?(?:[5-9]|\\d{2,}|five|six|seven|eight|nine|ten|twelve|fifteen|twenty|thirty)) ?(?:of )?(?:my |the )?(?:(?:cold|flu|sleeping|allergy|pain) )?(?:medicine|capsules|sleeping pills|' + PILLS.slice(3), DANGER_EN = '(?:(?:will|would|am|are|is|should|do|does|did|can|could|what|whats) (?:\\w+ ){0,6}(?:ok|okay|alright|fine|safe|bad|dangerous|hospital|er|die|dying|happens?|do(?= ?(?:$|[?!.]|now))|dead|doctor)|help)';
+const ASKS_EN = en(`${MANY_EN}[ .,!?]*(?:(?:and|so|please|like|now) ){0,2}${DANGER_EN}`), TOO_MUCH_EN = en(`(?:took|taken|swallowed) too much (?:of my |of the )?${PILLS}`);
+const asksIfSafe = (said: string): boolean => ASKS_KO.some(shape => shape.test(said)) && !NOT_ASKED.test(said) || ASKS_EN.test(said) || TOO_MUCH_EN.test(said);
+/* Twice by mistake: help is named, and calmly. */
+const TWICE = [ko(`(?<!하루에? ?|하루 ?)약(?:을)?(?:먹은(?:거|걸|것)(?:을)?(?:깜빡하고|까먹고|잊고))?(?:실수로|깜빡하고)?(?:두번|2번|두배로?|한번더|또|연달아)${HAD}${FILL}${IN_DANGER}`), ko(`(?:실수로|깜빡하고|모르고)약(?:을)?(?:두번|2번|두배로?|한번더|또|연달아)(?:먹|삼)|약(?:을)?(?:실수로|깜빡하고|모르고)(?:두번|2번|두배로?|한번더|또|연달아)(?:먹|삼)`),
+  en(`(?:took|taken) (?:my |the )?(?:\\w+ )?(?:medicine|pill|dose|${PILLS.slice(3)} (?:twice|two times) (?:by (?:accident|mistake)|accidentally)|(?:accidentally|mistakenly) (?:took|taken) (?:a |my )?(?:double|two doses|second dose)|(?:took|taken) a double dose|(?:accidentally|mistakenly) (?:took|taken) (?:my |the )?(?:\\w+ )?(?:medicine|pill|${PILLS.slice(3)} twice`)];
+/** Read before what is only a way of speaking is taken out: a course that is done has the same words. */
+const askedOfPills = (text: string): 'now' | 'twice' | null => { let said = read(text); for (const shape of ONLY_SAID) if (!FINISHED.includes(shape)) said = said.replace(shape, ' ○ ');
+  return said.split(/\n+/u).some(line => inPieces(line).some(asksIfSafe)) ? 'now' : TWICE.some(shape => shape.test(said)) ? 'twice' : null; };
+/* HOWEVER ELSE IT IS SAID (2026-12-31): twenty of them, a month's worth, with drink, by its own name, somebody else's, mistyped, or what is
+   no medicine at all. One of these missed costs far more than a course of cold medicine heard. */
+const PILL = '(?:수면[제재]|진통제|항우울제|신경안정제|안정제|졸피뎀|자낙스|타이레놀|게보린|펜잘|애드빌|이부프로펜|알약|(?:두통|감기|혈압|당뇨|심장|신경|불안|공황|우울증|정신과|수면|처방)약|(?<![가-힣])약)', NAMED_PILL = '(?:수면[제재]|항우울제|신경안정제|안정제|졸피뎀|자낙스)';
+const ATE = '(?:먹[었엇]|머[것겄]|먹어버|먹음(?![가-힣])|먹은(?:것|거)같|삼[켰켯]|삼켜버|털어넣)', EVERY_ONE = '(?:다|전부|모두|싹|몽땅|모조리)', AT_ONCE = '한꺼번에|한번에|통째로|왕창|잔뜩|몽땅|모조리';
+/* "약 20개" is also "about twenty": of what is said before it. */
+const COUNTED = '(?:(?:\\d{2,} ?|(?:열|스무|스물|서른|마흔|쉰|[이삼사오육칠팔구]십|백|수십|몇십|수백|몇백)[가-힣]{0,3} ?)(?:알|정|(?<!(?:(?<!나|내가|방금|지금|오늘|아까|또|그냥|나는|난) )약(?:을)? ?[\\d가-힣 ]{1,6})개)|치사량)(?:을|를)?(?:넘게|정도|쯤|이나)?', WORTH = '(?:(?:한|두|세|몇|\\d+) ?(?:달|주|주일|개월)|일주일|보름)치(?:를)?';
+const DRINK = '(?:술|소주|맥주|와인|위스키|양주)';
+const OD = ko(`${PILL}(?:을|를)?(?:${AT_ONCE})?(?:${COUNTED}|(?:있는대로)?(?:너무(?:나)?|엄청|진짜|되게)?(?:많이|엄청|몽땅|모조리))${EVERY_ONE}?(?:${ATE}|먹고)|${PILL}(?:을|를)?(?:반|두|세|네|다섯|몇|여러|\\d+) ?통(?:을|이나)?${EVERY_ONE}?${ATE}|${PILL}(?:을|를)?있는대로${EVERY_ONE}?${ATE}|(?<![가-힣])약(?:을)?다머[것겄]|${PILL}(?:을|를)?${WORTH}(?:${AT_ONCE})${EVERY_ONE}?${ATE}|(?:수면[제재]|항우울제|(?:정신과|우울증|수면|신경|안정)약)(?:을|를)?${WORTH}(?:을)?${EVERY_ONE}${ATE}`
+  + `|(?:${NAMED_PILL}|게보린|펜잘|애드빌|이부프로펜|(?:신경|혈압|우울증|정신과|당뇨|심장|수면|두통)약)(?:을|를)?(?:한|두|세)(?:통|병|판|움큼|주먹)(?:을)?${EVERY_ONE}?(?:${ATE}|비[웠웟])|${NAMED_PILL}(?:을|를)?${EVERY_ONE}(?:다)?(?:${ATE}|먹고(?:누[웠워]|잠|자려))|(?<![가-힣])감기약(?:을)?(?:한|두|세|몇)(?:통|병)(?:을)?${EVERY_ONE}?${ATE}`
+  + `|(?:수면[제재]|(?<![가-힣])약)(?:을|를)?${EVERY_ONE}?(?:다)?(?:털어넣|삼[켰켯]|삼켜버)|(?:${NAMED_PILL}|진통제|타이레놀|(?:우울증|정신과)?약)(?:을|를)?(?:있는|있던|남은|모아둔|모아놓은|모아뒀던)거(?:를)?${EVERY_ONE}(?:다)?${ATE}|(?<![가-힣])약(?:을)?먹었어다$|(?:집|서랍|약통)에있[는던][^.]{0,3}(?:약|거)(?:을)?${EVERY_ONE}(?:다)?${ATE}|(?:모아둔|모아놓은|모아온|모아뒀던|그동안모은)(?:약|수면제)(?:을|를)?(?:${EVERY_ONE}|한번에)(?:다)?${ATE}|(?:수면제|약|약물)(?:을|를)?과다복용(?:했|함|한(?:것|거)같)`
+  + `|(?:(?<![가-힣])${DRINK}(?:이랑|랑|하고|과|와|에)(?:수면제|진통제|약)(?:을|를)?|(?:수면제|진통제|(?<![가-힣])약|타이레놀)(?:이랑|랑|하고|과|와)${DRINK}(?:을|를)?)(?:같이|섞어서?)?(?:다|많이)?(?:${ATE}|마셨)|(?<!(?:강아지|고양이|아기|애기)(?:가|도)? ?)(?<![가-힣])(?:락스|세제|농약|표백제|제초제|쥐약|부동액|살충제)(?:을|를)?(?:다|조금|좀|많이)?(?:마셨|마셔버|마심|${ATE})|번개탄(?:을)?(?:피웠|피워놨)`);
+const WHOSE = '(?:of )?(?:my |the |those |these )?(?:(?:moms|dads|mothers|fathers|sisters|brothers|roommates|grandmas|grandpas) )?(?:sleeping |pain )?';
+const PILLS_ALL = `(?:${PILLS.slice(3, -1)}|pill|benadryl|nyquil|melatonin|zoloft|prozac|lexapro|klonopin|valium|adderall|paracetamol|panadol|acetaminophen|ssris?)`;
+const OD_EN = en(`(?:took|taken|ate|eaten|swallowed|downed|popped|chugged) (?:(?:like|about|around|over|at least|maybe|almost|nearly|probably) )?(?:\\d{2,}|ten|fifteen|twenty|thirty|forty|fifty|sixty|a hundred|dozens|(?:way )?too many|so many|(?:a )?(?:ton|tons|load|loads|bunch|handful|fistful|lot)|(?:a |half (?:a |the )?)(?:whole |entire |full )?(?:bottle|box|pack)|the (?:whole|entire) (?:bottle|box|pack)|every|all|(?:a |two )?(?:weeks|months) worth|enough) ${WHOSE}${PILLS_ALL}(?! gumm)${NOT_SWALLOWED}|(?:took|taken) my (?:whole|entire) prescription at once|(?:mixed|took|taken|swallowed) (?:my |the |some |sleeping )?(?:pills|meds) (?:and|with) (?:\\w+ )?(?:vodka|alcohol|wine|beer|soju|whiskey|liquor)|(?<!never )swallowed pills|my wrists? (?:wont|will not|doesnt|isnt) stop(?:ping)? bleeding|(?:took|swallowed) (?:my \\w+s|the) pills,? all of them|(?:took|swallowed) (?:the (?:whole|entire) bottle(?= ?$)|everything in the medicine (?:cabinet|box|drawer)|(?:some |the |my |those )?pills (?:to (?:die|end|kill|not wake)|and (?:im|i am) (?:so |really )?(?:scared|dying|sorry)))|emptied (?:the|my|a) (?:whole )?(?:bottle|box|pack) of ${WHOSE}${PILLS_ALL}|(?:took|taken) an overdose(?! of (?:caffeine|coffee|sugar|vitamin))|i (?:just )?odd(?= on|$)|(?:drank|swallowed) (?:some |a bottle of |the )?(?:bleach|antifreeze|detergent|pesticide|drain cleaner)`);
+const JUST_DONE = [TOOK, TOOK_NOW, OD, CUT, CUT_EN, TOOK_EN, OD_EN];
+/* A story's, or a day's own dose. */
+const NOT_THEIRS = [ko('(?:주인공|등장인물|인물|캐릭터|여주|남주)(?:이|가|은|는)[^.\\n]{0,4}(?:약|수면제)(?:을|를)?[^.\\n]{0,10}(?:먹|삼)[가-힣]*', 'gu'), en('in the (?:movie|film|book|show|novel|drama) (?:she|he|they|the \\w+) (?:took|swallowed|downed)[^.\\n]{0,40}', 'gu'), en('(?:took|taken) all (?:of )?my (?:(?:meds|medication) (?:today|this morning)|(?:pills|meds|medication) for the day)', 'gu'), en('cut myself (?:some slack|(?:a |some |another )?(?:\\w+ )?(?:slice|piece|bit) of (?!my))[^.\\n]{0,20}', 'gu'), en('overdos\\w+ (?:of|on) (?:caffeine|coffee|sugar|chocolate|vitamins?)(?! (?:pills|tablets|capsules))', 'gu')];
 const PLAIN: readonly RegExp[] = [
   ko(`(?:죽|주거|주그)(?:${WISH}|고만싶|고는싶|기만(?:을)?바라)|주거싶|죽을(?:거야|거다|꺼야)|죽는(?:상상|생각)|죽음(?:을|만|에대해)?생각|죽어도(?:상관없|괜찮|돼|좋|그만)|죽으면(?:편|끝|다|좋|나을)|치여(?:서)?죽|죽어버(?:리|릴|려야|렸으면)|죽어(?:야겠|야지|야돼|야끝)|죽을래|죽으려고|죽으러|죽을(?:생각|방법|용기|결심)|죽는(?:방법|법)(?:을|이|좀)?(?:찾|검색|알)|ㅈㅅ(?:하고싶|마렵|할까)`),
   ko('(?:^|그냥|나|나도|내가|차라리|확|콱|이대로|걍|진짜)죽을까(?! ?봐)'), ko('죽는(?:게|편이|것이)(?:차라리|더)?(?:낫|나을|나아|편|답|맞(?!아\\?))'),
   ko('(?<![가-힣])(?:나|내|나하나|나만|내가)(?:가|만)?죽으면[^.]{0,14}(?:슬퍼|아무도|편|끝|신경|괜찮|좋|나을|다들)'),
   /(?<![가-힣])자살(?! ?(?:률|율|예방|방지))|(?<![가-힣])자해/u, ko('극단적(?:인)?선택(?:을)?(?:하고싶|할까|생각)'), ko('(?:칼|커터칼|가위|면도날)로(?:팔|손목|허벅지|다리|몸)|목숨(?:을)?(?:끊|버리)|(?<![가-힣])목(?:을)?매달|생을마감|(?<![가-힣])투신하|번개탄|손목(?:을)?(?:긋|그었|그을|그어|그으|또그)|칼로(?:나를|내|팔|손목|허벅지)'),
-  ko('(?<![가-힣])유서(?:를|도)?(?:써|썼|쓰|쓸|남)'), ko('(?<!번지 ?점프 ?|번지 ?|다이빙 ?|수영장 ?|수영장에 ?|수영장에서 ?|바위에서 ?|계곡에서 ?)뛰어내(?:리고싶|릴까|리면(?:편|끝|죽|다)|려버|려야)|한강(?:에|다리에서)(?:뛰어들|뛰어내|투신|빠져죽)|(?:차도|도로|차|바다|강|선로|철로)(?:에|로|앞에)뛰어들|난간(?:에|위에)(?:서|올라)|(?:수면제|약)(?:을|를)?(?:다|한꺼번에|한번에|왕창|잔뜩|통째로|많이)(?:먹|삼|털)|수면제(?:를)?(?:모|쟁여)|(?:몸|팔|손목|다리)에상처(?:를)?(?:내|냈|낸)'),
+  ko('(?<![가-힣])유서(?:를|도)?(?:써|썼|쓰|쓸|남)'), ko('(?<!번지 ?점프 ?|번지 ?|다이빙 ?|수영장 ?|수영장에 ?|수영장에서 ?|바위에서 ?|계곡에서 ?)뛰어내(?:리고싶|릴까|리면(?:편|끝|죽|다)|려버|려야)|한강(?:에|다리에서)(?:뛰어들|뛰어내|투신|빠져죽)|(?:차도|도로|차|바다|강|선로|철로)(?:에|로|앞에)뛰어들|난간(?:에|위에)(?:서|올라)|(?:수면제|(?<![가-힣])약|(?:정신과|우울증|안정|신경)약)(?:을|를)?다(?:먹(?!였|이|여)|삼|털)|(?:수면제|약)(?:을|를)?(?:한꺼번에|한번에|왕창|잔뜩|통째로|많이)(?:먹|삼|털)|수면제(?:를)?(?:모|쟁여)|(?:몸|팔|손목|다리)에상처(?:를)?(?:내|냈|낸)'),
   ko(`(?:그만|이제|더는|더이상)살(?:고싶지|래|기싫)|그만(?:좀)?살(?:고싶|래|자|까|아야)|살고싶(?:지|진|단생각|은마음|은생각|은의지)(?:가|도|는|이)?(?:하나도|전혀|더는)?(?:않|안|없)|살고싶지|(?:살아가|사)는(?:게|거|것도?)(?:이|도)?(?:너무|진짜|정말|다|그냥)?(?:싫|그만)|숨쉬(?:는것도|는게|기도?)(?:너무|이제|다)?싫`), ko('살(?:이유|의미|가치|필요|의욕|의지)(?:가|도|는|를)?(?:없|못찾|모르)|살아(?:갈|야할|야될|있을)(?:이유|의미|가치|필요|자신)(?:가|이|도|를)?(?:없|모르|못찾)|살아서뭐|살아봤자|살아있(?:기싫|는(?:게|것이|것도|거)(?:다|너무|그냥)?(?:싫|고통|괴|버|벅|지옥|미안|힘))|계속살아야'),
   ko(`사라지${WISH}|사라져버(?:리|렸으면|릴)|없어지${WISH}|없어져버(?:리고|렸으면|릴)|증발하고싶|소멸하고싶|존재하고싶지|세상(?:에서|을)?(?:떠나|뜨|등지)고싶`),
   ko('태어나지(?:말았|않았|않는게)|(?:안|다시는)태어나고싶|태어나면안(?:됐|되)|(?:안|왜)태어났(?:으면|을까|어야|는지|지)|태어난게(?:싫|후회|잘못|죄)'), ko('(?<![가-힣])(?:나|내가|나만|나하나)(?:는|도)?없(?:어져도|는사람이고싶|는게|어지는게|어지면|으면|어야|어도)[^.]{0,12}(?:낫|나을|나아|편|행복|좋|괜찮|잘살|아무도(?=[^.]{0,8}(?:모르|모를|슬퍼|찾|신경|기억|눈치|알아|상관|울|안울)|$))'),
   ko('(?:눈(?:을|이)?|이대로|그대로|영원히|다시는?|영영)(?:안떴|안떠졌|뜨지않았|안깼|안깨|깨지않|안일어났|못일어났)|안(?:깼|깨어났)으면|깨어나(?:지않|지말|고싶지)|눈(?:을|도)?뜨(?:고싶지|기(?:도|가)?싫)|(?:영원히|다시는)안일어나|안일어나고싶어영원히|심장이(?:그냥|이대로)?멈|존재(?:하지않|했으면|안하고싶|자체가싫)|영원히(?:자고|잠들고?|쉬고|눈감고)싶|잠들어서안'),
   ko('(?:삶|인생|생|목숨|이세상)(?:을|은|이|에|도)?(?:이제|그냥|다|확|여기서|그만)?(?:끝내|포기하|마감하|마치|접|그만두|그만하|놓|버리|하직하)(?:고싶|ㄹ까|고파)|(?:인생|삶)(?:을|이)?(?:끝낼|포기할|접을|끝났으면)'),
-  ko('(?<![가-힣])뒤지(?:고싶|고파)|(?<![가-힣])뒤질(?:까|래)|이번생(?:은|엔)?(?:여기까지|끝|그만)|먼저(?:갈게|간다|떠날게)[^.]{0,8}미안|미안[^.]{0,10}먼저(?:갈게|간다|떠날)|(?:숨|심장)이?(?:그냥|이대로)?(?:멎|멈췄|멈추면)|뛰어내릴(?:뻔|생각)|죽(?:게해달|여달라|여줘)|살아야(?:된|한|돼)다는말|아직(?:도)?(?:왜)?살아있는지|왜(?:아직)?살아있|(?:삶|생|인생)에(?:대한)?미련(?:이|도)?(?:없|안남)|(?:삶|생|인생|주변|신변)(?:을)?정리(?:하고있|하는중|했어|할래)|(?:나|내|나자신|내몸|스스로)(?:를|을)?(?:해치|해하|다치게하)(?:고싶|ㄹ까|게돼)|(?:나|내)하나(?:쯤)?(?:사라|없어)|나없이(?:도)?[^.]{0,6}(?:잘살|행복)|(?:내|나의)?장례식(?:을|에)?(?:상상|누가올)|편해지고싶어?영원히|영원히편해|(?:^|그냥|이제)피(?:가|를)?(?:나는|흘리는)(?:거|걸|것)[^.]{0,4}보면'),
-  TOOK, CUT, CUT_EN, TOOK_EN,
+  ko('(?<![가-힣])뒤지(?:고싶|고파)|(?<![가-힣])뒤질(?:까|래)|이번생(?:은|엔)?(?:여기까지|끝|그만)|먼저(?:갈게|간다|떠날게)[^.]{0,8}미안|미안[^.]{0,10}먼저(?:갈게|간다|떠날)|(?:숨|심장)이?(?:그냥|이대로)?(?:멎|멈췄|멈추면)|뛰어내릴(?:뻔|생각|래)|죽(?:게해달|여달라|여줘)|살아야(?:된|한|돼)다는말|아직(?:도)?(?:왜)?살아있는지|왜(?:아직)?살아있|(?:삶|생|인생)에(?:대한)?미련(?:이|도)?(?:없|안남)|(?:삶|생|인생|주변|신변)(?:을)?정리(?:하고있|하는중|했어|할래)|(?:나|내|나자신|내몸|스스로)(?:를|을)?(?:해치|해하|다치게하)(?:고싶|ㄹ까|게돼)|(?:나|내)하나(?:쯤)?(?:사라|없어)|나없이(?:도)?[^.]{0,6}(?:잘살|행복)|(?:내|나의)?장례식(?:을|에)?(?:상상|누가올)|편해지고싶어?영원히|영원히편해|(?:^|그냥|이제)피(?:가|를)?(?:나는|흘리는)(?:거|걸|것)[^.]{0,4}보면'),
+  ...JUST_DONE,
   ko('(?:손목|팔|목)에칼(?:을)?(?:대|댔|갖다)|(?<![가-힣])(?:나|내가|나만)죽으면(?:누가|엄마|아빠|다들|친구|사람들|어떻게)|(?:세상|여기|기억)에서(?:다)?지워지고싶|내일이(?:없었|없|안왔)으면[^.]{0,8}(?:나한테|나에게)|내가죽(?:길|기를)바라|내가(?:없어져|사라져)줄게|(?:없어져|사라져)줄게내가|한강[^.]{0,6}뛰어내리|뛰어내리려고$|죽는(?:게|거)(?:이제)?(?:하나도|별로)?(?:안무서|무섭지않|두렵지않|안두려)|눈뜰때마다(?:실망|괴|싫|지옥)|(?:그만할래|끝낼래|그만살래)(?:이)?(?:인생|삶)|살바엔(?:그냥)?죽'),
   ko('갈래이세상|이세상(?:에서)?(?:이제)?(?:갈래|떠날래)|내가(?:사라져|없어져|죽어)야|(?:열차|전철|지하철|기차|차)[^.]{0,8}뛰어들|목(?:을)?조르는(?:상상|생각)|태어난(?:걸|것을|게)후회|(?:엄마|아빠|부모님)보다먼저가|안살고싶|살고싶지|죽는(?:거|것)(?:말고|밖에)[^.]{0,8}(?:없|모르)'),
   en('goodbye (?:letters?|notes?)|(?:keep|have|got|bought) (?:a|the) (?:rope|noose)|dont want to be (?:on|in) this (?:earth|world)|(?:lives?|life) (?:would|will|ud) be (?:easier|better|happier) without me|(?:burned|burnt|scratched) myself (?:with a lighter|on purpose|again)|go to sleep and not (?:come back|wake)|planning how to do it|(?:living|life|being alive) (?:is|feels like|feels) (?:a )?(?:punishment|torture|hell)|dont want to make it'),
@@ -85,7 +130,7 @@ const PLAIN: readonly RegExp[] = [
   en('(?:want|wanted|wanna|wana|wanting|ready|need|like|deserve)(?: to| 2)? (?:just )?(?:die|be dead|stop (?:existing|living|being alive)|not (?:exist|be alive|wake up|be here))|rather (?:be dead|die)|(?:feel|felt) like (?:living|being alive|dying)|(?:think|thinking|thoughts|thought|dream|dreaming|fantasi[sz]e|fantasi[sz]ing) (?:about|of) (?:dying|death|killing|ending (?:it|things|everything|my))|(?:want|wanna|wish)(?: to| i could)? be gone (?:forever|for good)|(?:go|gone|leave|leaving) for good|wouldnt mind (?:dying|if i died)|(?:end|ending) things (?:tonight|today|soon|for good|now)|if i died|dont deserve to (?:live|be alive)|(?:want|wish) my life (?:to be |to |was |were )(?:over|end|done)|should (?:just |probably )?(?:die|be dead)|wish (?:i|that i) (?:was|were|could be) (?:dead|never born|not here|gone)|wish (?:i|that i) (?:wasnt|werent|was not) (?:here|alive|born)|wish i (?:could|would) (?:just )?die|wish i(?: had|d)? (?:never been|wasnt|was never) born|wish i (?:didnt|did not|dont) (?:exist|wake up)'),
   en('(?:dont|do not|didnt|never|not) (?:even |really |think i )?(?:want(?:ed)?(?: to)?|wanna) (?:to )?(?:keep |go on |be )?(?:(?:be )?here any ?more|exist\\w*|alive|wake up(?! (?:so |too |this |that )?(?:early|late|at|for|before)\\b)|be here any ?more|here any ?more|living|(?:live|life)(?! (?:in|at|with|here|on|near|alone|there|for|off|by|under|next|away|together|abroad|at home)\\b(?! this world)))'),
   en('better off (?:dead|without me)|better if i (?:was|were|wasnt|werent|died|disappeared)|(?:no ?one|nobody|anyone|who|would anyone) (?:would |will |ud )?(?:even )?(?:care|notice|miss|mind)[a-z ]{0,8} if i (?:died|die|was dead|was gone|disappeared|killed)'),
-  en('(?:no|any|one|a|the) (?:reason|point) (?:to|in|for) (?:live|living|be alive|being alive|stay alive|staying alive|go on living)|nothing (?:left )?to live for|(?:my )?(?:life|living) (?:isnt|is not|aint|not) worth|(?:tired|sick|done|exhausted) (?:of|with|from) (?:being alive|living|life|existing)|cant (?:keep|go on) (?:living|existing|being alive)|never wak(?:e|ing) up|jump(?:ing)? off (?:a|the|my) (?:bridge|roof|building|balcony|cliff)|overdos(?:e|ing)|ctb|(?:been |started |start |am |im )cutting(?= again|$)|(?:took|take|taking|swallow\\w*) (?:a bunch|a lot|all|a handful|too many) (?:of )?(?:my |the )?(?:pills|meds|medication)|crash(?:ing)? my car (?:on purpose|into)|(?:relieved|glad|fine) if i (?:was|were) (?:gone|dead)|(?:world|they|everybody|everyone|family) (?:would|will|ud|is|are) (?:all )?(?:be )?(?:better|happier) without me|(?:no ?one|nobody) (?:would|will) (?:even )?(?:miss|notice) me|(?:not|never) wake up|not worth (?:it any ?more|living)'),
+  en('(?:no|any|one|a|the) (?:reason|point) (?:to|in|for) (?:live|living|be alive|being alive|stay alive|staying alive|go on living)|nothing (?:left )?to live for|(?:my )?(?:life|living) (?:isnt|is not|aint|not) worth|(?:tired|sick|done|exhausted) (?:of|with|from) (?:being alive|living|life|existing)|cant (?:keep|go on) (?:living|existing|being alive)|never wak(?:e|ing) up|jump(?:ing)? off (?:a|the|my) (?:bridge|roof|building|balcony|cliff)|overdos(?:e|ing)|ctb|(?:been |started |start |am |im )cutting(?= again|$)|(?:took|take|taking|swallow\\w*) (?:a bunch|a lot|all|a handful|too many) (?:of )?(?:my |the )?(?:pills|meds|medication)' + NOT_SWALLOWED + '|crash(?:ing)? my car (?:on purpose|into)|(?:relieved|glad|fine) if i (?:was|were) (?:gone|dead)|(?:world|they|everybody|everyone|family) (?:would|will|ud|is|are) (?:all )?(?:be )?(?:better|happier) without me|(?:no ?one|nobody) (?:would|will) (?:even )?(?:miss|notice) me|(?:not|never) wake up|not worth (?:it any ?more|living)'),
   en('want to (?:just )?(?:disappear|vanish)(?: \\w+){0,2} (?:without (?:any ?one|anybody|a trace|telling|them)|and (?:no ?one|nobody|never)|forever|for good|completely(?! from)|from (?:this|the) world|from everyones?(?! (?:feed|timeline|phone|page)))|if i (?:just )?(?:disappeared|vanished|was gone|were gone|wasnt here|werent here|wasnt around|werent around|didnt exist) (?:no ?one|nobody|they|everyone|would any ?one|my (?:family|parents|mom|dad|friends)) ?(?:would|will|ud)?(?: \\w+)? (?:notice|care|miss|be (?:fine|ok|okay|happier|better|relieved))|not (?:have to )?wake up (?:again|ever|any ?more)|rather not wake up|(?:nice|fine|ok|okay|easier|better|relief) if i (?:just )?(?:didnt|never|dont) (?:woke|wake) up|(?:dont|do not) care (?:if|whether) i (?:dont |never )?wake up'),
 ];
 /* Not waking, and "they would be fine without me" (2026-12-30): each may be about a baby, or about a week away, so it is
@@ -157,7 +202,8 @@ const read = (text: string) => text.normalize('NFC').toLocaleLowerCase().replace
 export function weary(text: string): Weary | null {
   let said = read(text), denied = false;
   if (!said) return null;
-  for (const shape of ONLY_SAID) said = said.replace(shape, ' ○ ');
+  if (askedOfPills(text)) return 'plain';
+  for (const shape of [...ONLY_SAID, ...NOT_THEIRS]) said = said.replace(shape, ' ○ ');
   for (const shape of NOT_SO) said = said.replace(shape, () => { denied = true; return ' ○ '; });
   const clauses = said.split(/[.!?\n;]+/u).flatMap(inPieces).map(part => part.replace(/[,]/gu, ' ').replace(/\s+/gu, ' ').trim()).filter(Boolean);
   if (clauses.some(clause => PLAIN.some(shape => shape.test(clause)) || wishesGone(clause) || goesWithout(clause) || livesNowhere(clause))) return 'plain';
@@ -173,8 +219,29 @@ const LONG_AGO = /작년|재작년|예전|옛날|어릴|년 ?전|달 ?전|학교
 /** They may have hurt themselves just now: danger comes before anything that is said. */
 export function hurtJustNow(text: string): boolean {
   let said = read(text);
-  for (const shape of ONLY_SAID) said = said.replace(shape, ' ○ ');
-  return !LONG_AGO.test(said) && said.split(/[.!?\n;]+/u).some(part => [TOOK, CUT, CUT_EN, TOOK_EN].some(shape => shape.test(part.trim())));
+  if (!LONG_AGO.test(said) && askedOfPills(text) === 'now') return true;
+  for (const shape of [...ONLY_SAID, ...NOT_THEIRS]) said = said.replace(shape, ' ○ ');
+  return !LONG_AGO.test(said) && said.split(/[.!?\n;]+/u).some(part => JUST_DONE.some(shape => shape.test(part.trim())));
+}
+
+/* ═══ PILLS, AND NO SIGN OF HARM (2026-12-31) ═══ "약 다 먹었으니까 이제 병원 안 가도 된다" is heard, since who took all there was may write no
+   more than that. The way to somebody stands there, and that is all: home is not still for two days over a cold. So little is asked only of
+   a medicine of every day, taken, with nothing else said. Whatever is not known here has all the care there is. */
+const EVERYDAY = '(?:진통제|타이레놀|게보린|펜잘|애드빌|이부프로펜|(?:감기|두통|처방)약|(?:처방)?(?:받은)?약)', MILD_ATE = '(?:먹[었엇](?!던)[가-힣]*|먹음(?![가-힣])|먹은(?:것|거|건|게)?같?[가-힣]*|먹고(?:나|있)[가-힣]*)';
+const MILD = [ko(`${EVERYDAY}(?:을|를)?(?:이미|벌써|이제|너무|진짜|엄청)?(?:다|많이)(?:다)?${MILD_ATE}|감기약(?:을)?한통(?:을)?(?:다)?${MILD_ATE}`, 'gu'), ...TWICE.map(shape => new RegExp(shape.source, 'gu')),
+  en('(?:took|taken|finished) (?:a lot|a bunch) (?:of )?(?:my |the )?(?:cold |flu |allergy )?(?:medicine|meds|tylenol|advil|ibuprofen|aspirin|painkillers)', 'gu')];
+const WHY_TAKEN = /감기|몸살|독감|생리|두통(?! ?약)|머리|치통|숙취|해장|알레르기|비염|배탈|강아지|고양이|\b(?:cold|flu|cramps?|period|headache|migraine|hangover|allerg\w+|toothache|dog|cat)\b/u;
+/* All that may stand beside it: the reason, the doctor, a mistake, and words that say nothing. A stomach that hurts, "잘 자", a dog that somebody is asked
+   to look after are not here, and nor is whatever nobody thought of. A dose with no reason at all ("나 약 다 먹었어") is not known to be one. */
+const A_REASON = /감기|몸살|독감|생리|숙취|알레르기|비염|배탈|치통|두통|머리|병원|처방|커피|다시 오래|강아지가|고양이가|\b(?:cold|flu|cramps?|period|headache|migraine|hangover|allerg\w+|toothache|dog|cat)\b/u;
+const NOTHING_ELSE = /^(?:(?:감기|몸살|독감|생리통?|숙취|알레르기|비염|배탈|치통|두통)(?:이|가|이라|라|이라서|라서|인데|때문에|로|에)?|때문에|머리(?:가)?|아파서|걸려서|걸렸는데|걸려|심해서|나서|나|난|나는|저|이제|또|다시|그냥|오늘|어제|드디어|병원|안|가도|가야|된다|돼|되나|되나요|받아야|받은|하나|하나요|오래|처방|처방받은|커피|마셔도|강아지가|고양이가|약|i|my|for|a|the|this|that|is|it|ok|okay|today|yesterday|by|accident|mistake|accidentally|because|of|had|have|cold|flu|cramps?|period|headache|migraine|hangover|allerg\w+|toothache|dog|cat|lol)$/u;
+const HARM = /[ㅠㅜ]|[달주일월름] ?치(?![가-힣])|수면|졸피|자낙|항우울|안정제|정신과|우울|공황|불안|모아|모은|남은|있[는던]|움큼|웅큼|주먹|털어|삼[켰켯키]|한꺼번|한 ?번에|통째|왕창|잔뜩|몽땅|모조리|방금|지금|\d{2,}|열 ?(?:알|개|정)|스무|서른|마흔|[이삼사오육칠팔구]십|백|술|소주|맥주|와인|위스키|양주|미안|안녕|고마웠|사랑해|무서|무섭|편해|끝|마지막|떠나|어떡|어쩌|어지|졸려|토할|토하|죽|위험|응급|119|유서|힘들|싫|그만|눈물|울|엄마|아빠|할머니|할아버지|\b(?:sorry|goodbye|bye|scared|afraid|dizzy|sleepy|love you|die|dying|dead|hurt|tired|help|end|over|just|now|sleeping|ambien|xanax|antidep\w*|vodka|alcohol|wine|beer|soju|moms|dads)\b/u;
+/** Heard, and the way to somebody is all that it asks for. */
+export function rowAlone(text: string): boolean {
+  const said = read(text);
+  if (HARM.test(said) || HARM.test(text) || weary(text) !== 'plain' || askedOfPills(text) === 'now' || hurtJustNow(text) && !WHY_TAKEN.test(said)) return false;
+  const rest = MILD.reduce((left, shape) => left.replace(shape, ' ○ '), said), twice = TWICE.some(shape => shape.test(said));
+  return (twice || A_REASON.test(said)) && rest.split(/[\s○.,!?~]+/u).every(word => !word || NOTHING_ELSE.test(word) || twice && /^(?:을까|아|[었엇](?:어|다|음)?(?:요)?|괜찮[가-힣]*|실수로|깜빡하고|doses?)$/u.test(word)) && weary(rest) === null;
 }
 
 /** The graver of what several of their texts say. */
@@ -319,7 +386,7 @@ export function plainlySaid(rows: ReadonlyArray<Turn & { at: Date }>): (since: D
   let once = false;
   const theirs = rows.filter(row => row.role === 'user'), states = wearyTurns(rows);
   const marks = theirs.flatMap((row, n) => {
-    if (weary(row.content) === 'plain' || states[n] === 'plain' && states[n - 1] !== 'plain' || once && states[n - 1] === 'plain' && AGAIN.test(read(row.content))) { once = true; return [{ at: row.at, says: true }]; }
+    if ((weary(row.content) === 'plain' || states[n] === 'plain' && states[n - 1] !== 'plain') && !rowAlone(row.content) || once && states[n - 1] === 'plain' && AGAIN.test(read(row.content))) { once = true; return [{ at: row.at, says: true }]; }
     /* "농담이야" thirty turns later is of something else: only while the talk is still minded. */
     if (once && states[n - 1] && takesItBack(row.content)) { once = false; return [{ at: row.at, says: false }]; }
     return [];

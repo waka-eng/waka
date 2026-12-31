@@ -13,7 +13,7 @@
  */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-import { flushTalkNotes, keepTalkMark, keepTalkText, sendTalk, talkMarks, talkNotesWaiting, talkText } from '../src/lib/talk-notes';
+import { flushTalkNotes, keepTalkMark, keepTalkText, sendTalk, talkMarks, talkNotesWaiting, talkText, watchTalkNotes } from '../src/lib/talk-notes';
 
 const phone = { accountId: 'on-the-phone', profileId: 'person' }, laptop = { accountId: 'on-the-laptop', profileId: 'person' };
 const server = { text: null as string | null, session: 'person', saved: [] as string[], wire: async () => {}, /** what another device writes just before a write is compared */ before: [] as string[], fate: (): 'ok' | 'lost' | 'unanswered' => 'ok', asked: [] as string[] };
@@ -118,3 +118,15 @@ it('two hundred talks typed on both, with late, lost and unanswered requests: no
     expect(talkNotesWaiting(phone) || talkNotesWaiting(laptop)).toBe(false);
   }
 }, 60_000);
+
+it('a save whose answer was lost, its words written over since: the line there now is not said to be saved', async () => {
+  const told: unknown[] = [], stop = watchTalkNotes((news) => { if (news.kind === 'line') told.push(news.saved); });
+  write(phone, '첫 줄 first'); keepTalkMark(phone, 'm-1', { clientMarkId: 'k-1', lineStart: 0, lineEnd: 0, expected: '첫 줄 first', inCohort: false });
+  let posts = 0; server.fate = () => (server.asked.length === 2 && !posts++ ? 'unanswered' : 'ok');
+  await sendTalk(phone, 'm-1'); expect([server.saved, talkMarks(phone, 'm-1').length]).toEqual([['첫 줄 first'], 1]);
+  keepTalkText(phone, 'm-1', '다른 말 other');
+  const plain = globalThis.fetch; /* the server knows the mark by its id */
+  vi.stubGlobal('fetch', async (path: string, init: RequestInit = {}) => (init.method === 'POST' ? json(201, { inspirationId: 's-1', text: '첫 줄 first', inCohort: false }) : plain(path, init)));
+  await sendTalk(phone, 'm-1'); stop();
+  expect(told).toEqual([{ inspirationId: 's-1', lineStart: -1, lineEnd: -1 }]);
+});

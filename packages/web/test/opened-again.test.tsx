@@ -217,6 +217,29 @@ it.each([["en-US", "Saved", "See who you can call"], ["ko-KR", "저장했어요"
   expect(helped(), "it stands there for good").toEqual([]);
 });
 
+/* 2026-12-31: with no network nothing answers, and "<" saves the words and takes the page away. */
+it("with no network the row stands by itself, and never says that it is saved", async () => {
+  await open("words", { profileId: "p1", scope: { accountId: "a1", profileId: "p1" }, onWaka: { notQuite: vi.fn(), somebody: vi.fn() } });
+  reads.reaction.mockRejectedValue(new TypeError("Failed to fetch")); reads.update.mockRejectedValue(new TypeError("Failed to fetch"));
+  await saveNew("I do not want to wake up");
+  expect(helped()).toEqual(["See who you can call"]);
+  /* The page could not be read again from here, so it is not left. */
+  await act(async () => host.querySelector<HTMLButtonElement>(".waka-became .jar-char-bubble-act")!.click());
+  expect(document.querySelectorAll(".waka-there li")).toHaveLength(2);
+  await act(async () => { document.querySelector<HTMLButtonElement>(".waka-page:has(.waka-there) .chat-back-now")!.click(); await new Promise(done => setTimeout(done, 50)); });
+  expect(document.querySelector(".waka-there")).toBeNull(); expect(words()?.value).toBe("I do not want to wake up"); expect(helped()).toEqual(["See who you can call"]);
+});
+it("words changed and left by \"<\" have it on the list they come back to, and other words do not", async () => {
+  let leave: (() => void) | null = null;
+  const there = () => host.querySelector("[data-help-here]")?.textContent ?? null;
+  await open("words", { onNoteOpen: (close: (() => void) | null) => { leave = close; }, onWaka: { notQuite: vi.fn(), somebody: vi.fn() } });
+  await act(async () => words()!.focus()); await type("In the film the husband hits his wife"); await act(async () => leave!()); await turns();
+  expect(there()).toBeNull();
+  await act(async () => [...host.querySelectorAll<HTMLButtonElement>(".waka-list-row")].find(row => row.textContent?.includes("In the film"))!.click()); await turns();
+  await act(async () => words()!.focus()); await type("I do not want to wake up"); await act(async () => leave!()); await turns();
+  expect(there()).toBe("See who you can call");
+});
+
 it("does not show it each time the inspiration is opened, nor under another one that is opened after", async () => {
   let leave: (() => void) | null = null;
   const more = { onNoteOpen: (close: (() => void) | null) => { leave = close; }, onWaka: { notQuite: vi.fn(), somebody: vi.fn() } };
@@ -250,8 +273,9 @@ it("shows it when the answer is slow, and when the first two asks do not arrive;
   await open("words", { onWaka: { notQuite: vi.fn(), somebody: vi.fn() } });
   let arrive!: (answer: unknown) => void;
   reads.reaction.mockReturnValueOnce(new Promise(resolve => { arrive = resolve; }));
+  /* REPLACES "nothing until the server answers" (2026-12-31): the page reads the words itself. */
   await saveNew("I do not want to wake up");
-  expect(helped()).toEqual([]);
+  expect(helped(), "it waited for an answer").toEqual(["Saved", "See who you can call"]);
   await act(async () => arrive({ phase: "none", still: true, help: "any" })); await turns();
   expect(helped()).toEqual(["Saved", "See who you can call"]);
   vi.useFakeTimers();

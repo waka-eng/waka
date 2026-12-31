@@ -151,9 +151,6 @@
 /* MEASURED at 1000 with a mouse: 40px at 1.12 stays inside its 68. */
 @media (hover: hover) and (pointer: fine) { .waka-feel-one:hover:not(:disabled) { color: var(--jar-live); } .waka-feel-one:hover:not(:disabled) > .waka-face { scale: 1.12; } }
 
-/* The same face and its word, small, beside a day. */
-.waka-past-thought .waka-line-day > .waka-face { display: inline-block; width: var(--sp-24); height: var(--sp-24); margin-inline: var(--sp-8) var(--sp-4); vertical-align: -0.35em; }
-
 @media (prefers-reduced-motion: reduce) { .waka-feel-one, .waka-feel-one > .waka-face, .waka-feel-says, .jar .waka-under { transition: none; } .waka-feel-one.waka-feel-one, .waka-felt::before, .waka-feel-says > span, .waka-felt > small { animation: none; } .waka-feel[data-in] > .waka-feel-one { opacity: 0; } .waka-feel[data-in] > .waka-feel-one[data-becomes] { visibility: hidden; transition: none; } .waka-feel[data-in] > .waka-feel-one[data-becomes] > .waka-face { animation: none; opacity: 0; } .waka-felt[data-flew]::before, .waka-felt[data-flew] > small { animation: none; } }
 }
 @keyframes waka-feel-out { from { opacity: 0; translate: var(--ox) var(--oy); scale: 0.3; } }

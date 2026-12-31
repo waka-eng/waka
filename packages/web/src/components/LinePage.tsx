@@ -46,6 +46,8 @@ import type { GroundSaveCard } from './GroundSaves';
 import { SaveWords } from './SaveWords';
 import { HomeActionIcon } from './HomeActionIcon';
 import { LineMore, type LineAct } from './LineMore';
+import { helpIn } from '../lib/help-heard';
+import { HelpHere } from './HelpHere';
 import type { ReadingDetailActions } from './ReadingDetails';
 import { BubbleOf } from './ReadingBubbleText';
 import { SavedPhoto } from './SavedPhoto';
@@ -89,6 +91,8 @@ export interface LineContent {
   first?: boolean;
   /** Quiet facts about it, under the statement. */
   facts?: ReactNode;
+  /** The way to somebody, for words of theirs that are put here (`HelpHere`). */
+  way?: ReactNode;
   /** One of them that went another way (`strainingSave`), under its own name. */
   against?: { title: string; save: GroundSaveCard };
   /** Their own words that are not an inspiration (an answer they once wrote). */
@@ -126,6 +130,7 @@ export function LinePage({ content, arrives, writes, from, locale, asking, gestu
   useNativeBack(onBack, gesture);
   const saves = eachOnce(content?.saves ?? []), size = Math.min(saves.length, 3);
   const edit = content?.edit, line = content ? put?.id === content.id && put.was === content.line ? put.words : content.line : '';
+  const putHelp = put && put.id === content?.id ? helpIn(put.words) : null;
   const writing = editing && content && editing.id === content.id && !content.field ? editing : null;
   /* The bubble that was pressed is the one that is here: it comes from where it stood, and theirs after it. */
   const bubble = useRef<HTMLDivElement>(null), waka = useRef<HTMLDivElement>(null), came = useRef(false);
@@ -207,6 +212,8 @@ export function LinePage({ content, arrives, writes, from, locale, asking, gestu
             </div></div>
           </div> : null}
       </div>
+      {/* Their words are in: the way stands on, on the page they put them on. */}
+      {writing || content?.field ? null : putHelp ? <HelpHere help={putHelp} stood locale={locale} /> : content?.way}
       {writing || beside && says ? null : asks}
       {/* What came, for somebody who does not see it come. */}
       {content?.beside || turned.current ? <p className="sr-only" role="status">{turned.current ? `${saves[0]?.words ?? ''} ${content?.line ?? ''}` : ''}</p> : null}

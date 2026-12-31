@@ -198,6 +198,27 @@ it('writes a line again once when its questions are from before answers, and not
   const rows=await t.sql`SELECT answers FROM chat_openings WHERE profile_id=${f.profileId}`;expect(rows).toHaveLength(1);expect(rows[0]!.answers.rows).toHaveLength(2);
 });
 
+/* 2026-12-31: a question of loss or illness is left out, the others and the line stand, and nothing is asked of the writer for it. */
+const LOSS='What did the funeral change about the page?';
+const opened=async(f:Awaited<ReturnType<typeof person>>)=>(await getLiveTopOfMind(t.db as never,{profileId:f.profileId}))!.entries[0]!;
+it('leaves out a question of loss, and each other one keeps its own answer',async()=>{
+  const f=await person(),l=await line(f);next.mockImplementation(async input=>{const said=await answered(input);return {asks:[LOSS,...ASKS],answers:[{answer:'The funeral came first. You saved “polishing one page” after it.',citations:said.answers![0]!.citations},...said.answers!]};});
+  expect(await write(f)).toBe(1);expect(next).toHaveBeenCalledTimes(1);expect((await opened(f)).opening).toMatchObject({asks:ASKS});
+  const [row]=await t.sql`SELECT answers FROM chat_openings WHERE profile_id=${f.profileId}`;expect(row.answers.rows.map((kept:any)=>[kept.ask,kept.answer])).toEqual([[ASKS[0],SAID[0]],[ASKS[1],SAID[1]]]);
+  expect((await press(f,l.entryId,ASKS[1]!)).conversation.messages.map((one:any)=>one.content)).toEqual([ASKS[1],SAID[1]]);expect(answer).not.toHaveBeenCalled();
+});
+it('with no other the line stands alone, and the writer is asked once and never again',async()=>{
+  const f=await person();await line(f);next.mockImplementation(async()=>({asks:[LOSS,'Who died that week?']}));
+  await write(f);await write(f);expect(next).toHaveBeenCalledTimes(1);const entry=await opened(f);expect(entry.body).toBe(LINE);expect(entry.opening).toBeNull();
+});
+it('one stored before that was checked is not served, under a line or under an answer, and is not written again',async()=>{
+  const f=await person(),l=await line(f);next.mockImplementation(answered);await write(f);next.mockClear();
+  const {id}=await press(f,l.entryId,ASKS[0]!);await t.sql`UPDATE chat_openings SET asks=${JSON.stringify([LOSS,ASKS[1]])}::jsonb WHERE profile_id=${f.profileId}`;await t.sql`UPDATE conversation_reply_requests SET next_asks=${JSON.stringify([LOSS,ASKS[1]])}::jsonb WHERE conversation_id=${id}`;
+  expect((await opened(f)).opening).toMatchObject({asks:[ASKS[1]]});expect((await f.get(`/${id}`)).conversation.messages.at(-1)).toMatchObject({content:SAID[0],nextAsks:[ASKS[1]]});
+  await t.sql`UPDATE chat_openings SET asks=${JSON.stringify([LOSS])}::jsonb WHERE profile_id=${f.profileId}`;expect((await opened(f)).opening).toBeNull();
+  await write(f);expect(next).not.toHaveBeenCalled();
+});
+
 /* A SAVE'S OWN QUESTIONS (2026-12-28), written with its reaction and answered
    just after it. */
 const REACTED='The page and the fear were the same thing.';
@@ -217,6 +238,12 @@ it('answers a save’s own questions once, as they were shown, and the press wai
   expect(made.status).toBe(200);
   expect((await made.json() as any).conversation.messages.map((row:any)=>row.content)).toEqual([ASKS[0],SAID[0]]);
   expect(answer).not.toHaveBeenCalled();
+});
+it('answers the rest of a save’s questions once where one of loss is stored among them, and asks nothing where it is the only one',async()=>{
+  const f=await person(),{polish}=await reacted(f);await t.sql`UPDATE chat_openings SET asks=${JSON.stringify([LOSS,...ASKS])}::jsonb WHERE profile_id=${f.profileId}`;next.mockImplementation(answered);
+  expect(await answerSave(f,polish)).toBe(true);expect(next.mock.calls[0]![0].given).toEqual(ASKS);expect((await stored(f)).rows).toHaveLength(2);expect(await answerSave(f,polish)).toBe(false);expect(next).toHaveBeenCalledTimes(1);
+  const g=await person(),{polish:only}=await reacted(g);await t.sql`UPDATE chat_openings SET asks=${JSON.stringify([LOSS])}::jsonb WHERE profile_id=${g.profileId}`;
+  expect(await answerSave(g,only)).toBe(false);expect(next).toHaveBeenCalledTimes(1);
 });
 it('keeps an answer only under the question it answers',async()=>{
   const f=await person(),{polish}=await reacted(f);

@@ -76,7 +76,7 @@ export interface ApiInspirationSummary {
       when the phrase itself was found, and on a list that is not a search. */
   foundBy?: 'time' | 'words';
   /** Added from a program they are in: the session it was said in (`key`), or the list where no session is named. */
-  fromProgram?: { key: string; title: string };
+  fromProgram?: { key: string; title: string; /** It is a moment of that session, with no words: when it was pressed. */ at?: string };
   /** In a search: the part of a recording that was found. */
   heard?: string;
 }
@@ -90,6 +90,8 @@ export interface ApiInspiration {
   mayRecall?: boolean;
   /** The server that kept it knows of talks (`talk-owed.ts`). */
   knowsTalks?: true;
+  /** As on a list (`ApiInspirationSummary`). */
+  fromProgram?: ApiInspirationSummary['fromProgram'];
   conversationOrigin?:{conversationId:string|null;messageId:string|null;authorship:'user'|'adopted'}|null;
   saveRequest?: ApiInspirationSaveReceipt;
   processing?: ApiInspirationProcessingReceipt;
