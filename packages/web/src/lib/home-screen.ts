@@ -20,27 +20,10 @@
 import { useSyncExternalStore } from 'react';
 
 import { insideAnApp } from './in-app-browser';
+import { ANSWERED, answerHomeScreen, phone, subscribe } from './home-screen-watch';
 import { isMobileBuild } from './platform';
 
 export type HomeScreenWay = 'ask' | 'by-hand' | 'elsewhere' | null;
-interface PhoneQuestion extends Event { prompt: () => Promise<unknown>; userChoice?: Promise<{ outcome: string }> }
-
-const ANSWERED = 'waka:home-screen-answered';
-let held: PhoneQuestion | null = null;
-let answered = false;
-let version = 0;
-const listeners = new Set<() => void>();
-const changed = () => { version += 1; for (const one of listeners) one(); };
-const subscribe = (one: () => void) => { listeners.add(one); return () => { listeners.delete(one); }; };
-
-/** Before anything is drawn: the browser says it once, soon after the page
-    opens. Kept from asking by itself, since it would ask on arrival. */
-export function watchForHomeScreen(): void {
-  if (isMobileBuild || typeof window === 'undefined') return;
-  window.addEventListener('beforeinstallprompt', event => { event.preventDefault(); held = event as PhoneQuestion; changed(); });
-  window.addEventListener('appinstalled', () => { held = null; answerHomeScreen(); });
-}
-
 /** Opened from the home screen, with no browser around it. */
 export function onHomeScreen(): boolean {
   return (navigator as { standalone?: boolean }).standalone === true
@@ -54,38 +37,31 @@ export function homeScreenWay(): HomeScreenWay {
   const apple = /\b(?:iPhone|iPad|iPod)\b/.test(agent) || 'standalone' in navigator && navigator.maxTouchPoints > 1;
   if (!android && !apple) return null;
   if (insideAnApp()) return 'elsewhere';
-  return held ? 'ask' : 'by-hand';
+  return phone.held ? 'ask' : 'by-hand';
 }
 
 /** Whether the creature may still offer it. A browser on Android that has not
     handed over its question may hold WAKA on the home screen already, so there
     it is only in Settings; Samsung Internet does not say either way. */
 export function homeScreenOffer(): HomeScreenWay {
-  if (answered) return null;
+  if (phone.answered) return null;
   try { if (localStorage.getItem(ANSWERED) !== null) return null; } catch { /* asked until it is answered on this page */ }
   const way = homeScreenWay();
   return way === 'by-hand' && /Android/i.test(navigator.userAgent) && !/SamsungBrowser/i.test(navigator.userAgent) ? null : way;
 }
 
-/** Yes or no, it has been answered. */
-export function answerHomeScreen(): void {
-  answered = true;
-  try { localStorage.setItem(ANSWERED, '1'); } catch { /* it is only remembered until this page closes */ }
-  changed();
-}
-
 /** The phone's own question, from inside the press that asked for it. It can be
     asked once; what they said to it is theirs. */
 export async function askThePhone(): Promise<boolean> {
-  const question = held;
+  const question = phone.held;
   if (!question) return false;
-  held = null;
+  phone.held = null;
   try {
     await question.prompt();
     return (await question.userChoice)?.outcome === 'accepted';
   } catch { return false; } finally { answerHomeScreen(); }
 }
 
-const now = () => version;
+const now = () => phone.version;
 export function useHomeScreenOffer(): HomeScreenWay { useSyncExternalStore(subscribe, now); return homeScreenOffer(); }
 export function useHomeScreenWay(): HomeScreenWay { useSyncExternalStore(subscribe, now); return homeScreenWay(); }

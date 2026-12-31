@@ -40,7 +40,8 @@ import { isMobileBuild } from "../../lib/platform";
 import { resolveRedirect } from "../../lib/sign-in-destination";
 import { sharesAtTheDoor } from "../../lib/shares-waiting";
 import { OpenElsewhere } from "../OpenElsewhere";
-import { Fine, QuietLine, Said, Unfolding } from "./Skeleton";
+import { Fine, QuietLine, Said } from "./Skeleton";
+import { Unfolding } from "./Unfolding";
 
 
 const CANCELLED = new Set(["oauth_denied", "apple_oauth_denied"]);

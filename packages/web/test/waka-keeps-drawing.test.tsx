@@ -22,7 +22,7 @@ import { Companion } from "../src/components/Companion";
 import { SurfaceBoundary } from "../src/components/SurfaceBoundary";
 import { OWNER_BEING } from "../src/character/body";
 import { restPose } from "../src/character/raster";
-import { rampFromCss } from "../src/canvas/palette";
+import { rampFromCss } from "../src/canvas/ramp";
 import { installCanvasStub } from "./helpers/canvas-stub";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

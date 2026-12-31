@@ -22,7 +22,7 @@ import { OnboardingIntro } from "./components/onboarding/OnboardingIntro";
 import { HOP_MS } from "./character/hop";
 import { dressDoor, dressed, dressLater } from "./lib/dress";
 import { firstThisPage, goThrough, letIn, standInFront, whenGone, type Way } from "./lib/front-door";
-import { watchForHomeScreen } from "./lib/home-screen";
+import { watchForHomeScreen } from "./lib/home-screen-watch";
 import { applyDocumentLocale, readStoredLocale, writeStoredLocale, type SupportedLocale } from "./lib/i18n";
 import "./lib/i18n/hello-words";
 import { canStandIn, wordsFor } from "./lib/i18n/words";

@@ -5,7 +5,7 @@
 import { useMemo } from "react";
 
 import { renderScale } from "../../canvas/scale";
-import { rampFromCss } from "../../canvas/palette";
+import { rampFromCss } from "../../canvas/ramp";
 import { OWNER_BEING } from "../../character/body";
 import { REST_BLEED, lavenderRamp, restPose } from "../../character/raster";
 

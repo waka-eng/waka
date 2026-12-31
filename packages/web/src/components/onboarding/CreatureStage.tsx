@@ -26,7 +26,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import { HOP_MS, hopArc, hopLift } from "../../character/hop";
 import { easeInOut } from "../../lib/num";
 import { Companion } from "../Companion";
-import { FILM_CSS_PX, rampFromCss, rasterFilm } from "../../canvas/palette";
+import { FILM_CSS_PX, rampFromCss, rasterFilm } from "../../canvas/ramp";
 import { renderScale } from "../../canvas/scale";
 import { prefersStillness } from "../../lib/motion";
 import { CREATURE_PRESENT } from "../../character/sizes";

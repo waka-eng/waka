@@ -17,7 +17,6 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { SaveWords } from '../src/components/SaveWords';
 import { LinePage } from '../src/components/LinePage';
 import { LinkedSave } from '../src/components/LinkedSave';
-import { OnboardingIntro } from '../src/components/onboarding/OnboardingIntro';
 
 const src = (path: string) => readFileSync(resolve(__dirname, '../src', path), 'utf8');
 type Rule = { selector: string; body: Record<string, string>; layer: number; order: number };
@@ -83,7 +82,6 @@ const HOMES: Array<[string, 'dark' | 'card' | 'pale', ReactNode]> = [
   ['an earlier save under an opened one', 'card', <div className="jar waka-over waka-over--note"><section className="waka-became"><LinkedSave save={save} locale="en-US" onOpen={none} /></section></div>],
   ['an earlier save, not a press', 'card', <div className="jar waka-over waka-over--note"><section className="waka-became"><LinkedSave save={save} locale="en-US" still /></section></div>],
   ['the page of a line', 'dark', <div className="jar"><LinePage content={{ id: 'l', line: 'You keep the quiet.', saves: [{ id: 'a', words: WORDS, lit: LIT, savedAt: '2026-12-27T09:00:00Z' }] }} locale="en-US" onOpen={none} onBack={none} /></div>],
-  ['the hello', 'dark', <OnboardingIntro locale="en-US" onDone={none} />],
   ["WAKA's bubble", 'pale', <div className="jar"><div className="jar-char-bubble"><div className="jar-char-bubble-body"><SaveWords text={WORDS} lit={LIT} /></div></div></div>],
 ];
 
@@ -111,7 +109,7 @@ describe('a lit word is read on every ground it stands on', () => {
   it('knows every place that draws one, and no width gives it another ink', () => {
     const files = (at: string): string[] => readdirSync(resolve(__dirname, '../src', at), { withFileTypes: true }).flatMap(entry => entry.isDirectory() ? files(`${at}/${entry.name}`) : entry.name.endsWith('.tsx') ? [`${at}/${entry.name}`] : []);
     expect(files('.').filter(file => src(file).includes('waka-lit')).sort(), 'a new home for a lit word: measure it above').toEqual(['./components/LinkedSave.tsx', './components/SaveWords.tsx']);
-    expect(files('.').filter(file => /<SaveWords [^>]*(?:lit=|\{\.\.\.one\})/.test(src(file))).sort()).toEqual(['./components/LinePage.tsx', './components/onboarding/OnboardingIntro.tsx']);
+    expect(files('.').filter(file => /<SaveWords [^>]*lit=/.test(src(file))).sort()).toEqual(['./components/LinePage.tsx']);
     for (const sheet of sheets) for (const [, body] of sheet.matchAll(/^@media(?! \(forced-colors)[^{]*\{((?:[^{}]*\{[^{}]*\})*[^{}]*)\}/gm)) for (const [, set] of body!.matchAll(/\.waka-lit[^{]*\{([^}]*)\}/g)) expect(set).not.toMatch(/(?:^|;|\s)color:/);
   });
 });

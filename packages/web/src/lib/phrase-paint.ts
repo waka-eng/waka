@@ -9,7 +9,7 @@
  *
  * Units: 360 wide.
  */
-import { rampFromCss, rasterGrain } from '../canvas/palette';
+import { rampFromCss, rasterGrain } from '../canvas/ramp';
 import { OWNER_BEING } from '../character/body';
 import { NUB_LIT, turnedPose } from '../character/raster';
 import type { Phrase } from './phrase-of';
