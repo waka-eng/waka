@@ -71,7 +71,7 @@ const WAYS: Record<string, () => Promise<void>> = {
   'a new chat whose answer is there at the first look': async () => { makes(null); vi.mocked(fetchConversationReply).mockImplementation(async () => { if (phase === 'running') answers(); return state(); }); await opens({ opener: onLine() }); await presses(host.querySelector('.chat-ask')); },
   'their own words in a chat that stands, answered in the same response': async () => { turns = [{ role: 'user', content: '책방 얘기' }, { role: 'assistant', content: '좋아요.' }]; await opens({ first: CHAT }); await wait(400);
     vi.mocked(saveConversationMessage).mockImplementation(async (_profile, _id, input) => { turns.push({ role: 'user', id: input.id, content: input.content }); answers(); return chat(); });
-    await types('셔터 소리도 적었어'); await act(async () => host.querySelector<HTMLButtonElement>('.chat-send, [data-send], button[type="submit"]')!.click()); },
+    await types('셔터 소리도 적었어'); await act(async () => host.querySelector<HTMLButtonElement>('.chat-send')!.click()); },
   'asked for again after it failed, and written by the time that is heard': async () => { turns = [{ role: 'user', content: '책방 얘기' }]; phase = 'failed'; await opens({ first: CHAT }); await wait(400);
     vi.mocked(requestConversationReply).mockImplementation(async () => { answers(); return state(); });
     const again = [...host.querySelectorAll('button')].find(one => /다시/.test(one.textContent!)); expect(again, 'nothing to press').toBeTruthy(); await presses(again!); },
@@ -97,6 +97,14 @@ describe('what stands whole', () => {
     expect(answered().textContent).toContain('세 번 다'); expect(writes()).toBe(false);
   });
   it.each([['help', `${ANSWER} 혼자 있지 말고 109에 지금 연락해요.`, false], ['an answer in a hard time', ANSWER, true]] as const)('%s, written ahead or not', async (_, content, hard) => { still = hard; makes(content); await opens({ opener: onLine() }); await presses(host.querySelector('.chat-ask')); await comesIn(); expect(writes()).toBe(false); expect(host.querySelector('.chat-piece')).toBeNull(); });
+  it.each([['help', '책방 얘기', `${ANSWER} 혼자 있지 말고 109에 지금 연락해요.`], ['what answers hard words', '요즘 너무 힘들어서 아무것도 못 하겠어', ANSWER]] as const)('%s, that comes with the first message’s own response on the page drawn again', async (_, mine, content) => {
+    makes(content); await opens({ opener: onLine() }); await types(mine); await act(async () => host.querySelector<HTMLButtonElement>('.chat-send')!.click()); await comesIn();
+    expect(createConversation).toHaveBeenCalledTimes(1); expect(answered().textContent).toContain('세 번 다'); expect(writes()).toBe(false); expect(host.querySelector('.chat-piece')).toBeNull(); expect(host.querySelector('.chat-asks')?.hasAttribute('data-comes') ?? false).toBe(false);
+  });
+  it.each([['heard to its end', 8_000], ['left in the middle of it', 1_500]] as const)('an offered answer opened again later, %s', async (_, heard) => {
+    makes(ANSWER); await opens({ opener: onLine() }); await presses(host.querySelector('.chat-ask')); await comesIn(); expect(writes()).toBe(true); await wait(heard);
+    await act(async () => root.render(null)); await wait(2_000); await opens({ first: at }); await wait(400); expect(answered().textContent).toContain('세 번 다'); expect(writes()).toBe(false); expect(host.querySelector('.chat-piece')).toBeNull();
+  });
   it('an answer to hard words of their own; not to a question WAKA offered with such a word in it', async () => {
     const HARD = '실패한 날에도 적었어?'; makes(ANSWER); await opens({ opener: onLine({ asks: [HARD] }) }); await presses(host.querySelector('.chat-ask')); await comesIn(); expect(writes(), 'WAKA’s own word was taken for theirs').toBe(true);
     await act(async () => root.render(null)); await wait(2_000); makes(ANSWER); await opens({ opener: onLine({ asks: [NEXT], say: HARD, }) }); await comesIn(); expect(writes()).toBe(true);
