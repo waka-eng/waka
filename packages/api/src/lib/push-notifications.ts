@@ -10,12 +10,12 @@
  * WHO IS NOT TOLD, without anybody learning why: anybody for whom it is between 22:00 and
  * 09:00 or whose hour is not known, and anybody who said something of danger or whose newest
  * save is hard, for the two days home itself is quiet (`still-days.ts`). No admin can turn
- * that off, and it is not kept for later. They are ONE number, in people.
+ * that off, and it is not kept for later.
  *
- * WHAT AN ADMIN SEES: no number under five, and nothing goes to fewer than five. For those
- * not told even "none" is a number under five: "none" on Monday and "too few to say" on
- * Tuesday, at noon, would say that one of eight people is having such a day. So what was
- * delivered is held back with it: taken from the whole it would say the same.
+ * WHAT AN ADMIN SEES: no number under five, and nothing goes to fewer than five. AND NOTHING SAID COUNTS
+ * THOSE WITH SUCH A DAY (2026-12-31): the one total of everybody not told went from 6 to 7 between two looks
+ * at the same noon, and that was somebody. So what is counted is the night and the hours nobody knows, by the clock alone;
+ * and what was delivered, or failed, is not said, for the rest of the whole is the same number.
  */
 import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
@@ -338,9 +338,8 @@ export interface AdminPushAudiencePreview {
   targetedDevices: number | null;
   iosDevices: number | null;
   androidDevices: number | null;
-  /** People: asleep, at an hour nobody knows, or let alone for now. Never which. */
+  /** People for whom it is night, or whose hour nobody knows. Who is let alone is in no number. */
   notSentNow: number | null;
-  deliverableDevices: number | null;
 }
 
 /** How many phones, by kind: both kinds or neither, since one is the rest of the other. */
@@ -366,15 +365,15 @@ async function readAudience(
   db: WakaDb,
   devices: readonly ActiveTargetDevice[],
   now: Date,
-): Promise<{ preview: AdminPushAudiencePreview; phones: Phones; deliverable: ActiveTargetDevice[] }> {
+): Promise<{ preview: AdminPushAudiencePreview; phones: Phones; deliverable: ActiveTargetDevice[]; night: boolean }> {
   const phones = phonesOf(devices);
   const awake = devices.filter((d) => !isDeviceInQuietHours(d.nightFrom, now));
   const waiting = [...new Set(awake.map((d) => d.profileId))], told = new Set<string>();
+  const notSent = phones.people - waiting.length;
   await Promise.all(Array.from({ length: Math.min(ASKED_AT_ONCE, waiting.length) }, async () => {
     for (let id = waiting.pop(); id; id = waiting.pop()) if (!(await isLetAlone(db, id, now))) told.add(id);
   }));
 
-  const notSent = phones.people - told.size;
   const together = new Map<string, Set<string>>();
   for (const d of devices) together.set(d.among, (together.get(d.among) ?? new Set()).add(d.profileId));
   /* A program asked for alone and again beside a small one: the difference is the small one's. */
@@ -385,6 +384,7 @@ async function readAudience(
   return {
     phones,
     deliverable,
+    night: notSent === phones.people,
     preview: {
       tooFew: few,
       targetedProfiles: tooFew(phones.people) ? null : phones.people,
@@ -392,7 +392,6 @@ async function readAudience(
       iosDevices: shown.ios,
       androidDevices: shown.android,
       notSentNow,
-      deliverableDevices: notSentNow === null ? null : deliverable.length,
     },
   };
 }
@@ -430,8 +429,6 @@ export interface AdminPushSendRecord {
   state: 'sent' | 'none' | 'unfinished';
   targetedProfiles: number | null;
   targetedDevices: number | null;
-  deliveredDevices: number | null;
-  failedDevices: number | null;
   prunedDevices: number | null;
   /** People, as in the preview. */
   notSentNow: number | null;
@@ -460,17 +457,16 @@ export interface AdminPushOverview {
  * WHAT IS SAID OF ONE SEND. Its row is written before it goes, with the people and no phones:
  * a row with people and no phones is one that was begun and not finished. `skipped_quiet` holds
  * people since 2026-12-31, and only where the number may be shown: a small one is not kept.
+ * `delivered_devices` holds every phone it was for, or 0 where none took it, and `failed_devices` nothing.
  */
-function countsOf(row: typeof adminPushSends.$inferSelect): Pick<AdminPushSendRecord, 'state' | 'targetedProfiles' | 'targetedDevices' | 'deliveredDevices' | 'failedDevices' | 'prunedDevices' | 'notSentNow'> {
+function countsOf(row: typeof adminPushSends.$inferSelect): Pick<AdminPushSendRecord, 'state' | 'targetedProfiles' | 'targetedDevices' | 'prunedDevices' | 'notSentNow'> {
   const targetedProfiles = heldBack(row.targetedProfiles);
-  if (row.targetedDevices === 0) return { state: 'unfinished', targetedProfiles, targetedDevices: null, deliveredDevices: null, failedDevices: null, prunedDevices: null, notSentNow: null };
+  if (row.targetedDevices === 0) return { state: 'unfinished', targetedProfiles, targetedDevices: null, prunedDevices: null, notSentNow: null };
   const notSentNow = row.skippedQuiet < OUTCOMES_FLOOR ? null : row.skippedQuiet;
   return {
     state: row.deliveredDevices === 0 ? 'none' : 'sent',
     targetedProfiles,
     targetedDevices: targetedProfiles === null ? null : heldBack(row.targetedDevices),
-    deliveredDevices: notSentNow === null ? null : heldBack(row.deliveredDevices),
-    failedDevices: heldBack(row.failedDevices),
     prunedDevices: heldBack(row.prunedDevices),
     notSentNow,
   };
@@ -743,10 +739,7 @@ export async function sendAdminPush(
 
   const deepLinkPath = input.deepLinkPath ?? '/';
   const targets = await loadTargetDevices(db, input.audience, uniqueGroupIds);
-  if (!targets.length) {
-    throw new AdminPushError('no_devices', 'No phones are registered for this audience yet.');
-  }
-  const { preview, phones, deliverable } = await readAudience(db, targets, now);
+  const { preview, phones, deliverable, night } = await readAudience(db, targets, now);
   if (preview.tooFew) {
     throw new AdminPushError('too_few_people', 'Fewer than five people can be reached here, so nothing was sent.');
   }
@@ -764,24 +757,36 @@ export async function sendAdminPush(
 
   /* BEFORE IT GOES. Whoever writes the row sends; the same request again, at the same moment or
      after a crash, finds it here. Nobody can know then who was told, so nobody is told twice. */
-  const [begun] = await db
-    .insert(adminPushSends)
-    .values({
-      requestId: input.requestId,
-      sentByProfileId: input.sentByProfileId,
-      audience: input.audience,
-      groupIds: uniqueGroupIds,
-      groupMomentId: verifiedMomentId,
-      title: input.title,
-      body: input.body,
-      deepLinkPath,
-      targetedProfiles: phones.people,
-    })
-    .onConflictDoNothing({ target: adminPushSends.requestId })
-    .returning();
+  const toSet = `{${uniqueGroupIds.join(',')}}`;
+  /* AND THE SAME WORDS TO THE SAME PEOPLE: two admins pressing at once, or one whose page was loaded again, ask with
+     another id. For ten minutes that is the same notice, unless it reached nobody. */
+  const same = and(eq(adminPushSends.audience, input.audience), eq(adminPushSends.title, input.title), eq(adminPushSends.body, input.body),
+    sql`${adminPushSends.groupIds} @> ${toSet}::uuid[] AND ${adminPushSends.groupIds} <@ ${toSet}::uuid[]`, sql`${adminPushSends.createdAt} > now() - interval '10 minutes'`,
+    sql`NOT (${adminPushSends.targetedDevices} > 0 AND ${adminPushSends.deliveredDevices} = 0)`);
+  const { begun, first } = await db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`push:${input.audience}:${input.title}:${input.body}`}, 0))`);
+    const [first] = await tx.select().from(adminPushSends).where(same).orderBy(desc(adminPushSends.createdAt)).limit(1);
+    if (first) return { begun: undefined, first };
+    const [begun] = await tx
+      .insert(adminPushSends)
+      .values({
+        requestId: input.requestId,
+        sentByProfileId: input.sentByProfileId,
+        audience: input.audience,
+        groupIds: uniqueGroupIds,
+        groupMomentId: verifiedMomentId,
+        title: input.title,
+        body: input.body,
+        deepLinkPath,
+        targetedProfiles: phones.people,
+      })
+      .onConflictDoNothing({ target: adminPushSends.requestId })
+      .returning();
+    return { begun, first: undefined };
+  });
   if (!begun) {
-    const [first] = await db.select().from(adminPushSends).where(eq(adminPushSends.requestId, input.requestId)).limit(1);
-    const [hydrated] = await hydrateSendRecords(db, [first!]);
+    const held = first ?? (await db.select().from(adminPushSends).where(eq(adminPushSends.requestId, input.requestId)).limit(1))[0];
+    const [hydrated] = await hydrateSendRecords(db, [held!]);
     return { duplicate: true, send: hydrated! };
   }
 
@@ -795,13 +800,13 @@ export async function sendAdminPush(
   }));
   const results = messages.length ? await sender.sendBatch(messages) : [];
   const dead = results.filter((one) => one.outcome === 'dead').map((one) => one.token);
-  const deliveredDevices = results.filter((one) => one.outcome === 'sent').length;
+  /* None took it: it was night for all of them, or every phone refused it. That nobody was asked says nothing of that. */
+  const none = night || (results.length > 0 && !results.some((one) => one.outcome === 'sent'));
   const [finished] = await db
     .update(adminPushSends)
     .set({
       targetedDevices: phones.devices,
-      deliveredDevices,
-      failedDevices: results.length - deliveredDevices,
+      deliveredDevices: none ? 0 : phones.devices,
       prunedDevices: dead.length,
       skippedQuiet: preview.notSentNow ?? 0,
     })

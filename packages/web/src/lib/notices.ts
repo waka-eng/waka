@@ -65,6 +65,8 @@ const become = (next: Partial<Now>) => {
 const answerKey = (profileId: string) => `waka:notices-program:${profileId}`;
 /** What was answered when the line spoke of people alone. */
 const olderKey = (profileId: string) => `waka:notices:${profileId}`;
+const saidBefore = (profileId: string): string | null => { try { return localStorage.getItem(olderKey(profileId)); } catch { return null; } };
+let owedBefore: string | null = null;
 const readAnswer = (profileId: string): Now['answer'] => {
   try {
     const kept = localStorage.getItem(answerKey(profileId));
@@ -193,6 +195,13 @@ export async function noticesFor(profileId: string | null): Promise<void> {
   if (profileId && (owes() === profileId || (now.answer === 'yes' && phone === 'no'))) {
     told = null;
     await forget(profileId);
+    if (mine !== round) return;
+  }
+
+  /* A yes from when the line spoke of people alone had handed this phone to a program's news as well. That place forgets it until they are asked. */
+  if (profileId && now.answer === null && owedBefore !== profileId && saidBefore(profileId) === 'yes') {
+    owedBefore = profileId;
+    await unregisterPushDevice(thisInstallation()).catch(() => { owedBefore = null; });
     if (mine !== round) return;
   }
 
