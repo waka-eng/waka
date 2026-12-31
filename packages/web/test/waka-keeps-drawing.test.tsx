@@ -10,7 +10,7 @@
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): nothing of ours. The canvas's 2D
  * context (jsdom has none; `helpers/canvas-stub`, with a browser's own refusal
- * put back), `requestAnimationFrame`, `performance.now` and `matchMedia`, so a
+ * put back), `requestAnimationFrame`, `cancelAnimationFrame`, `performance.now` and `matchMedia`, so a
  * frame can carry the time a browser gives it: that of its start, which is
  * before the press or the change that asked for it.
  */
