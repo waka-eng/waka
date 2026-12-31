@@ -43,6 +43,20 @@ beforeEach(() => {
 });
 afterEach(() => { page.close(); vi.unstubAllGlobals(); vi.useRealTimers(); expect(server.strays()).toEqual([]); });
 
+it("opens on everybody when the admin is in no program, and on a program they are in when there is one", async () => {
+  server.answer(COHORTS, { body: { cohorts: [program(1, { seated: false }), program(2, { seated: false })] } });
+  await page.open("/admin/people");
+  expect(server.to(`GET ${members(1)}`)).toHaveLength(0);
+  expect(page.has("[data-seat-required]")).toBe(false);
+  expect(page.has(`[data-directory-user="${id(201)}"]`)).toBe(true);
+  expect(page.find("[data-roster-empty]").textContent).toBe("Choose a program above to see who is in it.");
+  expect(page.find(".waka-adm-chip--active").textContent).toBe("All users");
+  expect(page.has('[data-dir-filter="not_in_cohort"]')).toBe(false);
+  server.answer(COHORTS, { body: { cohorts: [program(1, { seated: false }), program(2)] } });
+  await page.open("/admin/people");
+  expect(page.find("h1").textContent).toContain("Program 2");
+});
+
 describe("putting people into a program", () => {
   it("asks once more before putting in more than ten, and puts nobody in when it is called off", async () => {
     server.answer(USERS, users(11));
