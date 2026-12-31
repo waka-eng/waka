@@ -6354,6 +6354,14 @@ where it is, and an earlier save being read is not swapped for it until they pre
 minutes after something hard, past the hour's work, or once all has its answer. **Held by** `slow-looks` and `kept-bubble`.
 **Look next** at what else is written while they wait and only told at the next opening: an early guess, a week's sentence.
 
+### Law 2, again: a thought that never came (2026-12-31)
+
+Nobody has complained; it was found by letting 150 people save three things each in one minute. What had waited ten minutes
+was settled without a thought, since nobody was looking any more: most of the saves, and every one of some people's.
+**The class: "nobody is waiting" was taken for "nobody wants it".** It is written now though late, for their next visit,
+and nobody gets a second before everybody has one. **Held by** `save-reactions`. **Look next** at anything else that is
+dropped, not put off, when it is late.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
