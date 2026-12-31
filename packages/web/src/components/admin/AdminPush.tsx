@@ -68,8 +68,7 @@ export function AdminPush({
   const wentLine = (one: ApiAdminPushSendRecord) =>
     one.state === "unfinished" ? say("adminPushUnfinished")
       : one.state === "none" ? say("adminPushNone")
-        : one.deliveredDevices === null || one.targetedDevices === null ? say("adminPushSent")
-          : formatMessage(locale, "adminPushSentSummary", { delivered: one.deliveredDevices, targeted: one.targetedDevices });
+        : say("adminPushSent");
   /** The server's own words are for the console, and in English. */
   const whyNot = (error: unknown, otherwise: Parameters<typeof t>[1]) => {
     const code = error instanceof ApiError ? error.code : undefined;

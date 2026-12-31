@@ -50,10 +50,8 @@ export interface ApiAdminPushSendRecord {
   state: 'sent' | 'none' | 'unfinished';
   targetedProfiles: number | null;
   targetedDevices: number | null;
-  deliveredDevices: number | null;
-  failedDevices: number | null;
   prunedDevices: number | null;
-  /** People for whom it was night, or who are let alone for now. Never which. */
+  /** People for whom it was night, or whose hour nobody knows. */
   notSentNow: number | null;
   createdAt: string;
 }
@@ -84,7 +82,6 @@ export interface ApiAdminPushPreview {
   iosDevices: number | null;
   androidDevices: number | null;
   notSentNow: number | null;
-  deliverableDevices: number | null;
 }
 
 export interface SendAdminPushPayload {

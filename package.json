@@ -91,7 +91,7 @@
     "typescript": "^5.6.3"
   },
   "dependencies": {
-    "postgres": "^3.4.5"
+    "postgres": "3.4.9"
   },
   "pnpm": {
     "overrides": {

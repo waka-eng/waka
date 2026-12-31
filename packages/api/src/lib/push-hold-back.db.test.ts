@@ -44,7 +44,7 @@ function provider(answer: (one: PushMessage) => PushDeliveryOutcome | Promise<Pu
 }
 const WORDS = { title: "An invented visit", body: "It starts at two." };
 const send = (groupIds: string[], now: Date, sender: PushSender, requestId: string = randomUUID()) =>
-  sendAdminPush(t.db as never, { requestId, audience: "cohorts", groupIds, ...WORDS, sentByProfileId: null as never }, { cohortsOn: true, sender, now });
+  sendAdminPush(t.db as never, { requestId, audience: "cohorts", groupIds, title: `${WORDS.title} ${requestId.slice(0, 8)}`, body: WORDS.body, sentByProfileId: null as never }, { cohortsOn: true, sender, now });
 const preview = (groupIds: string[], now: Date) => previewAdminPushAudience(t.db as never, { audience: "cohorts", groupIds }, { cohortsOn: true, now });
 const overview = async (p: Somebody) => readAdminPushOverview(t.db as never, p.profileId, { cohortsOn: true, sender: provider().sender });
 
@@ -56,23 +56,41 @@ it("somebody in danger, or on a calm day, is let alone, and the admin is not tol
   await wrote(all[1]!, "an invented loss", true);
   await wrote(all[2]!, "rain on the roof", false);
   expect(await preview([group], noon), "the two changed what an admin sees").toEqual(before);
-  expect(before).toMatchObject({ targetedProfiles: 7, targetedDevices: 7, notSentNow: null, deliverableDevices: null });
+  expect(before).toMatchObject({ targetedProfiles: 7, targetedDevices: 7, notSentNow: null });
   const { out, sender } = provider(), { send: record } = await send([group], noon, sender);
   expect(out.map((one) => one.token).sort()).toEqual(all.slice(2).map((one) => one.token).sort());
-  expect(record).toMatchObject({ state: "sent", targetedProfiles: 7, targetedDevices: 7, notSentNow: null, deliveredDevices: null });
+  expect(record).toMatchObject({ state: "sent", targetedProfiles: 7, targetedDevices: 7, notSentNow: null });
   /* and none of it is kept: a count this small is not written down */
   expect((await t.sql`SELECT skipped_quiet FROM admin_push_sends`)[0]!.skipped_quiet).toBe(0);
 });
 
-it("the night, an hour nobody knows and those days are one total, shown from five people on", async () => {
-  const awake = await people(5), asleep = await people(3, { night: 6 * 60 }), unknown = await people(1, { night: null }), sad = await people(1);
-  const group = await program([...awake, ...asleep, ...unknown, ...sad]), at = await seoul(16);
-  await wrote(sad[0]!, "an invented loss", true);
-  expect(await preview([group], at)).toMatchObject({ targetedProfiles: 10, notSentNow: 5, deliverableDevices: 5 });
-  const { out, sender } = provider(), { send: record } = await send([group], at, sender);
-  expect(out.map((one) => one.token).sort()).toEqual(awake.map((one) => one.token).sort());
-  expect(record).toMatchObject({ notSentNow: 5, deliveredDevices: 5 });
+it("the night and an hour nobody knows are counted, from five people on; a hard day that comes between two looks changes nothing", async () => {
+  const awake = await people(6), asleep = await people(4, { night: 6 * 60 }), unknown = await people(1, { night: null });
+  const group = await program([...awake, ...asleep, ...unknown]), at = await seoul(16), before = await preview([group], at), first = await send([group], at, provider().sender);
+  expect(before).toMatchObject({ targetedProfiles: 11, notSentNow: 5 });
+  await wrote(awake[0]!, "an invented loss", true);
+  expect(await preview([group], at), "six were not told where five had been").toEqual(before);
+  const { out, sender } = provider(), { send: record } = await send([group], at, sender), of = ({ id: _id, requestId: _r, title: _t, createdAt: _c, ...said }: typeof record) => said;
+  expect(out.map((one) => one.token).sort()).toEqual(awake.slice(1).map((one) => one.token).sort());
+  expect(of(record)).toEqual(of(first.send)); expect(JSON.stringify(record)).not.toMatch(/delivered|failed/u);
+  const [one, two] = await t.sql`SELECT targeted_devices, delivered_devices, failed_devices, skipped_quiet FROM admin_push_sends`; expect(two, "kept where an admin may read it").toEqual(one);
   expect((await overview(awake[0]!)).recent[0]).toEqual(record);
+});
+it("five of whom one can be awake: that this one was let alone is not said", async () => {
+  const [one] = await people(1), group = await program([one!, ...await people(4, { night: null })]), noon = await seoul(12), told = await send([group], noon, provider().sender);
+  await wrote(one!, "나 진짜 죽고 싶어"); const quiet = provider(), let_alone = await send([group], noon, quiet.sender);
+  expect(quiet.out).toEqual([]); expect(let_alone.send.state).toBe(told.send.state);
+});
+it("whether nobody or one person has a phone here is the same refusal", async () => {
+  const alone = await program([await person()]), one = await program(await people(1)), noon = await seoul(12), why = (id: string) => send([id], noon, provider().sender).catch((error: Error) => error.message);
+  expect(await why(alone)).toBe(await why(one));
+});
+it("the same words from two admins at once, or after the page was loaded again, are one notice", async () => {
+  const group = await program(await people(5)), noon = await seoul(12), { out, sender } = provider();
+  const press = () => sendAdminPush(t.db as never, { requestId: randomUUID(), audience: "cohorts", groupIds: [group], ...WORDS, sentByProfileId: null as never }, { cohortsOn: true, sender, now: noon });
+  const both = await Promise.all([press(), press()]); expect(both.map((one) => one.duplicate).sort()).toEqual([false, true]); expect(out).toHaveLength(5);
+  expect((await press()).duplicate).toBe(true); expect(out).toHaveLength(5);
+  await t.sql`UPDATE admin_push_sends SET created_at = now() - interval '11 minutes'`; expect((await press()).duplicate).toBe(false); expect(out).toHaveLength(10);
 });
 
 it("nobody is told between 22:00 and 09:00, and no notice outlives the evening it was sent in", async () => {
@@ -87,7 +105,7 @@ it("nobody is told between 22:00 and 09:00, and no notice outlives the evening i
 it("nothing goes to fewer than five people, and no number under five is given", async () => {
   const few = await people(4), group = await program(few), noon = await seoul(12), { out, sender } = provider();
   await phone(few[0]!); await phone(few[1]!);
-  expect(await preview([group], noon)).toEqual({ tooFew: true, targetedProfiles: null, targetedDevices: null, iosDevices: null, androidDevices: null, notSentNow: null, deliverableDevices: null });
+  expect(await preview([group], noon)).toEqual({ tooFew: true, targetedProfiles: null, targetedDevices: null, iosDevices: null, androidDevices: null, notSentNow: null });
   await expect(send([group], noon, sender)).rejects.toMatchObject({ code: "too_few_people" });
   expect(out).toEqual([]); expect(await t.sql`SELECT 1 FROM admin_push_sends`).toHaveLength(0);
   const small = await overview(few[0]!);
@@ -115,14 +133,14 @@ it("the same request twice is sent once, at the same moment and after a crash", 
   const broken = randomUUID(), falls = provider(() => { throw new Error("the function was stopped"); });
   await expect(send([group], noon, falls.sender, broken)).rejects.toThrow();
   const again = await send([group], noon, sender, broken);
-  expect(again, "nobody knows how far it went").toMatchObject({ duplicate: true, send: { state: "unfinished", targetedProfiles: 5, targetedDevices: null, deliveredDevices: null } }); expect(out).toHaveLength(5);
+  expect(again, "nobody knows how far it went").toMatchObject({ duplicate: true, send: { state: "unfinished", targetedProfiles: 5, targetedDevices: null } }); expect(out).toHaveLength(5);
 });
 
 it("a phone that is no longer there is forgotten, one that failed is not, and all failing is said", async () => {
   const all = await people(6), group = await program(all), noon = await seoul(12);
   await send([group], noon, provider((one) => (one.token === all[0]!.token ? "dead" : "failed")).sender);
   expect((await t.sql`SELECT token FROM push_devices`).map((row) => row.token).sort()).toEqual(all.slice(1).map((one) => one.token).sort());
-  expect((await overview(all[1]!)).recent[0]).toMatchObject({ state: "none", failedDevices: 6, prunedDevices: null });
+  expect((await overview(all[1]!)).recent[0]).toMatchObject({ state: "none", prunedDevices: null });
 });
 
 it("an admin's try on their own phone reaches it, and nobody else's", async () => {

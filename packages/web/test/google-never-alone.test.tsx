@@ -29,6 +29,9 @@ beforeEach(() => { host = document.createElement('div'); document.body.append(ho
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
 async function door(apple: () => Response | Promise<Response>) {
   vi.stubGlobal('fetch', vi.fn(async (url: string) => { if (!String(url).endsWith('/auth/apple/config')) throw new Error(`Unexpected request ${url}`); asked += 1; return apple(); }));
+  /* Which phone this is comes in a piece of its own. It is here before the door is, so what
+     is read below is the door's answer and never how fast the piece came. */
+  await import('../src/lib/platform/apple-sign-in');
   await act(async () => root.render(createElement(MemoryRouter, {}, createElement(AppleSignInButton, { locale: 'en-US' }), createElement(GoogleSignInButton, { locale: 'en-US' }))));
   await act(async () => { await vi.waitFor(() => expect(asked || phone.is !== 'ios').toBeTruthy(), 20_000); await new Promise((done) => setTimeout(done, 60)); });
   return [...host.querySelectorAll('button')].map((one) => one.textContent);

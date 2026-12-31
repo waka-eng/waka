@@ -284,8 +284,10 @@ it('an old yes was to news from people: the new question is asked, and nothing i
   await open();
   expect(line().textContent).toContain('프로그램 일정');
   expect(PHONE.register).not.toHaveBeenCalled();
+  /* The program's place had this phone from that yes: it goes before anything is asked, and what people send stays. */
+  expect(wire().map(([where, how]) => [where, how])).toEqual([['/api/devices/push', 'DELETE']]);
   await press('[data-notices="no"]');
-  expect(wire().map(([where, how]) => [where, how]), 'a no ends the old one too').toEqual([['/api/devices/push', 'DELETE'], ['/api/people/device', 'DELETE']]);
+  expect(wire().slice(1).map(([where, how]) => [where, how]), 'a no ends the old one too').toEqual([['/api/devices/push', 'DELETE'], ['/api/people/device', 'DELETE']]);
   await open();
   expect(line().textContent).toBe('');
 
@@ -294,7 +296,7 @@ it('an old yes was to news from people: the new question is asked, and nothing i
   await open();
   await press('[data-notices="yes"]');
   await act(async () => PHONE.token!(TOKEN));
-  expect(wire().map(([where, how]) => [where, how])).toEqual([['/api/devices/push', 'PUT']]);
+  expect(wire().map(([where, how]) => [where, how])).toEqual([['/api/devices/push', 'DELETE'], ['/api/devices/push', 'PUT']]);
 
   /* an old no is still a no */
   localStorage.clear();
