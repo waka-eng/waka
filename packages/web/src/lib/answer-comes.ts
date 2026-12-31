@@ -17,7 +17,7 @@ import { isHard } from './hard-words';
 
 export interface Piece { text: string; at: number }
 /** How wide a letter reads: a Korean syllable is about two of ours. */
-const weight = (text: string) => { let sum = 0; for (const ch of text) sum += /\s/u.test(ch) ? 0 : /[ㄱ-힣一-龥ぁ-ヿ]/u.test(ch) ? 1 : 0.45; return sum; };
+export const weight = (text: string) => { let sum = 0; for (const ch of text) sum += /\s/u.test(ch) ? 0 : /[ㄱ-힣一-龥ぁ-ヿ]/u.test(ch) ? 1 : 0.45; return sum; };
 /** The whole of it, by how much there is to read: quicker than anybody reads. */
 export const comesFor = (text: string): number => { const all = weight(text); return all <= 150 ? 450 + all * 12 : Math.min(3_600, 2_250 + (all - 150) * 7); };
 /** A piece takes about this much, and always ends where a phrase does. */
@@ -59,8 +59,9 @@ export const forgetHeard = (): void => heard.clear();
 
 /** Somebody to call, in any of the ways the server gives one. */
 const SOMEBODY_TO_CALL = /(?<!\d)(?:109|112|119|911|988|999|1366|1388|1577-?0199|1588-?9191)(?!\d)|\bemergency\b/iu;
+export const somebodyToCall = (words: string): boolean => SOMEBODY_TO_CALL.test(words);
 /** It stands whole at once: help, anything said to somebody having a hard time, and one phrase, which has nothing to come after it. */
 export function standsAtOnce(answer: { content: string; followUpQuestion?: string | null }, asked: string, still: boolean): boolean {
   const words = [answer.content, answer.followUpQuestion].filter(Boolean).join('\n');
-  return still || SOMEBODY_TO_CALL.test(words) || isHard(asked) || pieces(words).length < 2;
+  return still || somebodyToCall(words) || isHard(asked) || pieces(words).length < 2;
 }
