@@ -165,6 +165,11 @@ describe("whether home opens quietly, with no danger said (2026-12-30)", () => {
   });
 });
 
+it("what they brought in neither ends the quiet nor begins it (review, 2026-12-31)", async () => {
+  const calm = (p: string) => newestIsHard(t.db as never, p), brought = (id: string) => t.sql`UPDATE inspirations SET arrived_via='import' WHERE id=${id}`, DEATH = "할머니가 지난밤에 돌아가셨다";
+  const p = await person(); await save(p, DEATH, { hours: 3 }); await brought(await save(p, "창가 자리", { hours: 1 })); expect(await calm(p), "ended by an old note").toBe(true);
+  const other = await person(); await save(other, "창가 자리", { hours: 3 }); await brought(await save(other, DEATH, { hours: 1 })); expect(await calm(other), "begun by an old note").toBe(false);
+});
 describe("whose page shows the way to somebody", () => {
   it("the last that says so, whatever ordinary came after it", async () => {
     const p = await person(), first = await save(p, PLAIN, { hours: 90 }), last = await save(p, "아빠가 술만 마시면 때려", { hours: 80 }); await save(p, "창가 자리", { hours: 2 });

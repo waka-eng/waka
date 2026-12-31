@@ -22,13 +22,14 @@ import { forgetStill, wordsChanged } from '../src/lib/still-days';
 import { fetchStill } from '../src/lib/api/still';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { apiMockFrom, dataMockFrom, mountWorld, pressHomeBar, VIEWER_ID, type MountedWorld } from './helpers/render-home';
+import { clearUnsentDrafts } from '../src/lib/draft-eviction';
 
 const FACTS = vi.hoisted(() => ({ inspirations: [1, 2, 3, 4].map(daysAgo => ({ id: `save-${daysAgo}`, text: `A song from day ${daysAgo}`, daysAgo })) }));
-type Answer = { still: boolean; calm?: boolean; later?: boolean; resting?: boolean };
-const STATE = vi.hoisted(() => ({ answer: { still: false } as Record<string, unknown>, asked: 0, slow: null as null | Promise<unknown>, pinned: false, reading: true, tender: true, said: { phase: 'none' } as Record<string, unknown>, marked: [] as string[], unsaid: 0, hunch: null as unknown, opener: null as unknown, close: null as null | (() => void) }));
+type Answer = { still: boolean; calm?: boolean; later?: boolean; resting?: boolean; readonly ago?: number };
+const STATE = vi.hoisted(() => ({ answer: { still: false } as Record<string, unknown>, asked: 0, fails: false, slow: null as null | Promise<unknown>, pinned: false, reading: true, tender: true, said: { phase: 'none' } as Record<string, unknown>, marked: [] as string[], unsaid: 0, hunch: null as unknown, opener: null as unknown, close: null as null | (() => void) }));
 vi.mock('../src/lib/api/http', async original => { const real = await original<typeof import('../src/lib/api/http')>();
   return { ...real, getJson: async (path: string, ...rest: unknown[]) => { if (!path.includes('/inspirations/still')) return (real.getJson as (...all: unknown[]) => unknown)(path, ...rest);
-    STATE.asked += 1; const answer = STATE.answer; await STATE.slow; return answer; } }; });
+    STATE.asked += 1; const answer = STATE.answer; await STATE.slow; if (STATE.fails) throw new real.ApiError({ status: 0, message: 'no answer', unsaid: true }); return answer; } }; });
 const LINE = 'You would rather show a song than make one.', BEHIND = 'You keep a door open and call it rest.', GUESS = 'You trust whoever sings first.', HERE = 'I’m here.', WAY = 'See who you can call';
 vi.mock('../src/lib/data', async original => ({ ...await original<typeof import('../src/lib/data')>(), ...dataMockFrom(FACTS),
   loadTopOfMind: async () => { if (!STATE.reading) return null; const one = (id: string, body: string, sortOrder: number, pinned = false) => ({ id, type: 'tension', body, belief: null, prompt: null, locked: false, pinned, dismissed: false, sortOrder, citedSignals: [], createdMs: Date.now(), asks: [], groundSaves: [] });
@@ -49,7 +50,7 @@ const NO: Answer = { still: false }, DANGER: Answer = { still: true }, HARD: Ans
 let world: MountedWorld | undefined;
 beforeAll(() => { installCanvasStub(); setViewport(390, 664); (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
 beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] }); vi.stubGlobal('indexedDB', new IDBFactory()); localStorage.clear(); sessionStorage.clear(); forgetStill(); history.replaceState(null, '', '/');
-  Object.assign(STATE, { answer: NO, asked: 0, slow: null, pinned: false, reading: true, tender: true, said: { phase: 'none' }, marked: [], unsaid: 0, hunch: null, opener: null }); });
+  Object.assign(STATE, { answer: NO, asked: 0, fails: false, slow: null, pinned: false, reading: true, tender: true, said: { phase: 'none' }, marked: [], unsaid: 0, hunch: null, opener: null }); });
 afterEach(() => { world?.unmount(); world = undefined; vi.useRealTimers(); vi.unstubAllGlobals(); });
 async function settle(turns = 10) { for (let turn = 0; turn < turns; turn += 1) { await world!.step(20); await act(async () => { await vi.advanceTimersByTimeAsync(200); }); } }
 /** A page opened from nothing: nothing in memory, and what the device kept. */
@@ -151,7 +152,7 @@ describe.each([['a thought', { phase: 'ready', outcome: null, link: null, though
     STATE.answer = DANGER; STATE.tender = false; STATE.said = said; await open(); await save('A chair by the window.');
     expect(bubbles()).toEqual(['Saved']); await settle(80); expect(bubbles()).toEqual(['Saved']);
     for (const more of [THOUGHT, EARLIER.words, 'For whom?', 'comes to mind', 'Whose chair']) expect(words()).not.toContain(more);
-    expect(names()).toHaveLength(0); expect(faces()).toHaveLength(0);
+    expect(names()).toHaveLength(0); expect(faces()).toHaveLength(0); expect(ways(), 'help waited').toHaveLength(1);
     await waka(); onlyHere(true); expect(STATE.marked, 'told as shown').toEqual([]); expect(STATE.unsaid, 'asked for a late one').toBe(0);
     /* the words were taken back, in this same visit */
     STATE.answer = NO; await act(async () => { wordsChanged(); }); await settle(4);
@@ -166,4 +167,50 @@ it('on an ordinary day the thought comes, as ever', async () => {
 it.each([['danger was said', DANGER, 0], ['it was hard', HARD, 0], ['an ordinary day', NO, 1]] as const)('the page of a line shares a picture of home only while home says it: %s', async (_, answer, shares) => {
   STATE.answer = NO; await open(); const share = () => document.querySelectorAll('.waka-over--line .waka-line-share'); await press(all('.jar-char-bubble-door')[0]!); expect(share(), 'the page').toHaveLength(1);
   STATE.answer = answer; await act(async () => { wordsChanged(); }); await settle(4); expect(document.querySelector('.waka-over--line')).not.toBeNull(); expect(share()).toHaveLength(shares);
+});
+
+/* Review, 2026-12-31: a cold server, or a train. The guess stood for the whole visit, and a press of WAKA went on to the next one. */
+const late = () => { expect(bubbles(), 'the sentence they were reading').toEqual([LINE]); expect(ways(), 'help waited').toHaveLength(1); expect(faces(), 'faces').toHaveLength(0); expect(dots(), 'dots').toHaveLength(0); };
+it('danger heard too late to be put under their eyes: the way to somebody is there at once and the sentence stays; the next press, or opening home, brings the rest', async () => {
+  await open(); STATE.answer = DANGER; let answered = (_: unknown): void => undefined; STATE.slow = new Promise(done => { answered = done; });
+  await open(); await settle(14); asEver(); await act(async () => { answered(null); }); await settle(4); late(); await settle(60); late();
+  await waka(); onlyHere(true); await open(); onlyHere(true);
+});
+it('danger, late, is one press from somebody', async () => {
+  await open(); STATE.answer = DANGER; let answered = (_: unknown): void => undefined; STATE.slow = new Promise(done => { answered = done; });
+  await open(); await settle(14); await act(async () => { answered(null); }); await settle(4); await press(ways()[0]!); expect(document.querySelector('.waka-there')).not.toBeNull();
+});
+const online = async () => { await act(async () => { window.dispatchEvent(new Event('online')); }); await settle(4); };
+it.each([['by itself', async () => { await settle(200); }, 2], ['as the network is back', online, 1], ['as WAKA is pressed', waka, 0]] as const)('danger, and no question was answered: nothing is said of it, and it is asked again %s', async (_, then, how) => {
+  STATE.answer = DANGER; STATE.fails = true; await open(); await settle(12); asEver(); const asked = STATE.asked;
+  STATE.fails = false; await then(); if (how) { late(); await waka(); } onlyHere(true); expect(STATE.asked).toBe(asked + 1);
+  await settle(200); await online(); await waka(); expect(STATE.asked, 'asked again and again').toBe(asked + 1);
+});
+it('a question nobody answers is asked three times more, further and further apart, and then left; without a network, not at all', async () => {
+  STATE.fails = true; await open(); await settle(12); const asked = STATE.asked;
+  await settle(25); expect(STATE.asked).toBeGreaterThan(asked); await settle(500); const all = STATE.asked; await settle(500); expect(STATE.asked).toBe(all); expect(all - asked).toBeLessThanOrEqual(6); asEver();
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false); await open(); await settle(12); const off = STATE.asked; await settle(500); expect(STATE.asked).toBe(off); vi.restoreAllMocks();
+});
+
+/* Being wrong about a sentence costs one press (2026-12-31): "우울해서 빵 샀어" had quieted every opening for two days. */
+const HOUR = 3_600_000, START = 1_786_924_800_000;
+/* Every page here begins at the same hour (`helpers/render-home`), so time goes by as what was pressed and what was saved being longer ago. */
+let savedAt = 0; const hard = (hoursAgo: number): Answer => { savedAt = START - hoursAgo * HOUR; return { ...HARD, get ago() { return Date.now() - savedAt; } }; };
+const pressed = () => Object.keys(localStorage).filter(one => one.includes('lines:pressed'));
+const goesBy = (hours: number) => { savedAt -= hours * HOUR; for (const key of pressed()) localStorage.setItem(key, String(Number(localStorage.getItem(key)) - hours * HOUR)); };
+it('no danger: once pressed their thoughts stand for the rest of the day, however often home is opened, and the device keeps a time and no more', async () => {
+  STATE.answer = hard(1); await open(); onlyHere(false); await waka(); asEver(); goesBy(1); await open(); asEver(); goesBy(10); await open(); asEver();
+  const [key, ...more] = Object.keys(localStorage).filter(one => one.includes('lines:')); expect(more).toEqual([]); expect(key).toMatch(/^waka\.profile:[^:]+:[^:]+:lines:pressed$/); expect(localStorage.getItem(key!)).toMatch(/^\d+$/);
+  goesBy(2); await open(); onlyHere(false);
+});
+it('no danger: a newer hard one begins it anew, saved here or on another device', async () => {
+  STATE.answer = hard(1); await open(); await waka(); asEver(); goesBy(2); await open(); asEver(); STATE.answer = hard(1); await open(); onlyHere(false);
+  await waka(); goesBy(1); await open(); asEver(); await save('Grandmother’s clock had stopped.'); expect(pressed()).toEqual([]); STATE.answer = hard(0); await waka(); onlyHere(false); await open(); onlyHere(false);
+});
+it('danger is not passed by a press, before it or in it', async () => {
+  STATE.answer = hard(1); await open(); await waka(); asEver(); goesBy(1); STATE.answer = DANGER; await open(); onlyHere(true); await waka(); await open(); onlyHere(true);
+});
+it('signed out, the time is gone', async () => {
+  STATE.answer = hard(1); await open(); await waka(); expect(Object.keys(localStorage).join()).toContain('lines:pressed');
+  await clearUnsentDrafts({ accountId: 'page-owner', profileId: VIEWER_ID }); expect(Object.keys(localStorage).join()).not.toContain('lines:pressed');
 });

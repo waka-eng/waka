@@ -261,7 +261,8 @@ describe('home is still that day and the next (`lib/still-days.ts`)', () => {
   });
   it('leaves asking for more to another day once a reader judged one of these days, and says no more than that', async () => {
     const p = await person(); await p.game();
-    const [row] = await t.sql`INSERT INTO inspirations(profile_id,text,tender) VALUES (${p.profileId},'할머니 방 시계가 멈춰 있었다',true) RETURNING id`; expect(await still(p)).toEqual({ still: false, calm: true, later: true });
+    const [row] = await t.sql`INSERT INTO inspirations(profile_id,text,tender) VALUES (${p.profileId},'할머니 방 시계가 멈춰 있었다',true) RETURNING id`; expect(await still(p)).toEqual({ still: false, calm: true, ago: expect.any(Number), later: true });
+    await t.sql`UPDATE inspirations SET created_at = now() - interval '5 hours' WHERE id=${row!.id}`; expect(Math.round(((await still(p)) as { ago: number }).ago / 3_600_000), 'how long, and nothing else of it').toBe(5);
     await t.sql`UPDATE inspirations SET created_at = now() - interval '49 hours' WHERE id=${row!.id}`; expect(await still(p), 'two days over: home opens as ever').toEqual({ still: false, later: true });
     await t.sql`UPDATE inspirations SET created_at = now() - interval '3 days' WHERE id=${row!.id}`; expect(await still(p), 'the last thing they saved').toEqual({ still: false, later: true });
     await t.sql`UPDATE inspirations SET created_at = now() - interval '8 days' WHERE id=${row!.id}`; expect(await still(p), 'a week over, among others of theirs').toEqual({ still: false });

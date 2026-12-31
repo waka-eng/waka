@@ -6414,17 +6414,31 @@ REPLACES "a thought may stand, with nothing under it" of the quiet days: none st
 - **Danger was said** (`still`): the bubble says "여기 있을게요." and nothing else, with the way to somebody right under it. Once
   on the screen, not twice. No name over it, no faces, no dots to older thoughts. A press of WAKA changes nothing.
 - **Hard, and no danger said** (`calm`): while the newest thing they saved is so, two days at most, home opens the same way
-  without a phone number, and never says why. A reader's judgement counts, and our own lists while nobody has judged. An
-  article about a hospital costs one calm screen: a press of WAKA brings their thoughts, with everything. The next
-  ordinary save ends it at once.
+  without a phone number, and never says why. A reader's judgement counts, and our own lists. **What a list says yes to is
+  not read again by a reader today**, and the lists are wide: of 40 ordinary sentences near the subject 27 were taken for
+  hard (a painting of a death, bread bought on a low day). So being wrong is made cheap: one press of WAKA brings their
+  thoughts, with everything, for twelve hours on that device, however often home is opened (`lib/calm-passed`). A newer
+  hard save begins it anew, and the next ordinary one ends it at once. What they bring in does neither.
+- **Help never waits, and goes before "nothing moves while they read".** Danger heard late leaves the sentence where it is,
+  and the way to somebody stands under WAKA at once, where the faces were. The next press, or opening, brings the rest. A
+  first question nobody answered is asked again by itself; until it is answered nothing is shown of it.
 - **A device that does not know yet** shows no thought for up to two seconds, rather than one that is taken away.
 - "저장했어요" stands until a press, as before. Heard while they read, `calm` waits until they look away. And the end of
   the two days changes nothing under somebody who has home open: it is over as home is opened next. Danger is not ended
   by what is saved after it, hard or ordinary, and counts the same said in a chat and never saved. Nothing is deleted: the
   older thoughts are in 그동안 든 생각 all along, and first again after.
 
-**Held by** `calm-home`, `line-reactions-home`, `still-days.db`, `inspirations-pair.db`. **Look next** at other doors that bring up
-an old thought by themselves in those days: a letter, a notice, the week's page.
+**The other doors** (2026-12-31), read one by one. No letter and no notice of WAKA's thoughts is sent by anything today.
+- *The evening line* is not written while either holds, and leaves no row, as a day with no saves: nobody who counts can
+  tell. In the danger days the program's week row has no light. The page is theirs to open.
+- *What they save in the danger days* is answered with "저장했어요" alone. WAKA's thought of it stands on that save's own
+  page, and does not come by itself once the days are over.
+- *Home as a picture* cannot be sent while home says none of its thoughts: it showed a friend how things are.
+- *A new chat's first answers* may still bring up what they never mentioned. Known, and next.
+- *Finding people* is left as it is, and so is the light for a meeting. Decide this before finding people is turned on:
+  whether somebody is looked for in those days, without the other person being able to tell.
+
+**Held by** `calm-home`, `line-reactions-home`, `week-page`, `tonight-line.db`, `save-reactions.db`, `still-days.db`, `inspirations-pair.db`.
 
 ## How to use this
 

@@ -48,7 +48,8 @@ import { sameLanguage } from '../lib/stated-for';
 import { useHomeVisit, useVisitRef } from '../lib/home-visit';
 import { useSpaceUnder } from '../lib/space-under';
 import { usePastThoughts } from '../lib/past-thoughts';
-import { homePlace, readsThere, stillUnheard, useStillDays } from '../lib/still-days';
+import { homePlace, readsThere, stillUnheard, turnedLine, useStillDays } from '../lib/still-days';
+import { beginAnew, calmIsPassed, passCalm } from '../lib/calm-passed';
 import { useResting } from '../lib/resting';
 import { talkedWhen, useLastTalk } from '../lib/last-talk';
 import { withoutRefused } from '../lib/just-refused';
@@ -1617,14 +1618,17 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      next, home asks for nothing, offers nothing and plays no game. No thought stands there, WAKA's or one they
      kept: it says that it is here, with the way to somebody under it (2026-12-30; a guess about songs had stood first).
      CALM: the newest they saved is hard, and no danger was said. Home opens the same way, without that way out, and
-     a press of WAKA brings their thoughts, until they save again or open it on another day. */
-  const { still: saysHere, held: stillHeld, more: mayAskForMore, hello: onlyGreets, calm: opensCalm } = useStillDays(atWall.kind === 'self' ? storageScope : null, homePlace(viewNavigation.view));
+     a press of WAKA brings their thoughts for the rest of the day, until they save again (`lib/calm-passed`).
+     LATE: danger, heard once home had stood. What they read stays; the way to somebody stands under WAKA at once,
+     in place of whatever could be answered there, and the next press brings the rest. */
+  const { still: saysHere, held: stillHeld, more: mayAskForMore, hello: onlyGreets, calm: opensCalm, late: saysLate } = useStillDays(atWall.kind === 'self' ? storageScope : null, homePlace(viewNavigation.view));
   /** Nothing that asks or offers is shown: it is so, or it is not known yet on this device. */
   const calmPassed = useVisitRef<number | null>(homeVisit, 'calm passed', () => null), [, setCalmPassed] = useState(0);
+  if (opensCalm && !saysHere && calmPassed.current !== savesMade.current && calmIsPassed(storageScope)) calmPassed.current = savesMade.current;
   const calmNow = opensCalm && !saysHere && calmPassed.current !== savesMade.current;
   const stillDays = saysHere || stillHeld || calmNow;
   /* A picture is of home as it stands: heard while one is made, it is put away. */
-  useEffect(() => { if (stillDays) setPicturing(false); }, [stillDays]);
+  useEffect(() => { if (stillDays || saysLate) setPicturing(false); }, [stillDays, saysLate]);
   /* A question or a suggestion is never the first thing it says (`lib/home-lines`). */
   /* WHAT WAS TAKEN BACK ON ANOTHER DEVICE GOES FROM THIS ONE (2026-12-30). A newer reading that merely lacks a
      line says nothing of it. The line's own reading does: read again, it leaves out what they said no to, what
@@ -2152,12 +2156,12 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      meanwhile is a dot behind that. The same words twice are one dot. */
   const keptOwner = memoryScope ? `${memoryScope.accountId}:${memoryScope.profileId}` : null;
   const kept = useKeptLines({ visit: homeVisit, owner: keptOwner, profileId: memoryScope?.profileId ?? null, online: !offline && atWall.kind === 'self',
-    saying: () => charSayRef.current === t(localeRef.current, 'worldBubbleKept'), silent: saysHere });
+    saying: () => charSayRef.current === t(localeRef.current, 'worldBubbleKept'), silent: saysHere || saysLate });
   const keptRef = useRef(kept); keptRef.current = kept;
   /** A save is their own move: what home says is as it is now. */
   /** Taken at the press that saves (`lib/since-press`). */
   const saveSince = useRef<SincePress | null>(null);
-  const savedHere = useRef(() => {}); savedHere.current = () => { savesMade.current += 1; stays.anew(); openAnew(); };
+  const savedHere = useRef(() => {}); savedHere.current = () => { savesMade.current += 1; beginAnew(storageScope); stays.anew(); openAnew(); };
   const opened = useVisitRef(homeVisit, 'opened', () => ({ done: false, from: 0 })), [openings, setOpenings] = useState(0);
   const openAnew = () => { opened.current = { done: false, from: presses.current }; setOpenings(count => count + 1); }, openAnewRef = useRef(openAnew); openAnewRef.current = openAnew;
   const { seen: seenKept, passDay: passKeptDay } = kept;
@@ -2960,7 +2964,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
       speechSealed.current = false;
       setCharSay('');
       if (passImport) setImportSetAside(true);
-      passLine?.();
+      passLine?.(); lineTurned.current();
     };
     setLit(true);
     setBarBeckon(n => n + 1);
@@ -2973,7 +2977,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
        with one line, and that line standing, a tap is answered by the
        creature and the sentence stays where it is. */
     if (!passImport && !passLine && next === current && dissolveTimer.current === null && !charSayRef.current) {
-      pendingLine.current = null; presses.current += 1; setPromptChoice({ ...promptChoiceRef.current }); return;
+      pendingLine.current = null; presses.current += 1; setPromptChoice({ ...promptChoiceRef.current }); lineTurned.current(); return;
     }
     /* Already dissolving: the line it lands on is the newest one, on the
        same dissolve, with no pop back. */
@@ -3467,7 +3471,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   /* The import ask, tapped past for this visit (see `creatureSpeaks`). */
   const [importSetAside, setImportSetAside] = useState(false);
   const askToImportRef = useRef(false);
-  const passLineRef = useRef<(() => void) | null>(null);
+  const passLineRef = useRef<(() => void) | null>(null), lineTurned = useRef(() => {});
   /* Only with nothing saved does a tap move past it (founder's case). */
   const noneSavedRef = useRef(false);
   const settingsCard = auth ? {
@@ -6492,7 +6496,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /* THEIR LINE OF THE DAY BEFORE, with nothing better written (`line-from-before`).
      A press of WAKA goes on to what home asks. */
   const lineBack = before.line && !refusedWords.includes(feltSave(before.line.id)) && !stillDays && (linesFirst || !hunch && !claimQueue.some(claim => claim.status === 'emerging')) && !saveUnderway && !importRun && hunchAsked ? before.line : null;
-  passLineRef.current = calmNow && hereAlone ? () => { calmPassed.current = savesMade.current; setCalmPassed(times => times + 1); } : lineBack ? before.pass : null;
+  lineTurned.current = () => { if (readsOf && atWall.kind === 'self') turnedLine(readsOf); };
+  passLineRef.current = calmNow && hereAlone ? () => { calmPassed.current = savesMade.current; passCalm(storageScope); setCalmPassed(times => times + 1); } : lineBack ? before.pass : null;
   const lineBackShown = lineBack && readingPlaceFree && atNowView ? lineBack.id : null;
   const wasSaid = useRef(before.wasSaid); wasSaid.current = before.wasSaid;
   useEffect(() => lineBackShown ? whenInFront(SAID_MS, () => wasSaid.current()) : undefined, [lineBackShown]);
@@ -7859,7 +7864,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const speaksFree = !(offeredShare && !standingAsAgent) && !mouthOpen && !turning && !reviewing;
   const keptFelt = savedUp && speaksFree && keptReaction && visibleInspiration ? keptMoment?.kind === 'thought' ? feltKept({ id: visibleInspiration.id, line: keptMoment.line, does: keptMoment.does })
     : keptLink ? feltKept({ id: visibleInspiration.id, line: keptLink.why, does: keptLink.does, save: keptLink.save }) : null : null;
-  const feelable: Feelable | null = standingAsAgent || atWall.kind !== 'self' || stillDays || notQuite !== null && (rethought === null || companionPrompt === 'reading') ? null
+  const feelable: Feelable | null = standingAsAgent || atWall.kind !== 'self' || stillDays || saysLate || notQuite !== null && (rethought === null || companionPrompt === 'reading') ? null
     : savedUp ? keptFelt : readingPlaceFree ? lead ? canFeel(leadSaid) : guessSaid ?? (lineBack ? feltKept({ id: lineBack.id, line: null, save: lineBack }) : null)
     : !bubbleFree ? null : lineBehind ? canFeel(lineBehind) : nearSaid ? { id: nearSaid.id, body: nearSaid.text, reaction: nearSaid.reaction, does: nearSaid.does, of: nearSaid.near }
     : companionPrompt === 'back' && plainBack ? feltKept({ id: plainBack.id, line: null, save: plainBack })
@@ -7969,7 +7974,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
      none waiting), so a check cut short by something else taking the
      bubble is asked again while the visit lasts. */
   const lateAsked = useRef(false);
-  const lateFree = !saysHere && !stillHeld && atNowView && atWall.kind === 'self' && !standingAsAgent && !offline && Boolean(storageScope && memoryScope?.profileId === storageScope.profileId)
+  const lateFree = !saysHere && !saysLate && !stillHeld && atNowView && atWall.kind === 'self' && !standingAsAgent && !offline && Boolean(storageScope && memoryScope?.profileId === storageScope.profileId)
     && !charSay && !kept.looking && !keptStands.some(row => !row.before) && !mouthOpen && !turning && !reviewing && !hunchStep && !notQuite;
   useEffect(() => { if (!atNowView) lateAsked.current = false; }, [atNowView]);
   /* A PHONE LEAVES HOME OPEN OVERNIGHT, and coming back on a later day is a new
@@ -9909,7 +9914,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const backHomeTo = (then: () => void) => () => { closePage(); then(); };
   /** Home as a picture, from the page of what it says. None while home says none of it (`stillDays`): it would show whoever
       it is sent to that WAKA only says it is here. */
-  const sendHome = stillDays ? undefined : backHomeTo(() => setPicturing(true));
+  const sendHome = stillDays || saysLate ? undefined : backHomeTo(() => setPicturing(true));
   const goOn = (chat: string) => ({ label: say('worldKeepTalking'), run: () => { chatSwap.current = false; openTalk(chat); } });
   /** The page's one question: the first of theirs that is not the line said
       again (`askBeyond`), else the plain offer, which says nothing for them: they
@@ -12048,7 +12053,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
               tap reads as the next line before it is pressed. Light only.
               One line has no next, so it draws no dot (2026-12-26). And
               they come with the first line, not before it (`firstLineHeld`). */}
-          {!backgroundHidden && !mouthOpen && !reviewing && atNowView && (!(firstLineHeld && !importRun) ) && homeChromeShown && promptLines.length > 1 ? (() => {
+          {!backgroundHidden && !mouthOpen && !reviewing && atNowView && (!(firstLineHeld && !importRun) ) && homeChromeShown && promptLines.length > 1 && !saysLate ? (() => {
             return (
               <span className="jar-char-lines" data-jar-chrome="1" data-jar-interactive="1">
                 {promptLines.map((kind, index) => <button key={kind} type="button" className="jar-char-line-go"
@@ -12060,7 +12065,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
               </span>
             );
           })() : null}
-          <UnderWaka value={underWaka}>
+          <UnderWaka value={saysLate && !(savedUp && keptHelp) ? null : underWaka}>
           {introSays && visit ? <visit.IntroductionBubble intro={intro} locale={locale} /> : null}
           {people && intro.stage === 'people' ? <people.PeopleDoor intro={intro} locale={locale} size={introSays && homeChromeShown && atNowView && !backgroundHidden ? simApiRef.current?.creatureAt()?.size ?? 110 : null}
             onLook={() => setMenuRound(was => ({ n: was.n + 1, startsAt: 'people' }))} onTalk={setTalkOpen} home={simApiRef} onAway={setCreatureOut} /> : null}
@@ -12881,8 +12886,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
               what they can feel about it, held out by WAKA in a curve, and where it asks, the answer. */}
           <div className="waka-under" data-jar-chrome="1" data-jar-interactive="1">
             <div ref={setUnderWaka} className="waka-under-acts" />
-            {saysHere && !hereAlone && bubbleFree && atNowView && !backgroundHidden && homeChromeShown ? <>
-              <p className="waka-feel-says">{say('stillHere')}</p>
+            {(saysLate || saysHere && !hereAlone && (bubbleFree || savedUp)) && atNowView && !backgroundHidden && homeChromeShown ? <>
+              {saysHere && bubbleFree ? <p className="waka-feel-says">{say('stillHere')}</p> : null}
               {savedUp && keptHelp ? null : <span className="waka-here-way"><button type="button" className="jar-char-bubble-act" onClick={toSomebody}>{say('thereRow')}</button></span>}
             </> : null}
             {/* Held out for one thought at a time; between two of them they go back into WAKA. */}
