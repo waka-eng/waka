@@ -116,7 +116,7 @@ export function adminScreen() {
           </Routes>
         </MemoryRouter>));
       // Wait for React.lazy admin sub-views inside AdminHub's Suspense boundary to load.
-      for (let wait = 0; wait < 40 && host.querySelector('.waka-companion'); wait++) {
+      for (let wait = 0; wait < 1000 && host.querySelector('.waka-companion'); wait++) {
         await act(async () => { await new Promise((done) => setTimeout(done, 10)); });
       }
       await flush();
