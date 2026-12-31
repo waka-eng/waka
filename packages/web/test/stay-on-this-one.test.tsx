@@ -47,7 +47,7 @@ vi.mock('../src/lib/api/principles', async original => ({ ...await original<type
   fetchPrincipleRead: async () => ({ principles: HAS.principles, status: { phase: 'ready', eligible: false } }) }));
 vi.mock('../src/lib/api/top-of-mind', async original => ({ ...await original<typeof import('../src/lib/api/top-of-mind')>(), reactToLine: vi.fn(async () => { throw Object.assign(new Error('gone'), { status: 404 }); }), reportReactionDay: async () => undefined, reportLineMet: async () => undefined, fetchPastThoughts: async () => ({ thoughts: [], next: null }),
   fetchTopOfMind: async () => reading(), updateTopOfMindEntry: () => HAS.reworded }));
-vi.mock('../src/lib/api/people', async original => ({ ...await original<typeof import('../src/lib/api/people')>(), fetchPeople: async () => ({ chats: [], found: [], thoughts: [] }) }));
+vi.mock('../src/lib/api/people', async original => ({ ...await original<typeof import('../src/lib/api/people')>(), fetchPeople: async () => ({ chats: [], found: [], thoughts: [], finding: { on: false, line: null, lineGone: false, revision: 1, thoughtChanged: false }, seenAs: { colours: [{ key: 'li', name: 'lilac', hue: 270, shade: null }], name: null } }) }));
 vi.mock('../src/lib/season-film', async original => ({ ...await original<typeof import('../src/lib/season-film')>(), useSeasonFilmOffer: () => ({ offered: HAS.film, answered: () => undefined }) }));
 vi.mock('../src/lib/last-night', async original => ({ ...await original<typeof import('../src/lib/last-night')>(), useLastNight: () => HAS.night }));
 vi.mock('../src/lib/notices', async original => ({ ...await original<typeof import('../src/lib/notices')>(), useNoticesOffer: () => HAS.notices }));
@@ -428,7 +428,7 @@ describe('and not by a late answer to what they did before', () => {
     await corrects(); let fails!: (reason: Error) => void; HAS.answered = new Promise((_, no) => { fails = no; }); await write('I leave when I am full.'); await send(); await settle(2);
     HAS.rows = [row('n', NEW, 0)]; await everythingLooksAgain(); await act(async () => world.container.querySelector<HTMLButtonElement>('.jar-char-press')!.click()); await settle(10); const was = says(); expect(was.words, 'no reading came, so this proves nothing').toContain(NEW);
     await act(async () => fails(new Error('500'))); expect(await seenIn(20)).toEqual([was.words]);
-    const notice = button(en.worldConversationNotSent); expect(notice, 'it failed in silence').toBeTruthy(); await act(async () => notice.click()); await settle(4);
+    const notice = button(en.worldFixedNotSaved); expect(notice, 'it failed in silence').toBeTruthy(); await act(async () => notice.click()); await settle(4);
     expect(says().words).toContain(GUESS); expect(field()?.value).toBe('I leave when I am full.');
     HAS.answered = Promise.resolve(); await send(); await settle(4); expect(says().words).toContain('I leave when I am full.');
   });
@@ -443,17 +443,17 @@ describe('and not by a late answer to what they did before', () => {
     let fails!: (reason: Error) => void; HAS.reworded = new Promise((_, no) => { fails = no; });
     await act(async () => [...document.querySelectorAll<HTMLButtonElement>('.waka-over--line button')].find(one => one.textContent === en.worldSave)!.click()); await settle(2);
     await closeOverlay(world.container); await settle(6); expect(pageField(), 'still on its page').toBeNull();
-    if (which === 'another') await press(1); const was = says(); expect(button(en.worldConversationNotSent)).toBeUndefined();
+    if (which === 'another') await press(1); const was = says(); expect(button(en.worldFixedNotSaved)).toBeUndefined();
     await act(async () => fails(new Error('500'))); expect(await seenIn(12)).toEqual([was.words]);
-    const notice = button(en.worldConversationNotSent); expect(notice, 'it failed in silence').toBeTruthy(); await act(async () => notice.click()); await until(pageField);
-    expect(pageField()?.value).toBe('I am after quiet, not small.'); expect(button(en.worldConversationNotSent)).toBeUndefined();
+    const notice = button(en.worldFixedNotSaved); expect(notice, 'it failed in silence').toBeTruthy(); await act(async () => notice.click()); await until(pageField);
+    expect(pageField()?.value).toBe('I am after quiet, not small.'); expect(button(en.worldFixedNotSaved)).toBeUndefined();
   });
-  it.each([['heard:kept-2:a:x', '.waka-note-open, .jar-inspiration-composer, .waka-over'], ['people:c1', '[data-people-talk]'], ['peopleStart', '[data-people-start]'], ['peopleLine:x', '.waka-people, .waka-account']])('%s did not go: a press on the bar leads to where it was typed', async (about, there) => {
+  it.each([['heard:kept-2:a:x', en.worldFixedNotSaved, '.waka-note-open, .jar-inspiration-composer, .waka-over'], ['people:c1', en.worldConversationNotSent, '[data-people-talk]'], ['peopleStart', en.worldWrittenNotSaved, '[data-people-start]'], ['peopleLine:x', en.worldFixedNotSaved, '.waka-people, .waka-account']])('%s did not go: a press on the bar leads to where it was typed', async (about, words, there) => {
     const ME = { accountId: 'owner', profileId: VIEWER_ID }; HAS.intro = { offerConsent: false, consent: { enabled: true, answered: true }, introduction: null, people: { offer: false, found: null } };
     await mount(); await settle(12); const was = says(); expect(document.querySelector(there)).toBeNull();
-    keepTyped(ME, about, { text: 'My own words' }); await settle(2); expect(button(en.worldConversationNotSent), 'said of words only half typed').toBeUndefined();
+    keepTyped(ME, about, { text: 'My own words' }); await settle(2); expect(button(words), 'said of words only half typed').toBeUndefined();
     await act(async () => wordsDidNotGo(ME, about, 'My own words')); await settle(4); expect(says()).toEqual(was);
-    await act(async () => button(en.worldConversationNotSent).click()); await until(() => document.querySelector(there)); expect(document.querySelector(there)).not.toBeNull();
+    await act(async () => button(words).click()); await until(() => document.querySelector(there)); expect(document.querySelector(there)).not.toBeNull();
   });
   it('words half typed under a guess are not lost to a reading that comes', async () => {
     await corrects(); await write('I leave when'); const was = says(); HAS.rows = [row('n', NEW, 0)]; await everythingLooksAgain(); await settle(10);
@@ -474,7 +474,7 @@ describe('and not by a late answer to what they did before', () => {
     await corrects(); let fails!: (reason: Error) => void; HAS.answered = new Promise((_, no) => { fails = no; }); await write('I leave when I am full.'); await send(); await settle(2);
     await press(1); await settle(10); const was = says(); expect(was.words, 'still on the guess, so this proves nothing').not.toContain(GUESS);
     await act(async () => fails(new Error('500'))); await settle(10); expect(says().words).toBe(was.words);
-    await act(async () => button(en.worldConversationNotSent).click()); await settle(6);
+    await act(async () => button(en.worldFixedNotSaved).click()); await settle(6);
     expect(field()?.value).toBe('I leave when I am full.'); expect(says().words, 'the field answers one line and the bubble says another').toContain(GUESS);
   });
   it('what is kept for one is not offered under a field that is answering another', async () => {

@@ -160,7 +160,7 @@ it('an answer that does not go is given back in the field, and nothing says it i
   await type(field()!, 'It is the mornings.');
   await act(async () => world!.container.querySelector<HTMLFormElement>('.waka-home-bar-answer')!.requestSubmit()); await settle(3);
   expect(field()?.value).toBe('It is the mornings.');
-  expect(world!.container.querySelector('.waka-home-bar-notice')?.textContent).toContain('Couldn’t send');
+  expect(world!.container.querySelector('.waka-home-bar-notice')?.textContent).toContain('Your words aren’t saved yet.');
   expect(localStorage.getItem(`waka:lines-read:${VIEWER_ID}`) ?? '').not.toContain(lineMark('It is the mornings.'));
   expect(world!.container.querySelector('.jar-char-bubble')!.textContent).not.toContain('Rethinking');
   await act(async () => world!.container.querySelector<HTMLFormElement>('.waka-home-bar-answer')!.requestSubmit()); await settle(2);

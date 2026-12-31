@@ -10060,14 +10060,17 @@ const RETRY_READ_LIMIT_MS = 20_000;
      else since has no such words. */
   const unsentRow = offline ? undefined : [lead, ...(notes ?? [])].find(row => row && !row.from && unsentWords.includes(`reword:${lineKey(row.body)}`));
   const unsentOf = (kind: string) => offline ? undefined : unsentWords.find(about => about.startsWith(kind))?.split(':')[1];
-  const unsentHeard = unsentOf('heard:'), unsentTalk = unsentOf('people:'), unsentIntro = unsentOf('intro:'), left = whyLeft.current;
+  const unsentHeard = unsentOf('heard:'), unsentTalk = unsentOf('people:'), unsentIntro = unsentOf('intro:'), unsentLine = unsentOf('peopleLine:'), left = whyLeft.current;
   const unsentWhy = left && !offline && !standingAsAgent && (unsentWords.includes(`harvest:${left.id}`) || unsentWords.includes(`harvestWhy:${left.id}`)) ? left : null;
-  const wordsBack = unsentRow ? () => { writesLine.current = unsentRow.id; openLine(entryLine(unsentRow)); } : unsentHeard ? () => openGroundSave(unsentHeard)
-    : unsentWhy ? () => { setReviewing(true); setHarvestWhy({ candidate: unsentWhy, busy: false, failed: true }); }
-    : unsentTalk && intro.people ? () => setTalkOpen(unsentTalk)
-    : !offline && intro.people && unsentWords.includes('peopleStart') ? () => openOverHome('conversations')
-    : unsentOf('peopleLine:') ? () => setMenuRound(was => ({ n: was.n + 1, startsAt: 'people' }))
-    : unsentIntro && unsentIntro === intro.id && intro.stage === 'shared' ? intro.startChat : undefined;
+  /* A message to somebody is one; the rest is words they put right, or wrote where nothing stood. */
+  const wordsBack: { said: 'worldFixedNotSaved' | 'worldWrittenNotSaved' | 'worldConversationNotSent'; open: () => void } | undefined
+    = unsentRow ? { said: 'worldFixedNotSaved', open: () => { writesLine.current = unsentRow.id; openLine(entryLine(unsentRow)); } }
+    : unsentHeard ? { said: 'worldFixedNotSaved', open: () => openGroundSave(unsentHeard) }
+    : unsentWhy ? { said: unsentWords.includes(`harvest:${unsentWhy.id}`) ? 'worldFixedNotSaved' : 'worldWrittenNotSaved', open: () => { setReviewing(true); setHarvestWhy({ candidate: unsentWhy, busy: false, failed: true }); } }
+    : unsentTalk && intro.people ? { said: 'worldConversationNotSent', open: () => setTalkOpen(unsentTalk) }
+    : !offline && intro.people && unsentWords.includes('peopleStart') ? { said: 'worldWrittenNotSaved', open: () => openOverHome('conversations') }
+    : unsentLine ? { said: unsentLine === lineKey('') ? 'worldWrittenNotSaved' : 'worldFixedNotSaved', open: () => setMenuRound(was => ({ n: was.n + 1, startsAt: 'people' })) }
+    : unsentIntro && unsentIntro === intro.id && intro.stage === 'shared' ? { said: 'worldConversationNotSent', open: intro.startChat } : undefined;
   const linePage = ((): LineContent | null => {
     if (!lineAsked) return null;
     const entry = standingAsAgent ? undefined : notes?.find(row => row.id === lineAsked) ?? [lead, openedEntry.current].find(row => row?.id === lineAsked);
@@ -14364,9 +14367,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
             : undefined}
           /* STILL SIGNED IN GOES FIRST, whatever they pressed since: on a shared computer they would walk away from it. */
           notice={auth?.signOutFailed ? { text: say('profileSignOutError'), onDismiss: auth.signOutHeard }
-            : notQuite?.unsent || hunchStep?.unsent ? { text: say('worldConversationNotSent') }
-            : bringBack && !standingAsAgent ? { text: say(notGone?.asked.unsent === undefined ? 'worldAnswerKept' : 'worldConversationNotSent'), onOpen: bringBack }
-            : wordsBack && !notQuite && !hunchStep && !standingAsAgent ? { text: say('worldConversationNotSent'), onOpen: wordsBack }
+            : notQuite?.unsent || hunchStep?.unsent ? { text: say('worldFixedNotSavedHere') /* the field stands open: nothing to press */ }
+            : bringBack && !standingAsAgent ? { text: say(notGone?.asked.unsent === undefined ? 'worldAnswerKept' : 'worldFixedNotSaved'), onOpen: bringBack }
+            : wordsBack && !notQuite && !hunchStep && !standingAsAgent ? { text: say(wordsBack.said), onOpen: wordsBack.open }
             : barSays ? { text: barSays.words, onDismiss: () => setBarSays(null) }
             : feltLeft && !standingAsAgent ? { text: say('feelFailedBehind'), onOpen: feltLeft.again, onDismiss: () => setFeltGone(null) }
             : importNotice ? { text: importNotice.map(key => say(key)).join(' '), onDismiss: importNotice[0] === IMPORT_ALL_IN ? undefined : () => setImportNotice(null) }

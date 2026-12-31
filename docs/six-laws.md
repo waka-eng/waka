@@ -6431,7 +6431,8 @@ old line stood, and Edit gave the old words. "Not quite" had been mended for thi
 **The class: words let go of when they are sent, and not when they have arrived.** **The rule: what somebody typed is on
 the device until the server has it, or until they put it away. Leaving the page is neither.**
 
-- **Said on the bar**, in the words "Not quite" uses, only once it is known and only after they left; one press opens
+- **Said on the bar**, where "Not quite" says it, in words for what it is: words put right are not saved yet, a
+  message was not sent, and where a press opens them it asks. Only once it is known and only after they left; one press opens
   the field with what they wrote. The line they are reading by then does not move.
 - **Words belong to the sentence they were put over.** When that says something else, because the send had landed after
   all or by another device, they are not offered.
