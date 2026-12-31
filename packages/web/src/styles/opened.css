@@ -241,8 +241,6 @@
   .waka-over-one[data-note][data-beside][data-has]:not([data-has="two"], :has(.waka-note-bar--looking)) .waka-became-two { visibility: hidden; }
   /* A press to write opens the field over WAKA: the picture and WAKA stay as high as they were, until the words need it. */
   .waka-over-one[data-note][data-beside][style*="--pair-left"] > .waka-note-two { grid-template-columns: var(--seen-wide) minmax(0, var(--wakas)); justify-content: start; padding-inline-start: var(--pair-left); }
-  .waka-over-one[data-note][data-beside][style*="--under-waka"] .waka-note-said:not(:has(.waka-became-word)) { min-height: var(--says-high); }
-  .waka-over-one[data-note][data-beside][style*="--under-waka"] .waka-became-says:not(:has(> .waka-became-word)) { min-height: 0; margin-top: 0; grid-template-rows: 1fr auto minmax(var(--under-waka), auto); }
   .waka-over-one[data-note][data-beside] .waka-became-says > .jar-char-bubble-body { grid-row: 1; align-self: end; }
   .waka-over-one[data-note][data-beside] .waka-became-says > .waka-became-waka { grid-row: 2; }
   .waka-over-one[data-note][data-beside] .waka-became-says > :not(.jar-char-bubble-body, .waka-became-waka) { grid-row: 3; align-self: start; }
@@ -257,6 +255,23 @@
   .waka-over--note .waka-over-one[data-note]:not([data-beside], [data-large]) .waka-became > .waka-became-part { position: fixed; z-index: 1; box-sizing: border-box; --near-top: max(50dvh + var(--sp-44) + var(--bubble-act-h) + var(--sp-32), var(--under-says, 0px) + var(--sp-16)); top: var(--near-top); right: calc((100vw - var(--theirs) - var(--apart) - var(--wakas)) / 2); width: var(--wakas); max-height: calc(100dvh - var(--near-top) - var(--sp-12)); margin: 0; overflow-y: auto; overscroll-behavior: contain; }
   /* The close ones begin under the day, and not under the empty half of WAKA's place. */
   .waka-over--note .waka-over-one[data-note][data-beside] .waka-note-said:has(.waka-became-word) .waka-became-part { margin-top: calc(var(--under) + 2 * var(--sp-44) + var(--sp-44) - var(--says-high, 0px) / 2); }
+  /* WHILE THEY WRITE, WAKA STANDS WHERE IT STOOD (`standWord`). Two empty measures in a column of no width hold it: one as
+     high as all that was over WAKA, one from WAKA to the close ones. Their words and what WAKA says fill the first from
+     its two ends, and nothing under WAKA is in it. */
+  .waka-over--note .waka-over-one[data-note][data-beside][style*="--over-waka"] .waka-note-said:not(:has(.waka-became-word)) { display: grid; grid-template-columns: 0 minmax(0, 1fr); grid-template-rows: repeat(7, auto) 1fr repeat(5, auto); align-self: start; min-height: 0; margin-top: calc(-1 * var(--lift, 0px)); }
+  .waka-over--note .waka-over-one[data-note][data-beside][style*="--over-waka"] .waka-note-said:not(:has(.waka-became-word))::before { content: ""; grid-area: 1 / 1 / 9 / 2; min-height: calc(var(--over-waka) + var(--lift, 0px)); }
+  .waka-over--note .waka-over-one[data-note][data-beside][style*="--over-waka"] .waka-note-said:not(:has(.waka-became-word))::after { content: ""; grid-area: 9 / 1 / 12 / 2; min-height: var(--to-list); }
+  /* Said, and not left to itself: a field that grows with its words was counted at its least height, and WAKA stood 40px lower. */
+  .waka-over--note .waka-over-one[data-note][data-beside][style*="--over-waka"] .waka-note-said:not(:has(.waka-became-word)) > .waka-note-page { height: max-content; }
+  .waka-over--note .waka-over-one[data-note][data-beside][style*="--over-waka"] .waka-note-said:not(:has(.waka-became-word)) .waka-became-says { display: contents; }
+  .waka-over--note .waka-over-one[data-note][data-beside][style*="--over-waka"] .waka-note-said:not(:has(.waka-became-word)) > *, .waka-over--note .waka-over-one[data-note][data-beside][style*="--over-waka"] .waka-note-said:not(:has(.waka-became-word)) .waka-became > *, .waka-over--note .waka-over-one[data-note][data-beside][style*="--over-waka"] .waka-note-said:not(:has(.waka-became-word)) .waka-became-says > * { grid-column: 2; }
+  .waka-over--note .waka-over-one[data-note][data-beside][style*="--over-waka"] .waka-note-said:not(:has(.waka-became-word)) .waka-became-says > .jar-char-bubble-body { grid-row: 8; align-self: end; justify-self: center; margin-top: var(--sp-12) !important; }
+  .waka-over--note .waka-over-one[data-note][data-beside][style*="--over-waka"][style*="--no-day"] .waka-note-said:not(:has(.waka-became-word)) .waka-became-says > .jar-char-bubble-body { margin-top: var(--sp-4) !important; }
+  .waka-over--note .waka-over-one[data-note][data-beside][style*="--over-waka"] .waka-note-said:not(:has(.waka-became-word)) .waka-became-says > .waka-became-waka { grid-row: 9; }
+  .waka-over--note .waka-over-one[data-note][data-beside][style*="--over-waka"] .waka-note-said:not(:has(.waka-became-word)) .waka-became-says > :not(.jar-char-bubble-body, .waka-became-waka) { grid-row: 10; justify-self: center; }
+  .waka-over--note .waka-over-one[data-note][data-beside][style*="--over-waka"] .waka-note-said:not(:has(.waka-became-word)) .waka-became > .waka-became-part { grid-row: 12; margin-top: 0; }
+  .waka-over--note .waka-over-one[data-note][data-beside][style*="--over-waka"] .waka-note-said:not(:has(.waka-became-word)) .waka-became > .waka-became-says ~ :not(.waka-became-part) { grid-row: 13; }
+  .waka-over--note .waka-over-one[data-note][style*="--no-day"] .waka-note-said:not(:has(.waka-became-word)) > .waka-note-day { display: none; }
   .waka-became-word { margin-top: var(--sp-16); }
   /* What is still to be said has its place over it. */
   .waka-became-says > :is(.jar-char-bubble-acts, .waka-became-near) ~ .waka-became-word, .waka-over-one[data-has="late"] .waka-became-word { margin-top: calc(var(--bubble-act-h) + var(--sp-24)); }

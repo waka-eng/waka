@@ -6661,3 +6661,12 @@ Every page was photographed at 390x664 and 1728x993 and looked at, one by one. N
 **Held by** `timeless-sky-refits`, `principles-ground`, `hunch-bubble`, `bubble-spec`, `became-beside-words`, `theirs-in-place`,
 `phone-breakpoints`.
 **Look next** at any other bubble that replaces a bubble, and at every place that makes room for what is not there yet.
+
+### The world never moves unless the user moved it: WAKA held by its box (2026-12-31)
+
+Beside a photo with no words, with the close ones open, a press to write sent WAKA up 98 to 180; under a long thought it went
+down by up to 65. A first mend changed the numbers and was taken back. **The class: a thing held in place by the size of
+what is around it.** WAKA kept its place by how high its column was, and the close ones and the field are in that column.
+Now where it stands is measured at the press and held: their words and what WAKA says fill the space over it, go up into
+what is free above, and only when the window has no more does WAKA go down. **Held by** `theirs-in-place`. **Look next** at a
+phone, where the field stands over WAKA in one column.
