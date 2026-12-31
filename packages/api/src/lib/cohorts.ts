@@ -355,7 +355,7 @@ export interface CohortFieldSave {
  * What of each is shown is decided in `cohort-shown.ts`, for this and for
  * whatever writes for the cohort.
  *
- * `first` is what a page shows before "more" is pressed: every one of the
+ * `first` is what a page shows until they press "more": every one of the
  * viewer's own, and that many of the others'. What a page does not show is not
  * sent to it, and so is not a read of the person whose it is.
  */
