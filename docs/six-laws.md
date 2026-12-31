@@ -6502,7 +6502,8 @@ The press that sends it again takes the sentence away everywhere; lost once more
 A line that is thought over again stood in the first place, wherever it had been, so the second one put right took the
 place of the first, and the first was at no dot until the new reading came. **The class: one place kept for something there
 can be two of.** Each is thought over where its line stands: struck through, "다시 생각하는 중", at its own dot, and its new
-sentence comes there. A correction that does not go gives the field back at that same dot. **Held by** `top-of-mind-first`,
+sentence comes there. A correction that does not go gives the field back at that same dot,
+and a reading that lands meanwhile and says neither line takes neither place. **Held by** `top-of-mind-first`,
 `reading-not-quite`. **Look next** at "Saved", which there is also only one of.
 
 ### One control, one place: two ways to correct one line (2026-12-31)

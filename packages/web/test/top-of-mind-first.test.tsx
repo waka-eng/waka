@@ -231,6 +231,11 @@ it('two that it thinks about again keep their own two places', async () => {
   expect([crossed(), dots().length, at()], 'what they had just put right was somewhere else').toEqual([second, many, behind]); expect(bubble()).toContain('Rethinking');
   await press(0); expect(crossed(), 'the first they put right was nowhere').toBe(first); expect(bubble()).toContain('Rethinking');
   await press(behind); expect(crossed()).toBe(second);
+  /* A reading that lands meanwhile and says neither takes neither place. */
+  STATE.wait = Promise.resolve({ id: 'newer', version: 2, reason: 'regenerated', createdMs: Date.now(), lineReports: true, entries: [] }) as unknown as typeof STATE.wait;
+  const asked = STATE.asked; for (let i = 0; i < 6; i += 1) await settle(); expect(STATE.asked, 'the newer one was never heard').toBeGreaterThan(asked);
+  await press(0); expect(crossed(), 'the first went with a reading that does not say it').toBe(first);
+  await press(behind); expect(crossed(), 'the second went with it').toBe(second); expect(bubble()).toContain('Rethinking');
 });
 
 /* The principle had come first and was being said; then the reading came and said it in the first place too (2026-12-30). */
