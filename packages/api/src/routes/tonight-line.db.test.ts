@@ -318,11 +318,11 @@ it('and the queue waits with it: no try spent, no notice, and one payment when i
   const kim = await person(), group = await week(kim), due = new Date(Date.now() - 2 * 60_000);
   await t.sql`UPDATE group_moments SET starts_at = now() - interval '1 day', ends_at = now() + interval '2 days' WHERE group_id = ${group}`;
   for (const text of TWO) await reader(kim, await save(kim, text, new Date(due.getTime() - 60_000).toISOString()));
-  await t.sql`INSERT INTO background_jobs (profile_id, type, payload, max_attempts, idempotency_key) VALUES (${kim.profileId}, 'write_tonight_line', ${JSON.stringify({ groupId: group, evening: '2026-12-31', due: due.toISOString() })}::text::jsonb, 1, 'evening')`;
+  await t.sql`INSERT INTO background_jobs (profile_id, type, payload, run_after, max_attempts, idempotency_key) VALUES (${kim.profileId}, 'write_tonight_line', ${JSON.stringify({ groupId: group, evening: '2026-12-31', due: due.toISOString() })}::text::jsonb, ${due.toISOString()}::timestamptz, 1, 'evening')`;
   const job = async () => (await t.sql`SELECT status::text, attempts, last_error, run_after FROM background_jobs WHERE type = 'write_tonight_line'`)[0]!;
   expect(await drainBackgroundJobs({ limit: 5 })).toMatchObject({ held: 1, failed: 0 });
   expect(await job()).toMatchObject({ status: 'pending', attempts: 0, last_error: null }); expect(new Date((await job()).run_after as string)).toEqual(new Date(due.getTime() + 20 * 60_000));
-  await t.sql`UPDATE background_jobs SET status = 'succeeded' WHERE type = 'derive_signals'`; await t.sql`UPDATE background_jobs SET run_after = now() WHERE type = 'write_tonight_line'`;
+  await t.sql`UPDATE background_jobs SET status = 'succeeded' WHERE type = 'derive_signals'`; await t.sql`UPDATE background_jobs SET run_after = now() - interval '1 second' WHERE type = 'write_tonight_line'`;
   answers = [good, good]; expect(await drainBackgroundJobs({ limit: 5 })).toMatchObject({ succeeded: 1 }); expect(await drainBackgroundJobs({ limit: 5 })).toMatchObject({ claimed: 0 });
   expect(given).toHaveLength(1); expect(await t.sql`SELECT 1 FROM tonight_lines WHERE body IS NOT NULL`).toHaveLength(1);
 });
