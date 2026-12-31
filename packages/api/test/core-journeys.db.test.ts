@@ -29,7 +29,7 @@ import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 
 import { fetchCurrentViewer, changePassword, deleteAccount, login, logout, signup, updateAuthPreferences, updateAuthProfile } from "../../web/src/lib/api/auth.js";
 import { fetchAttachmentUrl, finalizeAttachment, presignAttachment, uploadToPresignedUrl } from "../../web/src/lib/api/attachments.js";
-import { getCohortJoinPreview, joinCohort, leaveCohort, listCohortMoments, listCohortPeople, listCohortSaves, listMyCohorts, placeInCohort, readPlacement, replaceCohortMoments, takeOutOfCohort } from "../../web/src/lib/api/cohorts.js";
+import { getCohortJoinPreview, joinCohort, leaveCohort, listCohortMoments, listCohortPeople, listMyCohorts, placeInCohort, readCohortField, readPlacement, replaceCohortMoments, takeOutOfCohort } from "../../web/src/lib/api/cohorts.js";
 import { createConversation, deleteConversation, fetchConversation, fetchConversationReply, listConversations, saveConversationMessage } from "../../web/src/lib/api/conversations.js";
 import { createFeedback } from "../../web/src/lib/api/feedback.js";
 import { ApiError } from "../../web/src/lib/api/http.js";
@@ -252,14 +252,14 @@ it("8. joins a program by its link, and shares a moment only when they say so", 
   expect((await mara.at(() => listCohortMoments(id))).map((row) => [row.title, row.speaker])).toEqual([["On keeping notes", "Dana"]]);
   expect((await mara.at(() => listCohortPeople(id))).map((row) => row.name)).toEqual(expect.arrayContaining(["Mara", "Theo"]));
 
-  const seen = async (who: Person) => (await who.at(() => listCohortSaves(id, talk.id))).map((row) => row.text);
+  const seen = async (who: Person) => { const field = await who.at(() => readCohortField(id, talk.id)); return 'saves' in field ? field.saves.map((row) => row.text) : ['the same as before']; };
   const note = await save(mara, "Write it down before you judge it.");
   await save(mara, "Something only for me.");
   expect(await seen(theo), "it was shared before they said so").toEqual([]);
   await mara.at(() => placeInCohort(note.id, id, talk.id));
   expect(await mara.at(() => readPlacement(note.id, id))).toBe(true);
   expect(await seen(theo)).toEqual(["Write it down before you judge it."]);
-  expect((await refusal(stranger.at(() => listCohortSaves(id, talk.id)))).status).toBe(404);
+  expect((await refusal(stranger.at(() => readCohortField(id, talk.id)))).status).toBe(404);
   await mara.at(() => takeOutOfCohort(note.id, id));
   expect(await seen(theo)).toEqual([]);
   expect((await mara.at(() => fetchInspiration(note.id))).text, "taking it back deleted it").toBe("Write it down before you judge it.");
@@ -291,19 +291,19 @@ it("9. opens what a program shared, and keeps one", async () => {
   expect(await mara.at(() => fetchReadableLists())).toMatchObject([{ isNew: false }]);
 
   /* A list has no page of its own any more: its lines stand in the program's one place (`ProgramPage`, 2026-12-30). */
-  const [first, second] = await mara.at(() => fetchProgramLines());
+  const [first, second] = (await mara.at(() => fetchProgramLines())).lines;
   expect([first, second]).toMatchObject([{ listId: shown!.id, body: "Say the hard part first.", inspirationId: null }, { listId: shown!.id, body: "Leave one thing out.", inspirationId: null }]);
   const press = async () => createInspiration(buildListItemSavePayload(first!, first!.saveTimes + 1), { requestId: await listSaveRequestId(first!.id, first!.revision, first!.saveTimes + 1), profile: mara.profileId });
   const kept = await mara.at(press);
   expect((await mara.at(press)).id, "pressed twice, kept twice").toBe(kept.id);
   expect(await words(mara)).toEqual(["Say the hard part first."]);
-  expect((await mara.at(() => fetchProgramLines())).map((line) => line.inspirationId)).toEqual([kept.id, null]);
+  expect((await mara.at(() => fetchProgramLines())).lines.map((line) => line.inspirationId)).toEqual([kept.id, null]);
   await mara.at(() => dismissBroadcastItem(second!.id));
   const feed = await mara.at(() => fetchBroadcastFeed());
   expect(feed.shared.map((item) => item.body)).not.toContain("Leave one thing out.");
   expect(feed.archived.map((item) => item.body)).toContain("Leave one thing out.");
   expect(await stranger.at(() => fetchReadableLists())).toEqual([]);
-  expect(await stranger.at(() => fetchProgramLines()), "somebody outside the program read its lines").toEqual([]);
+  expect(await stranger.at(() => fetchProgramLines()), "somebody outside the program read its lines").toEqual({ lines: [], emptied: [] });
 });
 
 it("10. changes their name, their language and their password, and puts out another device", async () => {

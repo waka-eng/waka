@@ -1000,7 +1000,7 @@ describe('every line of the programs somebody is in (GET /api/lists/lines)', () 
     const member = await joinMember('Member', joinCode), outsider = await seedPerson('Outside');
     const read = async (who: Person) => (await (await appFor(who).request('/api/lists/lines')).json()) as { lines: Array<{ id: string }>; emptied: string[] };
     expect((await read(member)).emptied, 'nothing ever came').toEqual([]);
-const made = await appFor(org).request(`/api/groups/${groupId}/lists`, json({ title: 'Said there', groupMomentId: momentId,
+    const made = await appFor(org).request(`/api/groups/${groupId}/lists`, json({ title: 'Said there', groupMomentId: momentId,
       items: [{ kind: 'text', body: 'Start with one shop.' }, { kind: 'text', body: 'Close on time.' }] }));
     const { list } = await made.json() as { list: { id: string; revision: number } };
     expect((await read(member)).emptied, 'a draft is nothing that came').toEqual([]);
@@ -1012,6 +1012,24 @@ const made = await appFor(org).request(`/api/groups/${groupId}/lists`, json({ ti
     await t.sql`UPDATE broadcast_items SET removed_at = now() WHERE id = ${lines[1]!.id}`;
     expect(await read(member)).toEqual({ lines: [], emptied: [momentId] });
     expect(await read(outsider)).toEqual({ lines: [], emptied: [] });
+  });
+
+  /* Which line it was, and who had pressed it, is in nobody's answer: only a person's own screen, which pressed it, knows. */
+  it('says a session was emptied in the same words to whoever pressed a line and whoever did not', async () => {
+    const { org, groupId, joinCode, momentId } = await setupCohort('Pressed and gone');
+    const member = await joinMember('Member', joinCode), mate = await joinMember('Mate', joinCode);
+    const { list } = await (await appFor(org).request(`/api/groups/${groupId}/lists`, json({ title: 'Said there', groupMomentId: momentId,
+      items: [{ kind: 'text', body: 'Start with one shop.' }] }))).json() as { list: { id: string; revision: number } };
+    expect((await appFor(org).request(`/api/groups/${groupId}/lists/${list.id}/publish`, json({ expectedRevision: list.revision }))).status).toBe(200);
+    const read = async (who: Person) => (await appFor(who).request('/api/lists/lines')).text();
+    const line = (JSON.parse(await read(member)) as { lines: Array<{ id: string; revision: number; body: string }> }).lines[0]!;
+    const [mates, orgs] = [await read(mate), await read(org)];
+    expect((await appFor(member).request('/api/inspirations', json({ text: line.body, fromList: { itemId: line.id, revision: line.revision, times: 1 } },
+      { 'Idempotency-Key': listSaveRequestId(line.id, line.revision, 1) }))).status).toBe(201);
+    expect([await read(mate), await read(org)], 'a press was told').toEqual([mates, orgs]);
+    await t.sql`UPDATE broadcast_items SET removed_at = now() WHERE id = ${line.id}`;
+    const only = JSON.stringify({ lines: [], emptied: [momentId] });
+    expect([await read(member), await read(mate), await read(org)]).toEqual([only, only, only]);
   });
 
   it('one line sent to two programs is one add for somebody in both', async () => {
