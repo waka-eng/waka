@@ -399,3 +399,24 @@ it('with no network: the line waits once, is not called saved, and a second pres
   server.up = true; await act(async () => { window.dispatchEvent(new Event('online')); }); await settle();
   expect(server.marks).toEqual([[0, 0], [1, 1]]); expect(act_().textContent).toBe('저장했어요');
 });
+it('with the next mark of a list begun: the line above it is saved, and then the moment, never the mark', async () => {
+  await open(); await type('- 첫차 first train\n- '); caretAtEnd(); expect(act_().textContent).toBe('이 줄 저장');
+  await press('mark'); expect(server.marks).toEqual([[0, 0]]); expect(act_().textContent).toBe('이 순간 저장');
+  server.up = false; later(); await press('mark'); expect(stored('weekNoteMarks').map((one: { expected: string }) => one.expected)).toEqual(['']);
+  server.up = true; await act(async () => { window.dispatchEvent(new Event('online')); }); await settle();
+  expect(server.marks).toEqual([[0, 0], [2, 2]]); expect(host.querySelector('[data-not-kept]')).toBeNull();
+});
+it('the caret dragged to another line, with no key and no tap: the act is about the line it is on', async () => {
+  await open(); await type('첫 줄 first\n둘째 second'); caretAtEnd(); await press('mark'); expect(act_().textContent).toBe('저장했어요');
+  await act(async () => { field().focus(); });
+  /* Only what a browser sends then: `selectionchange`, from the field, and no `select`. */
+  Object.defineProperty(field(), 'selectionStart', { value: 1, configurable: true }); Object.defineProperty(field(), 'selectionEnd', { value: 1, configurable: true });
+  await act(async () => { field().dispatchEvent(new Event('selectionchange', { bubbles: true })); });
+  expect(act_().textContent).toBe('이 줄 저장'); expect(act_().getAttribute('aria-disabled')).toBeNull();
+});
+it('a line further off than the one above the caret stands in light while it is what a press takes; the one right above does not', async () => {
+  await open(); const next = () => [...host.querySelectorAll('.waka-moment-note-next')].map((line) => line.textContent!.trim());
+  await type('첫 줄 first\n'); caretAtEnd(); expect(next()).toEqual([]);
+  await type('첫 줄 first\n\n\n'); caretAtEnd(); expect(act_().textContent).toBe('이 줄 저장'); expect(next()).toEqual(['첫 줄 first']);
+  await press('mark'); expect(server.marks).toEqual([[0, 0]]); expect(next()).toEqual([]); expect(host.querySelectorAll('.waka-moment-note-lit')).toHaveLength(1);
+});

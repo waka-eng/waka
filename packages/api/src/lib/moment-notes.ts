@@ -8,7 +8,7 @@
  * with nothing typed, one that holds only the time) and records where it
  * came from, in the same transaction.
  */
-import { and, eq, gt, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, isNull, or, sql } from 'drizzle-orm';
 
 import { groupInspirations, groupMembers, groupMoments, inspirationNoteOrigins, inspirations, notes } from '../db/index.js';
 import type { getDb } from './db.js';
@@ -24,6 +24,8 @@ export interface NoteRecord { id: string; momentId: string | null; text: string;
 
 /** Of a save that was taken from the talk's page and is no line of its note: a photo, a voice note. */
 export const NO_LINE = -1;
+/** Of a save whose words stand on no line of the note any more: past the end of the longest note there is. */
+export const OFF_PAGE = NOTE_MAX_CHARS + 1;
 
 /**
  * A PHOTO OR A VOICE NOTE TAKEN FROM A TALK'S PAGE STAYS WITH THE TALK (January 10
@@ -41,6 +43,13 @@ export async function tieToTalk(tx: Pick<Db, 'select' | 'insert'>, input: { prof
     .onConflictDoNothing({ target: inspirationNoteOrigins.inspirationId });
   return true;
 }
+
+/** `FROM` the note a save was pressed in, and its `talk`, while they are in the program. For a read of `inspirations`. */
+export const talkOfMoment = (profileId: string) => sql`FROM inspiration_note_origins origin
+    JOIN notes note ON note.id = origin.note_id AND note.profile_id = origin.profile_id
+    JOIN group_moments talk ON talk.id = note.group_moment_id
+    JOIN group_members seat ON seat.group_id = talk.group_id AND seat.profile_id = origin.profile_id
+    WHERE origin.profile_id = ${profileId}::uuid AND origin.inspiration_id = ${inspirations.id} AND origin.line_start > ${NO_LINE}`;
 
 /** A moment the person may write under: one of a cohort they sit in. */
 export async function momentIsTheirs(db: Db, profileId: string, momentId: string): Promise<boolean> {
@@ -95,12 +104,46 @@ export async function writeTalkNote(db: Db, input: { profileId: string; momentId
     if (held.text === input.text) return { note: record(held, marks), changed: false };
     if (input.was !== undefined && input.was !== held.text) return { note: record(held, marks), changed: true };
     const [row] = await tx.update(notes).set({ text: input.text, updatedAt: now }).where(mine).returning();
+    for (const mark of marks) {
+      const next = placeNow(held.text, input.text, mark);
+      if (next.lineStart === mark.lineStart && next.lineEnd === mark.lineEnd) continue;
+      Object.assign(mark, next);
+      await tx.update(inspirationNoteOrigins).set(next).where(and(eq(inspirationNoteOrigins.profileId, input.profileId), eq(inspirationNoteOrigins.inspirationId, mark.inspirationId)));
+    }
     return { note: record(row!, marks), changed: false };
   });
 }
+
+/**
+ * A SAVED LINE IS ITS WORDS, NOT ITS NUMBER (2026-12-31). The number stayed when the
+ * note was written again: a heading typed above a saved line was shown as saved and
+ * the line was saved twice; a first line written after "save this moment", or words
+ * put into a saved line, said "저장했어요" and were in no save. A mark goes with its
+ * words, and stands on no line once they are changed or somebody wrote on its empty one.
+ */
+export function placeNow(was: string, now: string, mark: { lineStart: number; lineEnd: number }): { lineStart: number; lineEnd: number } {
+  const off = { lineStart: OFF_PAGE, lineEnd: OFF_PAGE }, { lineStart, lineEnd } = mark;
+  const words = linesOf(was, lineStart, lineEnd);
+  if (!words) return linesOf(now, lineStart, lineEnd) ? off : { lineStart, lineEnd };
+  const from = was.split('\n'), to = now.split('\n'), shorter = Math.min(from.length, to.length), moved = to.length - from.length;
+  let head = 0, foot = 0;
+  while (head < shorter && from[head] === to[head]) head += 1;
+  while (foot < shorter - head && from[from.length - 1 - foot] === to[to.length - 1 - foot]) foot += 1;
+  if (lineEnd < head) return { lineStart, lineEnd };
+  const below = from.length - foot;
+  if (lineStart >= below) return { lineStart: lineStart + moved, lineEnd: lineEnd + moved };
+  const long = lineEnd - lineStart;
+  let near = -1;
+  for (let at = 0; at + long < to.length; at += 1) if ((near < 0 || Math.abs(at - lineStart) < Math.abs(near - lineStart)) && linesOfList(to, at, at + long) === words) near = at;
+  if (near >= 0) return { lineStart: near, lineEnd: near + long };
+  /* Of several lines, the ones not touched are still saved. */
+  if (lineStart < head) return { lineStart, lineEnd: head - 1 };
+  return lineEnd >= below ? { lineStart: below + moved, lineEnd: lineEnd + moved } : off;
+}
+const linesOfList = (lines: string[], lineStart: number, lineEnd: number) => lines.slice(lineStart, lineEnd + 1).join('\n').trim();
 /** The marked lines, as they stand in the note now; '' for a line past its end. */
 export function linesOf(text: string, lineStart: number, lineEnd: number): string {
-  return text.split('\n').slice(lineStart, lineEnd + 1).join('\n').trim();
+  return linesOfList(text.split('\n'), lineStart, lineEnd);
 }
 
 /**
@@ -146,12 +189,19 @@ export async function markNote(db: Db, input: { profileId: string; noteId: strin
     if (input.expected !== undefined && words !== input.expected.trim()) return { ok: false, reason: 'changed' };
     if (words.length > MARK_MAX_CHARS) return { ok: false, reason: 'too_long' };
     const now = new Date();
-    const [saved] = await tx.insert(inspirations).values({ profileId: input.profileId, text: words, kind: 'note', source: 'app', createdAt: now, updatedAt: now })
+    /* The same line pressed on another device, or changed and put back: it is that save. */
+    const [had] = words && input.clientMarkId ? await tx.select({ id: inspirations.id }).from(inspirationNoteOrigins)
+      .innerJoin(inspirations, and(eq(inspirations.profileId, inspirationNoteOrigins.profileId), eq(inspirations.id, inspirationNoteOrigins.inspirationId)))
+      .where(and(eq(inspirationNoteOrigins.profileId, input.profileId), eq(inspirationNoteOrigins.noteId, note.id), eq(inspirations.text, words),
+        or(and(eq(inspirationNoteOrigins.lineStart, input.lineStart), eq(inspirationNoteOrigins.lineEnd, input.lineEnd)), eq(inspirationNoteOrigins.lineStart, OFF_PAGE))))
+      .orderBy(asc(inspirationNoteOrigins.lineStart)).limit(1) : [];
+    if (had) await tx.update(inspirationNoteOrigins).set({ lineStart: input.lineStart, lineEnd: input.lineEnd }).where(and(eq(inspirationNoteOrigins.profileId, input.profileId), eq(inspirationNoteOrigins.inspirationId, had.id)));
+    const [saved] = had ? [had] : await tx.insert(inspirations).values({ profileId: input.profileId, text: words, kind: 'note', source: 'app', createdAt: now, updatedAt: now })
       .returning({ id: inspirations.id });
     if (!saved) throw new Error('Failed to keep the mark');
-    await tx.insert(inspirationNoteOrigins).values({ profileId: input.profileId, inspirationId: saved.id, noteId: note.id,
+    if (!had) await tx.insert(inspirationNoteOrigins).values({ profileId: input.profileId, inspirationId: saved.id, noteId: note.id,
       markedAt: pressedAt(input.markedAt, now), lineStart: input.lineStart, lineEnd: input.lineEnd, clientMarkId: input.clientMarkId ?? null });
-    if (words) await requestSignalDerivation({ profileId: input.profileId, inspirationId: saved.id, reason: 'created' }, tx);
+    if (words && !had) await requestSignalDerivation({ profileId: input.profileId, inspirationId: saved.id, reason: 'created' }, tx);
     /* Ruling 1: private unless this mark is put in the cohort, under the
        note's own talk. Only a note written under a talk can be. */
     let placed = false;

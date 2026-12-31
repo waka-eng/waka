@@ -42,4 +42,7 @@ it('on an empty line it is the last line they wrote, and the moment only where n
   expect(take('첫 줄\n둘째\n', 2, [1])).toBeNull();
   expect(take('첫 줄\n둘째\n셋째\n', 3, [1])).toBe('셋째');
   for (const page of ['', '\n\n', '   ']) expect(take(page, 0)).toBeNull();
+  /* A list's next mark, or a break, is nothing written yet. */
+  for (const begun of ['- ', '•', '---', '## ', '2. ']) { expect(take(`들은 말\n${begun}`, 1), begun).toBe('들은 말'); expect(take(begun, 0), begun).toBeNull(); }
+  for (const page of ['🔥', '?!', '3', '- 셋']) expect(take(page, 0)).toBe(page);
 });

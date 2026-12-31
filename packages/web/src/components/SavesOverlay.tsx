@@ -90,7 +90,7 @@ import { ListeningView } from "./ListeningView";
 import { inspectInspirationPhoto } from "../lib/inspiration-photo";
 import { inspectAttachmentFile } from "../lib/api/file-accept";
 import { onlyLinks } from "../lib/inspiration-input";
-import { besideAddress, inspirationPreview, shownPreview } from "../lib/inspiration-preview";
+import { besideAddress, calledOnList, inspirationPreview, momentCalled } from "../lib/inspiration-preview";
 import { readNoteEdit, writeNoteEdit, clearNoteEdit, bothEdits, editMayStillGo, editNeedsLook, editedNoteGone, saveEditAsNew, sendNoteEditLater } from "../lib/note-edit-drafts";
 import type { ProfileStorageScope } from "../lib/profile-storage";
 import { anotherAccountHere } from "../lib/whose-session";
@@ -1285,7 +1285,9 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once: their words arriving later leave it as it stands
   }, [spaceIs, pictured, across, openIs]);
   const page = useRef<HTMLTextAreaElement>(null);
-  const pageWords = !open ? "" : resting ? besideAddress(draft) : loaded ? draft : shownPreview(locale, open.preview, open.attachments);
+  const pageWords = !open ? "" : resting ? besideAddress(draft) : loaded ? draft : calledOnList(locale, open, true);
+  /* A moment of a talk has no words of its own: its page says which moment it is (2026-12-31; it said only what it lacked). */
+  const moment = loaded ? momentCalled(locale, open?.fromProgram) : null;
   useFieldGrows(page, pageWords, `${open?.id} ${loaded} ${stored?.failed} ${dictation.active}`);
   const keepState: KeepReadiness = {
     /* `hasWords` MEANS "THERE IS SOMETHING TO KEEP", and on a note that is
@@ -1870,7 +1872,7 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
                      ... we should just show loading"). A failed read still
                      falls back to the preview below. */
                   : !loaded && !stored?.failed ? <p className="waka-note-loading" role="status"><span className="chat-thinking-dots" aria-hidden="true"><i /><i /><i /></span><span className="sr-only">{say("worldInspirationsLoad")}</span></p>
-                  : wordless ? null : <textarea ref={page}
+                  : wordless ? null : <>{moment ? <p className="waka-note-moment" lang={textLang(moment)}>{moment}</p> : null}<textarea ref={page}
                   className="jar-panel-text waka-note-page" dir="auto" lang={textLang(pageWords)}
                   /* UNTIL THE FULL TEXT ARRIVES the list's preview stands in,
                      read-only, so the page does not open blank — and nothing
@@ -1884,13 +1886,13 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
                      and this line says words or a photo will do. */
                   /* AND A PICTURE'S EMPTY LINE IS THE NOTEPAD'S (2026-12-29): it was
                      there and could be written on, and nothing showed it. */
-                  placeholder={!loaded ? undefined : open.attachments.length === 0 ? say("worldNoteNeedsSomething") : openPictures.length ? say("worldComposeLeadPlaceholder") : undefined}
+                  placeholder={!loaded ? undefined : open.attachments.length === 0 && !moment ? say("worldNoteNeedsSomething") : moment || openPictures.length ? say("worldComposeLeadPlaceholder") : undefined}
                   aria-busy={!loaded && !stored?.failed}
                   /* what it holds, not the act of saving another (2026-12-29) */
                   aria-label={say("worldWordsOfThisInspiration")}
                   /* Never written from the resting words: they are not the whole text. */
                   onChange={(event) => { if (resting) setWriting(open.id); else editOpenNote(event.target.value); }}
-                />}
+                /></>}
 
                 {cardFirst ? null : linkCards}
 

@@ -591,6 +591,7 @@ export function toInspirationDetail(row: Awaited<ReturnType<typeof fetchInspirat
     })),
     reflectionCount: (row.reflections ?? []).filter((r) => !r.skipped && r.answer).length,
     conversationOrigin:row.conversationOrigin??null,
+    ...(row.fromProgram ? { fromProgram: row.fromProgram } : {}),
     reflections: (row.reflections ?? []).map((r) => ({
       id: r.id,
       question: r.question,

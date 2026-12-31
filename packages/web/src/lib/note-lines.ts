@@ -31,6 +31,9 @@ export function litLines(marked: string, marks: ReadonlyArray<{ lineStart: numbe
   return lit;
 }
 
+/** A line with only the mark a list or a break begins with. */
+const NOTHING_YET = /^\s*(?:\d+[.)]|[\s\-–—_=*•·#>]*)\s*$/u;
+
 /**
  * WHAT A PRESS SAVES (2026-12-31). A line written and then Enter left the caret on
  * nothing: the press said "저장했어요" and their words were in no save. On an empty
@@ -39,7 +42,7 @@ export function litLines(marked: string, marks: ReadonlyArray<{ lineStart: numbe
  * is nothing new, and what is saved is the moment alone (`words: false`).
  */
 export function linesToSave(text: string, at: { lineStart: number; lineEnd: number }, had: ReadonlySet<number>): { lineStart: number; lineEnd: number; words: boolean } {
-  const lines = text.split("\n"), written = (line: number) => Boolean(lines[line]?.trim());
+  const lines = text.split("\n"), written = (line: number) => !NOTHING_YET.test(lines[line] ?? "");
   for (let line = at.lineStart; line <= at.lineEnd; line += 1) if (written(line)) return { ...at, words: true };
   let last = at.lineStart - 1;
   while (last >= 0 && !written(last)) last -= 1;

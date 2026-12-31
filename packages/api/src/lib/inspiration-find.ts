@@ -25,6 +25,7 @@ import { effectiveAttachmentStatus, effectiveAttachmentText } from './attachment
 import type { getDb } from './db.js';
 import { likeText, findWords } from './find-words.js';
 import { currentInspirationTextSearchVector } from './inspiration-search.js';
+import { talkOfMoment } from './moment-notes.js';
 
 export const FOUND = { time: 0, exact: 1, words: 2 } as const;
 export interface FindTime { from: string; to: string }
@@ -35,6 +36,8 @@ export interface Find {
   times?: readonly FindTime[];
   /** What they typed beside the time. */
   beside?: string;
+  /** Their own page asks: a moment saved in a talk with no words is found by the talk's title, all it is called by. */
+  talks?: boolean;
 }
 
 type Db = ReturnType<typeof getDb>;
@@ -63,7 +66,7 @@ export function foundInspirations(db: Db, profileId: string, find: Find) {
   const found = sql<number | null>`case ${inTime ? sql`when ${inTime} then ${sql.raw(String(FOUND.time))}` : sql``}
     when ${term(find.query)} then ${sql.raw(String(FOUND.exact))}
     when ${words.length ? all(words.map(term)) : sql`false`} or ${lexemes} then ${sql.raw(String(FOUND.words))} end`;
-  const low = sql`(select ${inspirations.id} as save_id, lower(${inspirations.text}) as low from ${inspirations} where ${inspirations.profileId}=${profileId} offset 0) own`;
+  const low = sql`(select ${inspirations.id} as save_id, lower(${find.talks ? sql`case when ${inspirations.text}='' then coalesce((select talk.title ${talkOfMoment(profileId)}), '') else ${inspirations.text} end` : inspirations.text}) as low from ${inspirations} where ${inspirations.profileId}=${profileId} offset 0) own`;
   return db.select({ id: inspirations.id, found: found.as('found') }).from(inspirations)
     .innerJoin(low, sql`own.save_id=${inspirations.id}`)
     .leftJoin(side, sql`side.save_id=${inspirations.id}`)

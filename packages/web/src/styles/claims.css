@@ -2386,6 +2386,8 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
 .waka-moment-note-field { position: relative; overflow: hidden; }
 .waka-moment-note-behind { font-size: var(--t-input); line-height: 1.6; color: transparent; pointer-events: none; }
 .waka-moment-note-lit { text-shadow: var(--glow-lit), 0 0 22px color-mix(in srgb, var(--mat-warm) 60%, transparent); animation: jar-bubble-arrive 600ms var(--ease-settle) backwards; }
+/* Seen at 390x664: the quiet glow was not to be seen on a line of text; a saved line has the wider light besides. */
+.waka-moment-note-next { text-shadow: var(--glow-lit); }
 .waka-moment-note-row { scroll-margin-bottom: calc(var(--bar-bottom) + var(--bar-height) + var(--sp-24)); display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-20); min-height: var(--sp-44); }
 .waka-moment-note-act { all: unset; min-height: var(--sp-44); display: inline-flex; align-items: center; cursor: pointer; color: var(--ink); font-size: var(--t-body); }
 .waka-moment-note-export { min-width: var(--sp-44); margin-inline-start: auto; justify-content: flex-end; color: var(--muted); }

@@ -39,7 +39,7 @@ import {
 } from '../db/index.js';
 import { getAdminEmailAllowlist } from './admin-auth.js';
 import type { getDb } from './db.js';
-import { NO_LINE } from './moment-notes.js';
+import { talkOfMoment } from './moment-notes.js';
 import { heldBack } from './outcomes-report.js';
 import { together } from './together.js';
 import { readWhoElseEach, type WhoElsePerson } from './who-else.js';
@@ -855,12 +855,7 @@ export function savedFromProgram(profileId: string, on: boolean) {
     LEFT JOIN group_moments talk ON talk.id = list.group_moment_id AND talk.group_id = list.group_id AND talk.removed_at IS NULL
     WHERE added.profile_id = ${profileId}::uuid AND added.inspiration_id = ${inspirations.id}
     ORDER BY added.saved_at LIMIT 1),
-    CASE WHEN coalesce(${inspirations.text}, '') = '' THEN (SELECT json_build_object('key', talk.id, 'title', talk.title, 'at', to_char(origin.marked_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'))
-    FROM inspiration_note_origins origin
-    JOIN notes note ON note.id = origin.note_id AND note.profile_id = origin.profile_id
-    JOIN group_moments talk ON talk.id = note.group_moment_id
-    JOIN group_members seat ON seat.group_id = talk.group_id AND seat.profile_id = origin.profile_id
-    WHERE origin.profile_id = ${profileId}::uuid AND origin.inspiration_id = ${inspirations.id} AND origin.line_start > ${NO_LINE}) END)`;
+    CASE WHEN coalesce(${inspirations.text}, '') = '' THEN (SELECT json_build_object('key', talk.id, 'title', talk.title, 'at', to_char(origin.marked_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) ${talkOfMoment(profileId)}) END)`;
 }
 
 export async function dismissBroadcastItem(

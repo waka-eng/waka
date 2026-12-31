@@ -90,6 +90,8 @@ export interface ApiInspiration {
   mayRecall?: boolean;
   /** The server that kept it knows of talks (`talk-owed.ts`). */
   knowsTalks?: true;
+  /** As on a list (`ApiInspirationSummary`). */
+  fromProgram?: ApiInspirationSummary['fromProgram'];
   conversationOrigin?:{conversationId:string|null;messageId:string|null;authorship:'user'|'adopted'}|null;
   saveRequest?: ApiInspirationSaveReceipt;
   processing?: ApiInspirationProcessingReceipt;
