@@ -6436,11 +6436,14 @@ the device until the server has it, or until they put it away. Leaving the page 
   the field with what they wrote. The line they are reading by then does not move.
 - **Words belong to the sentence they were put over.** When that says something else, because the send had landed after
   all or by another device, they are not offered.
+- **Seven days from when they were typed** they go, whoever opens home on that device. On the bar they can be put away;
+  they still wait in the field.
 - **Closed before the answer**, they wait in the field and nothing is claimed about them.
-- The same for the words of a recording, the reason a sentence brought in is not theirs, a message to somebody, the
-  question that begins a group, and the line others see. A name typed in Settings goes by itself at the next opening.
+- The same for the words of a recording, a message to somebody and the line others see. A message goes again under the
+  id it had, so they are given it once. The question that begins a group waits in its field and is not said on the bar. A name typed in Settings goes by itself at the next opening.
 
-**Held by** `words-outlive-a-press`, `stay-on-this-one` and `settings-writes`. **Look next** at any field whose words are
+**Held by** `words-outlive-a-press`, `stay-on-this-one` and `settings-writes`. **Look next** at the reason a sentence brought in is not theirs, and a message to somebody
+introduced, which has no id: both are held by the open page alone. Then at any field whose words are
 React state alone when its button is pressed.
 
 ## How to use this

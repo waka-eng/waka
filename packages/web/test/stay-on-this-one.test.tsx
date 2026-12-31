@@ -20,7 +20,7 @@ import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { apiMockFrom, closeOverlay, dataMockFrom, mountWorld, pressHomeBar, VIEWER_ID, type MountedWorld } from './helpers/render-home';
 import { keptOrder } from '../src/lib/stay-on-line';
 import { wayOn } from './helpers/under-waka';
-import { keepTyped, wordsDidNotGo } from '../src/lib/typed-answers';
+import { keepTyped, lineKey, readTyped, wordsDidNotGo } from '../src/lib/typed-answers';
 import { forgetStill, heardStill } from '../src/lib/still-days';
 import { reactToLine } from '../src/lib/api/top-of-mind';
 import { ApiError } from '../src/lib/api/http';
@@ -448,12 +448,21 @@ describe('and not by a late answer to what they did before', () => {
     const notice = button(en.worldFixedNotSaved); expect(notice, 'it failed in silence').toBeTruthy(); await act(async () => notice.click()); await until(pageField);
     expect(pageField()?.value).toBe('I am after quiet, not small.'); expect(button(en.worldFixedNotSaved)).toBeUndefined();
   });
-  it.each([['heard:kept-2:a:x', en.worldFixedNotSaved, '.waka-note-open, .jar-inspiration-composer, .waka-over'], ['people:c1', en.worldConversationNotSent, '[data-people-talk]'], ['peopleStart', en.worldWrittenNotSaved, '[data-people-start]'], ['peopleLine:x', en.worldFixedNotSaved, '.waka-people, .waka-account']])('%s did not go: a press on the bar leads to where it was typed', async (about, words, there) => {
+  it.each([['heard:kept-2:a:x', en.worldFixedNotSaved, '.waka-note-open, .jar-inspiration-composer, .waka-over'], ['people:c1', en.worldConversationNotSent, '[data-people-talk]'], [`peopleLine:${lineKey('')}`, en.worldWrittenNotSaved, '.waka-people, .waka-account'], ['peopleLine:x', en.worldFixedNotSaved, '.waka-people, .waka-account']])('%s did not go: a press on the bar leads to where it was typed', async (about, words, there) => {
     const ME = { accountId: 'owner', profileId: VIEWER_ID }; HAS.intro = { offerConsent: false, consent: { enabled: true, answered: true }, introduction: null, people: { offer: false, found: null } };
     await mount(); await settle(12); const was = says(); expect(document.querySelector(there)).toBeNull();
     keepTyped(ME, about, { text: 'My own words' }); await settle(2); expect(button(words), 'said of words only half typed').toBeUndefined();
     await act(async () => wordsDidNotGo(ME, about, 'My own words')); await settle(4); expect(says()).toEqual(was);
     await act(async () => button(words).click()); await until(() => document.querySelector(there)); expect(document.querySelector(there)).not.toBeNull();
+  });
+  it('what a press leads to is gone: put away, the bar says it no more', async () => {
+    const ME = { accountId: 'owner', profileId: VIEWER_ID }, about = 'heard:kept-2:a:x'; HAS.deleted = ['kept-2']; await mount(); await settle(12);
+    keepTyped(ME, about, { text: 'My own words' }); await act(async () => wordsDidNotGo(ME, about, 'My own words')); await settle(4);
+    const away = button(en.worldFixedNotSaved).parentElement!.querySelector<HTMLButtonElement>('button:not(.waka-home-bar-notice-open)'); expect(away).toBeTruthy(); await act(async () => away!.click()); await settle(2);
+    expect(button(en.worldFixedNotSaved)).toBeUndefined(); expect(readTyped(ME, about)?.text).toBe('My own words');
+  });
+  it('a week-old word of somebody else goes as home opens, with no reading to open on', async () => {
+    const key = 'waka.profile:left:long-ago:typedAnswer:reword:x'; localStorage.setItem(key, JSON.stringify({ text: 'Theirs', at: 1 })); HAS.rows = []; await mount(); await settle(4); expect(localStorage.getItem(key)).toBeNull();
   });
   it('words half typed under a guess are not lost to a reading that comes', async () => {
     await corrects(); await write('I leave when'); const was = says(); HAS.rows = [row('n', NEW, 0)]; await everythingLooksAgain(); await settle(10);

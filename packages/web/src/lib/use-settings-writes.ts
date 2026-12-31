@@ -52,7 +52,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { mayGoYet, useAgainByItself } from "./again-by-itself";
 import type { SupportedLocale } from "./locales";
 import type { ProfileStorageScope } from "./profile-storage";
-import { keepTyped, lineKey, onlyTyped, readTyped } from "./typed-answers";
+import { keepTyped, lineKey, onlyTyped, readTyped, wordsDidNotGo } from "./typed-answers";
 
 type Trouble = "waits" | "refused" | null;
 
@@ -136,9 +136,12 @@ export function useSettingsWrites(input: SettingsWritesInput) {
     if (!scope || !as || scope.profileId !== as) return;
     const about = `name:${lineKey(accountName)}`;
     onlyTyped(scope, "name:", about);
-    if (typedNow.current !== null) { holdName(typedNow.current); return; }
-    const left = readTyped(scope, about)?.text;
-    if (left?.trim()) { typedNow.current = left; setTyped(left); void sendName(left); }
+    /* One the server refused goes nowhere by itself, so it is not put over a name given elsewhere since. */
+    if (typedNow.current !== null) { if (timer.current !== null || namePending.current > 0 || owedName.current !== null) holdName(typedNow.current); return; }
+    const left = readTyped(scope, about);
+    if (!left?.text.trim()) return;
+    typedNow.current = left.text; setTyped(left.text);
+    if (left.unsent) setNameTrouble("refused"); else void sendName(left.text);
   }, [scopeKey, input.owner, input.accountName]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const onName = useCallback((value: string) => {
@@ -182,6 +185,7 @@ export function useSettingsWrites(input: SettingsWritesInput) {
             if (timer.current !== null) return;
             owedName.current = mayGoYet(reason) ? value : null;
             setNameTrouble(owedName.current === null ? "refused" : "waits");
+            if (owedName.current === null) wordsDidNotGo(live.current.scope ?? null, `name:${lineKey(live.current.accountName)}`, value);
           },
         )
         .finally(() => {

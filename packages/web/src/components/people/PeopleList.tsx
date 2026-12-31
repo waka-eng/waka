@@ -11,8 +11,6 @@ import type { SupportedLocale } from "../../lib/locales";
 import { colourLight } from "../../lib/people-colour";
 import { peopleSay } from "../../lib/people-words";
 import { textLang } from "../../lib/text-lang";
-import { readTyped } from "../../lib/typed-answers";
-import { useTyper } from "../../lib/use-typer";
 import { HomeActionIcon } from "../HomeActionIcon";
 import { nameOf } from "./PeopleAsk";
 import { PeopleMark } from "./PeopleMark";
@@ -20,7 +18,7 @@ import { PeopleStart } from "./PeopleStart";
 import "../../styles/people.css";
 
 export function PeopleList({ locale, open, onTalk }: { locale: SupportedLocale; /** The talk open over this page: read again once it is closed. */ open: string | null; onTalk: (id: string) => void }): JSX.Element | null {
-  const say = peopleSay(locale), scope = useTyper(), [rows, setRows] = useState<ApiPeopleChatRow[]>([]), [here, setHere] = useState(false), [starting, setStarting] = useState(() => /* The bar led here: what they asked did not go. */ Boolean(readTyped(scope, "peopleStart")?.unsent)), [unread, setUnread] = useState(false), alive = useRef(true);
+  const say = peopleSay(locale), [rows, setRows] = useState<ApiPeopleChatRow[]>([]), [here, setHere] = useState(false), [starting, setStarting] = useState(false), [unread, setUnread] = useState(false), alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const load = useCallback(() => fetchPeople().then((now) => { if (alive.current) { setUnread(false); setHere(!("stopped" in now)); setRows("stopped" in now ? [] : now.chats); } }, () => { if (alive.current) setUnread(true); }), []);
   useEffect(() => { if (!open) void load(); }, [open, load]);

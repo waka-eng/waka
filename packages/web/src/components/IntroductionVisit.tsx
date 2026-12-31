@@ -37,10 +37,7 @@ import { DialogSurface } from "./DialogSurface";
 import { SurfaceHeader } from "./SurfaceHeader";
 import type { Introductions } from "../lib/introductions";
 import { t, type SupportedLocale } from "../lib/locales";
-import { fetchIntroductionMessages } from "../lib/api/introductions";
-import { keepTyped, leftUnanswered, readTyped, wordsSeen, wordsWent } from "../lib/typed-answers";
 import { typedSince } from "../lib/typed-since";
-import { useTyper } from "../lib/use-typer";
 import { CREATURE_MARK } from "../character/sizes";
 
 /** The guest is drawn at this share of your creature's size. */
@@ -185,22 +182,18 @@ export function IntroductionChat({ intro, locale }: { intro: Introductions; loca
      are never carried into a chat with someone else. */
   const [draftOf, setDraftOf] = useState<{ id: string | null; text: string }>({ id: intro.id, text: "" });
   const draft = draftOf.id === intro.id ? draftOf.text : "";
-  const scope = useTyper(), about = `intro:${intro.id}`, open = useRef<string | null>(null); open.current = intro.stage === "chat" ? intro.id : null;
-  const setDraft = (text: string) => { setDraftOf({ id: intro.id, text }); if (intro.id) keepTyped(scope, about, { text }); };
+  const setDraft = (text: string) => setDraftOf({ id: intro.id, text });
   const list = useRef<HTMLDivElement>(null);
   const count = intro.messages.length;
   useEffect(() => { const node = list.current; if (node) node.scrollTop = node.scrollHeight; }, [count]);
-  useEffect(() => { setDraftOf({ id: intro.id, text: (intro.id && readTyped(scope, about)?.text) || "" }); }, [intro.id, scope]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (intro.stage === "chat") wordsSeen(scope, about); }, [intro.stage, about, scope]);
+  useEffect(() => { setDraftOf({ id: intro.id, text: "" }); }, [intro.id]);
   if (intro.stage !== "chat") return null;
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const text = draft.trim();
     if (!text) return;
     const sentFor = intro.id;
-    const before = new Set(intro.messages.map((message) => message.id));
-    void intro.sendMessage(text).then((sent) => { if (sent) wordsWent(scope, about, text); else if (sentFor && open.current !== sentFor) void leftUnanswered(scope, about, text, async () => (await fetchIntroductionMessages(sentFor)).some((message) => message.mine && message.body === text && !before.has(message.id)));
-      if (sent) setDraftOf((now) => (now.id === sentFor ? { id: sentFor, text: typedSince(now.text, text) } : now)); });
+    void intro.sendMessage(text).then((sent) => { if (sent) setDraftOf((now) => (now.id === sentFor ? { id: sentFor, text: typedSince(now.text, text) } : now)); });
   };
   return (
     <DialogSurface className="waka-intro-chat" modal={false} focusFirst={false} escapeLeavesAsModal={false}

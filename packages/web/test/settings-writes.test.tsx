@@ -208,3 +208,8 @@ it("somebody else on this device is not given it", async () => {
   localStorage.clear(); input = { ...input, scope: ON_DEVICE }; await render(); await type("Alicia");
   input = { ...input, owner: "bora", scope: { accountId: "b", profileId: "bora" } }; await again("Alice"); await flush(); expect(names).toEqual([]);
 });
+it("one the server refused is in the field, said there, and goes only by their press; never over a name given elsewhere since", async () => {
+  localStorage.clear(); input = { ...input, scope: ON_DEVICE }; await render(); await type("Alicia"); await act(async () => names[0]!.reject(new ApiError({ status: 400, message: "no" }))); await flush();
+  await again("Alice"); await flush(); expect(names).toEqual([]); expect(hook.name).toBe("Alicia"); expect(hook.said).toBe("profileSaveError");
+  input = { ...input, accountName: "Ali" }; await render(); await again("Ali"); await flush(); expect(names).toEqual([]); expect(hook.name).toBe("Ali");
+});

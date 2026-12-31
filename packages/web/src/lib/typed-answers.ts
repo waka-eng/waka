@@ -19,7 +19,8 @@ import { useSyncExternalStore } from 'react';
 import { orStalled } from './or-stalled';
 import { profileStorageKey, readProfileText, writeProfileText, type ProfileStorageScope } from './profile-storage';
 
-export type TypedAnswer = { text: string; over?: string };
+/** `as`: the id these words were sent to somebody under, so that sent again they are there once. */
+export type TypedAnswer = { text: string; over?: string; as?: string };
 const TYPED_ANSWER_PREFIX = 'typedAnswer:';
 const WEEK_MS = 7 * 86_400_000;
 /** What this device had no room for, while the page is open. */
@@ -41,14 +42,26 @@ export function lineKey(words: string): string {
 /** `about` is what it answers: `principle:<id>`, `line:<id>`, `guess:<id>`;
     and what WAKA said of an inspiration: `save:<id>` on its own page, `pair:<id>` on the page of it and the one it joins.
     Put over what stands: `reword:<lineKey>`, `heard:<inspiration>:<recording>:<lineKey>`, `name:<lineKey>`, `peopleLine:<lineKey>`.
-    To somebody: `people:<talk>`, `peopleStart`. Of a sentence brought in: `harvest:<id>` put right, `harvestWhy:<id>` their own reason. */
+    To somebody: `people:<talk>`, `peopleStart`. */
 export function keepTyped(scope: ProfileStorageScope | null, about: string, typed: TypedAnswer | null): void {
   keepRow(scope, about, typed); tell();
 }
+type Row = TypedAnswer & { unsent?: true; at: number };
+/** A row of the last week; anything else is none. */
+function rowOf(raw: string | null | undefined): Row | null {
+  try {
+    const row = JSON.parse(raw || 'null') as { text?: unknown; over?: unknown; at?: unknown; unsent?: unknown; as?: unknown } | null;
+    if (row && typeof row.text === 'string' && typeof row.at === 'number' && Date.now() - row.at < WEEK_MS)
+      return { text: row.text, at: row.at, ...(typeof row.over === 'string' ? { over: row.over } : {}), ...(typeof row.as === 'string' ? { as: row.as } : {}), ...(row.unsent === true ? { unsent: true as const } : {}) };
+  } catch { /* unreadable: nothing to give back */ }
+  return null;
+}
 function keepRow(scope: ProfileStorageScope | null, about: string, typed: TypedAnswer & { unsent?: true } | null): void {
   const words = typed && (typed.text.trim() || typed.over?.trim());
-  const name = TYPED_ANSWER_PREFIX + about, key = profileStorageKey(scope, name), value = words ? JSON.stringify({ ...typed, at: Date.now() }) : '', older = readProfileText(scope, name);
+  const name = TYPED_ANSWER_PREFIX + about, key = profileStorageKey(scope, name), older = readProfileText(scope, name);
   if (!key) return;
+  /* The week is from when they were typed: seen, sent or told of, the same words are no newer. */
+  const was = rowOf(unkept.get(key) ?? older), value = words ? JSON.stringify({ ...typed, at: was && was.text === typed.text && was.over === typed.over ? was.at : Date.now() }) : '';
   unkept.delete(key); writeProfileText(scope, name, value);
   if (readProfileText(scope, name) === value) return;
   /* No room: the place of the older words is given to these. Where that is not enough, these are held here and win over them. */
@@ -57,16 +70,13 @@ function keepRow(scope: ProfileStorageScope | null, about: string, typed: TypedA
   writeProfileText(scope, name, older); unkept.set(key, value);
 }
 
-export function readTyped(scope: ProfileStorageScope | null, about: string): TypedAnswer & { unsent?: true } | null {
+export function readTyped(scope: ProfileStorageScope | null, about: string): Omit<Row, 'at'> | null {
   const raw = unkept.get(profileStorageKey(scope, TYPED_ANSWER_PREFIX + about) ?? '') ?? readProfileText(scope, TYPED_ANSWER_PREFIX + about);
   if (!raw) return null;
-  try {
-    const row = JSON.parse(raw) as { text?: unknown; over?: unknown; at?: unknown; unsent?: unknown };
-    if (typeof row.text === 'string' && typeof row.at === 'number' && Date.now() - row.at < WEEK_MS)
-      return { text: row.text, ...(typeof row.over === 'string' ? { over: row.over } : {}), ...(row.unsent === true ? { unsent: true as const } : {}) };
-  } catch { /* unreadable: nothing to give back */ }
-  keepRow(scope, about, null);
-  return null;
+  const row = rowOf(raw);
+  if (!row) { keepRow(scope, about, null); return null; }
+  const { at: _at, ...left } = row;
+  return left;
 }
 
 /** These words are the server's now. Newer ones about the same thing stay. */
@@ -80,7 +90,7 @@ export async function leftUnanswered(scope: ProfileStorageScope | null, about: s
 /** In front of them again: nothing about it is said on the bar. */
 export function wordsSeen(scope: ProfileStorageScope | null, about: string): void {
   const left = readTyped(scope, about);
-  if (left?.unsent) keepTyped(scope, about, { text: left.text, ...(left.over === undefined ? {} : { over: left.over }) });
+  if (left?.unsent) { const { unsent: _said, ...words } = left; keepTyped(scope, about, words); }
 }
 /** These did not go and their page was left: the bar says so. Not where they have written newer ones, put them away or signed out since. */
 export function wordsDidNotGo(scope: ProfileStorageScope | null, about: string, sent: string): void {
@@ -106,11 +116,10 @@ function watchWords(told: () => void): () => void {
   return () => { watchers.delete(told); window.removeEventListener('storage', told); };
 }
 
-/** A week on, words left under something that never came back are let go. */
-export function dropOldTyped(scope: ProfileStorageScope | null): void {
-  const start = profileStorageKey(scope, TYPED_ANSWER_PREFIX);
-  if (!start) return;
-  try { for (const key of Object.keys(localStorage)) if (key.startsWith(start)) readTyped(scope, key.slice(start.length)); } catch { /* the words stay */ }
+/** A week on, words left under something that never came back are let go, when anybody opens home here: theirs, and
+    those of somebody whose session ended on this device and who did not come back. */
+export function dropOldTyped(): void {
+  try { for (const key of Object.keys(localStorage)) if (key.startsWith('waka.profile:') && key.split(':')[3] === 'typedAnswer' && !rowOf(localStorage.getItem(key))) localStorage.removeItem(key); } catch { /* the words stay */ }
 }
 
 /** What is left half typed about what WAKA said of an inspiration, on any of its pages. */

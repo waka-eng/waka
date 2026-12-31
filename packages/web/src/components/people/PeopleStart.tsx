@@ -16,7 +16,7 @@ import { refusedAs } from "../../lib/people-refused";
 import { peopleSay } from "../../lib/people-words";
 import { publicWebOrigin } from "../../lib/public-origins";
 import { textLang } from "../../lib/text-lang";
-import { keepTyped, leftUnanswered, readTyped, wordsSeen, wordsWent } from "../../lib/typed-answers";
+import { keepTyped, readTyped, wordsWent } from "../../lib/typed-answers";
 import { useTyper } from "../../lib/use-typer";
 import { usePageFollowsKeyboard } from "../../lib/use-page-follows-keyboard";
 import { ChatBar } from "../ChatBar";
@@ -36,7 +36,6 @@ export function PeopleStart({ locale, made: given = null, onClose, onMade }: { l
   const [draft, setDraftNow] = useState(() => (given ? "" : readTyped(scope, "peopleStart")?.text ?? "")), [as, setAs] = useState<"colour" | "name">("colour"), [busy, setBusy] = useState(false), [made, setMade] = useState(given);
   const [says, setSays] = useState<string | null>(null), [help, setHelp] = useState<string | null>(null);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
-  useEffect(() => { if (!given) wordsSeen(scope, "peopleStart"); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const setDraft = (text: string) => { setDraftNow(text); keepTyped(scope, "peopleStart", { text }); };
   usePageFollowsKeyboard(page);
   const leave = () => (made ? onMade(made.id) : onClose());
@@ -51,7 +50,8 @@ export function PeopleStart({ locale, made: given = null, onClose, onMade }: { l
       if (alive.current) { setHelp(done.help ?? null); setMade({ id: done.chat.id, topic: done.chat.topic ?? topic, colour: done.chat.me.colour, token: done.link.token }); }
     } catch (error) {
       const refused = refusedAs(error);
-      if (!alive.current) void leftUnanswered(scope, "peopleStart", topic, async () => { const now = await fetchPeople(); return !("stopped" in now) && now.chats.some((one) => one.topic === topic); });
+      /* Left: the words stay in this field, unless the group is there after all. */
+      if (!alive.current) void fetchPeople().then((now) => { if (!("stopped" in now) && now.chats.some((one) => one.topic === topic)) wordsWent(scope, "peopleStart", topic); }, () => undefined);
       if (alive.current) { setSays(say(refused.word === "tooMany" ? "tooManyLinks" : refused.word ?? "notSent")); setHelp(refused.help); }
     } finally { if (alive.current) setBusy(false); }
   };

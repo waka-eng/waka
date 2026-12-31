@@ -54,7 +54,7 @@ export function HeardWords({ id, locale, alone }: { id: string; locale: Supporte
       try {
         const now = await fetchAttachmentTranscript(id), landed = now.effectiveText?.trim() === correction;
         /* Put over what it says now, which is what is under the field from here on. */
-        if (!landed) keepTyped(scope, heardAbout(now), { text: correction });
+        if (!landed && alive.current) keepTyped(scope, heardAbout(now), { text: correction });
         setRow(now); if (landed) return 'saved';
       } catch { /* the older words stay */ }
       return 'changed';

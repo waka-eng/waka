@@ -110,6 +110,8 @@
 /* MEASURED at 390x664 and 200%: under faces that are back, three rows of it reached 10px into the bar. */
 [data-larger] .waka-under:has(> .waka-feel:not([data-felt])) > .waka-feel-says:has(> span) { font-size: min(var(--t-body), 20px); }
 [data-larger] .waka-under .jar-char-bubble-act { font-size: min(var(--bubble-act), 20px); }
+/* MEASURED at 320x693 and 360x740, text at 200%: beside its way to be put away the line was four rows and stood on WAKA. At 20px it is three, clear of it. */
+@media (max-width: 399px) { :is(.waka-home-bar-notice, .waka-home-bar-notice-open):is(.waka-home-bar-notice, .waka-home-bar *) { font-size: min(var(--t-ui), 20px); } }
 /* MEASURED at 320x568 and 1000x575 with the text at 200%: what the bar says took two rows, lay on the dots, and they could not be pressed. */
 @media (max-height: 610px) { :is(.waka-home-bar-notice, .waka-home-bar-notice-open):is(.waka-home-bar-notice, .waka-home-bar *) { font-size: min(var(--t-ui), 15px); } }
 @media (max-height: 610px) { [data-larger] .waka-feel-says { font-size: min(var(--t-body), 15px); } }
