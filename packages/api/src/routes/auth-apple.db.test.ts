@@ -8,7 +8,7 @@
  * no Apple call. Routes, cookies, the form post relay, the nonce table,
  * signup admission, the first visit's keep, re-proof and erasure run for
  * real. All identities are synthetic. */
-import { randomUUID } from 'node:crypto';
+import { createHmac, createPublicKey, randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
 import { appleClaims, appleNonceClaimFor, FakeApple } from '../../test/helpers/apple.js';
@@ -525,6 +525,25 @@ describe('what Apple tells us by itself', () => {
       expect((await told(events, more, how)).status).toBe(400);
     for (const body of ['', 'null', '{}', '{"payload":4}', '{"payload":"a.b.c"}']) expect((await app.request('/api/auth/apple/notifications', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body })).status).toBe(400);
     expect(await her.in()).toBe(200);
+  });
+  it('is refused as an HS256 made with the public key, as an ordinary sign in, for another app of ours that is not set here, and without any time', async () => {
+    const her = await person('apple-tricks'), event = { type: 'consent-revoked', sub: her.sub, event_time: now() + 1 };
+    const send = (payload: string) => app.request('/api/auth/apple/notifications', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ payload }) });
+    const claims = { iss: 'https://appleid.apple.com', aud: NATIVE_ID, iat: now(), events: event };
+    const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url'), head = `${part({ alg: 'HS256', kid: apple.kid })}.${part(claims)}`;
+    for (const secret of [createPublicKey(apple.key).export({ type: 'spki', format: 'pem' }), JSON.stringify(apple.publicJwk)])
+      expect((await send(`${head}.${createHmac('sha256', secret).update(head).digest('base64url')}`)).status).toBe(400);
+    expect((await send(apple.token(appleClaims({ sub: her.sub, aud: NATIVE_ID, rawNonce: 'r' })))).status).toBe(400);
+    expect((await told({ ...event, event_time: undefined }, { iat: undefined })).status).toBe(400);
+    vi.stubEnv('WAKA_APPLE_CLIENT_IDS', 'im.waka.web,im.waka.app');
+    expect((await told(event)).status).toBe(400);
+    expect((await send('a'.repeat(13_000))).status).toBe(413);
+    expect(await her.in()).toBe(200);
+  });
+  it('a crowd of invented keys is one question to Apple', async () => {
+    resetAppleKeyCache(); const before = apple.keyFetches;
+    const answers = await Promise.all(Array.from({ length: 60 }, (_, at) => told({ type: 'consent-revoked', sub: 'anybody', event_time: now() }, {}, { kid: `made-up-${at}` })));
+    expect(new Set(answers.map((one) => one.status))).toEqual(new Set([400])); expect(apple.keyFetches - before).toBe(1);
   });
   it('asks Apple to come back when its keys cannot be had', async () => {
     resetAppleKeyCache(); vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('down'); }));

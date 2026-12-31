@@ -37,6 +37,14 @@ it('on an iPhone both stand where Apple is offered', async () => {
 it.each([['no Apple here', () => new Response('{"error":"Not found"}', { status: 404 })], ['Apple on the web alone', () => Response.json({ web: true, native: false })], ['nothing heard', () => { throw new TypeError('offline'); }]])('and neither where it is not: %s', async (_name, answer) => {
   expect(await door(answer)).toEqual([]);
 });
+it('an answer that was lost is asked for again, and a no is not', async () => {
+  let up = false;
+  expect(await door(() => { if (!up) throw new TypeError('offline'); return Response.json({ web: true, native: true }); })).toEqual([]);
+  up = true; const before = asked;
+  await act(async () => { await vi.waitFor(() => expect(asked).toBe(before + 2), 10_000); await new Promise((done) => setTimeout(done, 60)); });
+  expect(host.querySelectorAll('button')).toHaveLength(2);
+  const heard = asked; await act(async () => { await new Promise((done) => setTimeout(done, 3500)); }); expect(asked).toBe(heard);
+}, 20_000);
 it('a sign-in with Google that is already under way can still be put away', async () => {
   phone.pending = true; expect(await door(() => new Response('{}', { status: 404 }))).toEqual(['Cancel sign-in']);
 });

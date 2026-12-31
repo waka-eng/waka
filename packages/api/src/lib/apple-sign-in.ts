@@ -259,7 +259,9 @@ export async function verifyAppleNotice(token: string, audiences: readonly strin
   if (typeof type !== 'string' || typeof sub !== 'string' || !sub || sub.length > 255) throw new AppleTokenError('malformed');
   const kind = Object.hasOwn(NOTICE_KINDS, type) ? NOTICE_KINDS[type]! : null;
   if (!kind) return null;
-  const said = typeof time === 'number' && time > 0 ? time : typeof claims.iat === 'number' ? claims.iat : seconds;
+  const said = typeof time === 'number' && time > 0 ? time : claims.iat;
+  /* Apple always says when. Read as "now", one without it could be sent again for ever. */
+  if (typeof said !== 'number' || !(said > 0)) throw new AppleTokenError('malformed');
   /* never later than now: a time ahead of us would reach a sign in that has not happened yet */
   return { kind, sub, at: new Date(Math.min(said > 1e11 ? said : said * 1000, now)) };
 }
