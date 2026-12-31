@@ -26,14 +26,14 @@ const EN = ['You talk longer when the table is small.', 'You build the thing fir
 const OLD_KO = ['종이를 고르는 시간이 제일 오래 걸리는 편이에요.', '이름은 다 만든 다음에 붙는 것 같아요.'], OLD_EN = ['Choosing the paper takes you the longest.', 'You keep the first draft near you.'];
 const BAD = '요즘은 focus를 먼저 정하고 시작하는 것 같아요.';
 type Save = { text?: string; tender?: boolean | null; at?: number; source?: string; via?: string; excluded?: boolean; answer?: string; audio?: string; audioState?: string; read?: boolean };
-type Who = { en?: boolean; agent?: boolean; saves?: Save[]; lines?: string[] | null; old?: boolean; patterns?: number; after?: (p: Made) => Promise<unknown> };
+type Who = { en?: boolean; agent?: boolean; saves?: Save[]; lines?: string[] | null; old?: boolean; signals?: number; after?: (p: Made) => Promise<unknown> };
 type Made = { name: string; account: string; profile: string; save: (i: number) => string; line: (i: number) => string; signal: (i: number) => string; old: (i: number) => string };
 const no = (p: Made, target: string, type = 'top_of_mind_entry', value = 'not_true', words: string | null = null) => t.sql`INSERT INTO feedback(profile_id,target_type,target_id,value,target_revision,correction_text,created_at) VALUES(${p.profile},${type},${target},${value},1,${words},${ago(5)})`;
 const base3: Save[] = [{ text: '네 명이 앉은 상에서 처음으로 끝까지 이야기했다.' }, { text: '의자를 먼저 만들고 이름은 나중에 지었다.' }, { text: '저녁에 강을 따라 걸으니 낮에 못 정한 일이 정해졌다.' }];
 const base3en: Save[] = [{ text: 'Four at the table and we talked to the end.' }, { text: 'Made the chair first, named it after.' }, { text: 'Walked along the river and the choice was made.' }];
 const people: Record<string, Who> = {
-  empty: { saves: [], lines: null, patterns: 0 },
-  'only saves': { lines: null, patterns: 0 },
+  empty: { saves: [], lines: null, signals: 0 },
+  'only saves': { lines: null, signals: 0 },
   'patterns and no reading': { lines: null },
   plain: {}, english: { en: true }, 'english with an old reading': { en: true, old: true }, 'with an old reading': { old: true },
   'english, one refused': { en: true, old: true, after: p => no(p, p.line(0)) },
@@ -48,12 +48,12 @@ const people: Record<string, Who> = {
   'put right': { old: true, after: p => no(p, p.line(0), 'top_of_mind_entry', 'not_true', '저는 한 사람하고만 오래 이야기해요.') },
   'said yes': { old: true, after: async p => { await no(p, p.line(0), 'top_of_mind_entry', 'true'); await no(p, p.signal(0), 'signal', 'true'); } },
   'a line that asks': { lines: ['요즘 가장 오래 남아 있는 장면은 무엇인가요?', KO[1]!], old: true, after: p => no(p, p.signal(0), 'signal', 'not_true') },
-  'only asks': { lines: ['요즘 가장 오래 남아 있는 장면은 무엇인가요?'], old: true, patterns: 0 },
+  'only asks': { lines: ['요즘 가장 오래 남아 있는 장면은 무엇인가요?'], old: true, signals: 0 },
   'hard an hour ago': { saves: [...base3, { text: '할머니를 보냈다.', tender: true, at: 1 }] },
   'hard an hour ago, then an ordinary one': { saves: [...base3, { text: '할머니를 보냈다.', tender: true, at: 5 }, { text: '빵을 샀다.', tender: false, at: 1 }] },
   'hard two days ago, last': { saves: [...base3, { text: '할머니를 보냈다.', tender: true, at: 48 }] },
   'hard two days ago, then an ordinary one': { saves: [...base3, { text: '할머니를 보냈다.', tender: true, at: 48 }, { text: '빵을 샀다.', tender: false, at: 40 }] },
-  'only hard, nine days ago': { saves: [{ text: '할머니를 보냈다.', tender: true, at: 216 }], lines: null, patterns: 0 },
+  'only hard, nine days ago': { saves: [{ text: '할머니를 보냈다.', tender: true, at: 216 }], lines: null, signals: 0 },
   'grounds are hard': { old: true, after: p => t.sql`UPDATE inspirations SET tender=true WHERE id=${p.save(0)}` },
   'newest not read': { saves: [...base3, { text: '빵을 샀다.', tender: null, at: 1 }] },
   'newest answered': { saves: [...base3, { text: '빵을 샀다.', tender: null, at: 1, read: true }] },
@@ -89,7 +89,7 @@ async function make(name: string, who: Who, account = idOf(`${name} account`), t
     if (s.audio) await q`INSERT INTO attachments(id,profile_id,inspiration_id,type,url,enrichment_status,enrichment_text,created_at) VALUES(${idOf(`${name} audio`)},${profile},${p.save(i)},'audio','https://x.example/a',${s.audioState ?? 'ready'},${s.audio},${at})`;
     if (s.read) await q`INSERT INTO save_reactions(profile_id,inspiration_id,line) VALUES(${profile},${p.save(i)},'빵 냄새가 남는 날이네요.')`;
   }
-  const L = who.en ? EN : KO, n = Math.min(who.patterns ?? 3, saves.length);
+  const L = who.en ? EN : KO, n = Math.min(who.signals ?? 3, saves.length);
   for (let i = 0; i < n; i++) {
     await q`INSERT INTO signals(id,profile_id,statement,status,confidence,created_at,last_evidence_at) VALUES(${p.signal(i)},${profile},${L[i % 3]!},'emerging',${90 - i},${ago(480 + i)},${ago(24 + i)})`;
     for (let k = 0; k < Math.min(3, saves.length); k++) await q`INSERT INTO signal_evidence(profile_id,owner_profile_id,signal_id,inspiration_id,statement_revision,material_revision) SELECT ${profile},${profile},${p.signal(i)},${p.save(k)},1,personal_revision FROM inspiration_revisions WHERE inspiration_id=${p.save(k)}`;

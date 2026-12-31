@@ -103,12 +103,12 @@ it.each(SEATS)('every page asks together what does not depend on the answer befo
   /* Asked one after another, these were 4, 7, 5, 7, 9, 5, 9 and 15 (search was
      and is 6: its meaning is looked up while the words are being turned to a vector). */
   const most={'who I am':3,home:6,'the list':4,search:6,'one opened':5,'its reaction':5,'what it is close to':3,principles:4,'a save':10,
-    /* the patterns were 4 until the session said whose they are (2026-12-30) */
-    patterns:3,'whether home is still':3};
+    /* the signals were 4 until the session said whose they are (2026-12-30) */
+    signals:3,'whether home is still':3};
   const found:Record<string,number>={};
   for(const [name,path] of [['who I am','/auth/me'],['home','/top-of-mind?'+of],['the list',`/inspirations?${of}&includeCategories=true&limit=50`],['search',`/inspirations?${of}&q=foghorn&limit=50`],
     ['one opened',`/inspirations/${save.id}?${of}`],['its reaction',`/inspirations/${save.id}/reaction?${of}`],['what it is close to',`/inspirations/${save.id}/close?${of}`],['principles',`/principles/status`],
-    ['patterns',`/signals?${of}&limit=200&include=inspirations`],['whether home is still','/inspirations/still?'+of]] as const)found[name]=await cost(most[name],()=>p.send(path));
+    ['signals',`/signals?${of}&limit=200&include=inspirations`],['whether home is still','/inspirations/still?'+of]] as const)found[name]=await cost(most[name],()=>p.send(path));
   found['a save']=await cost(most['a save'],()=>p.send('/inspirations?'+of,'POST',{kind:'note',text:'Crab pots stacked '+randomUUID()}));
   for(const [name,limit] of Object.entries(most))expect(found[name],`${name}, in ${JSON.stringify(found)}`).toBeLessThanOrEqual(limit);
 });
