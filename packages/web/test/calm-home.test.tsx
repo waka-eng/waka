@@ -183,9 +183,10 @@ it('on an ordinary day the thought comes, as ever', async () => {
   STATE.tender = false; STATE.said = { phase: 'ready', outcome: null, link: null, thought: THOUGHT, ask: null }; await open(); await save('A chair by the window.'); await settle(40); expect(words()).toContain(THOUGHT);
 });
 /* A picture of home taken then showed whoever it was sent to that WAKA only says it is here. */
+/* REPLACES "danger was said: the page stays, with nothing to share" (2026-12-31): the page gives way to home then (`danger-pages`). */
 it.each([['danger was said', DANGER, 0], ['it was hard', HARD, 0], ['an ordinary day', NO, 1]] as const)('the page of a line shares a picture of home only while home says it: %s', async (_, answer, shares) => {
   STATE.answer = NO; await open(); const share = () => document.querySelectorAll('.waka-over--line .waka-line-share'); await press(all('.jar-char-bubble-door')[0]!); expect(share(), 'the page').toHaveLength(1);
-  STATE.answer = answer; await act(async () => { wordsChanged(); }); await settle(4); expect(document.querySelector('.waka-over--line')).not.toBeNull(); expect(share()).toHaveLength(shares);
+  STATE.answer = answer; await act(async () => { wordsChanged(); }); await settle(4); expect(document.querySelectorAll('.waka-over--line')).toHaveLength(answer === DANGER ? 0 : 1); expect(share()).toHaveLength(shares);
 });
 
 /* Review, 2026-12-31: a cold server, or a train. The guess stood for the whole visit, and a press of WAKA went on to the next one. */

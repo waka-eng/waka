@@ -6682,3 +6682,24 @@ A line, Enter, "이 순간 저장": the line under the caret was the empty one, 
 it takes the last line they wrote and is called "이 줄 저장"; past a line saved already it is the moment. A moment is called
 one thing wherever it stands, "저장한 순간", under its talk and with the time it was pressed. **Held by** `note-lines`,
 `moment-note`, `saves-rows`, `notes.db`. **Look next** at the page such a moment opens on, which is an empty page.
+
+### Motion explains, again: how a thought changed was a list to read (2026-12-31)
+
+"how to make this experience of viewing how my top of mind evolved more prettier" (founder, of a column of four sentences
+with one date three times, thin lines that said nothing of what they meant, and no WAKA). **The class: a change told as a
+list, where the thing that changes could show it.** One thought at a time, and WAKA says it. "그다음", and the one it said
+goes up and dims, what they saved in between lands on WAKA's head, and WAKA says what it became. No reason is given: it is
+the order it happened in. What falls is only what the newer one was written from and was judged fit to bring up.
+**Held by** `past-thoughts`, `it-landed`, `past-thoughts.db`. **What fooled us:** the photo fell empty and got its picture a
+second later, and went over the words that were still on their way up; every test passed, and only the film showed it.
+**Look next** at the week, which is also read down.
+
+### In danger, no page of what WAKA thought either (2026-12-31)
+
+Found in review, not by a complaint. For two days after somebody says they do not want to live, home says that it is here,
+with the way to somebody, and no thought stands there. A reload of the page of a line, or of how their thoughts changed,
+still opened on a sentence of WAKA's. **The class: a rule put on home, and not on the addresses that show the same thing.**
+Both give way to home, also when danger is heard while they are open; until it is known they wait, no longer than home
+does. After something hard without danger they open, since going there is a press of theirs. What is theirs (inspirations, the
+list, a search, a principle they pressed) always opens. **Held by** `danger-pages`. **Look next** at any other address
+that opens on words of WAKA's.

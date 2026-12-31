@@ -325,6 +325,9 @@ describe("nothing visible loses its press", () => {
             /* A SESSION'S LIGHT ON THE DAYS' LINE (2026-12-30): `aria-hidden`,
                beside its name; the name is the press. */
             ".waka-from-light",
+            /* THE NEXT THOUGHT'S PHOTO, OPENED BEFORE IT FALLS (2026-12-31): `aria-hidden`,
+               seen by nobody; the one that is pressed is in the page. */
+            ".waka-past-ahead",
           ].includes(selector),
       );
     expect(
