@@ -6490,6 +6490,24 @@ the device until the server has it, or until they put it away. Leaving the page 
 introduced, which has no id: both are held by the open page alone. Then at any field whose words are
 React state alone when its button is pressed.
 
+### The founder's own exception to a mark's word: the two ends of home's bar (2026-12-31)
+
+> *"I want very left and very right buttons to have icons intead. maybe lightbulb for left and chat icon for right"*
+
+This replaces the rule above, and for these two only: 내 영감 and 대화 in home's bar are a bulb and a chat, with no word
+beside them. 영감 저장 between them keeps its word, and so does every other mark of ours. They had said their word for a day.
+
+- **Drawn as the picture and the microphone beside them are**: one line, round ends, the same weight and the
+  same brightness, at 26 where those are 20: alone in a round of 64 they were lost at 20, and at 28 the chat was seen first. Five pairs were drawn in the real bar. An open glass read as a pin at 20px, rays left
+  the glass small, a thread was the busiest thing there, and a square chat was WAKA's own bubble again.
+- **The word is not gone**: it is the button's name for a screen reader, it stands over the button under a pointer or
+  the keyboard, and it is the title of the page that opens.
+- **No sentence in the product tells anybody to press "내 영감" or "대화" in the bar.** None did.
+- The same bulb stands beside 내 영감 in a chat, over the saves an answer used: one mark for one thing.
+
+**Held by** `marks-say-their-word`, which names these two and lets no third in, `home-bar-kept`. **Look next** at somebody's
+first day: whether the bulb is pressed by a person nobody told.
+
 ## How to use this
 
 Before shipping a surface, walk the six. The laws are ordered by how often
@@ -6521,7 +6539,7 @@ What a line does was also lost as a reading was read, so every thought still had
 
 The same words, of home's bar. Its left mark was three lines, the drawing of a menu and of "write" here, and it opened
 내 영감; its right one was a bare bubble. The first had its name over it once, after the first save. **The class: a name
-said once, for a place they go every day.** The two outer places are their word now, 내 영감 and 대화, and nothing is
+said once, for a place they go every day.** The two outer places are their word now (a bulb and a chat since 2026-12-31, by the founder's wish), 내 영감 and 대화, and nothing is
 drawn in them; "새 대화" stands in the same round place in the list of chats. A picture and a microphone are what they are
 drawn as, and stay. No place is wider in Korean and none is brighter. With larger text on a narrow phone the picture and
 the microphone give way to the three words, since the page the middle one opens has both. **Held by** `home-bar-kept`,

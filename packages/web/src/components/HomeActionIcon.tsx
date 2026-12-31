@@ -2,13 +2,8 @@
 /* THE `review` SHAPE IS GONE (2026-10-10) — a clipboard with two ruled lines,
    drawn for the review shortcut in the home corner, which went with the five
    components the founder folded into the claim queue's correction field.
-   `chat` is left alone and is also unused: it belonged to the chat corner
-   deleted in an earlier pass, and the conversation work is another session's.
-   Noted here rather than quietly removed, because an icon nobody draws is the
-   same kind of leftover as a verb nobody calls. (2026-10-18: drawn again, in
-   front of the bottom bar's "Chat", with `plus` in front of "Inspiration".
-   Founder: "add + icon in front of Inspiration, and chat icon in front of
-   Chat at bottom bar.") */
+   `chat` is the round button at the right of home's bar, as it was in front of
+   the word in 2026-10-18 ("chat icon in front of Chat at bottom bar"). */
 /* `record` AND `photo` ARRIVED 2026-10-11, and they are the first two shapes
    in this product that stand WITHOUT a visible label beside them. Founder,
    with Apple Notes' blank note on screen: "copy this apple note experience",
@@ -22,6 +17,7 @@
 /* `send`, `stop`, `erase`, `download` AND `expand` WENT (2026-12-30). Each stood without its word, and the
    founder: "이모콘만 있으니깐 뭐가 뭔지 모르겠음". They are the words now, and so are More, Paste and File in a
    row of tools; what is drawn here alone is what everybody reads: a photo, a camera, a microphone, play, pause, ＋.
+   And the bulb and the chat at the two ends of home's bar, which the founder asked for by name (2026-12-31).
 
    SAVE HAS NO MARK (2026-12-28). It was a check, an arrow, then a disk; every
    save in the product is the word now, and the last disk (beside a chat
@@ -60,7 +56,12 @@ export function HomeActionIcon({kind,className}:{kind:'home'|'saves'|'capture'|'
          three lines of words for Write. */
       /* `edit` IS A PENCIL: the read's Edit in the bubble's foot (2026-11-12). */
       :kind==='edit'?<><path d="M4.5 19.5h4l10-10-4-4-10 10z"/><path d="m13 7 4 4"/></>
-      :kind==='write'||kind==='saves'?<path d="M4 6h16M4 12h16M4 18h10"/>
+      :kind==='write'?<path d="M4 6h16M4 12h16M4 18h10"/>
+      /* `saves` IS A BULB (founder, 2026-12-31: "maybe lightbulb for left and chat icon for right"). It was the three
+         lines of `write`, which are a menu too. Closed glass and two lines of a base: with an open one it read as a pin
+         at 20px, with rays the glass was too small beside the picture, with a thread it was the busiest mark in the bar.
+         `chat` is a round one with its tail at the side, since WAKA's own bubble is a box with its tail in the middle. */
+      :kind==='saves'?<><path d="M9.3 15.9c0-1.4-.65-2.2-1.5-3.1a5.7 5.7 0 1 1 8.4 0c-.85.9-1.5 1.7-1.5 3.1z"/><path d="M9.7 18.6h4.6M11 21h2"/></>
       :kind==='plus'?<path d="M12 5v14M5 12h14"/>
       /* `camera`, `paste`, `link` AND `quote` ARRIVED 2026-11-30 with the
          dump-anything page: its tool row and its "/" menu. */
@@ -72,6 +73,6 @@ export function HomeActionIcon({kind,className}:{kind:'home'|'saves'|'capture'|'
       :kind==='quote'?<path d="M7 7h4v6H5V9a2 2 0 0 1 2-2zM15 7h4v6h-6V9a2 2 0 0 1 2-2z"/>
       :kind==='file'?<><path d="M13.8 3.5H7.5A1.5 1.5 0 0 0 6 5v14a1.5 1.5 0 0 0 1.5 1.5h9A1.5 1.5 0 0 0 18 19V7.7z"/><path d="M13.8 3.5v4.2H18"/></>
       :kind==='photo'?<><rect x="3" y="5" width="18" height="14" rx="2.5"/><circle cx="8.5" cy="10" r="1.6"/><path d="m4 17 4.5-4.5a2 2 0 0 1 2.8 0L16 17"/><path d="m14 15 1.6-1.6a2 2 0 0 1 2.8 0L20 15"/></>
-      :<><path d="M20 11a3 3 0 0 1-3 3H9l-5 4V6a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3z"/><path d="M10 18h7l4 3v-5"/><path d="M8 8h8"/></>}
+      :<path d="M12 4.2c4.9 0 8.6 3.2 8.6 7.4S16.9 19 12 19c-1.1 0-2.2-.2-3.2-.5L4.6 20l1.2-3.6a6.9 6.9 0 0 1-2.4-4.8C3.4 7.4 7.1 4.2 12 4.2z"/>}
   </svg>;
 }
