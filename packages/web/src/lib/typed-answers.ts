@@ -40,7 +40,7 @@ export function lineKey(words: string): string {
   return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
 }
 
-/** `about` is what it answers: `principle:<id>`, `line:<id>`, `guess:<id>`;
+/** `about` is what it answers: `principle:<id>`, `line:<id>`, `guess:<lineKey>`;
     and what WAKA said of an inspiration: `save:<id>` on its own page, `pair:<id>` on the page of it and the one it joins.
     Put over what stands: `reword:<lineKey>`, `heard:<inspiration>:<recording>:<lineKey>`, `why:<candidate>`, `whyFixed:<candidate>`, `name:<lineKey>`, `peopleLine:<lineKey>`.
     To somebody: `people:<talk>`, `peopleStart`. */
@@ -116,7 +116,7 @@ const kept = (scope: ProfileStorageScope | null): string[] => {
   try { return [...new Set([...Object.keys(localStorage), ...unkept.keys()])].filter(key => key.startsWith(start)).map(key => key.slice(start.length)).sort(); } catch { return []; }
 };
 /** Their own words that wait on this device: what they put over a sentence, wrote where nothing stood, or meant for somebody. */
-export const typedTexts = (scope: ProfileStorageScope | null, of: (about: string) => boolean = about => /^(line|guess|save|pair|reword|heard|why|whyFixed|principle|people|peopleLine):/.test(about)): string[] =>
+export const typedTexts = (scope: ProfileStorageScope | null, of: (about: string) => boolean = about => /^(line|guess|save|pair|asked|reword|heard|why|whyFixed|principle|people|peopleLine):/.test(about)): string[] =>
   kept(scope).filter(of).flatMap(about => { const left = readTyped(scope, about); return left ? [left.text, ...(about.startsWith('principle:') && left.over ? [left.over] : [])] : []; });
 /** Of these, only `about` can still be answered: what the others were put over is not there any more. */
 export function onlyTyped(scope: ProfileStorageScope | null, start: string, about: string): void {

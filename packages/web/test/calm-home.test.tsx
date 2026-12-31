@@ -261,7 +261,7 @@ describe('what they had half typed waits, and is not lost', () => {
   const field = () => all('.waka-home-bar-answer-field, .waka-line-write textarea, .jar-harvest-fix textarea')[0] as HTMLInputElement | undefined;
   const offered = () => all('.waka-home-bar-notice-open')[0];
   const bar = () => { expect(field(), 'their words stand in the bar').toBeUndefined(); expect(offered(), 'offered over it').toBeUndefined(); expect(all('button').some(one => (one.getAttribute('aria-label') ?? one.textContent) === 'New inspiration'), 'no ordinary bar').toBe(true); };
-  const KINDS = { 'about a line': 'line:first', 'about what WAKA said of a save': 'save:save-1', 'about an early guess': 'guess:g1', 'a line in their own words': `reword:${lineKey(LINE)}`, 'where they are asked why not': 'whyFixed:c1' } as const;
+  const KINDS = { 'about a line': 'line:first', 'about what WAKA said of a save': 'save:save-1', 'about an early guess': `guess:${lineKey(GUESS)}`, 'a line in their own words': `reword:${lineKey(LINE)}`, 'where they are asked why not': 'whyFixed:c1' } as const;
   const typed = (about: string) => { if (about.startsWith('guess')) { STATE.reading = false; STATE.hunch = { id: 'g1', body: GUESS, inspirationIds: ['save-1'], status: 'pending' }; }
     if (about.startsWith('save')) { STATE.tender = false; STATE.said = { phase: 'ready', outcome: null, link: null, thought: AWAY, ask: null }; }
     keepTyped(ME, about, { text: WORDS, ...(about.startsWith('why') ? { over: 'A picked sentence.' } : {}) }); if (about.startsWith('why')) { localStorage.setItem(Object.keys(localStorage).find(key => key.endsWith(about))!, JSON.stringify({ text: WORDS, over: 'A picked sentence.', unsent: true, at: Date.now() })); } };
@@ -292,6 +292,16 @@ describe('what they had half typed waits, and is not lost', () => {
     typed('line:gone'); STATE.answer = DANGER; await open(); onlyHere(true); bar();
     STATE.past = [{ id: 'first', text: LINE }, { id: 'gone', text: 'You wait for the second verse.' }].map(one => ({ ...one, at: '2026-12-29T00:00:00Z', live: one.id === 'first', follows: false, movedBy: [], groundSaves: [] }));
     STATE.answer = NO; await open(); await settle(10); await given(); expect(words()).toContain('You wait for the second verse.'); STATE.past = [];
+  });
+  it('and WAKA is on another guess since: the one they were answering is found among those that still hold', async () => {
+    typed(`guess:${lineKey(GUESS)}`); STATE.answer = DANGER; await open(); onlyHere(true); bar(); const older = STATE.hunch;
+    STATE.hunch = { id: 'g2', body: 'You save the last train.', inspirationIds: ['save-2'], status: 'pending', newest: 'g2', others: [older] };
+    STATE.answer = NO; await open(); expect(words()).toContain('You save the last train.'); await given(); expect(words()).toContain(GUESS);
+  });
+  it('and the same guess was written again, under another name: it is the one they were answering', async () => {
+    STATE.reading = false; STATE.hunch = { id: 'g1', body: GUESS, inspirationIds: ['save-1'], status: 'pending' }; keepTyped(ME, `guess:${lineKey(GUESS)}`, { text: 'It' }); await open(); await settle(10); expect(field()?.value).toBe('It');
+    await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field(), WORDS); field()!.dispatchEvent(new Event('input', { bubbles: true })); });
+    STATE.answer = DANGER; await open(); onlyHere(true); bar(); STATE.answer = NO; STATE.hunch = { ...STATE.hunch as object, id: 'g7' }; await open(); await given();
   });
   it('a new inspiration they are writing is left alone, with its words', async () => {
     await open(); await pressHomeBar(world!.container, 'New inspiration'); await settle(3); const own = all('textarea.jar-composer-text')[0] as HTMLTextAreaElement;

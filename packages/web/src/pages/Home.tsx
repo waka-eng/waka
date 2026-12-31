@@ -2783,8 +2783,10 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     if ((here || thought && !notQuiteRef.current && !hunchStepNow.current) && promptChoiceRef.current.kind === (thought ? placeOfRef.current(asked.old) : 'reading') && !charSayRef.current) { setNotQuite(was => !was || was.entryId === asked.entryId ? { ...asked, unsent: text } : was); return; }
     if (here) setNotQuite(was => was?.entryId === asked.entryId ? null : was);
     setNotGone({ profile: storageScope?.profileId, asked: { ...asked, unsent: text } }); };
+  /** A guess is written again under another id and says the very same, so what is typed about it is kept under its words (2026-12-31: three days on, what they had typed was offered nowhere). */
+  const guessKey = (says: string) => `guess:${lineKey(says)}`;
   /** A guess as something to answer by itself: a reading may have taken its place since. */
-  const ofGuess = (id: string, old: string) => ({ entryId: id, guess: true as const, about: `guess:${id}`, old, phase: 'asking' as const });
+  const ofGuess = (id: string, old: string) => ({ entryId: id, guess: true as const, about: guessKey(old), old, phase: 'asking' as const });
   /* Not under a field they are writing another answer in: its words would go to this one. */
   const bringBack = notGone && !fieldWaits && !notQuite && !hunchStep && notGone.profile === storageScope?.profileId ? () => { const { asked } = notGone; setCharSay(''); setNotGone(null);
     /* A guess that still stands is answered where it stands. */
@@ -2996,7 +2998,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   /* A reading arriving ends the hunch: the reading is what the creature says. */
   useEffect(() => { if (!lead) return; hunchPolls.current += 1;
     /* Half typed under it as the reading came: the words are not lost with it. */
-    const guess = hunchRef.current, left = guess && hunchStepNow.current?.phase === 'asking' ? readTyped(storageScope, `guess:${guess.id}`) : null;
+    const guess = hunchRef.current, left = guess && hunchStepNow.current?.phase === 'asking' ? readTyped(storageScope, guessKey(guess.body)) : null;
     if (guess && left) setNotGone({ profile: storageScope?.profileId, asked: { ...ofGuess(guess.id, guess.body), typed: left.text } });
     setHunch(null); setHunchStep(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -3008,7 +3010,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     hearTyped(text);
     setHunchStep({ phase: 'thinking', old: current.body, closer: text }); setPromptChoice(promptChoiceRef.current);
     void orStalled(answerHunch(current.id, { answer: 'not_quite', correction: text }, { profile: hunchProfile }))
-      .then(() => { keepTyped(storageScope, `guess:${current.id}`, null); pollHunch(newestHunch.current ?? current.id, 24); })
+      .then(() => { keepTyped(storageScope, guessKey(current.body), null); pollHunch(newestHunch.current ?? current.id, 24); })
       /* Under it still, the words are back in the field; past it, or with a reading or another guess come, the bar offers them. */
       .catch(() => { const here = hunchStepNow.current?.phase === 'thinking' && hunchStepNow.current.old === current.body;
         if (here && promptChoiceRef.current.kind === 'reading' && !charSayRef.current) { setHunchStep(was => was?.old === current.body ? { phase: 'asking', old: current.body, unsent: text } : was); return; }
@@ -3021,7 +3023,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     typedBack.current = true;
     /* A pattern or an earlier line said first is not among the reading's own lines. */
     const row = lead ? [...(leadSaid?.from ? [leadSaid] : []), ...(notes ?? [])].find(row => readTyped(storageScope, `line:${row.id}`)) : undefined;
-    const left = row ? readTyped(storageScope, `line:${row.id}`) : !lead && hunch ? readTyped(storageScope, `guess:${hunch.id}`) : null;
+    const left = row ? readTyped(storageScope, `line:${row.id}`) : !lead && hunch ? readTyped(storageScope, guessKey(hunch.body)) : null;
     if (!left && ofSave) {
       /* WHAT WAKA SAID OF AN INSPIRATION, the same: the device keeps no sentence,
          so the one they were answering is read again. Gone, or put right since,
@@ -9856,12 +9858,16 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const past = usePastThoughts(offline || standingAsAgent ? null : storageScope?.profileId ?? null, topOfMind?.id ?? (phase === 'ready' ? 'none' : null),
     viewNavigation.view?.open === 'past' ? 'now' : leadSaid !== null && !leadAway ? 'soon' : null);
   pastAgain.current = past.again;
-  /* Two days on, the line their words waited for (`fieldWaits`) can have gone from the reading: it is found among the earlier ones. */
+  /* Two days on, what their words waited for (`fieldWaits`) can have given its place to another: a line is found among the earlier
+     ones, a guess among those that still hold. The device keeps no sentence, so one that is gone altogether is not brought back. */
   useEffect(() => {
-    if (fieldWaits || offline || !notes || notGone || notQuite || hunchStep) return;
-    const row = past.thoughts.find(row => !row.theirs && !notes.some(one => one.id === row.id) && !thinking.some(one => one.asked.entryId === row.id) && readTyped(storageScope, `line:${row.id}`)?.unsent);
-    if (row) setNotGone({ profile: storageScope?.profileId, asked: { entryId: row.id, old: row.text, phase: 'asking', typed: readTyped(storageScope, `line:${row.id}`)?.text } });
-  }, [past.thoughts, notes, notGone, notQuite, hunchStep, thinking, fieldWaits, offline, storageScope]);
+    if (fieldWaits || offline || standingAsAgent || notGone || notQuite || hunchStep) return;
+    const waits = (about: string, id: string) => { const left = readTyped(storageScope, about); return left?.unsent && !thinking.some(one => one.asked.entryId === id) ? left.text : undefined; };
+    const row = notes && past.thoughts.find(row => !row.theirs && !notes.some(one => one.id === row.id) && waits(`line:${row.id}`, row.id));
+    const guess = row ? undefined : heardHunch && [heardHunch, ...(heardHunch.others ?? [])].find(one => one.id !== hunch?.id && !one.old && waits(guessKey(one.body), one.id));
+    if (row) setNotGone({ profile: storageScope?.profileId, asked: { entryId: row.id, old: row.text, phase: 'asking', typed: waits(`line:${row.id}`, row.id) } });
+    else if (guess) setNotGone({ profile: storageScope?.profileId, asked: { ...ofGuess(guess.id, guess.body), typed: waits(guessKey(guess.body), guess.id) } });
+  }, [past.thoughts, notes, heardHunch, hunch, notGone, notQuite, hunchStep, thinking, fieldWaits, offline, standingAsAgent, storageScope]);
   /* Its address, with nothing before what stands now: there is no such page. */
   const nothingPast = viewNavigation.view?.open === 'past' && past.state === 'read' && past.thoughts.length < 2;
   useEffect(() => { if (nothingPast) viewNavigationRef.current.closeToHome(); }, [nothingPast]);
@@ -14622,7 +14628,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
           beckon={beckonLit.n && Date.now() - beckonLit.at < 1700 && beckonLit.to !== 'star' ? { n: beckonLit.n, to: beckonLit.to } : undefined}
           /* The words as they stand on the device: the bar is drawn again after a page, and began empty. */
           answer={notQuite?.phase === 'asking' ? { about: notQuite.about ?? `line:${notQuite.entryId}`, text: readTyped(storageScope, notQuite.about ?? `line:${notQuite.entryId}`)?.text ?? notQuite.unsent ?? notQuite.typed, resumed: notQuite.typed !== undefined && !notQuite.pressed, onText: text => keepTyped(storageScope, notQuite.about ?? `line:${notQuite.entryId}`, { text }), placeholder: say('worldReadingCloser'), onSend: sendNotQuite, onCancel: () => { answerPutAway(notQuite.about ?? `line:${notQuite.entryId}`); setNotQuite(null); } }
-            : hunchStep?.phase === 'asking' ? { about: `guess:${hunchStep.old}`, text: (hunch && readTyped(storageScope, `guess:${hunch.id}`)?.text) ?? hunchStep.unsent ?? hunchStep.typed, resumed: hunchStep.typed !== undefined && !hunchStep.pressed, onText: text => { if (hunch) keepTyped(storageScope, `guess:${hunch.id}`, { text }); }, placeholder: say('worldReadingCloser'), onSend: sendHunchCorrection, onCancel: () => { if (hunch) answerPutAway(`guess:${hunch.id}`); setHunchStep(null); } }
+            : hunchStep?.phase === 'asking' ? { about: guessKey(hunchStep.old), text: (hunch && readTyped(storageScope, guessKey(hunch.body))?.text) ?? hunchStep.unsent ?? hunchStep.typed, resumed: hunchStep.typed !== undefined && !hunchStep.pressed, onText: text => { if (hunch) keepTyped(storageScope, guessKey(hunch.body), { text }); }, placeholder: say('worldReadingCloser'), onSend: sendHunchCorrection, onCancel: () => { if (hunch) answerPutAway(guessKey(hunch.body)); setHunchStep(null); } }
             : undefined}
           /* STILL SIGNED IN GOES FIRST, whatever they pressed since: on a shared computer they would walk away from it. */
           notice={auth?.signOutFailed ? { text: say('profileSignOutError'), onDismiss: auth.signOutHeard }
