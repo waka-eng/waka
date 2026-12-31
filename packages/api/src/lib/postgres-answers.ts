@@ -22,13 +22,15 @@
  * on it fails, plainly, and the line is gone: the next question opens another.
  * A failure is better than somebody else's answer, and better than a hang.
  *
- * WHAT IS ASKED AGAIN, on another line, is only what is surely safe, and only
- * as often as there are lines that may all have gone (once, in a function):
+ * WHAT IS ASKED AGAIN, on another line, is only what is surely safe, and no
+ * more often than there are lines, and once:
  *  - what never ran: a question that had not left when its line closed, one the
  *    database refused because its statement was stale, or a transaction that
  *    had got no further than BEGIN;
- *  - what changes nothing: a `select` made by drizzle's own builder, whose
- *    line closed before it was answered.
+ *  - what changes nothing, whose line closed before it was answered: a
+ *    `select` made by drizzle's own builder, as it was; a SELECT we wrote
+ *    ourselves in a transaction that may only read, so that it is the database
+ *    that says whether it changes nothing.
  * Never a write that had left, never anything inside a transaction, and never
  * after a long silence: that person has waited long enough.
  *
@@ -73,7 +75,7 @@ interface Client {
 }
 type Socketed = { socket?: (options: never) => net.Socket };
 interface Waiting {
-  since: number; again?: () => void;
+  since: number; again?: (onlyReading?: boolean) => void;
   /** The database would not run it. */ refused?: boolean;
   /** It is BEGIN: what comes after it has not started. */ opening?: boolean;
 }
@@ -84,12 +86,15 @@ const codeOf = (error: unknown): string => String((error as { code?: unknown } |
 /** The database said no to one question. Anything else is about the connection. */
 const saidByTheDatabase = (error: unknown): boolean => (error as Error | null)?.name === 'PostgresError' || codeOf(error) === '57014';
 const closedOnly = (reason: unknown): boolean => ['CONNECTION_CLOSED', 'ECONNRESET', 'EPIPE'].includes(codeOf(reason));
-/** Drizzle's builder asks for rows as lists, and writes its reads this way. SQL of our own is not judged here. */
+/** The line itself went, or said what makes no sense: not that it is slow, or that nobody is there. */
+const brokenOff = (reason: unknown): boolean => closedOnly(reason) || /^(|ERR_.*)$/.test(codeOf(reason));
+/** Drizzle's builder asks for rows as lists, and writes its reads this way. */
 const changesNothing = (query: Question): boolean =>
   query.isRaw === 'values' && /^\(?select /.test(query.strings[0]!) && !/ for (update|no key update|share|key share)\b/.test(query.strings[0]!);
+const looksLikeARead = (query: Question): boolean => /^\s*(select|with)\b/i.test(query.strings[0]!);
 /** A new one for each: the driver writes a question's own values on the error it fails with. */
 const lost = (reason: unknown): Error => Object.assign(
-  new Error('The database connection was lost before this was answered'),
+  new Error('The database connection was lost before this was answered', codeOf(reason) || !reason ? undefined : { cause: reason }),
   { code: /^(E[A-Z]{3,}|CONN[A-Z_]+)$/.test(codeOf(reason)) ? codeOf(reason) : 'CONNECTION_CLOSED' },
 );
 const unset = (): Error => Object.assign(new Error('UNDEFINED_VALUE: Undefined values are not allowed'), { code: 'UNDEFINED_VALUE' });
@@ -102,6 +107,8 @@ export function answersToTheirAskers<T extends object = Sql>(make: (options: obj
   const maker = make({ max: 1, max_lifetime: null }) as Client;
   const lines: Line[] = [], queued: Array<() => void> = [];
   let ended = false;
+  /** How often a kept statement was refused as stale. Twice means that a pooler in between goes on keeping the old one: from then on it is asked without being kept. */
+  const refusals = new Map<string, number>();
 
   class Line {
     gone = false; opened = false; held = 0; reason: unknown; born = Date.now();
@@ -134,8 +141,9 @@ export function answersToTheirAskers<T extends object = Sql>(make: (options: obj
     }
 
     /** One question, on this line. `again` says how to ask it on another. */
-    ask(query: Question, run: Handler, again?: () => void, opening = false): void {
+    ask(query: Question, run: Handler, again?: (onlyReading?: boolean) => void, opening = false): void {
       if (this.gone) { query.reject(lost(this.reason)); return; }
+      if ((refusals.get(query.strings[0]!) ?? 0) > 1) query.options.prepare = false;
       const { resolve, reject } = query;
       const settled = (): boolean => { this.opened ||= query.state !== null; this.answered(); return this.waiting.delete(query); };
       query.resolve = value => { this.opened = true; settled(); resolve(value); };
@@ -148,6 +156,7 @@ export function answersToTheirAskers<T extends object = Sql>(make: (options: obj
         query.cancelled = true;
         if (this.gone) return;
         if (this.waiting.size === 1 && again) { settled(); again(); return; }
+        refusals.set(query.strings[0]!, (refusals.get(query.strings[0]!) ?? 0) + 1);
         const others = this.waiting.size > 1, own = this.waiting.get(query);
         if (others && again && own) own.refused = true; else { settled(); reject(error); }
         if (others) this.end(lost(null));
@@ -158,7 +167,7 @@ export function answersToTheirAskers<T extends object = Sql>(make: (options: obj
     cancel(query: Question): unknown { return this.cancelRoot(query); }
 
     /** Something this line owes an answer to. */
-    wait(key: object, again?: () => void, opening = false): void {
+    wait(key: object, again?: (onlyReading?: boolean) => void, opening = false): void {
       if (this.gone) return;
       if (this.waiting.size === 0 && this.opened && Date.now() - this.heard >= quietMs) {
         this.untried = true; clearTimeout(this.timer); this.timer = undefined;
@@ -168,8 +177,10 @@ export function answersToTheirAskers<T extends object = Sql>(make: (options: obj
     }
     done(key: object): void { if (this.waiting.delete(key)) this.answered(); }
     private answered(): void { this.heard = Date.now(); this.untried = false; }
-    private mayBeAskedAgain(key: object, { again, refused, opening }: Waiting): boolean {
-      return Boolean(opening) || isQuestion(key) && Boolean(again) && (key.state === null || Boolean(refused) || changesNothing(key));
+    private mayBeAskedAgain(key: object, { again, refused, opening }: Waiting): false | 'as it was' | 'only reading' {
+      if (opening) return 'as it was';
+      if (!isQuestion(key) || !again) return false;
+      return key.state === null || refused || changesNothing(key) ? 'as it was' : looksLikeARead(key) ? 'only reading' : false;
     }
     private watch(after: number): void {
       if (this.timer || this.gone || !(silentMs > 0)) return;
@@ -190,16 +201,16 @@ export function answersToTheirAskers<T extends object = Sql>(make: (options: obj
     /** Never used again. What waits on it is asked elsewhere, where that is safe, or told. `of`: whose failure this was. */
     end(reason: unknown, { of, elsewhere = false }: { of?: Question; elsewhere?: boolean } = {}): void {
       if (this.gone) return;
-      this.gone = true; this.reason = reason; this.askable = elsewhere || closedOnly(reason); clearTimeout(this.timer);
+      this.gone = true; this.reason = reason; this.askable = elsewhere || brokenOff(reason); clearTimeout(this.timer);
       const at = lines.indexOf(this); if (at >= 0) lines.splice(at, 1);
       const left = [...this.waiting]; this.waiting.clear();
       const opened = this.opened || left.some(([key]) => isQuestion(key) && key.state !== null);
       for (const [key, held] of left) {
         if (!isQuestion(key)) continue;
-        const { reject } = key, unsent = key.state === null, again = this.askable && this.mayBeAskedAgain(key, held) ? held.again : undefined;
+        const { reject } = key, unsent = key.state === null, how = this.askable && this.mayBeAskedAgain(key, held);
         key.resolve = key.reject = () => undefined;
         if (unsent) void Promise.resolve(this.cancelRoot(key)).catch(() => undefined);
-        if (again) again(); else reject(key === of ? reason : lost(reason));
+        if (how && held.again) held.again(how === 'only reading'); else reject(key === of && codeOf(reason) ? reason : lost(reason));
       }
       /* First the driver's own state, so that a transaction still speaking is refused and not carried over. */
       this.connection?.terminate();
@@ -236,10 +247,13 @@ export function answersToTheirAskers<T extends object = Sql>(make: (options: obj
     query.handler = one => {
       if (one.args.includes(undefined)) { one.reject(unset()); return; }
       const { resolve, reject } = one;
-      const plain = asked <= max && !one.tagged && !one.forEachFn && !one.cursorFn && !one.onlyDescribe && !one.streaming;
-      const again = plain ? () => {
-        const second = maker.unsafe(one.strings[0]!, one.args, one.options);
-        second.isRaw = one.isRaw; anywhere(second, asked + 1).then(resolve, reject);
+      /* One more than there are lines, for a statement that is refused on a new one too. */
+      const plain = asked <= max + 1 && !one.tagged && !one.forEachFn && !one.cursorFn && !one.onlyDescribe && !one.streaming;
+      const again = plain ? (onlyReading = false) => {
+        const second = (on: Pick<Client, 'unsafe'>) => { const query = on.unsafe(one.strings[0]!, one.args, one.options); query.isRaw = one.isRaw; return query; };
+        if (!onlyReading) { anywhere(second(maker), asked + 1).then(resolve, reject); return; }
+        /* 25006: it was no read after all. It may have been done, so it is not said to have been refused. */
+        begin(['read only', (inner: Client) => second(inner)], asked + 1).then(resolve, error => { reject(codeOf(error) === '25006' ? lost(null) : error); });
       } : undefined;
       withLine(line => { if (dropped) return; at = line; line.ask(one, line.root, again); }, one.reject);
     };

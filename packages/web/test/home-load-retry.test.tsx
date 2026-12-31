@@ -65,3 +65,19 @@ it("re-reads personal memory on Try again without loading an agent roster", asyn
     act(() => root.unmount()); host.remove(); error.mockRestore();
   }
 });
+
+it("asks again by itself for the signals alone, when only they could not be read", async () => {
+  const { default: HomePage } = await import("../src/pages/Home");
+  const host = document.createElement("div"); document.body.append(host);
+  const root = createRoot(host), again = vi.mocked(loadSignals);
+  state.archiveDown = false; again.mockRejectedValueOnce(new ApiError({ status: 500, message: "lost" }));
+  const settle = async () => { for (let i = 0; i < 5; i += 1) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); }); };
+  try {
+    await act(async () => root.render(createElement(MemoryRouter, null, createElement(HomePage)))); await settle();
+    const asked = again.mock.calls.length;
+    await act(async () => { window.dispatchEvent(new Event("online")); }); await settle();
+    expect(again.mock.calls.length, "a home without them stayed so").toBe(asked + 1);
+    await act(async () => { window.dispatchEvent(new Event("online")); }); await settle();
+    expect(again.mock.calls.length, "and once they are there it stops").toBe(asked + 1);
+  } finally { act(() => root.unmount()); host.remove(); }
+});

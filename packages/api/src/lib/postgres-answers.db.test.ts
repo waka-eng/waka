@@ -199,6 +199,18 @@ it('a stale statement among a page of reads costs a trip, not the page', async (
     expect(await Promise.all([reads(client, 'one', 10), reads(client, 'two', 10)])).toEqual([true, true]);
   }
 });
+it('a SELECT of our own is asked again where it may only read, and one that writes is not done twice', async () => {
+  const client = opened(1), own = (id: number) => client.unsafe(`SELECT $1::text AS who, said FROM ${table} WHERE id = $2`, ['me', id]);
+  await beside.unsafe(`CREATE FUNCTION ${table}_puts(int) RETURNS int LANGUAGE sql AS 'INSERT INTO ${table} VALUES($1, ''by a function'') RETURNING id'`);
+  try {
+    await own(1); line.cutAfter = 1; expect((await own(2))[0]).toEqual({ who: 'me', said: 'said 2' });
+    const puts = (id: number) => client.unsafe(`SELECT ${table}_puts($1::int) AS id`, [id]);
+    await puts(500); line.cutAfter = 1;
+    await expect(puts(501)).rejects.toMatchObject({ code: 'CONNECTION_CLOSED' });
+    expect(await outcome(client, 'after')).toBe('right');
+    expect(await beside.unsafe(`DELETE FROM ${table} WHERE id >= 500 RETURNING id`)).toHaveLength(2);
+  } finally { await beside.unsafe(`DROP FUNCTION ${table}_puts(int)`); }
+});
 /* What `postgres-answers.ts` knows of the driver was read in this version. Another one: read it again, then change this. */
 it('the driver is the one this was written against', async () => {
   const { readFile } = await import('node:fs/promises'), { fileURLToPath } = await import('node:url');

@@ -900,6 +900,8 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
    * headquarters stands on, `retired` has sunk. Null until the answer is in.
    */
   const [signals, setSignals] = useState<Signal[] | null>(null);
+  /** They could not be read: none drawn is not none there. */
+  const [signalsFailed, setSignalsFailed] = useState(false);
   /**
    * WHICH PATTERNS REST ON WHICH MEMORY — built from the sky, consumed by the
    * field. A capture under the canon knows nothing about its own meaning, so
@@ -1152,7 +1154,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     if(sequence!==skyReadSequence.current||offlineRef.current)return;
     evidenceBySignalRef.current=new Map();
     setReviewEvidenceBySignal(new Map());setProvenance(new Map());
-    setSignals(rows);setCitations(signalIndex(rows));
+    setSignals(rows);setSignalsFailed(false);setCitations(signalIndex(rows));
   };
   const evidenceLead=(notes??[]).find(row=>row.pinned)??notes?.[0];
   const evidenceIds=[...new Set(evidenceLead?.citedSignals.map(row=>row.id)??[])];
@@ -4025,7 +4027,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
       .current()
       .catch(() => {
         /* an empty sky is a real state: nothing has been distilled yet */
-        if (!dead && !offlineRef.current) setSignals([]);
+        if (!dead && !offlineRef.current) { setSignals(was => was ?? []); setSignalsFailed(true); }
       });
     /* LAYER 3 — headquarters. Exactly one artifact per profile, so this is a
        single object and null is a real state rather than an error. */
@@ -4077,9 +4079,9 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   /* HOME COMES BACK BY ITSELF (2026-12-29). With the network gone for a
      moment as it opened, it stood on "Try again" with the network back. The
      failure stays up, unmoved, until there is a home to show. */
-  useAgainByItself(phase === "failed" || (phase === "ready" && !offline && (fieldFailed || readingLoadPhase === "failed")), () => {
+  useAgainByItself(phase === "failed" || (phase === "ready" && !offline && (fieldFailed || signalsFailed || readingLoadPhase === "failed")), () => {
     if (phase === "failed" || fieldFailed) retryFieldRef.current?.();
-    if (phase === "failed") void readSkyRef.current().catch(() => undefined);
+    if (phase === "failed" || signalsFailed) void readSkyRef.current().catch(() => undefined);
     if (readingLoadPhase !== "ready") retryReadingLoadRef.current();
   });
 

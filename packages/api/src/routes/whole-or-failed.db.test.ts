@@ -49,6 +49,8 @@ it('every page home opens with is whole, or says it failed, and is whole at the 
       cutAfter=1+Math.floor(bytes*step/24);const met=await see(path);cutAfter=Infinity;
       if(met.status===200){if(met.said!==usual.said)wrong.push(`${path} at ${step}: ${met.said.slice(0,120)}`);}
       else if(met.status<500)wrong.push(`${path} at ${step}: ${met.status}`);
+      /* The other way it goes: while this function slept. It hears of it only as it asks, and nobody is told. */
+      if(step<3){for(const s of sockets)s.destroy();const woke=await see(path);if(woke.status!==200||woke.said!==usual.said)wrong.push(`${path} waking: ${woke.status}`);}
       const next=await see(path);if(next.status!==200||next.said!==usual.said)wrong.push(`${path} after ${step}: ${next.status}`);
     }
   }
