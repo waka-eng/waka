@@ -6712,7 +6712,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const unreadMarked = useRef<string | null>(null);
   useEffect(() => {
     if (!storageScope || atWall.kind !== 'self' || offline || memoryScope?.profileId !== storageScope.profileId) return;
-    if (unreadMarked.current && unreadMarked.current !== kept.unread) readUnread(storageScope, unreadMarked.current);
+    /* Where the way to somebody stands it stays marked for its minute: loaded again, home looks at it once more, and has the way again. */
+    if (unreadMarked.current && unreadMarked.current !== kept.unread && !kept.lines.some(row => row.id === unreadMarked.current && row.heard)) readUnread(storageScope, unreadMarked.current);
     unreadMarked.current = kept.unread; if (kept.unread) savedUnread(storageScope, kept.unread, kept.unreadAt ?? undefined);
   }, [kept.unread, kept.unreadAt, storageScope, atWall.kind, offline, memoryScope?.profileId]);
   /* A sitting goes on with what else was picked from their day; what WAKA thinks of earlier saves waits for this one. */
