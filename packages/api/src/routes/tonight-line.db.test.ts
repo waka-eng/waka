@@ -28,6 +28,7 @@ vi.mock('../lib/db.js', () => ({ getDb: () => state.db }));
 vi.mock('../lib/model-provider.js', async (original) => ({ ...await original<object>(), getDefaultModelProvider: async () => state.provider }));
 import type { AuthEnv } from '../lib/middleware.js';
 import type { TonightLineInput, TonightLineResult } from '../lib/model-provider.js';
+import { BackgroundJobHeldError } from '../lib/background-job-hold.js';
 import { drainBackgroundJobs } from '../lib/queue.js';
 import { tonightDue, writeTonightLine } from '../lib/tonight-line.js';
 import { createCohortRoutes } from './cohorts.js';
@@ -247,4 +248,32 @@ it('what quotes a save goes with it: deleted, out of memory, edited, or taken ou
   expect(await left()).toEqual({ line: 1, week: 1, step: 0 });
   await quote(false); await t.sql`DELETE FROM group_inspirations WHERE inspiration_id = ${id}`;
   expect(await left()).toEqual({ line: 1, week: 1, step: 0 });
+});
+
+const reader = (who: Person, id: string) => t.sql`INSERT INTO background_jobs (profile_id, type, payload, status, idempotency_key, run_after)
+  VALUES (${who.profileId}, 'derive_signals', ${JSON.stringify({ inspirationId: id })}::text::jsonb, 'pending', ${`derive_signals:${id}`}, now() + interval '9 hours')`;
+const after = (minutes: number) => new Date(EVENING.due.getTime() + minutes * 60_000);
+
+it('all of the day still being read at nine: it looks again twice, then lets the evening go', async () => {
+  const kim = await person(), group = await week(kim), ids = [await save(kim, TWO[0]!, '2027-01-20T20:50:00+09:00'), await save(kim, TWO[1]!, '2027-01-20T20:55:00+09:00'), await save(kim, '포스터를 접어 가방에 넣었다', '2027-01-20T20:58:00+09:00')];
+  for (const id of ids) await reader(kim, id);
+  const until = async (minutes: number) => evening(kim, group, { now: after(minutes) }).then((said) => said, (error: unknown) => { expect(error).toBeInstanceOf(BackgroundJobHeldError); return (error as BackgroundJobHeldError).heldUntil; });
+  expect([await until(1), await until(20), await until(45)]).toEqual([after(20), after(45), 'skipped']);
+  expect(given).toHaveLength(0); expect(await t.sql`SELECT 1 FROM tonight_lines`).toHaveLength(0);
+  /* Two are read: the evening is said from them, and nobody waits for the third. */
+  await t.sql`DELETE FROM background_jobs WHERE payload->>'inspirationId' = ANY(${ids.slice(0, 2)})`; answers = [good];
+  expect(await until(20)).toBe('written'); expect(given.map((input) => input.saves.map((s) => s.id))).toEqual([[ids[1], ids[0]]]);
+});
+
+it('and the queue waits with it: no try spent, no notice, and one payment when it is read', async () => {
+  const kim = await person(), group = await week(kim), due = new Date(Date.now() - 2 * 60_000);
+  await t.sql`UPDATE group_moments SET starts_at = now() - interval '1 day', ends_at = now() + interval '2 days' WHERE group_id = ${group}`;
+  for (const text of TWO) await reader(kim, await save(kim, text, new Date(due.getTime() - 60_000).toISOString()));
+  await t.sql`INSERT INTO background_jobs (profile_id, type, payload, max_attempts, idempotency_key) VALUES (${kim.profileId}, 'write_tonight_line', ${JSON.stringify({ groupId: group, evening: '2026-12-31', due: due.toISOString() })}::text::jsonb, 1, 'evening')`;
+  const job = async () => (await t.sql`SELECT status::text, attempts, last_error, run_after FROM background_jobs WHERE type = 'write_tonight_line'`)[0]!;
+  expect(await drainBackgroundJobs({ limit: 5 })).toMatchObject({ held: 1, failed: 0 });
+  expect(await job()).toMatchObject({ status: 'pending', attempts: 0, last_error: null }); expect(new Date((await job()).run_after as string)).toEqual(new Date(due.getTime() + 20 * 60_000));
+  await t.sql`UPDATE background_jobs SET status = 'succeeded' WHERE type = 'derive_signals'`; await t.sql`UPDATE background_jobs SET run_after = now() WHERE type = 'write_tonight_line'`;
+  answers = [good, good]; expect(await drainBackgroundJobs({ limit: 5 })).toMatchObject({ succeeded: 1 }); expect(await drainBackgroundJobs({ limit: 5 })).toMatchObject({ claimed: 0 });
+  expect(given).toHaveLength(1); expect(await t.sql`SELECT 1 FROM tonight_lines WHERE body IS NOT NULL`).toHaveLength(1);
 });

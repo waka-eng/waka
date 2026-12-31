@@ -27,6 +27,7 @@ import { judgeSaveReaction, saysWord } from './save-reaction-gates.js';
 import { MAX_TONIGHT_LINE_SAVES } from '../queue/gemini.js';
 import { saveGround, saveVoice } from './save-reaction-material.js';
 import { hasSaveMaterial, renderSaveMaterial, type SaveMaterial } from './save-material.js';
+import { BackgroundJobHeldError } from './background-job-hold.js';
 import { beingRead, loadLiftableRead, noneTender, notTender } from './tender.js';
 import { saveTalks } from './save-talks.js';
 import { allOrNone, heldBack } from './outcomes-report.js';
@@ -42,6 +43,8 @@ const EVENING = '21:00';
 const TONIGHT_SAVE_CHARS = 600;
 /** Later than this and the evening is over: nothing is written. */
 const TONIGHT_STALE_MS = 12 * 3_600_000;
+/** With all of the day still being read, it looks again this long after nine, twice, and then lets the evening go. */
+const LOOKS_AGAIN_MS = [20 * 60_000, 45 * 60_000];
 /** Changes when what the line may say changes; kept on every row. */
 const TONIGHT_RULE = 'tonight-3';
 
@@ -113,7 +116,13 @@ export async function writeTonightLine(db: Db, provider: Pick<ModelProvider, 'na
   const materials = await loadLiftableRead(db, input.profileId, rows.map((row) => row.id));
   const saves = eachOnce(rows.flatMap((row) => { const save = materials.get(row.id); return save && hasSaveMaterial(save) ? [save] : []; }),
     (save) => save.attachments.length ? null : save.text);
-  if (!saves.length) return 'skipped';
+  if (!saves.length) {
+    /* Nothing was asked and nothing written down, so a wait costs nothing and nobody is told of it. */
+    const again = LOOKS_AGAIN_MS.map((after) => input.due.getTime() + after).find((time) => time > now.getTime());
+    if (again && (await db.select({ id: inspirations.id }).from(inspirations).where(and(inArray(inspirations.id, rows.map((row) => row.id)), beingRead())).limit(1)).length)
+      throw new BackgroundJobHeldError(new Date(again), "All of the day is still being read");
+    return 'skipped';
+  }
 
   const [profile] = await db.select({ locale: profiles.preferredLocale }).from(profiles).where(eq(profiles.id, input.profileId)).limit(1);
   const preferredLocale = isSupportedLocale(profile?.locale) ? profile!.locale as TonightLineInput['preferredLocale'] : 'ko-KR';
