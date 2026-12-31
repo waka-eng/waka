@@ -15,6 +15,29 @@ Code: `packages/api/src/lib/apple-sign-in.ts` (token checks, nonces, config),
 `packages/web/src/lib/platform/apple-sign-in.ts`,
 `packages/mobile/ios/App/App/AppleSignInPlugin.swift`.
 
+## 0. The order, on the live site
+
+Each step needs the one before it.
+
+1. Set `WAKA_APPLE_CLIENT_IDS_PRODUCTION` to **`im.waka.app` alone** and release. The
+   notice address below then answers. With no Services ID in the list the site draws no
+   Apple button, so nobody meets one that fails.
+2. Section 1: the App ID, with Sign in with Apple on.
+3. The notice address on that App ID (section 2, "Where Apple tells us things"). A
+   developer in Korea can neither register nor change a Services ID without it.
+4. Section 2: the Services ID.
+5. Set the variable to **`im.waka.web,im.waka.app`** and release again. Now the button
+   appears on the site.
+6. Section 5: check it.
+
+**Never put the Services ID in the variable before it exists at Apple:** the button would
+be there and fail. Whether Apple tries the address when it is saved is not in its
+[help](https://developer.apple.com/help/account/identifiers/enable-app-capabilities/) and
+has not been tried; in this order it does not matter.
+
+To see step 1 has worked: `GET https://waka.im/api/auth/apple/config` answers
+`{"web":false,"native":true}`.
+
 ## 1. App IDs: turn on the capability
 
 In [Certificates, Identifiers & Profiles](https://developer.apple.com/account/resources/identifiers/list),
@@ -57,14 +80,14 @@ tried on a local stack; the tests cover it with a local signing key instead.
 
 ### Where Apple tells us things: before the Services ID
 
-A developer in Korea has to give this address to register a Services ID
+A developer in Korea has to give this address to register or change a Services ID
 ([Apple, since January 1, 2026](https://developer.apple.com/news/?id=j9zukcr6)).
 On `im.waka.app` (the primary App ID, for the whole group): Sign in with Apple,
 **Configure**, Server-to-Server Notification Endpoint:
 
 `https://waka.im/api/auth/apple/notifications`
 
-It answers 404 until `WAKA_APPLE_CLIENT_IDS` is set there. There is one address for the
+It answers 404 until `WAKA_APPLE_CLIENT_IDS` is set there; the app's id alone is enough (section 0). There is one address for the
 group, so people of the development stage are not heard about.
 
 | Apple says | WAKA does |
@@ -91,8 +114,8 @@ nothing to rotate.
 ## 4. Environment values per stage
 
 One deploy variable, not a secret (these ids are public): a comma list of the
-web's Services ID and the stage's app bundle id. Exactly one entry may be a
-non app id (the Services ID).
+web's Services ID and the stage's app bundle id. At most one entry may be a
+non app id (the Services ID); without one the web way is off (section 0, step 1).
 
 | Stage | GitHub variable | Value |
 | --- | --- | --- |

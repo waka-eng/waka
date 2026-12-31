@@ -64,8 +64,11 @@ Settings → Billing을 봐요. 값은 GitHub의 [요금표](https://docs.github
      `im.waka.app.share`, App Groups만 켜고 같은 묶음이에요.
    - **Apple이 우리에게 알려 줄 주소.** `im.waka.app`의 Sign in with Apple → Configure →
      Server-to-Server Notification에 `https://waka.im/api/auth/apple/notifications`. 한국
-     개발자는 이게 있어야 웹 로그인(Services ID)을 등록할 수 있어요
-     (`sign-in-with-apple.md`).
+     개발자는 이게 있어야 웹 로그인(Services ID)을 등록할 수 있어요.
+     **순서:** ① `WAKA_APPLE_CLIENT_IDS_PRODUCTION`(Variables)에 `im.waka.app`만 넣고 배포
+     → ② 이 주소를 저장 → ③ Services ID `im.waka.web` 만들기 → ④ 변수를
+     `im.waka.web,im.waka.app`으로 바꾸고 다시 배포. ④ 전에는 사이트에 Apple 버튼이 안
+     보여요. ③보다 ④를 먼저 하면 눌러도 안 되는 버튼이 생겨요 (`sign-in-with-apple.md`).
 3. **`WAKA_APPLE_TEAM_ID`** (Variables). developer.apple.com/account 아래쪽 Membership
    details의 Team ID, 열 글자예요.
 4. **앱 자리.** appstoreconnect.apple.com → Apps → + → New App. iOS를 고르고, 이름을 쓰고,
@@ -182,7 +185,11 @@ whether the repository is public ([what one build costs](#what-one-build-costs))
      more App ID: `im.waka.app.share`, App Groups only, the same group.
    - **Where Apple tells us things.** On `im.waka.app`, Sign in with Apple → Configure →
      Server-to-Server Notification: `https://waka.im/api/auth/apple/notifications`. Developers
-     in Korea cannot register the web sign-in (Services ID) without one
+     in Korea cannot register the web sign-in (Services ID) without one.
+     **The order:** (1) set `WAKA_APPLE_CLIENT_IDS_PRODUCTION` (Variables) to `im.waka.app`
+     alone and deploy, (2) save this address, (3) make the Services ID `im.waka.web`,
+     (4) change the variable to `im.waka.web,im.waka.app` and deploy again. Before (4) the
+     site shows no Apple button. (4) before (3) puts up a button that fails
      (`sign-in-with-apple.md`).
 3. **`WAKA_APPLE_TEAM_ID`** (Variables). developer.apple.com/account, Membership
    details, Team ID: ten characters.

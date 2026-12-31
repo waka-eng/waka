@@ -134,6 +134,12 @@ describe('unconfigured', () => {
     vi.stubEnv('WAKA_APPLE_CLIENT_IDS', 'im.waka.app');
     expect(await (await new Browser().get('/api/auth/apple/config')).json()).toEqual({ web: false, native: false });
   });
+  it('with the app\'s id alone hears Apple and draws nothing on the web, so a Services ID can be made after it', async () => {
+    vi.stubEnv('WAKA_APPLE_CLIENT_IDS', 'im.waka.app'); const browser = new Browser();
+    expect(await (await browser.get('/api/auth/apple/config')).json()).toMatchObject({ web: false });
+    expect((await browser.get('/api/auth/apple/login')).status).toBe(404);
+    expect((await browser.send('POST', '/api/auth/apple/notifications', { json: { payload: 'not.signed.byapple' } })).status).toBe(400);
+  });
 });
 
 describe('on the web', () => {
