@@ -7,7 +7,7 @@
  * answers with one line.
  */
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { holdOver, leavePair, standPair, standTheirs, standWord } from '../src/lib/theirs-in-place';
+import { holdAgain, holdOver, leavePair, standPair, standTheirs, standWord } from '../src/lib/theirs-in-place';
 
 const box = (at: Element, left: number, top: number, width: number, height: number) => {
   Object.defineProperties(at, { offsetWidth: { configurable: true, value: width }, clientWidth: { configurable: true, value: width }, offsetHeight: { configurable: true, value: height } });
@@ -58,4 +58,19 @@ it('the close ones opened under WAKA push nothing up: what was free over it, and
   holdOver(became, false);
   expect([part, body, seen].map(one => one.style.marginTop)).toEqual(['', '', '']); expect(seen.style.alignSelf).toBe('');
   css.remove();
+});
+/* Found in review, 2026-12-31: with the close ones open the window was made wide, or one of them was opened and closed
+   again, and the two were measured with the list among them: WAKA stood 100 to 170px off, and moved at every press. */
+it('laid out again with the close ones open, all of it is measured with them shut', () => {
+  const said = at('.waka-note-said'), says = at('.waka-became-says'), list = document.createElement('div');
+  said.classList.add('waka-became'); list.className = 'waka-became-part'; said.append(list);
+  box(at('.waka-note-two'), 0, 92, 1440, 616); box(at('.waka-note-seen'), 336, 140, 467, 504);
+  Object.defineProperty(says, 'offsetHeight', { configurable: true, get: () => (list.style.display === 'none' ? 584 : 336) });
+  says.style.marginTop = '99px';
+  standPair(page);
+  expect(page.style.getPropertyValue('--says-high'), 'measured with the list among them').toBe('584px');
+  expect(list.style.display).toBe('');
+  says.style.marginTop = '99px'; holdAgain(said);
+  expect(says.style.marginTop, 'what was held for the window before is let go').not.toBe('99px');
+  list.remove(); holdOver(said, false);
 });

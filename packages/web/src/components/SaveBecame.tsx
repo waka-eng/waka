@@ -19,7 +19,7 @@ import { Companion } from './Companion';
 import { LinkedSave } from './LinkedSave';
 import { LiveWord } from './LiveWord';
 import { BubbleFoot, BubbleOf, wordsOpen } from './ReadingBubbleText';
-import { holdOver } from '../lib/theirs-in-place';
+import { holdAgain, holdOver } from '../lib/theirs-in-place';
 import { WhoElse } from './WhoElse';
 
 /** `link`: the ONE earlier save this one connects with, and the line why
@@ -199,8 +199,17 @@ export function SaveBecame({ id, profileId, locale, onOpen, stands = true, their
     const at = stoodOpen.get(id), page = near.current?.closest('.waka-over--note');
     if (!listed || at === undefined) return;
     stoodOpen.delete(id);
+    if (section.current) holdAgain(section.current);
     if (page && at) page.scrollTop = at;
   }, [listed, id]);
+  /* What was held is of the window it was held in: once the page is laid out for the new one, it is held as it is there. */
+  useEffect(() => {
+    if (!listed) return undefined;
+    let frame = 0;
+    const turned = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => { if (section.current) holdAgain(section.current); }); };
+    window.addEventListener('resize', turned);
+    return () => { cancelAnimationFrame(frame); window.removeEventListener('resize', turned); };
+  }, [listed]);
   /* A picture keeps its height, and under one the row was behind the bar (2026-12-30): the page goes to it. */
   const somebody = useRef<HTMLDivElement>(null), helps = stands ? read?.help : undefined;
   useEffect(() => { if (helps && !helps.again) somebody.current?.scrollIntoView?.({ block: 'nearest', behavior: prefersStillness() ? 'auto' : 'smooth' }); }, [helps]);

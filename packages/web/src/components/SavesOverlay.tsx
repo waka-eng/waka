@@ -1299,17 +1299,21 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
     if (stand && article.current && page.current) standTheirs(article.current, page.current, page.current.value, spaceIs !== "none");
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once: see `lib/theirs-in-place`
   }, [stand, across, openIs]);
-  const pairs = dayWithin && Boolean(spaceIs);
+  const pairs = dayWithin && Boolean(spaceIs), stoodFor = useRef<string | null>(null);
   useLayoutEffect(() => {
     const at = article.current;
-    if (!pairs || !at) return;
+    if (!at) { stoodFor.current = null; return; }
+    if (!pairs) { if (openIs !== stoodFor.current && spaceIs) stoodFor.current = openIs; return; }
     standPair(at);
+    /* In a window made wide WAKA's side is drawn a moment after this one: measured without it, the day stood on WAKA. */
+    const again = stoodFor.current === openIs ? requestAnimationFrame(() => standPair(at)) : 0;
+    stoodFor.current = openIs;
     /* A picture whose shape nobody kept is known when it is there. */
     const box = at.querySelector<HTMLElement>(".waka-note-seen"), high = () => box?.offsetHeight ?? 0;
     let was = high();
     const watch = typeof ResizeObserver === "undefined" || !box ? null : new ResizeObserver(() => { if (Math.abs(high() - was) > 1) { was = high(); standPair(at); } });
     if (box) watch?.observe(box);
-    return () => { watch?.disconnect(); leavePair(at); };
+    return () => { cancelAnimationFrame(again); watch?.disconnect(); leavePair(at); };
   }, [pairs, across, openIs]);
   const pageWords = !open ? "" : resting ? besideAddress(draft) : loaded ? draft : shownPreview(locale, open.preview, open.attachments);
   useFieldGrows(page, pageWords, `${open?.id} ${loaded} ${stored?.failed} ${dictation.active}`);

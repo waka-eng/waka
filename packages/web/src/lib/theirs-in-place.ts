@@ -36,10 +36,13 @@ export function standTheirs(page: HTMLElement, field: HTMLElement, words: string
     WAKA go down from there and push nothing up. */
 export function standPair(page: HTMLElement): void {
   leavePair(page);
-  const [pair, seen, says] = theTwo(page);
+  const [pair, seen, says] = theTwo(page), became = page.querySelector<HTMLElement>('.waka-became');
   if (!pair || !seen) return;
+  /* As they stand with the close ones shut, whatever is open: come back to, or in a window of another size, they stood elsewhere. */
+  const shown = became && shut(became);
   const top = pair.getBoundingClientRect().top;
   hold(page, { '--pair-top': top - page.getBoundingClientRect().top, '--seen-top': seen.getBoundingClientRect().top - top - px(getComputedStyle(pair).paddingTop), '--says-high': says?.offsetHeight ?? 0 });
+  shown?.();
 }
 /** At the press to write: the field opens over WAKA, and the picture and WAKA stay as high as they are. */
 export function standWord(page: HTMLElement): void {
@@ -55,8 +58,21 @@ export function holdOver(became: HTMLElement, held: boolean): void {
   const parts = [...became.querySelectorAll<HTMLElement>('.waka-became-says, .waka-became-says > .jar-char-bubble-body, .waka-became-near')];
   const free = parts.map(part => getComputedStyle(part).marginTop);
   const down = seen && over && getComputedStyle(over).display === 'grid' ? seen.getBoundingClientRect().top - over.getBoundingClientRect().top - px(getComputedStyle(over).paddingTop) : null;
+  /* Beside a long text the list stands on its own under WAKA, and under what is said to it. */
+  const last = became.querySelector('.waka-became-says')?.lastElementChild;
+  if (held && last) became.style.setProperty('--under-says', `${Math.round(last.getBoundingClientRect().bottom)}px`); else became.style.removeProperty('--under-says');
   parts.forEach((part, at) => { part.style.marginTop = held ? free[at]! : ''; });
   if (seen) Object.assign(seen.style, held && down !== null ? { alignSelf: 'start', marginTop: `${Math.max(0, down)}px` } : { alignSelf: '', marginTop: '' });
+}
+/** Open already as the page is laid out, or as its window changed: held as it is with them shut. */
+export function holdAgain(became: HTMLElement): void { shut(became)(); }
+/** The close ones out and nothing held, until what it gives is called: then they are back, and what is over them is held. */
+function shut(became: HTMLElement): () => void {
+  const list = became.querySelector<HTMLElement>('.waka-became-part');
+  holdOver(became, false);
+  if (!list) return () => {};
+  list.style.display = 'none';
+  return () => { holdOver(became, true); list.style.display = ''; };
 }
 const theTwo = (page: HTMLElement) => ['.waka-note-two', '.waka-note-seen', '.waka-became-says'].map(name => page.querySelector<HTMLElement>(name));
 const hold = (page: HTMLElement, held: Record<string, number>) => { for (const [name, value] of Object.entries(held)) page.style.setProperty(name, `${Math.max(0, Math.round(value))}px`); };
