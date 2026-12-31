@@ -227,6 +227,7 @@ export function ListReader({
   const handleSave = useCallback(
     async (item: BroadcastReviewCard, optionalNote?: string) => {
       if (busyRef.current) return;
+      busyRef.current = item.id;
       setBusyId(item.id);
       setErrorByItem((prev) => ({ ...prev, [item.id]: "" }));
       try {
@@ -237,6 +238,7 @@ export function ListReader({
       } catch {
         setErrorByItem((prev) => ({ ...prev, [item.id]: say("listSaveError") }));
       } finally {
+        busyRef.current = null;
         setBusyId(null);
       }
     },
@@ -246,6 +248,7 @@ export function ListReader({
   const handlePass = useCallback(
     async (item: BroadcastReviewCard) => {
       if (busyRef.current) return;
+      busyRef.current = item.id;
       setBusyId(item.id);
       setErrorByItem((prev) => ({ ...prev, [item.id]: "" }));
       try {
@@ -261,6 +264,7 @@ export function ListReader({
           setErrorByItem((prev) => ({ ...prev, [item.id]: say("listPassError") }));
         }
       } finally {
+        busyRef.current = null;
         setBusyId(null);
       }
     },

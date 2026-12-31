@@ -45,7 +45,13 @@ export interface LineForHiding { id: string; body: string; lockedAt: Date | null
 const EVER = new Date(0);
 
 /** The ids, of these lines of this profile's own reading, that are not said. */
-export async function hiddenLineIds(db: Db, profileId: string, rows: readonly LineForHiding[], now = new Date()): Promise<ReadonlySet<string>> {
+export async function hiddenLineIds(
+  db: Db,
+  profileId: string,
+  rows: readonly LineForHiding[],
+  now = new Date(),
+  prefetched?: { refused?: Awaited<ReturnType<typeof saidNo>> },
+): Promise<ReadonlySet<string>> {
   const open = rows.filter(row => row.lockedAt === null && row.pinnedAt === null && row.dismissedAt === null);
   const hidden = new Set(open.filter(row => leavesForeignWord(row.body) || pointsAtNothing(row.body)).map(row => row.id));
   /* One that says two share a feeling is held to the words of both, on the question asked of every line anyway
@@ -54,7 +60,8 @@ export async function hiddenLineIds(db: Db, profileId: string, rows: readonly Li
   const tenderGround = sql<boolean>`${not(groundNotTender(profileId, topOfMindEntries.groundSaveIds))}`, claimed = inArray(sql.raw('"top_of_mind_entries"."id"'), claims.map(row => row.id));
   /* Neither needs the other, so they are asked for together (`together.ts`). */
   const judged = now.getTime() >= LINE_BAR_SINCE.getTime() ? open.filter(row => !hidden.has(row.id)) : [];
-  const [refused, before, left] = await together(() => open.length ? saidNo(db, profileId) : [],
+  const [refused, before, left] = await together(
+    () => (prefetched?.refused !== undefined ? prefetched.refused : open.length ? saidNo(db, profileId) : []),
     () => judged.length ? db.select({ body: topOfMindEntries.body }).from(topOfMindEntries)
       .innerJoin(topOfMinds, eq(topOfMinds.id, topOfMindEntries.topOfMindId))
       .where(and(eq(topOfMinds.profileId, profileId), lt(topOfMinds.createdAt, LINE_BAR_SINCE),

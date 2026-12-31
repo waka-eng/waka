@@ -69,6 +69,7 @@ import type { getDb } from './db.js';
 import { feedbackWordingCurrent } from './feedback-revisions.js';
 import type { SupportedLocale } from './locales.js';
 import { personalEntryReadable, personalSignalReadable } from './personal-output.js';
+import { together } from './together.js';
 import { fence } from './prompt-fence.js';
 import { answerLineKey, SAME_SENTENCE_MIN_WORDS } from '../../../web/src/lib/same-thought.js';
 import { beingRead, noneTender, notTender, reactionSayable } from './tender.js';
@@ -189,24 +190,28 @@ type Standing = 'refused' | 'corrected' | 'accepted';
  */
 export async function loadPersonAnswers(db: Db, profileId: string, now: Date,
   since = new Date(now.getTime() - ANSWER_WINDOW_DAYS * MS_PER_DAY)): Promise<PersonAnswers> {
-  /* Verdicts: the person's own (feedback.profile_id), about a line of their
-     own reading (top_of_minds.profile_id), still bound to the words they
-     judged (target_revision), newest first. */
-  const verdicts = await db.select({ entryId: topOfMindEntries.id, body: topOfMindEntries.body, groundSaveIds: topOfMindEntries.groundSaveIds,
-    value: feedback.value, correction: feedback.correctionText, at: feedback.createdAt })
-    .from(feedback)
-    .innerJoin(topOfMindEntries, eq(topOfMindEntries.id, feedback.targetId))
-    .innerJoin(topOfMinds, eq(topOfMinds.id, topOfMindEntries.topOfMindId))
-    .where(and(eq(feedback.profileId, profileId), eq(topOfMinds.profileId, profileId), eq(feedback.targetType, 'top_of_mind_entry'),
-      sql`coalesce(${feedback.targetRevision}, 1) = ${topOfMindEntries.bodyRevision}`, gte(feedback.createdAt, since)))
-    .orderBy(desc(feedback.createdAt), desc(feedback.id)).limit(ANSWER_ROWS);
-  /* Entry state lives on the live reading only: an older version's row keeps
-     a dismissal the person has since taken back. */
-  const live = await db.select({ entryId: topOfMindEntries.id, body: topOfMindEntries.body, groundSaveIds: topOfMindEntries.groundSaveIds,
-    dismissedAt: topOfMindEntries.dismissedAt, lockedAt: topOfMindEntries.lockedAt, pinnedAt: topOfMindEntries.pinnedAt })
-    .from(topOfMindEntries).innerJoin(topOfMinds, eq(topOfMinds.id, topOfMindEntries.topOfMindId))
-    .where(and(eq(topOfMinds.profileId, profileId), eq(topOfMinds.status, 'live'),
-      sql`(${topOfMindEntries.dismissedAt} IS NOT NULL OR ${topOfMindEntries.lockedAt} IS NOT NULL OR ${topOfMindEntries.pinnedAt} IS NOT NULL)`));
+  /* Pipeline the three independent reads in one round-trip (`together.ts`). */
+  const [verdicts, live, signalVerdicts] = await together(
+    () => db.select({ entryId: topOfMindEntries.id, body: topOfMindEntries.body, groundSaveIds: topOfMindEntries.groundSaveIds,
+      value: feedback.value, correction: feedback.correctionText, at: feedback.createdAt })
+      .from(feedback)
+      .innerJoin(topOfMindEntries, eq(topOfMindEntries.id, feedback.targetId))
+      .innerJoin(topOfMinds, eq(topOfMinds.id, topOfMindEntries.topOfMindId))
+      .where(and(eq(feedback.profileId, profileId), eq(topOfMinds.profileId, profileId), eq(feedback.targetType, 'top_of_mind_entry'),
+        sql`coalesce(${feedback.targetRevision}, 1) = ${topOfMindEntries.bodyRevision}`, gte(feedback.createdAt, since)))
+      .orderBy(desc(feedback.createdAt), desc(feedback.id)).limit(ANSWER_ROWS),
+    () => db.select({ entryId: topOfMindEntries.id, body: topOfMindEntries.body, groundSaveIds: topOfMindEntries.groundSaveIds,
+      dismissedAt: topOfMindEntries.dismissedAt, lockedAt: topOfMindEntries.lockedAt, pinnedAt: topOfMindEntries.pinnedAt })
+      .from(topOfMindEntries).innerJoin(topOfMinds, eq(topOfMinds.id, topOfMindEntries.topOfMindId))
+      .where(and(eq(topOfMinds.profileId, profileId), eq(topOfMinds.status, 'live'),
+        sql`(${topOfMindEntries.dismissedAt} IS NOT NULL OR ${topOfMindEntries.lockedAt} IS NOT NULL OR ${topOfMindEntries.pinnedAt} IS NOT NULL)`)),
+    () => db.select({ id: signals.id, statement: signals.statement, value: feedback.value, correction: feedback.correctionText, at: feedback.createdAt,
+      under: sql<string[]>`ARRAY(SELECT proof.inspiration_id::text FROM signal_evidence proof WHERE proof.signal_id = ${signals.id} AND proof.profile_id = ${profileId}::uuid AND proof.owner_profile_id = ${profileId}::uuid)` })
+      .from(feedback).innerJoin(signals, and(eq(signals.id, feedback.targetId), eq(signals.profileId, profileId)))
+      .where(and(eq(feedback.profileId, profileId), eq(feedback.targetType, 'signal'), feedbackWordingCurrent(), gte(feedback.createdAt, since),
+        isNull(signals.lockedAt), personalSignalReadable(profileId)))
+      .orderBy(desc(feedback.createdAt), desc(feedback.id)).limit(ANSWER_ROWS),
+  );
 
   interface Line { key: string; body: string; entryId: string; standing: Standing; after: string | null; at: Date; saveIds: string[];
     /** When they said a plain yes to these words, if that is still their latest answer. */
@@ -243,12 +248,6 @@ export async function loadPersonAnswers(db: Db, profileId: string, now: Date,
   /* A PATTERN THEY PUT RIGHT IS A LINE THEY PUT RIGHT (2026-12-29). Home says one
      when every line asks. Its yes and its no already weigh on the pattern itself;
      what they said is closer reached the writer as one verdict among twenty. */
-  const signalVerdicts = await db.select({ id: signals.id, statement: signals.statement, value: feedback.value, correction: feedback.correctionText, at: feedback.createdAt,
-    under: sql<string[]>`ARRAY(SELECT proof.inspiration_id::text FROM signal_evidence proof WHERE proof.signal_id = ${signals.id} AND proof.profile_id = ${profileId}::uuid AND proof.owner_profile_id = ${profileId}::uuid)` })
-    .from(feedback).innerJoin(signals, and(eq(signals.id, feedback.targetId), eq(signals.profileId, profileId)))
-    .where(and(eq(feedback.profileId, profileId), eq(feedback.targetType, 'signal'), feedbackWordingCurrent(), gte(feedback.createdAt, since),
-      isNull(signals.lockedAt), personalSignalReadable(profileId)))
-    .orderBy(desc(feedback.createdAt), desc(feedback.id)).limit(ANSWER_ROWS);
   const answeredSignals = new Set<string>();
   for (const row of signalVerdicts) {
     if (answeredSignals.has(row.id)) continue;
@@ -287,13 +286,17 @@ export async function loadPersonAnswers(db: Db, profileId: string, now: Date,
      the gate) only while its support stands or the person kept it, and
      every save it was written from is still theirs and still in memory. */
   const worded = all.filter(line => line.standing === 'refused' || (line.standing === 'corrected' && line.after));
-  const readable = worded.length ? new Set((await db.select({ id: topOfMindEntries.id }).from(topOfMindEntries)
-    .innerJoin(topOfMinds, eq(topOfMinds.id, topOfMindEntries.topOfMindId))
-    .where(and(eq(topOfMinds.profileId, profileId), inArray(topOfMindEntries.id, worded.map(line => line.entryId)),
-      personalEntryReadable(profileId)))).map(row => row.id)) : new Set<string>();
   const groundIds = [...new Set(worded.flatMap(line => line.saveIds))];
-  const standingSaves = groundIds.length ? new Set((await db.select({ id: inspirations.id }).from(inspirations)
-    .where(and(eq(inspirations.profileId, profileId), inArray(inspirations.id, groundIds), isNull(inspirations.memoryExcludedAt), notTender(), sql`NOT ${beingRead()}`))).map(row => row.id)) : new Set<string>();
+  const [readableRows, standingSaveRows] = await together(
+    () => worded.length ? db.select({ id: topOfMindEntries.id }).from(topOfMindEntries)
+      .innerJoin(topOfMinds, eq(topOfMinds.id, topOfMindEntries.topOfMindId))
+      .where(and(eq(topOfMinds.profileId, profileId), inArray(topOfMindEntries.id, worded.map(line => line.entryId)),
+        personalEntryReadable(profileId))) : [],
+    () => groundIds.length ? db.select({ id: inspirations.id }).from(inspirations)
+      .where(and(eq(inspirations.profileId, profileId), inArray(inspirations.id, groundIds), isNull(inspirations.memoryExcludedAt), notTender(), sql`NOT ${beingRead()}`)) : [],
+  );
+  const readable = new Set(readableRows.map(row => row.id));
+  const standingSaves = new Set(standingSaveRows.map(row => row.id));
   const sayable = worded.filter(line => (line.under || readable.has(line.entryId)) && line.saveIds.every(id => standingSaves.has(id)));
 
   const back = sayable.find(line => line.standing === 'corrected');
