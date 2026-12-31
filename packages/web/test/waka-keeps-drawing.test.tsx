@@ -14,14 +14,15 @@
  * frame can carry the time a browser gives it: that of its start, which is
  * before the press or the change that asked for it.
  */
-import { readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { Companion } from "../src/components/Companion";
 import { SurfaceBoundary } from "../src/components/SurfaceBoundary";
+import { OWNER_BEING } from "../src/character/body";
+import { restPose } from "../src/character/raster";
+import { rampFromCss } from "../src/canvas/palette";
 import { installCanvasStub } from "./helpers/canvas-stub";
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -51,8 +52,8 @@ afterEach(() => { act(() => root.unmount()); host.remove(); vi.restoreAllMocks()
 
 /** Everything asked for so far, in one frame that began at `at`. */
 const frame = (at: number) => { const due = frames.map((one, i) => { frames[i] = () => {}; return one; }); act(() => due.forEach(one => one(at))); };
-const chat = (look: { x: number; y: number } | null, more: Partial<Parameters<typeof Companion>[0]> = {}) => act(() => root.render(
-  <SurfaceBoundary surface="the world"><p>they said this</p><Companion size={96} pressable={false} look={look} {...more} /></SurfaceBoundary>));
+const chat = (look: { x: number; y: number } | null) => act(() => root.render(
+  <SurfaceBoundary surface="the world"><p>they said this</p><Companion size={96} pressable={false} look={look} /></SurfaceBoundary>));
 const pair = () => eyes.slice(-2).map(eye => eye.map(n => Math.round(n * 100) / 100));
 
 it("never looks further than it was asked to, whatever time a frame carries", () => {
@@ -78,20 +79,18 @@ it("skips a frame that cannot be drawn, says so once, and stands as it stood", (
   expect(bad, "nothing was refused").toBeGreaterThan(1);
   expect(host.textContent).toContain("they said this"); expect(host.querySelector("canvas")).not.toBeNull();
   expect(pair(), "it is not as it stood").toEqual(stood);
-  expect(vi.mocked(console.error).mock.calls.filter(([said]) => String(said).includes("WAKA"))).toHaveLength(1);
+  expect(vi.mocked(console.error).mock.calls.filter(([said]) => said instanceof DOMException)).toHaveLength(1);
   fails = () => false; eyes = []; frame(clock + 900);
   expect(pair(), "it never moved again").not.toEqual(stood); expect(eyes.length).toBeGreaterThan(0);
 });
 
 it("leaves the page alone even where it cannot be drawn at all", () => {
-  fails = () => true; chat(null); chat({ x: 1, y: 1 }); frame(clock + 60); chat(null, { pixel: true });
+  fails = () => true; chat(null); chat({ x: 1, y: 1 }); frame(clock + 60); chat(null);
   expect(host.textContent).toContain("they said this");
 });
 
-it("asks for no round with a radius that could be below zero", () => {
-  const loose: string[] = [];
-  for (const file of readdirSync(join(__dirname, "../src/character"))) readFileSync(join(__dirname, "../src/character", file), "utf8").split("\n").forEach((line, i) => {
-    for (const [round] of line.matchAll(/\bg\.(?:arc|ellipse)\([^;]+/g)) if (!round.includes("radius(") && !/\(0, 0, r,|, r \* 0\.86,|\(x, y, round,/.test(round)) loose.push(`${file}:${i + 1} ${round.slice(0, 60)}`);
-  });
-  expect(loose).toEqual([]);
+it("asks for no eye with a radius below zero, whatever it is told", () => {
+  const pen = document.createElement("canvas").getContext("2d")!;
+  for (const [glasses, thinking, y] of [[-40, 0, 0], [0, 40, 0], [0, 0, 60], [0, 0, -60]] as const)
+    expect(() => restPose(pen, 96, rampFromCss(document.documentElement), OWNER_BEING, 1, 1, null, "open", glasses, thinking, { x: 0, y }), String([glasses, thinking, y])).not.toThrow();
 });
