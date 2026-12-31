@@ -76,6 +76,14 @@ describe("every speech bubble reads one shared spec", () => {
     }
   });
 
+  /* Founder, 2026-12-30: in a wide window it was a small thing in the night. One step, for every bubble; 1000 as it was. */
+  it("steps once, for all of them together, where the window is large", () => {
+    const system = read("system.css"), steps = [...system.matchAll(/@media ([^{]+)\{\s*:root \{([^}]*--bubble-text:[^}]*)\}/g)];
+    expect(steps.map(step => step[1]!.trim())).toEqual(["(min-width: 1200px) and (min-height: 600px)"]);
+    expect(decl(steps[0]![2]!, "--bubble-text")).toBe("1.375rem");
+    expect(decl(steps[0]![2]!, "--bubble-max")).toBe("min(440px, 100% - var(--sp-32))");
+  });
+
   it("gives every bubble box the shared measure and padding", () => {
     for (const s of BOX) {
       expect(decl(ruleFor(s, "max-width")?.body ?? "", "max-width"), `${s} max-width`).toBe("var(--bubble-max)");

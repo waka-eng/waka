@@ -83,15 +83,22 @@
 .waka-became[data-comes] :is(.waka-became-two, .waka-became-waka) { animation: waka-soft-in 360ms var(--ease-settle) backwards; }
 .waka-became[data-comes] .waka-became-says > .waka-ground-bubble { animation-delay: var(--waka-first); }
 .waka-became[data-comes] .waka-became-says > .waka-ground-bubble > .jar-char-bubble-of { animation-delay: calc(var(--waka-first) + 180ms); }
-.waka-became[data-comes] .waka-became-says > :not(.jar-char-bubble-body, .waka-became-waka) { animation: chat-comes-after var(--dur-slow) var(--ease-settle) calc(var(--says) + var(--ends)) backwards; }
+.waka-became[data-comes] .waka-became-says > :not(.jar-char-bubble-body, .waka-became-waka, .waka-became-word) { animation: chat-comes-after var(--dur-slow) var(--ease-settle) calc(var(--says) + var(--ends)) backwards; }
 /* Late and whole (painful, or less motion asked for): one soft fade of all of it. */
-.waka-became[data-late] :is(.waka-became-two, .waka-became-waka, .waka-became-near, .waka-became-says > :not(.jar-char-bubble-body)) { animation: waka-soft-in var(--dur-fade) var(--ease-settle) backwards; --reduced-fade: var(--dur-fade); }
+.waka-became[data-late] :is(.waka-became-two, .waka-became-waka, .waka-became-near, .waka-became-says > :not(.jar-char-bubble-body, .waka-became-word)) { animation: waka-soft-in var(--dur-fade) var(--ease-settle) backwards; --reduced-fade: var(--dur-fade); }
 /* WAKA, at the foot of the page where home has it, over the bar. */
 .waka-became-says { flex: none; display: grid; justify-items: center; width: 100%; margin-top: auto; padding-block: var(--sp-6) var(--sp-10); }
 .waka-became-says > .jar-char-bubble-body { max-width: min(320px, 100%); }
 /* NEVER HALF SEEN (MEASURED at 390x664, 320x568 and 1000x575, a picture and three lines of an older one): the foot is empty
    between the "<" and the ⋯, so what is pressed waits there, whole, until the page has gone down to its own place under WAKA. */
+.waka-over-one:has(> .waka-note-row > .waka-note-bar--looking) .waka-became > .jar-char-bubble-acts,
 .waka-over-one:has(> .waka-note-row > .waka-note-bar--looking) .waka-became-says:not(.waka-became-helps) > .jar-char-bubble-acts { position: sticky; z-index: 4; bottom: calc(var(--bar-bottom) + (var(--bar-height) - var(--sp-44)) / 2); }
+/* The row between its two buttons is empty, and took the press of what is seen through it: MEASURED at 1280x720 and 900x560,
+   the last of the close ones beside a long text could not be pressed at all. */
+.waka-over--note .waka-over-one > .waka-note-row:has(> .waka-note-bar--looking) { pointer-events: none; }
+.waka-over--note .waka-over-one > .waka-note-row:has(> .waka-note-bar--looking) > * { pointer-events: auto; }
+/* Reached with a key, one of them stops over the foot. */
+.waka-over--note .waka-became-part :is(button, a) { scroll-margin-bottom: calc(var(--bar-height) + var(--bar-bottom) + var(--sp-16)); }
 /* Its menu open, nothing of the page is over it. MEASURED at 390x664: what waits lay on "Add file", and took its press. */
 .waka-over--note .waka-over-one > .waka-note-row:has([aria-expanded="true"]) { z-index: 5; }
 /* MEASURED at 320x568 with the text at 200%: WAKA's bubble began under the window, and what waits cannot go up out of what
@@ -112,7 +119,14 @@
 .waka-became-part > .waka-became-what { margin: 0; font-weight: inherit; text-align: center; }
 .waka-became-near { justify-self: center; margin: auto auto 0; flex: none; }
 .waka-over--note .waka-became-helps { scroll-margin-bottom: calc(var(--bar-height) + var(--bar-bottom) + var(--sp-16)); }
-.waka-over--note .waka-became-part { flex: none; width: calc(min(100%, var(--bar-width)) - var(--sp-12)); margin: var(--sp-16) auto var(--sp-8); scroll-margin-bottom: calc(var(--bar-height) + var(--bar-bottom) + var(--sp-16)); }
+.waka-over--note .waka-became-part { flex: none; width: calc(min(100%, var(--bar-width)) - var(--sp-12)); margin: var(--sp-16) auto var(--sp-8); }
+/* THE CLOSE ONES BEGIN IN SIGHT, WITHOUT THE PAGE MOVING (2026-12-31). MEASURED at 390x664, under a picture: they began
+   behind the round buttons. Under a bubble what they are is said beside WAKA's feet, and the talk waits at the foot. */
+.waka-over--note .waka-became[data-listed] > .waka-became-part { margin-top: calc(-1 * var(--sp-16)); }
+.waka-became[data-listed] > .waka-became-part > .waka-became-what { text-align: start; padding-inline-start: var(--sp-12); }
+.waka-became > .jar-char-bubble-acts { flex: none; align-self: center; margin: var(--sp-10) auto; }
+.waka-over-one[data-beside] .waka-became > .waka-became-near { margin-top: var(--sp-4); }
+.waka-over-one[data-beside] .waka-became > .waka-became-near ~ .waka-became-part { margin-top: var(--sp-8); }
 
 /* Looked at, the foot is a line's page's: the round "<", and across from it "More", the word alone. */
 .waka-over--note .waka-over-one > .waka-note-row > .waka-note-bar--saved.waka-note-bar--looking { flex: none; box-sizing: border-box; width: auto; min-width: 0; height: var(--bar-height); margin-inline-start: auto; padding: 0; background: none; box-shadow: none; }
@@ -156,6 +170,99 @@
   /* What comes late comes under words that are already there: at the middle, they went up 200px for it (MEASURED at 1728x993). */
   .waka-over-one[data-beside][data-has="late"] > .waka-note-two { align-items: start; }
   .waka-over-one[data-beside] .waka-became-says { margin-top: var(--sp-32); }
+}
+/* MEASURED at 1000x575 with text at 200%: a bubble beside a picture went on down past the end of it. */
+@media (min-width: 600px) {
+  /* What goes under the foot goes out across the page: across the bar's own width it cut a long text down its middle. */
+  .waka-over--note .waka-over-one[data-note] > .waka-note-row::before { inset-inline: auto; left: 50%; width: 100vw; translate: -50% 0; }
+}
+/* ═══ THEIRS ON THE LEFT, WAKA ON THE RIGHT (founder, 2026-12-30), as the page of two stands ═══
+   MEASURED at 1728x993: one column of 324 stood in 1,400 of night. The two are one group in the middle of the window.
+   WAKA has its own place, level with the middle, and its bubble opens over it: whenever it comes, nothing moves. A few
+   words of theirs are as wide as their lines and level with that bubble (`lib/theirs-in-place`); a long text begins at
+   the top. MEASURED at 1440x800: 277px of words in a column of 480, and a hole of 300 before the bubble.
+   In em, so 900 by 560 grows with the reader's own text: MEASURED with it at 200%, at 1440x800, WAKA's longest line went
+   369px over the top of the window. There the page is one column, as on a phone. */
+@media (min-width: 56.25em) and (min-height: 35em) {
+  .waka-over-one[data-note] { --apart: clamp(var(--sp-40), 5vw, 88px); --room: calc(100vw - 2 * (var(--sp-44) + var(--sp-56)) - var(--apart)); --theirs: min(var(--theirs-wide, 480px), var(--room) * 0.53); --wakas: min(440px, var(--room) * 0.47); }
+  .waka-over-one[data-large] { --t-page-body: var(--t-theirs); }
+  .waka-over--note .waka-over-one[data-large] .waka-note-page { line-height: 1.45; }
+  .waka-over-one:is([data-large], [data-beside]):not([data-has]) :is(.waka-note-page, .waka-note-day, .waka-became-says) { visibility: hidden; }
+  .waka-over-one[data-large][data-has]:not([data-beside]) :is(.waka-note-page, .waka-note-day) { animation: waka-soft-in var(--dur-fade) var(--ease-settle) backwards; --reduced-fade: var(--dur-fade); }
+  /* Where WAKA had nothing to say as the page opened it stands nearer; what it says later is as wide as its place. */
+  .waka-over-one[data-note][data-has="none"]:not([data-beside]) { --wakas: min(300px, var(--room) * 0.47); }
+  .waka-over-one[data-note]:not([data-beside]) { --left: calc((100% - var(--theirs) - var(--apart) - var(--wakas)) / 2); }
+  .waka-over--note .waka-over-one[data-note]:not([data-beside]) > .waka-note-day { width: var(--theirs); margin-inline: var(--left) auto; text-align: start; }
+  .waka-over--note .waka-over-one[data-large]:not([data-beside]) > .waka-note-day { margin-top: var(--theirs-top, 30dvh); }
+  .waka-over-one[data-note]:not([data-beside]) > .waka-note-two { display: flex; flex-direction: column; flex: none; width: var(--theirs); margin-inline: var(--left) auto; }
+  .waka-over--note .waka-over-one[data-note]:not([data-beside]) .waka-note-said > *, .waka-over--note .waka-over-one[data-note]:not([data-beside]) .waka-became > :not(.waka-became-says) { width: 100%; max-width: none; margin-inline: 0; }
+  .waka-over--note .waka-over-one[data-note]:not([data-beside]) .waka-note-page.waka-note-page { margin-top: 0; text-align: start; }
+  .waka-over-one[data-note] .waka-became-two { justify-items: start; }
+  .waka-over--note .waka-over-one[data-note] .waka-became-two > .waka-linked-save { justify-items: start; max-width: none; padding-inline: 0; text-align: start; }
+  .waka-over-one[data-note] .waka-became-two .waka-list-words { justify-items: start; }
+  /* The older one is what theirs goes with, and quieter than it. */
+  .waka-over-one[data-note] .waka-became-two .waka-list-lead { color: var(--ink-soft); font-size: var(--t-lead); }
+  .waka-became-says > .waka-became-near { margin: var(--sp-16) auto 0; }
+  .waka-over-one[data-note] .waka-became-part > .waka-became-what { text-align: start; }
+  .waka-over-one[data-note]:not([data-beside]) .waka-became-says { position: fixed; z-index: 1; top: 0; bottom: 0; right: calc((100vw - var(--theirs) - var(--apart) - var(--wakas)) / 2); width: var(--wakas); margin: 0; padding: 0; pointer-events: none; grid-template-rows: minmax(auto, 1fr) auto minmax(auto, 1fr); }
+  .waka-over-one[data-note]:not([data-beside]) .waka-became-says > * { pointer-events: auto; }
+  .waka-became-says > .jar-char-bubble-body { max-width: min(var(--wakas), 100%); }
+  /* MEASURED at 1280x720 and 900x560 with a sentence of 160 letters and more: in half the window its bubble went out over the top,
+     and nothing scrolls to it there. A long one takes the room it needs, and WAKA is so much lower. */
+  .waka-over-one[data-note]:not([data-beside]) .waka-became-says > .jar-char-bubble-body { grid-row: 1; align-self: end; margin-top: var(--sp-8); }
+  .waka-over-one[data-note]:not([data-beside]) .waka-became-says > .waka-became-waka { grid-row: 2; }
+  .waka-over-one[data-note]:not([data-beside]) .waka-became-says > :not(.jar-char-bubble-body, .waka-became-waka) { grid-row: 3; align-self: start; }
+  .waka-over-one[data-note] .waka-became-says.waka-became-says.waka-became-says.waka-became-says > .jar-char-bubble-acts { position: static; margin-top: var(--sp-16); }
+  /* BESIDE A PICTURE the two are one group too, in the middle of the window. The day and their words are from the top of
+     WAKA's column, and WAKA under them from the first, with the talk's place kept. With no words WAKA is level with the
+     middle of the picture, the way to some is under it, and then the day: it is in one place whatever WAKA says over it. */
+  .waka-over-one[data-note][data-beside] { --wakas: 380px; }
+  .waka-over-one[data-note][data-beside] > .waka-note-two, .waka-over-one[data-note][data-beside][data-has="late"] > .waka-note-two { grid-template-columns: fit-content(56%) minmax(0, var(--wakas)); justify-content: center; column-gap: clamp(var(--sp-40), 4.5vw, 72px); align-items: stretch; margin-block: var(--pair-top, auto) auto; padding-block: var(--sp-16); }
+  .waka-over-one[data-note][data-beside] > .waka-note-two { flex: none; }
+  /* With nothing said and nothing written WAKA's column is only as wide as what is in it, so WAKA is near the picture. A
+     press to write makes room for words. */
+  .waka-over-one[data-note][data-beside][data-has="none"] > .waka-note-two:has(.waka-became-says[data-quiet] > .waka-became-word):not(:has(.waka-became-near)) { --wakas: 236px; }
+  /* As much room over the two as the bar has under them, so they are in the middle of the window; gone when they need it. */
+  .waka-over-one[data-note][data-beside]:not([style*="--pair-top"])::before { content: ""; flex: 0 1000 calc(var(--bar-height) + var(--bar-bottom)); min-height: 0; }
+  .waka-over-one[data-note][data-beside] .waka-note-seen { align-self: center; }
+  /* A long text is read down past the picture, which stays where the reading began. */
+  .waka-over-one[data-note][data-beside]:not([data-large]) .waka-note-seen { align-self: start; }
+  .waka-over-one[data-note][data-beside][style*="--seen-top"] .waka-note-seen { align-self: start; margin-top: var(--seen-top); }
+  .waka-over-one[data-note][data-beside] .waka-note-said { position: relative; min-height: 420px; }
+  .waka-over--note .waka-over-one[data-note][data-beside] .waka-note-said > .waka-note-day { margin: 0 0 var(--sp-10); color: var(--compose-quiet); font-family: var(--waka-face); font-size: var(--t-ui); font-weight: 400; line-height: normal; text-align: start; }
+  .waka-over--note .waka-over-one[data-note][data-beside] .waka-note-page.waka-note-page { margin-top: 0; text-align: start; }
+  .waka-over-one[data-note][data-beside] .waka-became-says { flex: 1 0 auto; min-height: var(--says-high, 0px); align-content: stretch; margin-top: var(--sp-32); padding: 0; grid-template-rows: 1fr auto minmax(calc(var(--bubble-act-h) + var(--sp-16)), auto); }
+  .waka-over-one[data-note][data-beside] .waka-became-says:has(> .waka-became-word) { margin-top: 0; grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr); }
+  .waka-over-one[data-note] .waka-became-says > * { grid-column: 1; }
+  /* An older one that was not there as the page opened comes under WAKA: over it, it sent WAKA down behind the bar while
+     they were writing (2026-12-31). */
+  .waka-over-one[data-note][data-beside][data-has]:not([data-has="two"]) .waka-became-two { position: absolute; top: 100%; inset-inline: 0; padding-bottom: calc(var(--bar-height) + var(--bar-bottom) + var(--sp-16)); }
+  /* It waits while they write: only the edge of it was over the bar, a light and half a line. */
+  .waka-over-one[data-note][data-beside][data-has]:not([data-has="two"], :has(.waka-note-bar--looking)) .waka-became-two { visibility: hidden; }
+  /* A press to write opens the field over WAKA: the picture and WAKA stay as high as they were, until the words need it. */
+  .waka-over-one[data-note][data-beside][style*="--pair-left"] > .waka-note-two { grid-template-columns: var(--seen-wide) minmax(0, var(--wakas)); justify-content: start; padding-inline-start: var(--pair-left); }
+  .waka-over-one[data-note][data-beside][style*="--under-waka"] .waka-note-said:not(:has(.waka-became-word)) { min-height: var(--says-high); }
+  .waka-over-one[data-note][data-beside][style*="--under-waka"] .waka-became-says:not(:has(> .waka-became-word)) { min-height: 0; margin-top: 0; grid-template-rows: 1fr auto minmax(var(--under-waka), auto); }
+  .waka-over-one[data-note][data-beside] .waka-became-says > .jar-char-bubble-body { grid-row: 1; align-self: end; }
+  .waka-over-one[data-note][data-beside] .waka-became-says > .waka-became-waka { grid-row: 2; }
+  .waka-over-one[data-note][data-beside] .waka-became-says > :not(.jar-char-bubble-body, .waka-became-waka) { grid-row: 3; align-self: start; }
+  .waka-over-one[data-note][data-beside] .waka-note-said:has(.waka-became-word) { --under: calc(var(--sp-44) + var(--sp-16)); }
+  .waka-over-one[data-note][data-beside] .waka-note-said:has(.waka-became-says > :is(.jar-char-bubble-acts, .waka-became-near) ~ .waka-became-word), .waka-over-one[data-note][data-beside][data-has="late"] .waka-note-said:has(.waka-became-word) { --under: calc(var(--sp-44) + var(--bubble-act-h) + var(--sp-24)); }
+  .waka-over--note .waka-over-one[data-note][data-beside] .waka-note-said:has(.waka-became-word) > .waka-note-day { position: absolute; top: calc(var(--says-high, 100%) / 2 + var(--under) + var(--sp-44) + var(--sp-12)); left: 0; right: 0; margin: 0; text-align: center; }
+  /* Looked at, there is no bar at the foot of a wide window: the page goes out at the window's own edge, and the first of
+     the close ones is read there. MEASURED at 1440x800, beside a picture with words: all of it was behind the end. */
+  .waka-over--note .waka-over-one[data-note] > .waka-note-row:has(> .waka-note-bar--looking)::before { inset-block-start: var(--sp-72); }
+  .waka-over--note .waka-became-part :is(button, a) { scroll-margin-bottom: var(--sp-24); }
+  /* Under a long text they were pages down: they are under WAKA, which stands beside it, and go up and down there. */
+  .waka-over--note .waka-over-one[data-note]:not([data-beside], [data-large]) .waka-became > .waka-became-part { position: fixed; z-index: 1; box-sizing: border-box; --near-top: max(50dvh + var(--sp-44) + var(--bubble-act-h) + var(--sp-32), var(--under-says, 0px) + var(--sp-16)); top: var(--near-top); right: calc((100vw - var(--theirs) - var(--apart) - var(--wakas)) / 2); width: var(--wakas); max-height: calc(100dvh - var(--near-top) - var(--sp-12)); margin: 0; overflow-y: auto; overscroll-behavior: contain; }
+  /* The close ones begin under the day, and not under the empty half of WAKA's place. */
+  .waka-over--note .waka-over-one[data-note][data-beside] .waka-note-said:has(.waka-became-word) .waka-became-part { margin-top: calc(var(--under) + 2 * var(--sp-44) + var(--sp-44) - var(--says-high, 0px) / 2); }
+  .waka-became-word { margin-top: var(--sp-16); }
+  /* What is still to be said has its place over it. */
+  .waka-became-says > :is(.jar-char-bubble-acts, .waka-became-near) ~ .waka-became-word, .waka-over-one[data-has="late"] .waka-became-word { margin-top: calc(var(--bubble-act-h) + var(--sp-24)); }
+  /* It was there before it had anything to say. */
+  .waka-over-one[data-note] .waka-became:is([data-comes], [data-late]) .waka-became-waka { animation: none; }
+  .waka-over-one[data-note] .waka-became-says > .waka-became-waka { height: 88px; }
 }
 /* A phone on its side. MEASURED at 844x390: under each other, WAKA was below the bar; beside each other, its bubble is
    over it. What goes under the bar goes out across the whole window, not the bar's own width. */

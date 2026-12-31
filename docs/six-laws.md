@@ -6597,3 +6597,55 @@ smallest phone too**: the picture and the microphone had 36 at 320, in English u
 **What is under a sheet is under it**: a menu of one row was lower than the round buttons behind it. **What was turned
 away for a moment says a moment**: joining a program says it as making an account does. **Held by** `a-thumb-at-320`,
 `principle-question-home`, `top-of-mind-first`, `press-turned-away`. **Look next** at thoughts with no › on their name.
+
+### Law 5, Law 1 and Law 6, again: the small ugly ones, seen by looking at every page (2026-12-30)
+
+Every page was photographed at 390x664 and 1728x993 and looked at, one by one. No test had failed on any of these.
+
+- **Law 5, one material.** The faces stood at different heights under WAKA: they are level. The title of the card's
+  list was in the middle over a list on the left: it is on the left, as the film's is. A talk of two had a bar of its
+  own width: it has the bar of every other chat. In the last shot of the film a hand hung between two words and was read
+  as a letter: both hands are level and stand on the words.
+- **Law 1, one name for one thing.** Home said "a memo that came to mind" and the page it opened said "two memos that
+  connect", with nothing to say but that they do. Where there is no why, the bubble opens the memo itself, and a photo
+  with no words is called a photo that came to mind. The lines to pick from, for the film and for the card, had no mark
+  that they can be picked: both have the same circle. In the thoughts of before, one that home came back to was called
+  "now" in the middle of the list: it keeps its old day there, and stands once more at the foot as now.
+- **Law 6, nothing moves unless they moved it.** What WAKA said under a face faded and left a hole over its button: over
+  a button it stays, except where there is room for one of the two only. A chat they had emptied came back with the
+  thought at the next press: it stays empty for as long as they are here.
+
+`packages/web/test/side-by-side.test.ts` holds the ones that are only style.
+
+### Law 1 and Law 6, again: light that said nothing, an empty moment, and a small thing in the night (2026-12-30)
+
+"못생겼고 헷갈림", and before it "i dont want first sentence to be big title like this".
+
+- **Law 1, light is the only meaning channel, so light that means nothing goes.** On Principles there were arcs of stars
+  round WAKA, brighter than its own light, and a second glow under it: both are gone, and the sky moves only while WAKA
+  walks. WAKA and the principles are one group, all one size, and the first is the one that is lit. Past three, one quiet
+  word opens the rest; until then nothing said that there were more. On every page that lit words of theirs, code chose
+  which, and it lit the plain ones: no word is lit now.
+- **Law 6, nothing appears from nowhere.** After a first save "잘 들었어요. 여기 넣어 둘게요." went, there was no bubble for a quarter
+  of a second, and then a new one came. The bubble stands now and only its words change. MEASURED in a recorder of frames:
+  never no bubble, and a tenth of a second before the first words show, where it was half a second.
+- **Law 5, one voice, one size, at every size of window.** At 1728x993 a phone's bubble stood in the middle of the night.
+  Every bubble is one step larger from 1200 on, and 1000 and a phone are as they were. A memo and a photo stand on the left with WAKA
+  on the right, as the page of two memos does; a photo says there, and only there, that a word with it is optional.
+- **Law 6, measured with their setting.** With the browser's text at 200%, "오늘 할 것 하나 고르기" stood behind the bar, since
+  room was made only for what is there before the press. It stands where the faces stood.
+
+- **Law 5, whose page it is.** Side by side was not enough: on their own memo their words were the smallest thing, and a
+  column of 480 round 277px of words left a hole of 300 before WAKA. A few words of theirs are now one step larger than
+  WAKA's, the column is as wide as their lines, and the middle of the words is level with the bubble. The older memo is
+  quieter. A photo and WAKA are one group too, with the day under WAKA. A long text keeps the size it is read at.
+- **Law 6, one place from the first.** Where the two stand is measured once, before they are seen. A bubble that comes
+  late, a letter typed, the close ones opened and a press to write move neither the photo nor how high WAKA stands.
+  On 2026-12-31 the close ones still did: the page went to them by itself, and the words they were reading went over its
+  top. They go down from under WAKA now, the first of them is in sight at the foot, and the page goes when they move it.
+  And an older memo that came late over WAKA sent it down behind the bar while they wrote: it comes under WAKA. A word on
+  a photo can be written at once, and does not wait for WAKA's answer.
+
+**Held by** `timeless-sky-refits`, `principles-ground`, `hunch-bubble`, `bubble-spec`, `became-beside-words`, `theirs-in-place`,
+`phone-breakpoints`.
+**Look next** at any other bubble that replaces a bubble, and at every place that makes room for what is not there yet.

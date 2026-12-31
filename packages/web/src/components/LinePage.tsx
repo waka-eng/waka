@@ -9,14 +9,13 @@
  * better design for this as well"). It was last, and in the same type as what
  * it came from. Now it is the bubble home showed, which comes along from where
  * it stood; WAKA is under it; then ONE line that says what theirs have in
- * common, where its writer stored one (`common`), and each of theirs. Only
- * the words that led to it are bright. With room beside it (a laptop, a phone on
+ * common, where its writer stored one (`common`), and each of theirs, whole and
+ * with no word lit (2026-12-30: what was lit said nothing). With room beside it (a laptop, a phone on
  * its side) the thought is on the left and theirs on the right.
  *
  * A FILLED CARD IS SOMETHING SAVED, so each of theirs is one, with its day and
  * the mark every row that opens has. REPLACES "no boxes" and the lights and
- * the line down between them (2026-12-28): what ties them is said, and lit in
- * their own words. What is not saved (a question WAKA once asked, an answer
+ * the line down between them (2026-12-28): what ties them is said. What is not saved (a question WAKA once asked, an answer
  * they wrote) stands on the night with no card.
  *
  * ONE PAGE FOR EVERY LINE: the top of mind, an early guess, the moment after a
@@ -32,8 +31,8 @@ import { lazy, Suspense, useLayoutEffect, useRef, useState, type ReactNode } fro
 
 import { CREATURE_MARK } from '../character/sizes';
 import { comeAlong } from '../lib/bubble-comes-along';
-import { anyLit, fromLit } from '../lib/lit-words';
 import { t, type SupportedLocale } from '../lib/locales';
+import { startsNear } from '../lib/starts-near';
 import { standing, turn, type Standing } from '../lib/line-turn';
 import { eachOnce } from '../lib/same-words';
 import { textLang } from '../lib/text-lang';
@@ -155,7 +154,7 @@ export function LinePage({ content, arrives, writes, from, locale, asking, gestu
   ] : content?.acts ?? [];
   const acts = held.length ? [...held, ...more] : more;
   const card = (save: GroundSaveCard) => {
-    const known = !save.id.startsWith('words:'), { words, lit } = fromLit(save.words, save.lit, CUT[size]!);
+    const known = !save.id.startsWith('words:'), words = startsNear(save.words, save.near, CUT[size]!);
     /* What was read off a picture is for WAKA (founder, 2026-12-30): the picture says it, and what it is stands
        beside it, so one that never lands is not an empty place. */
     const shown = Boolean(words) && (!save.photoId || save.theirs === true || save.wordsAre === 'own');
@@ -163,7 +162,7 @@ export function LinePage({ content, arrives, writes, from, locale, asking, gestu
       {save.savedAt ? <span className="waka-line-day">{new Date(save.savedAt).toDateString() === new Date().toDateString() ? say('worldChatsToday') : dateWords(Date.parse(save.savedAt), Date.now(), locale)}</span> : null}
       {known ? <svg className="waka-line-opens" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="m9.5 6 6 6-6 6" /></svg> : null}
       {save.photoId ? <SavedPhoto small id={save.photoId} className="waka-line-photo" /> : null}
-      {shown ? <span className="waka-line-words">{save.kind === 'link' || save.kind === 'audio' ? <HomeActionIcon kind={save.kind === 'link' ? 'link' : 'record'} className="waka-line-kind" /> : null}<SaveWords key={id} text={words} lit={lit} /></span>
+      {shown ? <span className="waka-line-words">{save.kind === 'link' || save.kind === 'audio' ? <HomeActionIcon kind={save.kind === 'link' ? 'link' : 'record'} className="waka-line-kind" /> : null}<SaveWords text={words} /></span>
         : <span className="waka-line-words"><span className="waka-line-what">{say('cohortPhoto')}</span>{save.words ? <span className="sr-only" lang={textLang(save.words)}> {save.words}</span> : null}</span>}
     </button></li>;
   };
@@ -171,7 +170,7 @@ export function LinePage({ content, arrives, writes, from, locale, asking, gestu
   /* One alone shares nothing with another. */
   const common = saves.length > 1 ? content?.common?.trim() : null;
   const title = !saves.length ? null : common ? <h2 className="waka-line-common" lang={textLang(common)}>{common}</h2> : <h2 className="waka-line-title">{say('lineCameFrom')}</h2>;
-  const froms = saves.length ? <ul className="waka-line-froms" data-lights={saves.some(save => anyLit(save.words, save.lit)) ? '' : undefined}>{saves.map(card)}</ul> : null;
+  const froms = saves.length ? <ul className="waka-line-froms">{saves.map(card)}</ul> : null;
   const against = content?.against ? <><h2 className="waka-line-title" data-against="">{content.against.title}</h2><ul className="waka-line-froms">{card(content.against.save)}</ul></> : null;
   const asks = content?.confirm && !content.field ? <div className="waka-line-asks">{content.confirm}</div> : !content?.field && content && (ask || content.beside || content.aside) ? <div className="waka-line-asks">
     {ask ? <button key="ask" type="button" className="waka-line-ask" lang={textLang(ask.label)} data-invites="chat" disabled={asking} onClick={settled(ask.run)}>{ask.label}</button>

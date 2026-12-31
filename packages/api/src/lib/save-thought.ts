@@ -12,7 +12,7 @@ import { AGO, plainEnough, shortWordsFrom, TIME_APART, wordsFrom } from './save-
 import { saveGround, saveVoice } from './save-reaction-material.js';
 
 /** The stored line, as far as it still stands between these two saves. */
-export function linkStands(own: SaveMaterial, earlier: SaveMaterial, line: string, amongFirst = false): string | null {
+function linkStands(own: SaveMaterial, earlier: SaveMaterial, line: string, amongFirst = false): string | null {
   const judged = judgeSaveLink({ to: earlier.id, line }, { ground: saveGround(own), voice: saveVoice(own), savedAt: own.createdAt, amongFirst, stored: true, broughtIn: own.broughtIn,
     candidates: [{ id: earlier.id, savedAt: earlier.createdAt, ground: saveGround(earlier), near: true, sharesSignal: null, broughtIn: earlier.broughtIn }] });
   return 'refused' in judged ? null : judged.line;

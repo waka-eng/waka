@@ -319,22 +319,8 @@ it('publishes a readable Principle from two ordinary saves before the reading ca
     expect(view[0]).toMatchObject({statement:directive,origin:'minted',state:'held',supportChanged:false});
     expect(view[0]!.citedSignals).toHaveLength(2);
     expect(new Set(view[0]!.citedSignals.flatMap(row=>row.examples?.map(example=>example.text)??[]))).toEqual(new Set(choices));
-    /* WHAT IS LIT IN EACH (lead, 2026-12-27; `shared-words.ts`): the person's
-       own words the signal quoted, where they stand in the example's text,
-       as spans of that text. The stored quote itself is never sent. */
-    for(const example of view[0]!.citedSignals.flatMap(row=>row.examples??[])){
-      expect(example.litFrom).toBe('quote');
-      expect(example.lit![0]).toEqual({start:0,end:example.text.length,text:example.text});
-      expect(example).not.toHaveProperty('quote');
-    }
-    /* A quote that is no longer in the text word for word lights nothing. */
-    await t.sql`ALTER TABLE signal_evidence DISABLE TRIGGER USER`;
-    await t.sql`UPDATE signal_evidence SET quote='words that are not in the save' WHERE profile_id=${a.id}`;
-    await t.sql`ALTER TABLE signal_evidence ENABLE TRIGGER USER`;
-    const unlit=(await loadPrincipleViews(getDb(),a.id))[0]!.citedSignals.flatMap(row=>row.examples??[]);
-    expect(unlit.length).toBeGreaterThan(0);
-    for(const example of unlit) expect(example.lit?.some(one=>one.text.includes('not in the save'))??false).toBe(false);
-    for(const example of unlit) for(const one of example.lit??[]) expect(example.text.slice(one.start,one.end)).toBe(one.text);
+    /* The stored quote is never sent. */
+    for(const example of view[0]!.citedSignals.flatMap(row=>row.examples??[])) expect(example).not.toHaveProperty('quote');
     expect((await json<{status:Awaited<ReturnType<typeof loadPrincipleStatus>>}>(await request(a,'/api/principles/status'))).status).toMatchObject({phase:'ready',eligible:true,signalCount:2,topOfMindCount:0});
     expect(await (await request(a,'/api/principles.md')).text()).toContain(directive);
     const conversationId=randomUUID();

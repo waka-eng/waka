@@ -66,12 +66,6 @@ export interface IntroWelcome {
   onSignIn: () => void;
 }
 
-/** An example as the catalogue writes it, the words the two share in [ ]. */
-function example(written: string) {
-  const [before = "", text = "", after = ""] = written.split(/[[\]]/u);
-  return { text: before + text + after, lit: [{ text, start: before.length, end: before.length + text.length }] };
-}
-
 /* Told once a visit: back from signing in, or in the other language, the
    whole of it is simply there. */
 let told = false;
@@ -88,7 +82,7 @@ export function OnboardingIntro({ locale, onDone, welcome, waitsFor = null, trou
   useHeard(busy);
   const [tells, setTells] = useState(() => !told);
   useEffect(() => { told = true; }, []);
-  const shown = [example(say("onboardingShownFirst")), example(say("onboardingShownSecond"))];
+  const shown = [say("onboardingShownFirst"), say("onboardingShownSecond")];
   return (
     <main className="onb onb--lift onb-entry">
       <div className="onb-stage">
@@ -98,7 +92,7 @@ export function OnboardingIntro({ locale, onDone, welcome, waitsFor = null, trou
             <ul aria-labelledby="onb-shown-of">
               {shown.map((one, at) => <Fragment key={at}>
                 {at ? <li className="waka-line-light" aria-hidden="true" /> : null}
-                <li><SaveWords {...one} /></li>
+                <li><SaveWords text={one} /></li>
               </Fragment>)}
             </ul>
           </div>

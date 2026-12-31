@@ -240,7 +240,7 @@ export function filmOn(sheet: HTMLCanvasElement, script: FilmScript, photos: rea
   line.lines.forEach((words, i) => inkPen.fillText(words, MID, top + (i + 0.5) * line.size * LEAD));
   const inked = inkPen.getImageData(0, 0, W, H).data, tops = Array.from({ length: W }, (_, x) => { for (let y = Math.floor(top); y < H; y++) if (inked[(y * W + x) * 4 + 3]! > 24) return y; return Infinity; });
   ink.width = ink.height = 0;
-  const seats = [-1, 1].map(side => seatOf(x => tops[Math.round(x)] ?? Infinity, { from: MID + side * a * 0.16, to: MID + side * a * 0.5, likes: MID + side * a * 0.42, r }) ?? { x: MID + side * a * 0.42, y: top - r });
+  const seats = [-1, 1].map(side => seatOf(x => tops[Math.round(x)] ?? Infinity, { from: MID + side * a * 0.16, to: MID + side * a * 0.5, likes: MID + side * a * 0.42, r }) ?? { x: MID + side * a * 0.42, y: top - r }), level = Math.min(...seats.map(seat => seat.y));
 
   const [behind, back] = paper(sheet.width, sheet.height);
   const last = (ms: number, now: number) => {
@@ -266,7 +266,7 @@ export function filmOn(sheet: HTMLCanvasElement, script: FilmScript, photos: rea
       g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(behind, 0, 0); g.restore();
     }
     const holds = along(since, [[AFTER.hands, 0], [AFTER.hands + 170, 1]]);
-    if (holds > 0) for (const seat of seats) brush.hand(g, seat.x, seat.y - (1 - holds) * 7, r * (0.6 + 0.4 * holds), holds, NUB_LIT, NUB_DIM);
+    if (holds > 0) for (const seat of seats) brush.hand(g, seat.x, level - (1 - holds) * 7, r * (0.6 + 0.4 * holds), holds, NUB_LIT, NUB_DIM);
     /* the letters go over everything, so nothing can ever be on one */
     for (const { word, x, y, from } of placed) type([word], x, y, { size: line.size, weight: HEAVY, glow: 0.5, lead: LEAD, alpha: soft((ms - from) / (alone ? BEAT.fades : 380)) });
     const named = soft((since - AFTER.named) / 350);

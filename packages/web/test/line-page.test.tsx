@@ -7,7 +7,7 @@
  *
  * WHERE IT CAME FROM IS A PAGE (founder, 2026-12-28: "it should open up a page just to show
  * it ... too much going on"). REPLACES what `reading-bubble-text.test.tsx` held of the bubble:
- * the saves with their shared words lit, the menu, Edit and Share are here now. */
+ * the saves, the menu, Edit and Share are here now. */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { act } from 'react';
@@ -19,7 +19,7 @@ import type { Entry } from '../src/lib/data';
 import { homeLines } from '../src/lib/home-lines';
 import en from '../src/lib/i18n/messages/en-US.json';
 import ko from '../src/lib/i18n/messages/ko-KR.json';
-import { fromLit } from '../src/lib/lit-words';
+import { startsNear } from '../src/lib/starts-near';
 import { askBeyond } from '../src/lib/same-thought';
 import { inspirationPreview, shownPreview } from '../src/lib/inspiration-preview';
 import { smallOf, ThumbnailProvider, ThumbnailStore } from '../src/lib/thumbnail-reads';
@@ -36,9 +36,9 @@ afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi
 const LINE = 'You ask for evenings nobody can touch.';
 const A = 'I want evenings where nobody needs me after six', C = 'The founders who gave up their evenings to answer at 2am';
 const SAVES = [
-  { id: 'a', words: A, lit: [{ start: 7, end: 15, text: 'evenings' }], savedAt: '2020-03-02T09:00:00Z' },
+  { id: 'a', words: A, savedAt: '2020-03-02T09:00:00Z' },
   { id: 'b', words: '', photoId: 'photo-1', savedAt: '2020-03-09T09:00:00Z' },
-  { id: 'c', words: C, lit: [{ start: 31, end: 39, text: 'evenings' }], savedAt: '2020-04-01T09:00:00Z' },
+  { id: 'c', words: C, savedAt: '2020-04-01T09:00:00Z' },
 ];
 const draw = (content: Partial<LineContent> | null = {}, more: { arrives?: boolean; asking?: boolean; from?: DOMRect } = {}) => act(async () => root.render(
   <LinePage content={content && { id: 'line', line: LINE, saves: SAVES, ...content }} locale="en-US" onOpen={open} onBack={back} {...more} />));
@@ -87,17 +87,19 @@ describe('the thought, what it came from, then one question', () => {
     expect(source('styles/claims.css')).toMatch(/\.waka-line-from > \.waka-saved-photo\.waka-line-photo \{[^}]*width: var\(--sp-56\); height: var\(--sp-56\)/);
   });
 
-  it('one too long for its card begins where what lights is, never cut before it nor inside a word', async () => {
-    const long = `${'It rained all day and nobody came by. '.repeat(6)}Then the evenings began. After that it was quiet.`, at = long.indexOf('evenings');
-    await draw({ saves: [...SAVES.slice(0, 2), { id: 'long', words: long, lit: [{ start: at, end: at + 8, text: 'evenings' }] }] });
+  it('one too long for its card begins at what was said of it, never cut before it nor inside a word', async () => {
+    const long = `${'It rained all day and nobody came by. '.repeat(6)}Then the evenings began. After that it was quiet.`;
+    await draw({ saves: [...SAVES.slice(0, 2), { id: 'long', words: long, near: 'evenings' }] });
     const said = $('[data-ground-save="long"] .waka-line-words')!;
-    expect(said.textContent).toBe('… Then the evenings began. After that it was quiet.'); expect(said.querySelector('.waka-lit')?.textContent).toBe('evenings');
+    expect(said.textContent).toBe('… Then the evenings began. After that it was quiet.');
     /* with no sentence to begin at, it begins at a word, in either language */
     for (const [filler, word] of [['그날은 하루 종일 비가 와서 아무도 오지 않았고 ', '그물을'], ['it rained all day and nobody came by and ', 'net']] as const) {
-      const words = `${filler.repeat(8)}${word} 쳤다`, start = words.lastIndexOf(word), out = fromLit(words, [{ start, end: start + word.length, text: word }], 90);
-      expect(out.words.startsWith('… ')).toBe(true); expect(words[words.indexOf(out.words.slice(2)) - 1], 'it begins inside a word').toBe(' ');
-      expect(out.words.slice(out.lit![0]!.start, out.lit![0]!.end)).toBe(word);
+      const words = `${filler.repeat(8)}${word} 쳤다`, out = startsNear(words, word, 90);
+      expect(out.startsWith('… ')).toBe(true); expect(words[words.indexOf(out.slice(2)) - 1], 'it begins inside a word').toBe(' ');
+      expect(out).toContain(word);
     }
+    /* what was said of it is not there, or it all fits: from its first letter */
+    expect(startsNear(long, 'mornings', 90)).toBe(long); expect(startsNear(A, 'evenings', 90)).toBe(A); expect(startsNear(long, null, 90)).toBe(long);
   });
 
   /* MEASURED at 1728x993: beside it was 1,400px of night (founder, 2026-12-30). */
@@ -150,32 +152,21 @@ describe('the thought, what it came from, then one question', () => {
     expect(one.disabled).toBe(true); expect(one.querySelector('.waka-line-opens'), 'it says it opens').toBeNull();
   });
 
-  /* LIT IS LIGHT, AND ONLY WHERE THE WORDS REALLY STAND (founder law: light is the only meaning channel; 2026-12-27) */
-  it('lights the words they share, exactly where they stand, and nothing else', async () => {
-    await draw({ saves: [SAVES[0]!, SAVES[2]!,
-      /* shown words differ from the string the spans were made for: nothing is lit, never a near word */
-      { id: 'd', words: 'Only a first line is shown here', lit: [{ start: 31, end: 39, text: 'evenings' }, { start: 0, end: 4, text: 'only' }] },
-      { id: 'e', words: 'A quiet street' }] });
-    const words = (id: string) => $(`[data-ground-save="${id}"] .jar-char-bubble-close-to-words`)!;
-    expect(all('.waka-lit').map(mark => mark.textContent)).toEqual(['evenings', 'evenings']);
-    expect(words('a').textContent).toBe(A);
-    expect(words('d').querySelector('.waka-lit'), 'a span was lit where its words do not stand').toBeNull();
-    /* no row is dimmed beside another, so the one that shares nothing is never the bright one (2026-12-30; it was marked `data-lit` and dimmed) */
-    expect(['a', 'd', 'e'].map(id => words(id).hasAttribute('data-lit')), 'a row was marked to be dimmed').toEqual([false, false, false]);
-    expect(host.textContent, 'a numeral or a label rides with the light').not.toMatch(/\d+ (shared|words)|shared|in common/i);
-    /* Words in two languages share no word to light: then none of them steps back. */
-    expect($('.waka-line-froms')!.dataset.lights).toBe('');
-    await draw({ saves: [{ id: 'd', words: 'A quiet street' }, { id: 'e', words: '조용한 골목' }] }); expect($('.waka-line-froms')!.dataset.lights, 'all of them went dim').toBeUndefined();
+  /* Lit word by word, "못 만든 걸" lit "만든 걸" and most of the rest said nothing (2026-12-30). A server from before
+     still sends what it lit. */
+  it('marks no word of theirs, whatever is sent', async () => {
+    await draw({ saves: [{ ...SAVES[0]!, lit: [{ start: 7, end: 15, text: 'evenings' }] } as never, SAVES[2]!] });
+    expect($('[data-ground-save="a"] .jar-char-bubble-close-to-words')!.innerHTML).toBe(A);
+    expect($('.waka-line-page mark')).toBeNull();
+    for (const sheet of ['claims', 'onboarding', 'material']) expect(source(`styles/${sheet}.css`)).not.toContain('waka-lit');
   });
 
-  it('lights by ink alone, and the question never scrolls away under what is read', () => {
+  it('never scrolls the question away under what is read', () => {
     const css = source('styles/claims.css');
     const one = (selector: string) => { const at = css.indexOf(`\n${selector} {`); expect(at, `no rule for ${selector}`).toBeGreaterThan(-1); return css.slice(at, css.indexOf('}', at)); };
-    expect(one('.waka-lit')).toContain('background: none'); expect(one('.waka-lit')).toContain('color: var(--ink)');
-    for (const rule of [one('.waka-lit'), one('.jar-char-bubble .waka-lit')]) expect(rule, 'the lit words carry more than light').not.toMatch(/underline|text-decoration|border|font-weight|font-size|box-shadow|outline/);
     expect(one('.waka-line-page')).toMatch(/flex: 0 1 auto; min-height: 0;[^}]*overflow-y: auto/);
     for (const still of ['.waka-line-title', '.waka-line-asks']) expect(one(still), `${still} can stand over the words`).toContain('flex: none');
-    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{ \.waka-over--line :is\([^)]*waka-line-theirs[^)]*waka-lit[^)]*waka-line-said\) \{ animation: none; \} \}/);
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{ \.waka-over--line :is\([^)]*waka-line-theirs[^)]*waka-line-said\) \{ animation: none; \} \}/);
   });
 
   /* Past thoughts and the first screens stand on these: rewriting this page took them away once (2026-12-30). */

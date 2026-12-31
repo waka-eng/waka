@@ -8,11 +8,7 @@
  * already withholds the whole entry (a cited signal with a save taken out of
  * memory, or with support that changed), the loader is called directly so
  * its own scoping is what is tested. The pure choice is also called with
- * plain values.
- *
- * WHAT IS LIT IN THEM (lead, 2026-12-27; `shared-words.ts`): each save may
- * carry `lit`, spans of its `preview`: its own quoted words when they stand
- * verbatim there, and the words it shares with another save under the entry. */
+ * plain values. */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '../../test/helpers/index.js';
 import { getLiveTopOfMind, updateLiveEntry } from '../routes/top-of-mind.js';
@@ -67,7 +63,7 @@ describe('the saves a top-of-mind entry rests on', () => {
     /* each signal's best first (the quoted one), then the first signal's next */
     expect(saves?.map((save) => save.inspirationId)).toEqual([p.ids[0][1], p.ids[1][0], p.ids[0][0]]);
     expect(saves?.[0]).toEqual({ inspirationId: p.ids[0][1], preview: 'Crowds give me energy, honestly.', quote: 'Crowds give me energy',
-      attachments: [], savedAt: ago(30), lit: [{ start: 0, end: 21, text: 'Crowds give me energy' }], litFrom: 'quote' });
+      attachments: [], savedAt: ago(30) });
     expect(saves?.[2].quote).toBeNull();
     expect(saves).toHaveLength(GROUND_SAVES_MAX);
     /* stable: the same rows give the same order */
@@ -88,52 +84,6 @@ describe('the saves a top-of-mind entry rests on', () => {
     expect((await grounds(theirs.profileId))?.map((save) => save.preview)).toEqual(['Theirs, private.', 'Theirs, also private.']);
   });
 
-  it('lights each save\'s own quoted words where they stand in its preview, and the words two of them share', async () => {
-    const p = await person('lit', [
-      [{ text: '새벽 두 시에 답장하던 창업자들을 나는 제일 믿었다', hoursAgo: 2_400, quote: '새벽 두 시에 답장하던 창업자들' }],
-      [{ text: '밤새 고친 사람의 말은\n다르게 들린다', hoursAgo: 3, quote: '고친 사람의 말은 다르게' }],
-    ]);
-    const saves = (await grounds(p.profileId))!;
-    expect(saves.map((save) => [save.preview, save.lit, save.litFrom])).toEqual([
-      ['새벽 두 시에 답장하던 창업자들을 나는 제일 믿었다', [{ start: 0, end: 17, text: '새벽 두 시에 답장하던 창업자들' }], 'quote'],
-      ['밤새 고친 사람의 말은 다르게 들린다', [{ start: 3, end: 16, text: '고친 사람의 말은 다르게' }], 'quote'],
-    ]);
-    for (const save of saves) for (const one of save.lit!) expect(save.preview.slice(one.start, one.end)).toBe(one.text);
-
-    /* A quote that is not in the preview word for word (it came from an
-       answer, or the save was edited since) lights nothing; a quote lifted
-       from a link's page is not the person's words and is never used. */
-    await t.sql`UPDATE signal_evidence SET quote='새벽 두 시의 창업자들' WHERE inspiration_id=${p.ids[0][0]}`;
-    await t.sql`UPDATE signal_evidence SET quote_source='enrichment' WHERE inspiration_id=${p.ids[1][0]}`;
-    const after = (await grounds(p.profileId))!;
-    expect(after.map((save) => 'lit' in save || 'litFrom' in save)).toEqual([false, false]);
-
-    /* No quotes at all: the content word both saves hold, in both. */
-    const shared = await person('lit-shared', [
-      [{ text: '도서관 구석 자리가 제일 좋다', hoursAgo: 900 }],
-      [{ text: '비 오는 날의 도서관', hoursAgo: 4 }],
-    ]);
-    expect((await grounds(shared.profileId))!.map((save) => [save.lit, save.litFrom])).toEqual([
-      [[{ start: 0, end: 3, text: '도서관' }], 'overlap'], [[{ start: 8, end: 11, text: '도서관' }], 'overlap']]);
-  });
-
-  it('never lights a word shared only with a save that is gone, hidden or another person\'s', async () => {
-    const p = await person('lit-private', [
-      [{ text: '도서관 구석 자리가 제일 좋다', hoursAgo: 900 }, { text: '혼자 걷는 밤 산책', hoursAgo: 400 }],
-      [{ text: '비 오는 날의 도서관', hoursAgo: 4 }],
-    ]);
-    const other = await person('lit-other', [[{ text: '밤 산책은 혼자가 좋다', hoursAgo: 9 }], [{ text: '도서관 구석 이야기', hoursAgo: 70 }]]);
-    /* their saves, filed as evidence under MY signals by mistake */
-    for (const [at, id] of [other.ids[0][0], other.ids[1][0]].entries()) await t.sql`INSERT INTO signal_evidence(profile_id,owner_profile_id,signal_id,inspiration_id)
-      VALUES (${p.profileId},${other.profileId},${p.signalIds[at]},${id})`;
-    await t.sql`UPDATE inspirations SET memory_excluded_at=now() WHERE id=${p.ids[1][0]}`;
-    const left = (await direct(p))!;
-    /* The library save's only partner left memory: what remains shares no word. */
-    expect(left.map((save) => save.preview)).toEqual(['혼자 걷는 밤 산책', '도서관 구석 자리가 제일 좋다']);
-    expect(left.map((save) => save.lit ?? null)).toEqual([null, null]);
-    expect(JSON.stringify(left)).not.toMatch(/비 오는|이야기|혼자가/u);
-  });
-
   /* 2026-12-28: a pasted address stood there as the person's words. */
   it('says a save that is only a link by its title, and never quotes the address', async () => {
     const at = 'https://example.test/a/b', p = await person('link', [[{ text: at, hoursAgo: 3, quote: at }], [{ text: 'A cabin with no signal.', hoursAgo: 50 }]]);
@@ -144,11 +94,11 @@ describe('the saves a top-of-mind entry rests on', () => {
     expect([link!.preview, link!.quote]).toEqual(['A page about cabins', null]);
   });
 
-  it('says their words, and the quote lit in them, without the address pasted beside them', async () => {
+  it('says their words, and the quote, without the address pasted beside them', async () => {
     const said = '종이 넘기는 소리가 제일 좋았다', at = `${said}\nhttps://example.test/a/b`;
     const p = await person('beside', [[{ text: at, hoursAgo: 3, quote: at }], [{ text: 'A cabin with no signal.', hoursAgo: 50 }]]);
     const [save] = (await direct(p))!.filter((one) => one.inspirationId === p.ids[0][0]);
-    expect(save).toMatchObject({ preview: said, quote: said, lit: [{ start: 0, end: said.length }], litFrom: 'quote' });
+    expect(save).toMatchObject({ preview: said, quote: said });
     expect((await t.sql`SELECT text FROM inspirations WHERE id=${p.ids[0][0]}`)[0]!.text, 'what is kept is as they wrote it').toBe(at);
   });
 

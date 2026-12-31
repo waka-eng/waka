@@ -12,9 +12,11 @@
  * asked of an opened inspiration. The real `SavesOverlay` and `SaveBecame`
  * run, in `helpers/archive`.
  */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Archive } from './helpers/archive';
 import en from '../src/lib/i18n/messages/en-US.json';
 
@@ -89,4 +91,87 @@ it('lets them call the thought wrong from the \u22ef, naming the very sentence t
   expect(wrong, 'an inspiration\'s own thought could not be called wrong').toBeTruthy();
   await act(async () => wrong!.click());
   expect(reads.notQuite).toHaveBeenCalledWith({ id: 'oven', line: THOUGHT });
+});
+
+/* THEIRS ON THE LEFT, WAKA ON THE RIGHT, WHERE THERE IS ROOM (founder, 2026-12-30). A phone is as it was. */
+describe('in a wide window', () => {
+  const was = window.matchMedia;
+  const wide = (yes: boolean) => Object.defineProperty(window, 'matchMedia', { configurable: true, value: (query: string) => ({ matches: yes && query.includes('min-width: 56.25em'), media: query, addEventListener: () => undefined, removeEventListener: () => undefined }) });
+  const again = async () => {
+    await act(async () => root.unmount()); root = createRoot(host);
+    await act(async () => root.render(<Archive locale="en-US" title="Inspirations" onBack={() => undefined} onWaka={{ ask: reads.ask, notQuite: reads.notQuite }} />)); await settle();
+    await act(async () => host.querySelector<HTMLButtonElement>('.waka-list-row')!.click()); await settle();
+    await act(async () => arrive()); await settle();
+  };
+  const word = () => host.querySelector<HTMLButtonElement>('.waka-became-word');
+  afterEach(() => { Object.defineProperty(window, 'matchMedia', { configurable: true, value: was }); row.attachments = []; });
+
+  it('WAKA stands there with nothing said, and with no empty bubble; on a phone nothing stands', async () => {
+    reads.reaction.mockResolvedValue({ phase: 'none' });
+    wide(true); await again();
+    expect(became()?.querySelector('.waka-became-says[data-quiet] .waka-became-waka')).toBeTruthy();
+    expect(became()?.querySelector('.jar-char-bubble-body')).toBeNull();
+    expect(word(), 'a memo has its words').toBeNull();
+    wide(false); await again(); expect(became()).toBeNull();
+  });
+
+  it('is the same WAKA when it begins to speak', async () => {
+    let say: (row: unknown) => void = () => undefined;
+    reads.reaction.mockImplementation(() => new Promise(done => { say = done; }));
+    wide(true); await again();
+    const stood = became()!.querySelector('.waka-became-waka');
+    await act(async () => say({ phase: 'ready', outcome: 'none', thought: THOUGHT, asks: [], link: null, ask: null })); await settle();
+    expect(became()!.textContent).toContain(THOUGHT);
+    expect(became()!.querySelector('.waka-became-waka')).toBe(stood);
+  });
+
+  it('stays when the only thing here is the way to somebody who answers', async () => {
+    reads.reaction.mockResolvedValue({ phase: 'none', help: 'soon', last: true });
+    const open = async () => { await act(async () => root.unmount()); root = createRoot(host);
+      await act(async () => root.render(<Archive locale="en-US" title="Inspirations" onBack={() => undefined} onWaka={{ ask: reads.ask, notQuite: reads.notQuite, somebody: () => undefined }} />)); await settle();
+      await act(async () => host.querySelector<HTMLButtonElement>('.waka-list-row')!.click()); await settle(); await act(async () => arrive()); await settle(); };
+    wide(true); await open();
+    expect(host.querySelector('.waka-became-helps .jar-char-bubble-act')).toBeTruthy(); expect(host.querySelector('.waka-became-helps .waka-became-waka')).toBeTruthy();
+    wide(false); await open();
+    expect(host.querySelector('.waka-became-helps .jar-char-bubble-act')).toBeTruthy(); expect(host.querySelector('.waka-became-helps .waka-became-waka')).toBeNull();
+  });
+
+  it('a photo with no words says that a word is theirs to add or not, and a press opens the place for it', async () => {
+    row.attachments = [{ id: 'p1', type: 'image', url: 'https://example.com/gate.jpg', label: 'gate' }] as never;
+    reads.reaction.mockResolvedValue({ phase: 'none' }); reads.words.mockImplementation(() => new Promise(done => { arrive = () => done({ ...row, preview: 'Photo', text: '', reflections: [] }); }));
+    wide(false); await again(); expect(word()).toBeNull();
+    wide(true); await again();
+    expect(word()?.textContent).toBe(en.worldComposeLeadPlaceholder); expect(word()!.textContent).toMatch(/optional/i);
+    await act(async () => word()!.click()); await settle();
+    expect(host.querySelector('.waka-note-page')).toBeTruthy(); expect(word(), 'asked for while they write it').toBeNull();
+    expect(host.querySelectorAll('.waka-note-day'), 'the day was said twice').toHaveLength(1);
+    expect(host.querySelector('.waka-note-said > .waka-note-day'), 'beside a picture the day is with what is said of it').toBeTruthy();
+  });
+
+  /* A word waited for WAKA's answer: on a slow line there was a photo and no way to write (2026-12-31). */
+  it('beside a photo a word can be written before WAKA has said anything, and what comes late takes nothing from it', async () => {
+    let say: (row: unknown) => void = () => undefined;
+    row.attachments = [{ id: 'p1', type: 'image', url: 'https://example.com/gate.jpg', label: 'gate' }] as never;
+    reads.reaction.mockImplementation(() => new Promise(done => { say = done; })); reads.words.mockImplementation(() => new Promise(done => { arrive = () => done({ ...row, preview: 'Photo', text: '', reflections: [] }); }));
+    wide(true); await again();
+    const stood = word(); expect(stood, 'no way to write until WAKA answered').toBeTruthy(); expect(stood!.style.visibility).toBe('');
+    await act(async () => say({ phase: 'none' })); await settle(); expect(word()).toBe(stood);
+    reads.reaction.mockImplementation(() => new Promise(done => { say = done; })); await again();
+    await act(async () => word()!.click()); await settle();
+    await act(async () => say({ phase: 'ready', outcome: 'link_with_why', thought: null, asks: [], ask: null, link: { save: { id: 'kiln', words: 'A kiln takes days to cool.', photoId: null, savedAt: '2026-09-03T19:30:00Z' }, why: THOUGHT } })); await settle();
+    expect(host.querySelector('.waka-became-two'), 'the older one never came').toBeTruthy(); expect(host.querySelector('.waka-note-page')).toBeTruthy();
+    expect(readFileSync(resolve(process.cwd(), 'src/styles/opened.css'), 'utf8'), 'over WAKA it sent WAKA down behind the bar').toMatch(/\[data-has\]:not\(\[data-has="two"\]\) \.waka-became-two \{ position: absolute; top: 100%;/);
+  });
+
+  it('a few words of theirs are the largest on the page, and what they type does not change their size', async () => {
+    const page = () => host.querySelector<HTMLElement>('.waka-over-one')!;
+    wide(true); await again();
+    expect(page().hasAttribute('data-large')).toBe(true);
+    const field = host.querySelector<HTMLTextAreaElement>('.waka-note-page')!;
+    await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, WORDS.repeat(6)); field.dispatchEvent(new Event('input', { bubbles: true })); });
+    expect(page().hasAttribute('data-large'), 'the words shrank under the caret').toBe(true);
+    reads.words.mockImplementation(() => new Promise(done => { arrive = () => done({ ...row, text: WORDS.repeat(6), reflections: [] }); }));
+    await again(); expect(page().hasAttribute('data-large'), 'a long text is read at reading size').toBe(false);
+    wide(false); await again(); expect(page().hasAttribute('data-large')).toBe(false);
+  });
 });

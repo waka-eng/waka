@@ -254,6 +254,10 @@
 }
 @keyframes waka-grip-up { from { opacity: 0; transform: translateY(40%); } }
 .jar[data-behind][data-behind][data-behind] .jar-char-bubble > .jar-char-bubble-body { animation-duration: 1ms; }
+/* THE BUBBLE STANDS, AND ONLY ITS WORDS CHANGE (2026-12-30; MEASURED on a first save: "Saved" went, there was no bubble for
+   a quarter of a second and up to 0.9 on a slow phone, and then the guess's own faded in). The same fade, over at once:
+   taken off later it does not play again. */
+.jar .jar-char-bubble[data-in-place] > .jar-char-bubble-body { animation-delay: -1s; }
 /* What was just saved, on its way to WAKA's hands (`lib/give-to-waka`). What
    WAKA says of it waits, unseen, at its first frame: the motion first, then
    the bubble. No press can reach the copy. */
@@ -447,24 +451,9 @@
 @keyframes waka-modal-focus { from { opacity: 0; filter: blur(6px); } to { opacity: 1; filter: none; } }
 @keyframes waka-modal-unfocus { to { opacity: 0; filter: blur(4px); } }
 
-/* ═══ d. PRINCIPLES: THE CREATURE'S BLOOM, AND HELD CARDS ═══════════════
-   The creature's light bleeds onto the page; the cards are held light, not
-   hairline boxes; the statement sits in the middle of its card every time. */
-.waka-page--timeless::before {
-  content: "";
-  position: absolute;
-  inset: 0 0 auto 0;
-  height: 700px;
-  pointer-events: none;
-  z-index: 0;
-  /* sized as an ellipse, not a box, so it never widens the page */
-  background: radial-gradient(400px 350px at 50% 196px,
-    color-mix(in srgb, var(--mat-warm) 10%, transparent),
-    color-mix(in srgb, var(--mat-warm) 7%, transparent) 22%,
-    color-mix(in srgb, var(--mat-warm) 4.5%, transparent) 42%,
-    color-mix(in srgb, var(--mat-warm) 1.5%, transparent) 70%,
-    transparent);
-}
+/* ═══ d. PRINCIPLES: WAKA'S LIGHT, AND HELD WORDS ═══════════════════════
+   One light, WAKA's own: a second one stood behind it, 700 high, and ended in
+   the night as a grey ring (2026-12-30). The words are held light, not boxes. */
 .waka-held-words {
   font-size: var(--t-read);
   font-weight: var(--w-read);
@@ -476,8 +465,10 @@
 /* They arrive with the crossing's own reveal (`waka-cross-cards-in`); a
    second entrance here would play it twice. The newly held one comes up in
    light once. */
+/* THE FIRST ONE IS LIT (founder, 2026-12-30), the size of the others. */
+.waka-held > .waka-held-one:first-child .waka-held-words { color: var(--moon-warm); text-shadow: var(--glow-lit); }
 .waka-held > .waka-held-one--arriving .waka-held-words { animation: waka-held-lit 1800ms var(--ease-settle) backwards; }
-@keyframes waka-held-lit { from { color: var(--moon-warm); text-shadow: var(--glow-lit); } }
+@keyframes waka-held-lit { from { color: var(--ink); text-shadow: var(--glow-ink); } }
 /* The card that isn't there yet, and its seats: the same soft corners. */
 .waka-ground-card { border-radius: var(--r-surface-plump); }
 .waka-ground-words { text-shadow: var(--glow-ink); }
@@ -587,7 +578,5 @@
   .jar-char-line { forced-color-adjust: none; background: GrayText; box-shadow: none; }
   .jar-char-line--on { background: Highlight; }
   :is(.onb-peb, .btn-primary, .field-input, .jar-char-bubble-body, .chat-message[data-role="user"] .chat-bubble, .chat-pill, .waka-home-bar-pill, .waka-home-bar-round, .waka-note-bar, .waka-days-save, .waka-thread-row, .waka-settings-row, .waka-add-menu, .waka-moment-note) { border: 1px solid CanvasText !important; }
-  /* A lit word is a <mark>, which this mode paints: it was black on black. */
-  .waka-lit { background: Canvas; color: CanvasText; text-decoration: underline; }
 }
 }

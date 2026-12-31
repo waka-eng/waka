@@ -202,6 +202,7 @@ it('says an earlier save by its own words, short, and a picture with none plainl
   expect(comesToMind({ ...EARLIER, words: '의자를 고치던 할아버지' }, true, 'ko-KR')).toBe('“의자를 고치던 할아버지”\n전에 저장한 이것과 이어져요.');
   expect(comesToMind({ ...EARLIER, words: 'a b '.repeat(60) }, false, 'en-US').length).toBeLessThan(90);
   for (const words of ['', 'A dim room.']) expect(comesToMind({ ...EARLIER, words, wordsAre: 'scene' }, false, 'en-US')).toBe('This one came to mind.');
+  expect(comesToMind({ ...EARLIER, words: '', photoId: 'photo' }, true, 'ko-KR'), 'only that it connects').toBe('전에 저장한 사진이 떠올랐어요.');
 });
 
 async function saveWords(words: string, door = 'New inspiration') {
@@ -513,17 +514,18 @@ it('keeps asking while the thought is written, says that it is thinking meanwhil
    was told "I'll keep it close" is come back to by a later one: where "Saved"
    would stand alone, the one line that answers that promise. With a why, the
    why is the line. 2026-12-28: the light it was said in went with the card. */
-it('says of the first-of-its-kind save come back to one line in the promise\'s words, and opens the two', async () => {
+it('says of the first-of-its-kind save come back to one line in the promise\'s words, and opens that one', async () => {
   vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'ready', outcome: 'link_only', link: { save: EARLIER, why: null, keptPromise: true }, ask: null });
-  world = await mountWorld(FACTS); await settle();
+  world = await mountWorld(FACTS, { routerTools: <Address /> }); await settle();
   await saveWords('Glued the chair myself.');
   await settle(200, 8);
   /* 2026-12-28: "this one" was nowhere on the screen; its own words say which. */
   expect(bubble()).toBe(`“${EARLIER.words}”\nSomething connects to this one now.`);
-  bare(); expect(acts()).toEqual(['See the two together']);
+  bare(); expect(acts()).toEqual(['Open that one']);
   expect(vi.mocked(markReactionSaid).mock.calls.map(call => call[0])).toEqual(['new-save']);
+  /* 2026-12-30: a page of the two had nothing to say but that they connect, under another name than home's. */
   await openPage();
-  expect(together()).toEqual(['kept', 'new-save']);
+  expect(page()).toBeNull(); expect(new URLSearchParams(address).get('note')).toBe('kept');
 });
 
 it('keeps the why as the one line when the promise kept has one, and says an ordinary earlier save plainly', async () => {
@@ -539,7 +541,7 @@ it('keeps the why as the one line when the promise kept has one, and says an ord
   await settle(200, 8);
   /* "Saved" over another save read as if that one had just been saved (2026-12-28). */
   expect(bubble()).toBe(`“${EARLIER.words}”\nThis one came to mind.`);
-  bare(); expect(acts()).toEqual(['See the two together']);
+  bare(); expect(acts()).toEqual(['Open that one']);
 });
 
 /* WRITTEN AGAIN ON ANOTHER DAY: one sentence with the day, and the way to that
@@ -688,20 +690,14 @@ it('says what it is looking for while it goes through earlier saves, and ends in
   await settle(400, 6);
   expect(world.container.querySelector('.waka-kept-doing'), 'the lights stayed on').toBeNull();
   expect(bubble(), 'an earlier save stood under "Saved"').toBe(`“${EARLIER.words}”\nThis one came to mind.`);
-  bare(); await openPage();
-  /* its own words are one half of the two, on the page, never read back in the sentence */
-  expect([...page()!.querySelectorAll('.jar-char-bubble-close-to-words')].map(n => n.textContent)).toEqual([EARLIER.words, 'Glued the chair myself.']);
-  expect(page()!.querySelector('.waka-line-said')?.textContent).toBe('This one came to mind.');
+  bare(); expect(acts()).toEqual(['Open that one']);
 });
 
 /* TWO SAVES MEET (founder meeting, 2026-12-28: "저장하자마자 … 이거랑 이거랑
-   이런 연결점이 있어요"): both stand on the page the sentence opens, the words
-   the server says they share lit in each, and a span that is not there lights
-   nothing. */
-it('stands the new save with the earlier one on its page, the words they share lit in both, and opens either', async () => {
-  const word = (text: string, of: string) => ({ start: of.indexOf(text), end: of.indexOf(text) + text.length, text });
-  const own = 'Glued the chair by the quiet window.', shared = 'quiet';
-  const save = { ...EARLIER, words: 'A quiet lake.', lit: [word(shared, 'A quiet lake.'), { start: 0, end: 4, text: 'lake' }], ownLit: [word(shared, own)] };
+   이런 연결점이 있어요"): both stand on the page the sentence opens. */
+it('stands the new save with the earlier one on its page, and opens either', async () => {
+  const own = 'Glued the chair by the quiet window.';
+  const save = { ...EARLIER, words: 'A quiet lake.' };
   vi.mocked(fetchSaveReaction).mockReset().mockResolvedValue({ phase: 'ready', outcome: 'link_with_why', own: { words: own }, link: { save, why: REACTION }, ask: null });
   world = await mountWorld(FACTS, { routerTools: <Address /> }); await settle();
   await saveWords(own);
@@ -709,7 +705,6 @@ it('stands the new save with the earlier one on its page, the words they share l
   bare(); await openPage();
   const cards = [...page()!.querySelectorAll<HTMLButtonElement>('.waka-line-from')];
   expect(cards.map(one => one.dataset.groundSave)).toEqual(['kept', 'new-save']);
-  expect(cards.map(one => [...one.querySelectorAll('.waka-lit')].map(mark => mark.textContent))).toEqual([[shared], [shared]]);
   expect(page()!.querySelectorAll('.waka-line-from')).toHaveLength(2);
   expect(page()!.querySelector('.waka-line-said')?.textContent).toBe(REACTION);
   /* the moment passes on home while its page is being read; the page stays as it was opened */
@@ -733,8 +728,8 @@ it('ends a looking that outlasts the bubble\'s patience in the first save it was
      stood its twenty seconds; here the state is read before it goes. */
   for (let i = 0; i < 60 && !row(); i += 1) await settle(250, 2);
   expect(world.container.querySelector('.waka-kept-doing')).toBeNull();
-  await openPage();
-  expect(together(), 'the looking ended in nothing').toContain('other');
+  expect(bubble(), 'the looking ended in nothing').toContain(OTHER.words);
+  expect(acts()).toEqual(['Open that one']);
 });
 
 /* REPLACED, founder, 2026-12-28, of this bubble: "이걸로 대화하기는 너무 내가

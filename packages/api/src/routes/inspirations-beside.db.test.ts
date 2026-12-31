@@ -2,7 +2,7 @@
  *
  * The others WAKA has already written a line about together with this one.
  * Proved here: found from both ends, newest first, each with its own line and
- * what is lit in both; and what is never there: a line they put right, one
+ * and what is never there: a line they put right, one
  * they refused elsewhere, one whose other half is deleted, left out of memory
  * or an agent's keep, one that no longer stands, and anybody else's.
  *
@@ -22,7 +22,7 @@ import { createInspirationsRoutes } from './inspirations.js';
 const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
 const KILN = 'The potter sits alone by the kiln all night', OVEN = 'The baker lights the oven alone at three', HARBOR = 'A ferry captain waits alone in the harbor';
 const POTTER_BAKER = 'The potter and the baker both keep a fire on alone.', POTTER_FERRY = 'The potter and the captain both sit alone at night.';
-type Beside = { id: string; save: { id: string; words: string; lit?: { text: string }[]; ownLit?: { text: string }[] }; why: string; asks: string[] | null };
+type Beside = { id: string; save: { id: string; words: string }; why: string; asks: string[] | null };
 
 let t: TestDatabase, seq = 0;
 beforeAll(async () => { t = await createTestDatabase(); });
@@ -46,16 +46,12 @@ async function person() {
   return { profileId, save, join, beside, three };
 }
 
-it('finds the others from both ends, the newest first, each under its own line and lit in both', async () => {
+it('finds the others from both ends, the newest first, each under its own line', async () => {
   const p = await person(), g = await p.three();
   await t.sql`INSERT INTO chat_openings(profile_id,subject_hash,line,asks,inspiration_id) VALUES (${p.profileId},${openingSubjectHash('inspiration', g.harbor, '')},${POTTER_FERRY},${JSON.stringify(['Who waits with me?'])}::jsonb,${g.harbor})`;
   const { own, beside } = await p.beside(g.kiln);
   expect(own).toEqual({ words: KILN });
   expect(beside.map(row => [row.id, row.save.id, row.why, row.asks])).toEqual([[g.harbor, g.harbor, POTTER_FERRY, ['Who waits with me?']], [g.kiln, g.oven, POTTER_BAKER, null]]);
-  for (const row of beside) {
-    expect(row.save.lit!.map(one => one.text)).toContain('alone');
-    expect(row.save.ownLit!.map(one => one.text)).toContain('potter');
-  }
   expect((await p.beside(g.oven)).beside.map(row => row.save.id), 'an end has one').toEqual([g.kiln]);
   expect((await t.sql`SELECT count(*)::int AS n FROM background_jobs`)[0]!.n, 'looking asked for something').toBe(0);
 });

@@ -69,20 +69,26 @@ export interface NotePageProps {
   /** A quiet choice about the note at the end of the day's line, where the
       save page has it. Null keeps its place while it is not known yet. */
   aside?: ReactNode;
+  /** The page has a place of its own for the day (`NoteDay`): beside a picture it stands with what is said of it. */
+  dayWithin?: boolean;
   children: ReactNode;
+}
+
+/** When it is, and whose. */
+export function NoteDay({ locale, whenMs, owner, aside }: Pick<NotePageProps, "locale" | "whenMs" | "owner" | "aside">): JSX.Element {
+  const when = noteStamp(whenMs, Date.now(), locale), title = owner ? `${owner} · ${when}` : when;
+  return aside === undefined ? <h2 className="waka-note-day">{title}</h2> : <div className="waka-note-day waka-compose-top"><h2>{title}</h2>{aside}</div>;
 }
 
 /** THE SAVE PAGE'S LAYOUT (founder, 2026-11-30: a saved inspiration "should
     match" the save page). Nothing in the corners: when it is stands quiet
     above the words in their column, as on a new save, and Back and the ⋯
     are in the bar at the foot with the tools and Save. */
-export function NotePage({ locale, whenMs, owner, aside, back, gesture = null, children }: NotePageProps): JSX.Element {
-  const when = noteStamp(whenMs, Date.now(), locale);
+export function NotePage({ locale, whenMs, owner, aside, back, gesture = null, dayWithin = false, children }: NotePageProps): JSX.Element {
   const distance = useNativeBack(back.onBack, gesture);
-  const title = owner ? `${owner} · ${when}` : when;
   return (
     <>
-      {aside === undefined ? <h2 className="waka-note-day">{title}</h2> : <div className="waka-note-day waka-compose-top"><h2>{title}</h2>{aside}</div>}
+      {dayWithin ? null : <NoteDay locale={locale} whenMs={whenMs} owner={owner} aside={aside} />}
       {distance > 0 ? <span className="waka-back-swipe" aria-hidden="true" style={{ opacity: distance / 100, transform: `translateX(${distance / 3}px)` }}>‹</span> : null}
       {children}
     </>

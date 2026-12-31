@@ -1,4 +1,4 @@
-/** THIRTY PAIRS, TO COUNT WHAT IS LIT (2026-12-29). Twenty Korean, ten
+/** THIRTY PAIRS, TO COUNT WHAT CODE SAYS THEY SHARE (2026-12-29; until 2026-12-30 it was lit). Twenty Korean, ten
  * English, every word invented for this file. `own` and `earlier` are two
  * inspirations as they are shown, `line` what stands under them. `may` is what
  * a careful reader would accept as lit on each side: anything lit outside it

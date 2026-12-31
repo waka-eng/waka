@@ -46,7 +46,6 @@ import type { AttachmentSummaryEntry } from "./inspiration-serialization.js";
 import { loadAttachmentSummaries } from "./inspiration-serialization.js";
 import { loadProfileSignalEvidence, type SignalEvidenceItem } from "./signal-evidence-read.js";
 import type { getDb } from "./db.js";
-import { litGroup, type LitSource, type LitSpan } from "./shared-words.js";
 
 export const GROUND_SAVES_MAX = 3;
 /** One save is not a collision. */
@@ -67,14 +66,6 @@ export interface GroundSave {
   /** Pictures and links, as a saves-list row carries them. */
   attachments: AttachmentSummaryEntry[];
   savedAt: string;
-  /** WHAT IS LIT IN THIS SAVE (`shared-words.ts`, lead 2026-12-27): spans of
-      `preview`, as JavaScript string indices. The person's own quoted words
-      when they stand verbatim in the preview (`litFrom` 'quote'), and the
-      content words this save shares with another save under the same entry
-      ('overlap' when there is no quote). Absent when neither is there: the
-      save is shown, and nothing in it is lit. */
-  lit?: LitSpan[];
-  litFrom?: LitSource;
 }
 
 type Candidate = Pick<SignalEvidenceItem, "inspirationId" | "preview" | "quote" | "createdAt">;
@@ -158,16 +149,12 @@ export async function loadGroundSaves(
   const attachments = await loadAttachmentSummaries(db, profileId,
     [...new Set(chosenByEntry.flatMap((entry) => entry.chosen.map((save) => save.inspirationId)))]);
   for (const entry of chosenByEntry) {
-    /* From the previews and quotes this profile-scoped read already holds:
-       no further read, no model. */
-    const lit = litGroup(entry.chosen.map((save) => ({ displayed: save.preview, quote: save.quote })));
-    result.set(entry.id, entry.chosen.map((save, at) => ({
+    result.set(entry.id, entry.chosen.map((save) => ({
       inspirationId: save.inspirationId,
       preview: save.preview,
       quote: save.quote,
       attachments: attachments.get(save.inspirationId) ?? [],
       savedAt: save.createdAt,
-      ...(lit[at]!.from ? { lit: lit[at]!.lit, litFrom: lit[at]!.from! } : {}),
     })));
   }
   return result;

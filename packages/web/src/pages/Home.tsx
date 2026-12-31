@@ -33,7 +33,6 @@ import { askBeyond } from '../lib/same-thought';
 import { useNetworkGone } from '../lib/use-network-gone';
 import type { GroundSaveCard } from '../components/GroundSaves';
 import { PublicWord } from '../components/PublicChoice';
-import { anyLit } from '../lib/lit-words';
 import { otherWords } from '../lib/other-words';
 import { fetchInspiration } from '../lib/api/inspirations';
 import { correctAsked, leftPrinciple, markAskedSaid, type ApiAsked } from '../lib/api/top-of-mind';
@@ -1990,6 +1989,9 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   /** The guess that came by itself in place of "Saved" (`savesAnswered`), and the press it stands until. */
   const [guessAnswers, setGuessAnswers] = useState<{ id: string; presses: number } | null>(null);
   const hunch = useGuess(heardHunch, { answers: guessAnswers?.presses === presses.current ? guessAnswers.id : null, visit: homeVisit, scope: storageScope?.profileId ?? null, presses: presses.current, busy: hunchStep !== null, refused: refusedWords, feltAt: row => feltHere.of(row.body, row.reaction) });
+  /** It answers what they just saved: "Saved" stands until it is said, in the same bubble, with no empty place between
+      (founder, 2026-12-30). */
+  const answersSave = hunch !== null && guessAnswers?.id === hunch.id, standsIn = answersSave && guessAnswers.presses === presses.current;
   /** The first ask for a hunch has answered (or failed): until then the day
       one ask does not stand in a place a hunch may be about to take. */
   const [hunchAsked, setHunchAsked] = useState(false);
@@ -7698,6 +7700,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
     [storageScope?.accountId, storageScope?.profileId, viewNavigation.href, onNewChat, openerTurn]);
   /** The lines a new chat was asked to pass over, this visit (`openNewChat`). */
   const passedOver = useRef(new Set<string>());
+  /** They asked for an empty chat: it is empty for as long as they are here (2026-12-30). Four times of four, the thought they had put away was back at the next press. */
+  const emptied = useVisitRef(homeVisit, 'emptied', () => false);
   const chatOn = useCallback((opener: { selection?:OpeningSelection;ask?: string; quote?: string; turn?: boolean; inspirationId?: string; sources?: ReadonlyArray<{ id: string; preview: string; photoId?: string | null; wordless?: boolean }>; whyOf?: Entry; asks?: readonly string[]; say?: string | null; another?: boolean; empty?: boolean; greets?: { line: MessageKey; talk?: string } }, principleId?: string) => {
     /* A save that is only a link is quoted by its title; what it is bound to is unchanged. */
     const about = opener.inspirationId ? inspirationsRef.current?.find(row => row.id === opener.inspirationId) : undefined;
@@ -7823,7 +7827,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const waitingGuess = nextGuess.current;
   useEffect(() => {
     const saves = savesAnswered.current, line = kept.newest;
-    if (!saves || !line || charSay !== say('worldBubbleKept') || lead || stillDays || hunchStep || notQuite || mouthOpen || atWall.kind !== 'self') return undefined;
+    if (!saves || !line || charSay !== say('worldBubbleKept') || lead || stillDays || saysLate || hunchStep || notQuite || mouthOpen || atWall.kind !== 'self') return undefined;
     if (line.quiet || isHard(line.own) || line.moment && line.moment.kind !== 'looking') return undefined;
     const heard = guessOf(waitingGuess, saves) ? waitingGuess : heardHunch, guess = guessOf(heard, saves);
     if (!guess || isTheSameSentence(guess.body, refusedWords)) return undefined;
@@ -7837,7 +7841,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       setCharSay('');
     }, Math.max(0, line.done ? at + readFor(null) - Date.now() : since + KEPT_STAY_MS - Date.now()));
     return () => window.clearTimeout(timer);
-  }, [waitingGuess, heardHunch, kept.newest, charSay, keptSaves, lead, stillDays, hunchStep, notQuite, mouthOpen, atWall.kind, refusedWords, promptScope, say, setCharSay, stays]);
+  }, [waitingGuess, heardHunch, kept.newest, charSay, keptSaves, lead, stillDays, saysLate, hunchStep, notQuite, mouthOpen, atWall.kind, refusedWords, promptScope, say, setCharSay, stays]);
   /* COME BACK TO, WHAT IS SAID IS ASKED ABOUT AGAIN: a reader may have judged one of them since. */
   useEffect(() => {
     const look = () => { if (document.visibilityState === 'visible') kept.look(); };
@@ -9584,14 +9588,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
     return { id: save.inspirationId, photoId: picture?.id ?? null,
       words: own || picture?.line || (picture ? '' : calledBy(save.attachments)), ...(own ? { theirs: true as const } : {}), ...(save.preview.trim() || picture ? {} : { kind: save.attachments[0]?.type }) };
   });
-  /* ON ITS PAGE EACH IS WHOLE, WITH THE SHARED WORDS LIT (founder, 2026-12-27).
-     The server's spans index the save's `preview`, so a save that carries any
-     is shown by its preview and the spans go with it. */
+  /* ON ITS PAGE EACH IS WHOLE (founder, 2026-12-27), never only what was quoted from it: a quote stops mid sentence. */
   const pageSaves = (saves: Entry['groundSaves']): GroundSaveCard[] => groundCards(saves).map((card, at) => {
-    const save = saves![at]!, lit = anyLit(save.preview, save.lit);
-    /* The lit spans index `preview`, so the address beside their words is only cut from its end. */
-    const bare = besideAddress(save.preview), whole = save.preview.startsWith(bare) ? bare : save.preview;
-    return { ...card, words: lit ? whole : card.photoId ? card.words : (save.quote || (save.preview.trim() && inspirationPreview(save.preview, save.attachments))).trim() || card.words, savedAt: save.savedAt, ...(lit ? { lit: save.lit } : {}) };
+    const save = saves![at]!, whole = save.preview.trim() ? inspirationPreview(besideAddress(save.preview), save.attachments).trim() : '';
+    return { ...card, words: whole || save.quote?.trim() || card.words, near: save.quote, savedAt: save.savedAt };
   });
   /* The held line may be older than what was last read: the chat on it is asked of the newest read. */
   const chatOnEntryNow = (entry: Entry) => chatOnSubject(storageScope?.profileId, entry.body, notes?.find(row => row.body === entry.body)?.chatId ?? entry.chatId);
@@ -9650,6 +9650,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     const held = from?.kind === 'principle' ? principles.find(row => row.id === from.id) : undefined;
     if (held && left!.journal === openingJournalNow({ locale, text: '', source: { kind: 'principle', id: held.id } })) { chatOnPrinciple(held); return; }
     if (left) { const about = /^new:([0-9a-f-]{36})$/i.exec(left.journal)?.[1]; openTalk(null, about ?? null); return; }
+    if (!another && emptied.current) { chatOn({ empty: true }); return; }
     const could = offline ? [] : [...freshEntries(), standingEntry()].filter((row): row is Entry => Boolean(row)), next = could.find(isLead) ?? could[0];
     const said = !offline && lead?.from === 'principle' && !next?.pinned ? principles.find(row => row.id === lead.id && row.asks?.length && holdsStill(row) && !passedOver.current.has(row.id)) : undefined;
     if (said) { passedOver.current.add(said.id); chatOnPrinciple(said); return; }
@@ -10017,10 +10018,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
   };
   /** The old question, what they saved since, and what the one says of the other. */
   const monthsLine = (told: ApiAsked): LineContent => {
-    const at = told.save.words.indexOf(told.span), about = `asked:${told.id}`, chat = chatOnSubject(storageScope?.profileId, told.save.id);
+    const about = `asked:${told.id}`, chat = chatOnSubject(storageScope?.profileId, told.save.id);
     return { id: told.id, of: formatMessage(locale, 'worldAskedIn', { month: monthName(Date.parse(told.askedAt), locale) }), line: told.closer ?? told.sentence, old: told.closer ? told.sentence : undefined,
       asked: { when: formatMessage(locale, 'worldAskedThen', { month: monthName(Date.parse(told.askedAt), locale) }), question: told.question },
-      saves: [{ ...told.save, lit: at < 0 ? undefined : [{ start: at, end: at + told.span.length, text: told.span }] }],
+      saves: [{ ...told.save, near: told.span }],
       ask: offline || told.closer ? undefined : chat ? goOn(chat) : askUnder(told.sentence, told.next ? [told.next] : null, next => chatOn({ ask: told.sentence, turn: true, quote: told.save.words, inspirationId: told.save.id, say: next,
         selection: { locale, text: told.sentence, source: { kind: 'inspiration', id: told.save.id, asked: true } } })),
       share: offline ? undefined : sendHome, acts: offline || told.closer ? [] : [{ first: true, label: say('worldReadingNotQuite'), run: backHomeTo(() => { setCharSay('');
@@ -10072,7 +10073,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     if (!next) return page;
     return { ...page, beside: () => {
       const about: OpeningSelection = { locale, text: next.id === own.id ? own.words : next.save.words, source: { kind: 'inspiration', id: next.id, reaction: true } };
-      const beside: LineContent = { id: next.id, of: say('kindTwo'), line: next.why, saidOf: next.why, saves: [next.save, { ...own, lit: next.save.ownLit }],
+      const beside: LineContent = { id: next.id, of: say('kindTwo'), line: next.why, saidOf: next.why, saves: [next.save, own],
         ask: askUnder(next.why, next.asks, said => chatOn({ ask: next.why, turn: true, quote: about.text, inspirationId: next.id, asks: next.asks ?? undefined, say: said, selection: about }), about),
         ...(page.aside ? { aside: { label: page.aside.label, run: () => setThingShare({ kind: 'pair', saves: [own as CloseSave, next.save] }) } } : {}) };
       besideLines.current.set(next.id, { root, page: withBeside(beside, own, root, rest) });
@@ -10080,12 +10081,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
     } };
   };
   const keptLine = (): LineContent | null => {
-    if (!keptLink || !visibleInspiration || !keptReaction) return null;
+    /* With nothing said of how the two meet there is no page of the two: the one from before opens as itself. */
+    if (!keptLink?.why || !visibleInspiration || !keptReaction) return null;
     const id = visibleInspiration.id, own = visibleInspiration.own.trim(), words = keptLink.own ?? inspirationPreview(own, visibleInspiration.attachments),
-      /* The earlier save stands on this page itself, so its words are not said over it again. */
-      said = keptLink.why || keptLink.again ? keptReaction : say(keptLink.kept ? 'worldBubblePromiseKept' : 'worldBubbleComesToMind');
+      said = keptReaction;
     const about: OpeningSelection = { locale, text: own, source: { kind: 'inspiration', id, reaction: true } };
-    const mine: GroundSaveCard = { id, words, ...(own ? { theirs: true as const } : {}), photoId: keptImageId, lit: keptLink.save.ownLit, savedAt: new Date().toISOString() };
+    const mine: GroundSaveCard = { id, words, ...(own ? { theirs: true as const } : {}), photoId: keptImageId, savedAt: new Date().toISOString() };
     return withBeside({ id, of: say('kindTwo'), line: said, saves: inOrder([{ ...keptLink.save }, ...(words || keptImageId ? [mine] : [])]),
       saidOf: keptLink.why,
       ask: askUnder(said, keptAsks, next => chatOn({ ask: said, turn: true, quote: own, inspirationId: id, asks: keptAsks, say: next, selection: about }), about) }, mine);
@@ -10094,7 +10095,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     if (!pairGame?.picked) return null;
     const { own, pair, asks } = pairGame.pair;
     const about: OpeningSelection = { locale, text: own.words, source: { kind: 'inspiration', id: own.id, reaction: true } };
-    return withBeside({ id: own.id, of: say('kindPair'), line: pair.why, saves: inOrder([{ ...own, lit: pair.save.ownLit }, pair.save]), saidOf: pair.why,
+    return withBeside({ id: own.id, of: say('kindPair'), line: pair.why, saves: inOrder([own, pair.save]), saidOf: pair.why,
       ask: askUnder(pair.why, asks, next => chatOn({ ask: pair.why, turn: true, quote: own.words, inspirationId: own.id, asks: asks ?? undefined, say: next, selection: about }), about),
       aside: { label: say('pairAskFriend'), run: () => setThingShare({ kind: 'pair', saves: [own, pair.save] }) } }, own);
   };
@@ -12405,6 +12406,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
                   /* A NEW LINE, MET FOR THE FIRST TIME: one soft glow, said in
                      light alone (founder, 2026-12-26). */
                   data-new-line={leadGlows ? '' : undefined}
+                  /* The guess that is the answer to what they just saved is said in the bubble "Saved" stood in. */
+                  data-in-place={standsIn ? '' : undefined}
                   data-jar-chrome="1"
                   /* Both states of this bubble are pressable — a reading and
                      the empty line — so the flag is unconditional. */
@@ -12619,7 +12622,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                                     (founder, 2026-12-27: "now two things to
                                     read"); the ⋯ at the foot shows them
                                     (2026-12-28). */}
-                                <ReadingBubbleText key="hunch" of={say(guessLabel(hunch))} text={hunch.body} old={hunch.old} locale={locale}
+                                <ReadingBubbleText key="hunch" of={say(guessLabel(hunch))} text={hunch.body} comes={answersSave && !hunch.old} old={hunch.old} locale={locale}
                                   row={stillDays ? undefined : tryRow(hunch, saying => chatOnGuess(hunch, saying, true)) ?? (guessAsks(hunch.body) && !hunch.old && !offline ? { at: 'talk', chat: true, disabled: talking, ...guessLine(hunch).ask! } : guessMore(hunch) ?? pageRow(guessLine(hunch)))}
                                   page={stillDays ? undefined : pageRow(guessLine(hunch))} />
                               </>
@@ -12876,7 +12879,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                 </> : settlesToSaved ? <>
                   <span className="jar-char-bubble-reading waka-kept-over">{savedWord}</span>
                 </> : <>
-                {savedUp && keptMoment && keptMoment.kind !== 'looking' && keptMoment.kind !== 'help' ? <BubbleOf open={!keptLink || stillDays || keptHelp ? undefined : keptLink.again ? { label: say('worldLineThen'), run: () => openLinked(keptLink.save.id) } : { label: say('worldLineTogether'), run: () => openLine(keptLine()) }}>{say(keptMoment.kind === 'ask' ? 'kindQuestion' : keptMoment.kind === 'thought' ? 'kindFromSave' : keptMoment.why ? 'kindTwo' : 'kindBefore')}</BubbleOf> : null}
+                {savedUp && keptMoment && keptMoment.kind !== 'looking' && keptMoment.kind !== 'help' ? <BubbleOf open={!keptLink || stillDays || keptHelp ? undefined : !keptLink.why ? { label: say('worldLineThen'), run: () => openLinked(keptLink.save.id) } : { label: say('worldLineTogether'), run: () => openLine(keptLine()) }}>{say(keptMoment.kind === 'ask' ? 'kindQuestion' : keptMoment.kind === 'thought' ? 'kindFromSave' : keptMoment.why ? 'kindTwo' : 'kindBefore')}</BubbleOf> : null}
                 <span className="jar-char-bubble-reading">{
                   /* A SAVE OPENS A CONVERSATION, IT DOES NOT END ONE. Founder
                      meeting, 2026-11-20: "after you save something it should
@@ -14706,8 +14709,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
               onAnother={(() => { const now = chatOpener.current; if (talkId || !now?.another || !now.ask || freshEntries().filter(row => row.body !== now.ask).length === 0) return undefined;
                 return () => { passedOver.current.add(now.ask!); openNewChat(true); }; })()}
               /* WAKA's line put away (founder, 2026-12-29: "how to clear this convo").
-                 Not passed over: the next new chat may bring it again. */
-              onEmpty={talkId ? undefined : () => chatOn({ empty: true })}
+                 Not passed over: the next visit may bring it again. This one brings nothing (`emptied`). */
+              onEmpty={talkId ? undefined : pressed => { if (pressed) emptied.current = true; chatOn({ empty: true }); }}
               onPastChats={viewNavigation.view?.sharePrinciple || !hasOtherChats(talkId) ? undefined : () => { chatSwap.current = true; openOverHome('conversations'); }}
               /* The bar's middle group, lent for the mic and the ＋. */
               onCreated={row=>{if(row.profileId===conversationScope.profileId)committedTalk.current={owner,row};if(chatOpener.current&&chatOpener.current.id===null&&talkId===null)chatOpener.current={...chatOpener.current,id:row.id};}}

@@ -144,7 +144,11 @@ it('calls now the thought home says first, though a newer one came, and a new ch
   await go('/?open=past');
   const lit = [...past()!.querySelectorAll('[data-now]')];
   expect(lit).toHaveLength(1); expect(lit[0]!.textContent).toContain(THEN.text); expect(lit[0]!.textContent).toContain(en.pastNow);
-  expect([...past()!.querySelectorAll('.waka-past-one')].at(-1)!.textContent).not.toContain(en.pastNow);
+  /* It is the last there is, whenever it was first thought: nothing of a later day stands under "now". */
+  const all = [...past()!.querySelectorAll('.waka-past-one')];
+  expect(all.at(-1)).toBe(lit[0]); expect(lit[0]!.hasAttribute('data-apart')).toBe(true);
+  expect(all.filter(node => node.textContent!.includes(THEN.text)), 'its own day is not lost').toHaveLength(2);
+  expect(thoughts().map(node => node.dataset.thought)).toEqual(['apart', 'old', 'a1', 'old']);
   await go('/'); await click(world!.container.querySelector('.waka-home-bar-chat'));
   expect(STATE.opener).toMatchObject({ ask: THEN.text });
 });

@@ -159,7 +159,7 @@ it('shows the one save as itself and the two as buttons, with nothing lit and no
   expect($('.waka-pair-own')!.textContent).toBe(OWN);
   expect(choices().map(one => one.textContent).sort()).toEqual([OLD, OTHER].sort());
   expect(choices().every(one => one.type === 'button' && !one.disabled)).toBe(true);
-  expect($('.waka-pair-pick .waka-lit'), 'the words they share were lit before the pick').toBeNull();
+  expect($('.waka-pair-pick mark'), 'the words they share were lit before the pick').toBeNull();
   expect($('.waka-pair-pick .waka-line-save-day')).toBeNull();
   expect([...world.container.querySelectorAll('.jar-char-bubble [data-ground-save]')], 'a third card').toHaveLength(2);
   const named = $('.waka-pair-pick[role="group"]')!.getAttribute('aria-labelledby')!;
@@ -184,7 +184,7 @@ it.each([['the one WAKA had', id(2), en.pairSame], ['the other one', id(3), en.p
   expect(document.activeElement, 'the keyboard was left nowhere').toBe(row());
   await openPage();
   expect(together()).toEqual([id(2), id(1)]);
-  expect([...page()!.querySelectorAll('.waka-lit')].map(one => one.textContent)).toEqual(['alone', 'alone']);
+  expect(page()!.querySelector('mark')).toBeNull();
   expect(page()!.querySelectorAll('.waka-line-from')).toHaveLength(2);
   expect(page()!.querySelector('.waka-line-said')?.textContent).toBe(WHY);
 });

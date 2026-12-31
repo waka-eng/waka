@@ -29,6 +29,7 @@ import { SHARED_KEY } from '../src/components/ShareArrival';
 import { lineMark } from '../src/lib/line-mark';
 import { openingDay } from '../src/lib/opening-day';
 import { heardResting } from '../src/lib/resting';
+import { forgetStill, heardStill } from '../src/lib/still-days';
 import { noteChatOn } from '../src/lib/chat-subjects';
 
 const FACTS = vi.hoisted(() => ({ inspirations: [
@@ -59,7 +60,7 @@ beforeEach(() => {
   HUNCH.now = { id: 'h1', body: 'Two of your saves are about leaving somewhere. Am I close?', inspirationIds: ['river', 'quit'], status: 'pending' };
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 });
-afterEach(() => { world?.unmount(); world = undefined; vi.useRealTimers(); });
+afterEach(() => { world?.unmount(); world = undefined; forgetStill(); vi.useRealTimers(); });
 async function settle(ms = 100) { for (let turn = 0; turn < 8; turn += 1) { await world!.step(100); await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); } }
 const bubble = () => world!.container.querySelector('.jar-char-bubble')?.textContent ?? '';
 const row_ = (label: string) => [...world!.container.querySelectorAll<HTMLButtonElement>('.waka-line-more [role="menuitem"]')].find(b => b.textContent === label);
@@ -227,7 +228,12 @@ describe('a guess after a save whose own line did not come', () => {
   it('the very first save: it comes by itself, once "Saved" could be read, and stays', async () => {
     FACTS.inspirations = []; HUNCH.now = null; world = await mountWorld(FACTS); await settle();
     await saves(); expect(bubble()).toContain('put it in here'); lands(OF_IT);
-    await settle(1_000); expect(bubble(), 'it waits behind a press').toContain(OF_IT.body);
+    /* No moment with no bubble, or with an empty one (founder, 2026-12-30). */
+    const empty: string[] = [], watch = new MutationObserver(() => { if (!bubble().trim()) empty.push(world!.container.querySelector('.jar-char-bubble')?.outerHTML ?? 'none'); });
+    watch.observe(world.container, { childList: true, subtree: true, characterData: true });
+    await settle(1_000); watch.disconnect(); expect(bubble(), 'it waits behind a press').toContain(OF_IT.body);
+    expect(empty, 'the place of the bubble was empty between them').toEqual([]);
+    expect(world.container.querySelector('.jar-char-bubble')?.hasAttribute('data-in-place'), 'the bubble comes anew').toBe(true);
     await settle(3_000); expect(bubble()).toContain(OF_IT.body);
   });
   it('a later save, with an older guess standing: the one that rests on it comes, whichever home would say first', async () => {
@@ -253,6 +259,11 @@ describe('a guess after a save whose own line did not come', () => {
     world.unmount(); HUNCH.now = OLD; world = await mountWorld(FACTS); await settle(); await saves();
     await pressHomeBar(world.container, 'New inspiration'); await settle(); lands(OF_IT); await settle(1_000);
     await closeOverlay(world.container); await settle(1_000); expect(bubble()).toContain('Two of your saves');
+  });
+  it('not once danger was heard late: "Saved" stays, with the way to somebody under it', async () => {
+    FACTS.inspirations = []; HUNCH.now = null; world = await mountWorld(FACTS); await settle(); await saves();
+    await act(async () => heardStill(VIEWER_ID, true, 0)); lands(OF_IT); await settle(3_000);
+    expect(bubble()).toContain('put it in here'); expect(world.container.textContent).toContain('See who you can call'); expect(world.container.textContent).not.toContain(OF_IT.body);
   });
   it('the line of the save itself goes first, and a guess waits for it', async () => {
     vi.mocked(fetchSaveReaction).mockResolvedValue({ phase: 'pending', candidates: [] });

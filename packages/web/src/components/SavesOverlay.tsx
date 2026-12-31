@@ -47,7 +47,7 @@ import { ArchiveDays, NearRows, DaysPin, daysMonths, useHeldGround, useObservedH
 import { SettingsFrame } from "./SettingsFrame";
 import { TrashGroups, useTrash } from "./SettingsTrash";
 import { DialogSurface } from "./DialogSurface";
-import { NotePage } from "./NotePage";
+import { NoteDay, NotePage } from "./NotePage";
 import { PublicSave } from "./PublicSave";
 import type { CohortSeat } from "../lib/cohort-membership";
 import { SurfaceHeader, useNativeBack } from "./SurfaceHeader";
@@ -101,7 +101,8 @@ import { useListFilters, useListScroll, useNothingFound, type ListViewState } fr
 import { forgetFilmPick, useFilmIsThere } from '../lib/season-film';
 import { forgetCardLine } from '../lib/waka-card';
 import { useArchiveSearch } from '../lib/use-archive-search';
-import { SaveBecame, type Has } from "./SaveBecame";
+import { BESIDE, SaveBecame, type Has } from "./SaveBecame";
+import { leavePair, standPair, standTheirs, standWord } from "../lib/theirs-in-place";
 
 type Phase = "loading" | "ready" | "failed";
 /** How long a note's full-text read may take before it is a failed read. */
@@ -1284,7 +1285,36 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
     if (scroller && at) scroller.scrollTop = at;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once: their words arriving later leave it as it stands
   }, [spaceIs, pictured, across, openIs]);
+  const aside = open && cohort ? <PublicSave key={open.id} id={open.id} savedMs={open.capturedMs} scope={cohort.scope} seat={cohort.seat} seats={cohort.seats} locale={locale} onFailed={(said) => setCohortFailed({ id: open.id, said })} /> : undefined;
   const page = useRef<HTMLTextAreaElement>(null);
+  /* WHERE THERE IS ROOM BESIDE WAKA a few words of theirs are the largest on the page, because the page is theirs, and
+     stand level with what WAKA says (`lib/theirs-in-place`). Decided as it opens and kept while it is open: what they
+     type or save never changes the size of the words under the caret. */
+  const spaceBeside = useMediaQuery(BESIDE), pictures = openPictures.length > 0, dayWithin = spaceBeside && pictures;
+  const large = useRef<{ id: string; is: boolean } | null>(null);
+  if (!openIs) large.current = null;
+  else if (loaded && large.current?.id !== openIs) large.current = { id: openIs, is: (stored?.text ?? "").trim().length <= (pictures ? 60 : 140) };
+  const isLarge = spaceBeside && large.current?.id === openIs && large.current.is, stand = isLarge && !pictures && Boolean(spaceIs);
+  useLayoutEffect(() => {
+    if (stand && article.current && page.current) standTheirs(article.current, page.current, page.current.value, spaceIs !== "none");
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once: see `lib/theirs-in-place`
+  }, [stand, across, openIs]);
+  const pairs = dayWithin && Boolean(spaceIs), stoodFor = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    const at = article.current;
+    if (!at) { stoodFor.current = null; return; }
+    if (!pairs) { if (openIs !== stoodFor.current && spaceIs) stoodFor.current = openIs; return; }
+    standPair(at);
+    /* In a window made wide WAKA's side is drawn a moment after this one: measured without it, the day stood on WAKA. */
+    const again = stoodFor.current === openIs ? requestAnimationFrame(() => standPair(at)) : 0;
+    stoodFor.current = openIs;
+    /* A picture whose shape nobody kept is known when it is there. */
+    const box = at.querySelector<HTMLElement>(".waka-note-seen"), high = () => box?.offsetHeight ?? 0;
+    let was = high();
+    const watch = typeof ResizeObserver === "undefined" || !box ? null : new ResizeObserver(() => { if (Math.abs(high() - was) > 1) { was = high(); standPair(at); } });
+    if (box) watch?.observe(box);
+    return () => { cancelAnimationFrame(again); watch?.disconnect(); leavePair(at); };
+  }, [pairs, across, openIs]);
   const pageWords = !open ? "" : resting ? besideAddress(draft) : loaded ? draft : shownPreview(locale, open.preview, open.attachments);
   useFieldGrows(page, pageWords, `${open?.id} ${loaded} ${stored?.failed} ${dictation.active}`);
   const keepState: KeepReadiness = {
@@ -1796,7 +1826,7 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
 
                DELETE IS ONE PRESS, and a month in Trash (`eraseOpen`). It used
                to ask first, because it could not be taken back; it can now. */}
-            <article key={open.id} ref={article} className="waka-over-one" data-note={open.id} data-brief={brief ? (even ? "even" : "") : undefined} data-has={spaceIs} data-beside={open.attachments.some(item => item.type === "image") ? "" : undefined}>
+            <article key={open.id} ref={article} className="waka-over-one" data-note={open.id} data-brief={brief ? (even ? "even" : "") : undefined} data-large={isLarge ? "" : undefined} data-has={spaceIs} data-beside={open.attachments.some(item => item.type === "image") ? "" : undefined}>
               {/* ═══ THE SAME PAGE A NEW NOTE IS ═════════════════════════════
                   Founder: "when clicking on a saved inspiration, it should go
                   to the same exact UI as when I'm creating a new inspiration
@@ -1835,7 +1865,8 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
                 gesture={gesture}
                 /* ALREADY KEPT, SO NOT "SAVING TO": the owner and the moment. */
                 owner={ownerName}
-                aside={cohort ? <PublicSave key={open.id} id={open.id} savedMs={open.capturedMs} scope={cohort.scope} seat={cohort.seat} seats={cohort.seats} locale={locale} onFailed={(said) => setCohortFailed({ id: open.id, said })} /> : undefined}
+                aside={aside}
+                dayWithin={dayWithin}
               >
                 {canReview&&profileId&&loaded?<InspirationRelevanceControl key={open.id} id={open.id} profileId={profileId} locale={locale} onChanged={onRelevanceChanged}/>:null}
                 {/* ═══ THE PICTURE IS THE PAGE (founder, 2026-11-27, approving
@@ -1852,6 +1883,7 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
                 ))}
                 </div>
                 <div className="waka-note-said">
+                {dayWithin ? <NoteDay locale={locale} whenMs={open.capturedMs} owner={ownerName} aside={aside} /> : null}
                 <InspirationAttachments items={open.attachments.filter(item => item.type !== "link" && item.type !== "image")} locale={locale} quiet alone={loaded && !(stored?.text ?? "").trim() && open.attachments.length === 1} />
 
                 {cardFirst ? linkCards : null}
@@ -1900,7 +1932,7 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
                     only while no unsaved word could be left behind. Its reads
                     begin with the press; it stands once the words do. What it said of
                     the old words goes when the new ones are saved, and is asked again. */}
-                {!stored?.failed ? <SaveBecame key={`became-${open.id}-${rewritten.times}`} saved={rewritten.visit === opened.current} onSomebody={onWaka?.somebody} onSaid={setWakaSays} onRead={spaceRead} stands={loaded} theirs={stored?.text ?? open.preview} id={open.id} profileId={profileId ?? null} locale={locale}
+                {!stored?.failed ? <SaveBecame key={`became-${open.id}-${rewritten.times}`} saved={rewritten.visit === opened.current} onWord={wordless && looking && openPictures.length ? () => { if (article.current) standWord(article.current); write(); } : undefined} onSomebody={onWaka?.somebody} onSaid={setWakaSays} onRead={spaceRead} stands={loaded} theirs={stored?.text ?? open.preview} id={open.id} profileId={profileId ?? null} locale={locale}
                   onAsk={onWaka?.ask ? (sentence, asks) => onWaka.ask?.({ id: open.id, text: (stored?.text ?? "").trim(), sentence, asks }) : undefined}
                   onOpen={saving || draft.trim() !== (stored?.text ?? "").trim() ? undefined : toConnected} /> : null}
                 </div>

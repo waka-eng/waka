@@ -155,8 +155,8 @@ function FeltMark({ kind, to, locale, from, beside, unheard, waits, onTakeBack }
     after a while"). One that did not arrive stays until they press again, or, where something else is to be
     pressed there, twice as long.
     A BUTTON UNDER THE THOUGHT IS NO REASON TO SAY NOTHING (2026-12-30): "기억해 둘게요." was hidden wherever one stood.
-    The button stays where it was at the press and the line stands over it; with no room for both, the line has its
-    place for as long as it is said (`under-waka.css`). */
+    The button stays where it was at the press and the line stands over it, and does not go while the button is there
+    (`data-gone="read"`); with no room for both, the line has its place for as long as it is said (`under-waka.css`). */
 const SAYS_MS = 4200;
 export function FeltSays({ text, stays, going, locale }: { text: string | null; stays?: boolean; /** With the words it is about. */ going?: boolean; locale: SupportedLocale }) {
   const [gone, setGone] = useState<string | null>(null), at = useRef<HTMLParagraphElement>(null);
@@ -168,5 +168,5 @@ export function FeltSays({ text, stays, going, locale }: { text: string | null; 
     const timer = window.setTimeout(() => setGone(text), stays ? 2 * SAYS_MS : SAYS_MS);
     return () => window.clearTimeout(timer);
   }, [text, stays]);
-  return <p ref={at} className="waka-feel-says" role="status" lang={locale} data-gone={text && (going || gone === text) ? '' : undefined}>{text ? <span key={text}>{text}</span> : null}</p>;
+  return <p ref={at} className="waka-feel-says" role="status" lang={locale} data-gone={text && going ? '' : text && gone === text ? 'read' : undefined}>{text ? <span key={text}>{text}</span> : null}</p>;
 }

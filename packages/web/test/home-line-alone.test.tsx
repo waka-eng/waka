@@ -19,7 +19,7 @@
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): through `helpers/render-home`,
  * `lib/data` (three saves, one signal, one reading carrying its ground saves
- * and their lit spans as the server sends them), `lib/api` (the verbs a
+ * as the server before 2026-12-30 sent them, with spans to light), `lib/api` (the verbs a
  * mounted world asks for on boot; `fetchHunch` for the early guess), `lib/api/principles`
  * (no principles, so nothing stands in front of the line), `lib/auth-context` (a
  * signed-in owner), the canvas (`helpers/canvas-stub`), and
@@ -90,7 +90,7 @@ const press = async (node: Element) => act(async () => {
   node.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 5, clientY: 5 }));
 });
 
-it('the top of mind stands alone, however long home is left; a press opens its page, with the shared words lit', async () => {
+it('the top of mind stands alone, however long home is left; a press opens its page, with each of theirs whole and none of it marked', async () => {
   world = await mountWorld(FACTS); await settle();
   expect(sentence().textContent).toBe('You ask for evenings nobody can touch.');
   expect(tiles(), 'home drew save tiles under its sentence with no press').toEqual([]);
@@ -110,7 +110,7 @@ it('the top of mind stands alone, however long home is left; a press opens its p
     /* in the order they were lived, a light between */
     expect(theirWords()).toEqual([['founders', B], ['six', A]]);
     expect(page()!.querySelectorAll('.waka-line-from')).toHaveLength(2);
-    expect([...page()!.querySelectorAll('.waka-lit')].map(mark => mark.textContent), 'the words the two saves share are not lit').toEqual(['evenings', 'evenings']);
+    expect(page()!.querySelector('mark'), 'a word of theirs is lit').toBeNull();
     expect(page()!.querySelector('.waka-line-said')?.textContent).toBe('You ask for evenings nobody can touch.');
     expect(page()!.textContent, 'a count or a label rides with the pair').not.toMatch(/\d+ (shared|words)|shared|in common|based on/i);
     expect(ask()?.textContent).toBe('What would one more free evening change?');

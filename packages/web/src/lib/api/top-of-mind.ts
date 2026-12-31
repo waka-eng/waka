@@ -15,7 +15,6 @@ import type { ApiFelt } from "../felt-near";
 import type { Answered } from "../line-does";
 import type { LineReaction, LineReactionKind } from "../line-reactions";
 import type { ApiAttachmentSummary } from "./attachments";
-import type { LitSource, LitSpan } from "./inspirations";
 import {
   ApiError,
   apiPath,
@@ -54,12 +53,6 @@ export interface ApiGroundSave {
   quote: string | null;
   attachments: ApiAttachmentSummary[];
   savedAt: string;
-  /** What may be lit in this save: spans of `preview` (see `LitSpan`). The
-      person's own quoted words where they stand in the preview ('quote'),
-      and the words it shares with another save under the same entry
-      ('overlap' when there is no quote). Absent: nothing is lit. */
-  lit?: LitSpan[];
-  litFrom?: LitSource;
 }
 
 /** What is said first on home in place of a line that asks, with its own saves:
