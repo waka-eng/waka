@@ -22,6 +22,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, correctAttachmentTranscript, fetchAttachmentTranscript, retryAttachmentTranscript, type ApiAttachmentTranscript } from '../lib/api';
+import { useNeedsAiYes } from '../lib/ai-yes';
 import { formatMessage, t, type MessageKey, type SupportedLocale } from '../lib/locales';
 import { timeOf } from '../lib/words';
 import { orStalled } from '../lib/or-stalled';
@@ -50,7 +51,7 @@ export function AttachmentTranscript({ id, locale, readOnly=false }: { id: strin
      the locale happened to be when the request failed, and a `catch` block is
      a poor place to hand a translator. A key re-renders; a sentence does not. */
   const [error, setError] = useState<MessageKey | null>(null), [refresh, setRefresh] = useState(0), [waiting, setWaiting] = useState(false);
-  const [loadFailed, setLoadFailed] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false), unread = useNeedsAiYes();
   const [editing, setEditing] = useState(false), [draft, setDraft] = useState(''), [busy, setBusy] = useState(false);
   const [conflict, setConflict] = useState<ApiAttachmentTranscript | null>(null);
   const base = useRef(''), mutation = useRef<AbortController | null>(null);
@@ -112,7 +113,8 @@ export function AttachmentTranscript({ id, locale, readOnly=false }: { id: strin
     catch { if (!controller.signal.aborted) setError('worldTranscriptRetryFailed'); }
     finally { if (!controller.signal.aborted) setBusy(false); }
   };
-  const pending = row ? pendingLine(row) : null;
+  const unwritten = unread && row?.status === 'pending'; // it waits for their yes, and nobody is writing it out
+  const pending = row && !unwritten ? pendingLine(row) : null;
   return <section className="jar-attachment-transcript" aria-label={say('worldTranscript')}>
     <header><h3>{say('worldTranscript')}</h3>{row?.correction !== null && row?.correction !== undefined ? <small>{say('worldTranscriptYourWording')}</small> : null}</header>
     {!row && !loadFailed ? <p role="status">{say('worldTranscriptLoading')}</p> : null}
@@ -143,6 +145,6 @@ export function AttachmentTranscript({ id, locale, readOnly=false }: { id: strin
     </> : null}
     {error ? <p role="alert">{say(error)}</p> : null}
     {loadFailed ? <p role="alert">{say('worldTranscriptLoadFailed')}</p> : null}
-    {!editing && (loadFailed || waiting || row?.retryAfter) ? <button type="button" disabled={busy} onClick={() => setRefresh(value => value + 1)}>{say('worldTranscriptCheck')}</button> : null}
+    {!editing && (loadFailed || waiting && !unwritten || row?.retryAfter) ? <button type="button" disabled={busy} onClick={() => setRefresh(value => value + 1)}>{say('worldTranscriptCheck')}</button> : null}
   </section>;
 }

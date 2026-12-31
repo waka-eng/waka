@@ -12,6 +12,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 
+import { useNeedsAiYes } from '../lib/ai-yes';
 import { t, type SupportedLocale } from '../lib/locales';
 import type { ImageWordsStatus } from '../lib/api/attachments';
 import type { FixOutcome } from '../lib/use-image-words';
@@ -28,7 +29,7 @@ export function ReadWordsQuote({ words, locale, onFix, left, onWords, disabled, 
   disabled: boolean;
 }) {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
-  const label = say('worldTranscript');
+  const label = say('worldTranscript'), unread = useNeedsAiYes();
   const [fixing, setFixing] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
@@ -41,6 +42,7 @@ export function ReadWordsQuote({ words, locale, onFix, left, onWords, disabled, 
   const waits = onFix && fixing === null ? left?.() : null, didNotGo = waits?.unsent ? waits.text : null;
   useEffect(() => { if (didNotGo === null) return; setOpen(true); setFixing(didNotGo); onWords?.(didNotGo); }, [didNotGo]); // eslint-disable-line react-hooks/exhaustive-deps
   /* Nothing heard: nothing drawn. The recording stands on its own. */
+  if (words.status === 'reading' && unread) return null;
   if (words.status === 'unknown' || words.status === 'unreadable' || words.status === 'retrying' || words.status === 'failed') return null;
   const send = async () => {
     if (!onFix || fixing === null || !fixing.trim()) return;

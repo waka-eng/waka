@@ -64,7 +64,7 @@ export function useConversationReply(profileId:string,id:string|null,enabled:boo
      it was asked for (`tries`). */
   const triedAgain=useRef(new Set<string>());
   const ended=Boolean(enabled&&state?.messageId&&state.requestId&&(state.phase==='failed'||state.phase==='stale'));
-  const again=Boolean(ended&&state?.canRetry&&(state.tries??0)<2&&WRITTEN_AGAIN.includes(state.failureCode)&&!triedAgain.current.has(state.messageId!));
+  const again=Boolean(ended&&!state?.needsYes&&state?.canRetry&&(state.tries??0)<2&&WRITTEN_AGAIN.includes(state.failureCode)&&!triedAgain.current.has(state.messageId!));
   /* When answers began coming back older than the screen. Counted in TIME
      (about dev's one-minute window) and kept across focus/visibility
      re-reads, so returning to the tab cannot extend the wait for ever; only
@@ -116,7 +116,7 @@ export function useConversationReply(profileId:string,id:string|null,enabled:boo
            did not have the reply yet — and Send came back too early. */
         setStored(next);setError(false);failures=0;clientErrors=0;
         older=0;olderSince.current=null;setBehind(false);
-        if(['pending','running'].includes(next.phase)){
+        if(['pending','running'].includes(next.phase)&&!next.needsYes){
           /* The pending watch is a minute long, as it was, in as many reads.
              A half-second check between the first ten shows a written reply
              up to half a second sooner. It was one check, and only when a read

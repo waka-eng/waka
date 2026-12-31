@@ -104,6 +104,7 @@ import {SavedPhoto} from './SavedPhoto';
 import {shownPreview} from '../lib/inspiration-preview';
 import {timeOf} from '../lib/words';
 import {citedOnce} from '../lib/same-words';
+import {askAboutAi,learnAi,useAi} from '../lib/ai-yes';
 import {dictationAvailable,dictationErrorKey,useDictation} from '../lib/use-dictation';
 import {useFieldGrows} from '../lib/use-field-grows';
 import {useLongWords} from '../lib/long-words';
@@ -442,6 +443,10 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
   }, [id, scope.profileId, reply.terminal, reply.state?.phase]);
   /* Its watch is over (a minute, or two reads that failed) and they may still be here: looked at now and then. */
   useAgainByItself(reply.unheard,reply.glance);
+  /* NOTHING IS WRITTEN BEFORE THEIR YES (`lib/ai-yes.ts`): nobody is waiting then, and one line says what it needs. */
+  const needsYes=reply.state?.needsYes===true,aiAnswer=useAi()?.answer,[askLost,setAskLost]=useState(false);
+  useEffect(()=>{if(needsYes)void learnAi().catch(()=>undefined);},[needsYes]);
+  useEffect(()=>{if(needsYes&&aiAnswer==='yes')reply.check();},[needsYes,aiAnswer]); // eslint-disable-line react-hooks/exhaustive-deps
   const replyPending=reply.state?.phase==='pending'||reply.state?.phase==='running';
   const latestMessage=conversation?.messages.at(-1);
   /* WAKA STANDS BY ITS NEWEST WORDS (2026-12-30): after an answer it had gone back up to its
@@ -516,7 +521,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
      to call, and what they said jumped. Not before it is said: drawn once more until then, that page says it. */
   useEffect(()=>{if(!id||latestMessage?.role!=='assistant'||coming||waitingVisible)return;const said=window.setTimeout(()=>askedHere.over(id),SAID_AFTER);return()=>window.clearTimeout(said);},[id,latestMessage?.id,coming,waitingVisible]);
   /* ONE WAKA, ONE PLACE FOR IT (`ChatWaka.tsx`): where the answer will be, where none came, or by its newest words. */
-  const wakaWaits=waitingVisible&&!reply.state?.held,wakaRests=!wakaWaits&&(latestMessage?.role==='user'||Boolean(sending)||saying!==null);
+  const wakaWaits=waitingVisible&&!reply.state?.held&&!needsYes,wakaRests=!wakaWaits&&(latestMessage?.role==='user'||Boolean(sending)||saying!==null);
   const [writingBeat,setWritingBeat]=useState(false);
   useEffect(()=>{setWritingBeat(false);if(!waitingVisible)return;const timer=window.setTimeout(()=>setWritingBeat(true),1200);return()=>window.clearTimeout(timer);},[waitingVisible]);
   const [longWait,setLongWait]=useState(false);
@@ -1047,6 +1052,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
     : full ? 'worldConversationFull' as const
     : openingFailed&&!draft?.pending ? 'worldConversationOpeningUnavailable' as const
     : loading||openingBusy||id&&generationEnabled===null&&!error ? 'worldChatLoading' as const
+    : needsYes&&awaitingReply ? 'aiAskChat' as const
     : awaitingReply ? 'worldConversationThinking' as const
     : busy ? 'worldChatSending' as const
     : uploads.some(row=>!row.failed) ? 'worldComposerUploading' as const
@@ -1061,6 +1067,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
     :reply.behind?'worldConversationReplyBehind' as const
     :reply.stopped?'worldConversationReplyCheckStopped' as const
     :reply.error?'worldConversationReplyCheckFailed' as const
+    :needsYes?null
     :reply.state?.held&&reply.state.resting?'chatRests' as const
     :reply.state?.held||reply.comes?'worldConversationReplyLimit' as const
     :reply.again?null
@@ -1595,6 +1602,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
             said it twice, so those two lines are for screen readers only;
             a notice that something FAILED keeps its words and its way on. */}
         {/* ONE THING IS WRONG, SAID ONCE: with no network a message that waits to go already says so. */}
+        {needsYes&&!reply.terminal?<p className="chat-reply-status" role="status">{say(askLost?'aiAskNotKept':'aiAskChat')} <button type="button" className="chat-recheck" data-ai-ask="" onClick={()=>{setAskLost(false);void askAboutAi().then(yes=>{if(yes)reply.check();},()=>setAskLost(true));}}>{say('aiAskOpen')}</button></p>:null}
         {generationEnabled&&replyNotice&&!(unsentWaits&&reply.error)?<p className={`chat-reply-status${waitingVisible&&!reply.stopped&&(replyNotice==='worldConversationReplyBehind'||replyNotice==='worldConversationReplyCheckFailed')?' sr-only':''}`} role="status">{say(replyNotice)}
           {replyNotice==='worldConversationReplyFailed' && reply.state?.canRetry && !reply.error && !reply.behind && !reply.stopped ? <button type="button" className="chat-recheck" disabled={reply.busy || busy || Boolean(draft?.pending)} onClick={() => void reply.retry()}>{say(reply.busy ? 'worldConversationRetryingReply' : 'worldConversationRetryReply')}</button> : null}
         </p>:null}

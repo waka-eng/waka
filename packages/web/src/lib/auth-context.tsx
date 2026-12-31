@@ -29,7 +29,7 @@
  *   - `useAuth()`        → full context (viewer, loading, login, signup, ...)
  */
 
-import { answerAi } from "./ai-yes";
+import { appAsks, forgetAi, learnAi, noteAi } from "./ai-yes";
 import {
   createContext,
   useCallback,
@@ -176,7 +176,6 @@ export function hasSignedInHere(): boolean {
 /** An erased account is not coming back: "Good to see you again" right after
  * the delete read as if nothing had been deleted (rehearsal, 2026-12-28). */
 export function forgetSignedInHere(): void {
-  answerAi(false);
   try { window.localStorage.removeItem(SEEN_KEY); window.localStorage.removeItem(STORAGE_KEY); } catch { /* a blocked store remembers nobody */ }
 }
 
@@ -186,7 +185,8 @@ function writeCachedViewer(viewer: ApiViewer | null, ended = false): void {
     // A viewer arriving, or a cached one being cleared, both mean "here before".
     if (viewer || window.localStorage.getItem(STORAGE_KEY) !== null) window.localStorage.setItem(SEEN_KEY, !viewer && ended && readCachedViewer()?.account.guest === undefined && !signOutOwed() ? ENDED : "1");
     if (viewer && !isMobileBuild) {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(viewer));
+      const { ai: _theirs, ...kept } = viewer; // the server's to say, each time
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(kept));
     } else {
       window.localStorage.removeItem(STORAGE_KEY);
     }
@@ -378,6 +378,10 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
       if (next) { setUnanswered(false); setOwed(false); pressedSignOut = false; }
       /* It was that person's news, and nobody's after them. */
       if (next?.account.id !== viewerRef.current?.account.id) setSignOutFailed(false);
+      /* Their answer about AI is theirs: it comes with them and goes with them (`ai-yes.ts`). */
+      if (next?.account.id !== viewerRef.current?.account.id) forgetAi();
+      if (next?.ai !== undefined) noteAi(next.ai);
+      else if (next && appAsks) void learnAi().catch(() => undefined);
       setViewer(next);
       viewerRef.current = next;
       setInspirationSnapshotOwner(next?{accountId:next.account.id,profileId:next.profile.id}:null);
@@ -632,7 +636,6 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
       // server round trip. A failed secure write must not claim successful logout.
       pressedSignOut = true;
       try { await apiLogout(); } catch (failed) { pressedSignOut = viewerRef.current === null; if (aliveRef.current && leaving && viewerRef.current?.account.id === leaving.accountId) setSignOutFailed(true); throw failed; }
-      answerAi(false);
       await clearUnsentDrafts(leaving);
       return;
     }
