@@ -2271,7 +2271,7 @@
   "adminPushNoPhones": "Nobody here has notifications on.",
   "adminPushSent": "Sent.",
   "adminPushTooFew": "At least five people need notifications on before you can send.",
-  "adminPushHeldNote": "Skips anyone in their night (10 PM–9 AM) or on a pause. Under five is held back.",
+  "adminPushHeldNote": "Skips anyone in their night (10 PM to 9 AM) or on a pause. Under five is held back.",
   "adminPushNone": "This reached no phones.",
   "adminPushUnfinished": "We can’t tell how far this got. It won’t be sent twice.",
   "adminPushReviewButton": "Review and send",
