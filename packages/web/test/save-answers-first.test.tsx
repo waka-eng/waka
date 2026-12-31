@@ -264,3 +264,60 @@ describe('a save holds home for its own minute, however often home is opened', (
     HAS.goes = null; const next = saveListItem({ scope, item: item(2) }); await vi.advanceTimersByTimeAsync(500); await next; expect(mark()).toMatch(/ new-2$/);
   });
 });
+
+/* HELP NEVER WAITS (2026-12-31): said with no network, "나 진짜 죽고 싶어" stood under "인터넷 연결을 기다리는 중이에요" and no way to anybody. */
+describe('what this device hears in their words, at home', () => {
+  const DANGER = '나 진짜 죽고 싶어', WAY = en.thereRow, ways = () => all('button').filter(one => one.textContent === WAY).length;
+  let most = 0, least = 9, count: MutationObserver | undefined;
+  /** From now on: never two, and never none. */
+  const holds = () => { most = least = ways(); count?.disconnect(); count = new MutationObserver(() => { const now = ways(); most = Math.max(most, now); least = Math.min(least, now); }); count.observe(world.container, { childList: true, subtree: true, characterData: true }); };
+  const held = () => { expect({ most, least }).toEqual({ most: 1, least: 1 }); };
+  afterEach(() => count?.disconnect());
+  const flush = () => act(async () => { await flushWeekOutbox({ accountId: 'owner', profileId: 'profile-viewer' }); });
+  it('with no network: the way to somebody at once, still there as home is opened again, and the one button once it is in and the server says no; then a press goes on', async () => {
+    await open('a pattern'); await online(false); await save(DANGER); await settle(3); expect(bubble()).toContain(en.weekWaiting.slice(0, 12)); expect(ways()).toBe(1);
+    holds(); await waka(); await waka(); held(); world.unmount(); world = await mountWorld(FACTS); await settle(16); expect(bubble()).toContain(en.weekWaiting.slice(0, 12)); expect(ways(), 'it was gone as home was opened again').toBe(1);
+    holds(); HAS.says = async () => ({ phase: 'none' }); await online(true); await flush(); await settle(40); held(); expect(HAS.saves).toBe(1); expect(bubble()).toContain(en.worldSavedAfterWait.slice(0, 5)); expect(bubble()).not.toContain(DANGER);
+    await waka(); await waka(); expect(ways(), 'a no is a no once they press on').toBe(0); expect(bubble()).toContain('old tools');
+  });
+  it('and the server says yes, days of being here begin: one button all the way', async () => {
+    await open('a pattern'); await online(false); await save(DANGER); await settle(3); holds(); const danger = () => HAS.landed.size > 0; HAS.still = async () => danger(); HAS.says = async () => ({ phase: 'none', still: true, help: 'any' });
+    await online(true); await flush(); await settle(40); held(); await waka(); await waka(); held(); onlyTheirSave();
+  });
+  it('a server that does not take it: in a second, not in twenty', async () => {
+    await open('a pattern'); HAS.goes = after(20_000); await save(DANGER); await settle(5); expect(ways()).toBe(1); expect(all('textarea.jar-composer-text')).toHaveLength(0); holds(); await settle(120); held(); expect(HAS.saves).toBe(1);
+  });
+  it('a server that takes it and does not answer: under "Saved" from the first', async () => {
+    await open('a pattern'); HAS.says = () => new Promise(() => undefined); await save(DANGER); for (let turn = 0; turn < 40 && !bubble().includes(en.worldBubbleKept); turn += 1) await settle(1, 50); expect(bubble()).toContain(en.worldBubbleKept); expect(ways()).toBe(1); holds(); await settle(40); held();
+  });
+  it('a line of WAKA’s for it, from a server that heard nothing, is not put over it', async () => {
+    await open('a pattern'); HAS.says = async () => { await after(3_000); return { phase: 'ready', thought: 'A line about it.' }; }; await save(DANGER); await settle(6); holds(); await settle(40); held(); expect(bubble()).not.toContain('A line about it.');
+  });
+  it('another of theirs saved behind it with no network does not take it away', async () => {
+    await open('a pattern'); await online(false); await save(DANGER); await settle(6); await save(MINE); await settle(6); expect(ways()).toBe(1); holds(); await online(true); await flush(); await settle(40); expect(HAS.saves).toBe(2); held();
+  });
+  it('an ordinary one is as it was: it waits, and offers nothing', async () => {
+    await open('a pattern'); await online(false); await save(MINE); await settle(10); expect(bubble()).toContain(en.weekWaiting.slice(0, 12)); expect(ways()).toBe(0); await online(true); await flush(); await settle(40); expect(ways()).toBe(0);
+  });
+  /* The two together (2026-12-31): a save known again after a reload, and what is heard in it. */
+  describe('and home is loaded again within its minute', () => {
+    beforeEach(byTimers); afterEach(byFrames);
+    const reading = (help: 'now' | 'any' | null, takes: number) => { const from = Date.now(), read = () => Date.now() - from > takes;
+      HAS.says = async () => read() ? help ? { phase: 'none', still: true, help } : { phase: 'none' } : { phase: 'pending', candidates: [] };
+      return (is: boolean) => { HAS.still = async () => { const asked = Date.now(), left = 60_000 - (asked - from); await after(1_500); heardUnread(VIEWER_ID, !read() && left > 0 ? { id: NEW.id, for: left } : null, asked); return is ? true : 'later'; }; }; };
+    it.each([['is slow to say what it is', false], ['says that these are days of being here', true]] as const)('danger, and the server %s: the one way to somebody from the first of their words, all the way, and nothing earlier', async (_, still) => {
+      await open('their top of mind'); reading('any', 20_000)(still); await save(DANGER); await settle(8); FACTS.inspirations.push({ ...NEW, text: DANGER }); await again(12);
+      expect(ways()).toBe(1); holds(); await settle(50); held(); onlyTheirSave(); await settle(70); held(); if (still) { await waka(); held(); onlyTheirSave(); }
+    });
+    it('no network by then: the same', async () => {
+      await open('their top of mind'); reading('any', 1e9)(true); await online(false); await save(DANGER); await settle(8); expect(ways()).toBe(1); await again(16); expect(ways()).toBe(1); onlyTheirSave(); holds(); await settle(40); held();
+    });
+    it('pills over a cold: the way to somebody stands, and then a press brings their thoughts', async () => {
+      const COLD = '감기약 한 통 다 먹었어'; await open('their top of mind'); reading('now', 3_000)(false); await save(COLD); await settle(8); expect(ways()).toBe(1); holds(); FACTS.inspirations.push({ ...NEW, text: COLD }); await settle(30); held();
+      const seen = new Set<string>(); for (let turn = 0; turn < 5; turn += 1) { await waka(); seen.add(bubble()); } expect([...seen].join(' | ')).toContain('small rooms');
+    });
+  });
+  it('an ordinary save right behind it, both still being read: the way to somebody is not taken away', async () => {
+    await open('a pattern'); HAS.says = async () => ({ phase: 'pending', candidates: [] }); HAS.still = async () => HAS.landed.size > 0; await save(DANGER); await settle(12); expect(ways()).toBe(1); await save(MINE); await settle(12); expect(ways()).toBe(1); holds(); await settle(60); held(); onlyTheirSave();
+  });
+});

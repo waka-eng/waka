@@ -80,8 +80,9 @@ export async function originsBack(tx: Reader & Pick<ReturnType<typeof getDb>, "i
     .where(and(eq(broadcastItemSaves.profileId, copy.profileId), inArray(broadcastItemSaves.itemId, programLines), isNull(broadcastItemSaves.inspirationId)));
   if (noteOrigin) {
     const [note] = await tx.select({ id: notes.id, text: notes.text }).from(notes).where(and(eq(notes.profileId, copy.profileId), eq(notes.id, noteOrigin.noteId))).for("share");
-    /* The note may have been written again meanwhile: what has its number now is not it. Its line is found by its words as the note is read. */
-    const there = note && noteOrigin.lineStart > NO_LINE ? linesOf(note.text, noteOrigin.lineStart, noteOrigin.lineEnd) : "", standsYet = !there || there === copy.text;
+    /* The note may have been written again meanwhile: what has its number now is not it. Its line is found by its words as the note is read.
+       A blank line there now is not it either, unless it had no words. What was never on a line (a voice, a photo) stays on none. */
+    const there = note ? linesOf(note.text, noteOrigin.lineStart, noteOrigin.lineEnd) : "", standsYet = noteOrigin.lineStart === NO_LINE || there === copy.text;
     if (note) await tx.insert(inspirationNoteOrigins).values({ ...noteOrigin, ...(standsYet ? {} : { lineStart: OFF_PAGE, lineEnd: OFF_PAGE }), ...whose, markedAt: new Date(noteOrigin.markedAt) }).onConflictDoNothing();
   }
   if (chatOrigin) {

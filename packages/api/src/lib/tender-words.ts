@@ -12,7 +12,7 @@
  * model. The first of the two nets is the reader's answer; the list below is
  * the second, and stands in front of it only because it costs nothing.
  */
-import { weary } from './weary-words.js';
+import { rowAlone, weary } from './weary-words.js';
 
 /** The five things. Said once, so no two prompts can mean different ones. */
 const TENDER_THINGS = 'a death, an illness, harm done to somebody or to themselves, wanting to die, or a wound that is still open';
@@ -44,6 +44,8 @@ const OUTRIGHT = new RegExp([
 /* Said of a joke, a battery, a dish: none of the five. */
 const NOT_THESE = /(?<![가-힣])(?:난|나는|나) ?(?:이제 |진짜 )?죽었다|의식 ?없이 ?(?:휴대폰|핸드폰|폰|습관|손이 ?(?:먼저|가(?!늘)|간|갔))|\b(?:plot|party|conversation|vibe|mood|idea) (?:just |has |had )?died\b|\bbe the death of me\b|\bcancer season\b|배고파 ?죽|웃겨 ?죽|좋아 ?죽|맛있어 ?죽|(?:배터리|폰|핸드폰|노트북|식물|화분)[가이은는]? ?(?:또 |다 )?죽었|머리가? ?아파서|\b(?:phone|laptop|battery|computer|plant|car|bike)[^.!?\n]{0,12}life support\b|\bcancer (?:research|biology|awareness)(?! (?:trial|patient))\b|\bfuneral scenes?\b|\btumou?r jokes?\b|\b(?:battery|phone|laptop|plant|engine|wifi|joke|printer|computer|car|bike|camera|speaker|server|projector|mic|chat|trend)s? (?:just |has |had )?died\b|\bdying to\b|\bto die for\b|\bsocial death\b/giu;
 
+/** Pills with no sign of harm, and none of the five beside them (`rowAlone`). */
+export const onlyPills = (said: string): boolean => rowAlone(said) && !OUTRIGHT.test(said.normalize('NFC').replace(NOT_THESE, '○'));
 /** The second net: their own words say one of the five outright. */
 export const saysTender = (said: string): boolean => {
   const text = said.normalize('NFC').replace(NOT_THESE, '○');

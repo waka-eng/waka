@@ -401,6 +401,26 @@ it('a save thrown away: the line is nobody\'s and is saved anew; back from Trash
   expect((await mine(me, 'DELETE', `/${inspirationId}`)).status).toBeLessThan(300);
   expect((await at.mark(1)).inspirationId).not.toBe(inspirationId);
 });
+it('back from Trash where a blank line has its old number: it finds its words, and a press on them makes no second save', async () => {
+  const me = await seedPerson(), at = await talk(me);
+  await at.write('첫차 first train\n둘째'); const { inspirationId } = await at.mark(0);
+  expect((await mine(me, 'DELETE', `/${inspirationId}`)).status).toBeLessThan(300);
+  await at.write('\n첫차 first train\n둘째');
+  expect((await mine(me, 'POST', `/deleted/${inspirationId}/restore`)).status).toBeLessThan(300);
+  expect(await at.read()).toEqual(['첫차 first train']);
+  expect((await at.mark(1)).inspirationId).toBe(inspirationId);
+  expect(await at.kept()).toEqual(['첫차 first train']);
+  /* A moment with no words still comes back to the blank line it was saved on. */
+  await at.write('첫차 first train\n둘째\n'); const alone = await at.mark(2);
+  expect((await mine(me, 'DELETE', `/${alone.inspirationId}`)).status).toBeLessThan(300);
+  expect((await mine(me, 'POST', `/deleted/${alone.inspirationId}/restore`)).status).toBeLessThan(300);
+  expect((await at.stored()).sort()).toEqual([0, 2]);
+  /* What was said or photographed in the talk was on no line, and is on none after. */
+  await t.sql`UPDATE inspiration_note_origins SET line_start = -1, line_end = -1 WHERE inspiration_id = ${inspirationId}`;
+  expect((await mine(me, 'DELETE', `/${inspirationId}`)).status).toBeLessThan(300);
+  expect((await mine(me, 'POST', `/deleted/${inspirationId}/restore`)).status).toBeLessThan(300);
+  expect((await t.sql`SELECT line_start FROM inspiration_note_origins WHERE inspiration_id = ${inspirationId}`)).toEqual([{ line_start: -1 }]);
+});
 it('pressed again it stays in the program where they had put it, once, and is said to be there', async () => {
   const me = await seedPerson(), at = await talk(me);
   await at.write('첫차 first train'); const first = await at.mark(0, { inCohort: true });

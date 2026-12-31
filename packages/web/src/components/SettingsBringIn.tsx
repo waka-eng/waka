@@ -23,11 +23,13 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { helpIn, orHeard, type Help } from "../lib/help-heard";
 import { KEEP_WORDS_LIMIT } from "../lib/keep-ready";
 import { readBrought } from "../lib/many-notes";
 import { SHARE_SHORTCUT_URL } from "../lib/share-shortcut";
 import type { NotesToBring } from "./BringNotes";
 import { t, type MessageKey, type SupportedLocale } from "../lib/locales";
+import { HelpHere } from "./HelpHere";
 import { RowState, SettingsGroup } from "./SettingsFrame";
 
 export interface BringIn {
@@ -55,6 +57,8 @@ export function useBringIn(bringIn: BringIn | undefined) {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [failed, setFailed] = useState(false);
+  /** Heard in what was brought in from here, on this visit (`HelpHere`). */
+  const [help, setHelp] = useState<Help | null>(null);
   const busy = useRef(false);
   /* Only what was brought in from here is said to be done here: a pick made
      from home's bubble last week is not this page's news. */
@@ -76,12 +80,12 @@ export function useBringIn(bringIn: BringIn | undefined) {
     if (!bringIn || busy.current || long || refused || !words.trim()) return;
     if (several) { bringIn.onSeveral({ ...several, ...(several.chat ? {} : { whole: words.trim() }) }); return; }
     busy.current = true; setSaving(true); setFailed(false); setSaved(false);
-    try { await bringIn.onWords(words); setWords(""); setSaved(true); }
+    try { await bringIn.onWords(words); setHelp(was => orHeard(was, helpIn(words))); setWords(""); setSaved(true); }
     catch { setFailed(true); }
     finally { busy.current = false; setSaving(false); }
   };
   const phase = saving || state === "bringing" ? "bringing" as const : saved || (picked && state === "landed") ? "landed" as const : "idle" as const;
-  return { words, setWords: (next: string) => { setWords(next); setFailed(false); setHeard(bringIn?.trouble); }, save, saving, long, several: Boolean(several), refused, failed, trouble, phase };
+  return { words, setWords: (next: string) => { setWords(next); setFailed(false); setHeard(bringIn?.trouble); }, save, saving, long, several: Boolean(several), refused, failed, trouble, phase, help };
 }
 
 export function BringInGroups({ locale, bringIn, here }: { locale: SupportedLocale; bringIn: BringIn; here: ReturnType<typeof useBringIn> }): JSX.Element {
@@ -111,6 +115,7 @@ export function BringInGroups({ locale, bringIn, here }: { locale: SupportedLoca
         <button type="button" className="waka-settings-row" data-settings-commit disabled={here.saving || here.long || Boolean(here.refused) || !here.words.trim()} onClick={() => void here.save()}>
           {say(here.several ? "bringApart" : "worldKeepSend")}
         </button>
+        {here.help ? <HelpHere help={here.help} locale={locale} /> : null}
       </SettingsGroup>
     </>
   );

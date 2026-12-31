@@ -10,7 +10,7 @@
  * not. That is not counted or logged at all. But it does not open the door: hate or a
  * threat aimed at a person is held whatever else is said beside it.
  */
-import { no, type Refusal } from "./people-base.js";
+import { no, type Refusal } from "./refusal.js";
 import { graveFirst } from "./grave-danger.js";
 import { DONE_IN_KOREAN, HELD_WORDS, HURT_BY, HURT_KINDS, HURT_SHAPES, IN_KOREAN, NEEDS_HELP, SPELLINGS, type HeldList, type WordList } from "./people-held-words.js";
 import { weary } from "./weary-words.js";

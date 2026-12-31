@@ -254,3 +254,13 @@ describe("that the newest of theirs has not been read yet", () => {
     for (const join of joins) expect(join).toContain('"save_reactions"."profile_id" = "inspirations"."profile_id"');
   });
 });
+
+it("pills with no sign of harm quiet nothing, saved or said in a chat, marked by the lists or not; one sign, and they do", async () => {
+  for (const [text, quiet] of [["감기약 한 통 다 먹었어", false], ["약 다 먹었으니까 이제 병원 안 가도 된다", false], ["감기약 한꺼번에 다 먹었어", true], ["수면제 20알 먹었어", true]] as const) {
+    const p = await person(), id = await save(p, text);
+    expect([text, await still(p), await newestIsHard(t.db as never, p)]).toEqual([text, quiet, quiet]);
+    await t.sql`UPDATE inspirations SET tender = true WHERE id = ${id}`; expect([text, await newestIsHard(t.db as never, p)]).toEqual([text, quiet]);
+    const q = await person(); await talk(q, [["user", text], ["assistant", HELP]]); expect([text, await still(q)]).toEqual([text, quiet]);
+  }
+  const both = await person(); await save(both, PLAIN, { hours: 2 }); await save(both, "감기약 한 통 다 먹었어"); expect(await still(both)).toBe(true);
+});
