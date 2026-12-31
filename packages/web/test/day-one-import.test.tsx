@@ -470,3 +470,12 @@ it('says that pictures are coming in, and that they are saved, where a line stan
   await settle(700);
   expect(notice(), 'it stayed').toBe('');
 });
+
+it.each(['a guess', 'nothing'])('pictures come in after they pressed on, with %s to read: what they read stays, and nothing is lost', async what => {
+  FACTS.inspirations = [ONE]; if (what === 'a guess') vi.mocked(fetchHunch).mockImplementation(async () => ({ id: 'h1', body: 'You keep saving quiet rooms.', inspirationIds: [], status: 'pending' as const }));
+  let go!: () => void; const held = new Promise<void>(done => { go = done; }); vi.mocked(uploadToPresignedUrl).mockImplementation(async () => { await held; });
+  world = await mountWorld(FACTS); await settle(); await pick('photos', [photo('first.png')]); await settle(); expect(bubble()).toContain('Bringing them in');
+  await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-press')!.click()); await settle(); const was = bubble();
+  const saw: string[] = []; await act(async () => { go(); }); for (let turn = 0; turn < 16; turn += 1) { await settle(700); if (saw.at(-1) !== bubble()) saw.push(bubble()); }
+  expect(vi.mocked(createInspiration)).toHaveBeenCalledTimes(1); if (what === 'a guess') expect(saw).toEqual([was]); else expect(saw.at(-1), 'nothing was said of it').toContain('I’ll put it in here.');
+});

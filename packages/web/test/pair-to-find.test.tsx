@@ -386,8 +386,8 @@ it.each([
 });
 
 /** The two are found, their page is open, and "Not quite" is pressed there. */
-async function notQuite() {
-  await open(); await press(id(2)); await openPage();
+async function notQuite(first = () => {}) {
+  await open(); first(); await press(id(2)); await openPage();
   await act(async () => document.querySelector<HTMLButtonElement>('.waka-line-more > button')!.click());
   const act1 = [...document.querySelectorAll<HTMLButtonElement>('.waka-line-more [role="menuitem"]')].find(one => one.textContent === en.worldReadingNotQuite);
   expect(act1, 'what was said of the two could not be called wrong').toBeTruthy();
@@ -422,6 +422,12 @@ it('gives their words back when they did not go', async () => {
   expect($('.jar-char-bubble del')).toBeNull();
 });
 
+it('pressed again over words left half typed, it gives them back and does not say that they were not sent', async () => {
+  const field = () => $<HTMLInputElement>('.waka-home-bar-answer-field')!;
+  await notQuite(() => keepTyped({ accountId: 'account-1', profileId: VIEWER_ID }, `pair:${id(1)}`, { text: 'Neither of' }));
+  expect(field().value).toBe('Neither of'); expect(world.container.textContent).not.toContain(en.worldFixedNotSavedHere);
+});
+
 it('says so when they had gone on before it failed, leaves what they read, and gives them back at a press', async () => {
   let fail!: (reason: Error) => void; const slow = () => new Promise<never>((_, reject) => { fail = reject; });
   vi.mocked(correctSaveReaction).mockImplementationOnce(slow as never);
@@ -429,11 +435,11 @@ it('says so when they had gone on before it failed, leaves what they read, and g
   await act(async () => { $<HTMLButtonElement>('.jar-char-press')!.click(); }); await settle();
   expect(says()).toBe('What WAKA says first.');
   await act(async () => fail(new Error('500'))); await settle();
-  expect(world.container.textContent, 'their words were on the device and home said nothing').toContain(en.worldConversationNotSent);
+  expect(world.container.textContent, 'their words were on the device and home said nothing').toContain(en.worldFixedNotSaved);
   expect(says(), 'what they read changed by itself').toBe('What WAKA says first.'); expect($('.waka-home-bar-answer-field')).toBeNull();
   await act(async () => $<HTMLButtonElement>('.waka-home-bar-notice-open')!.click()); await settle();
   expect($<HTMLInputElement>('.waka-home-bar-answer-field')?.value).toBe('Neither of them is alone.'); expect(says()).toBe(WHY);
-  expect(world.container.textContent).toContain(en.worldConversationNotSent); expect($('.waka-home-bar-notice-open')).toBeNull();
+  expect($('.waka-home-bar-notice')!.textContent, 'it asks to be pressed and cannot be').toBe(en.worldFixedNotSavedHere); expect($('.waka-home-bar-notice-open')).toBeNull();
   await act(async () => $<HTMLFormElement>('.waka-home-bar-answer')!.requestSubmit()); await settle();
   expect(vi.mocked(correctSaveReaction)).toHaveBeenLastCalledWith(id(1), WHY, 'Neither of them is alone.', { profile: VIEWER_ID });
 });

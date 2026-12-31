@@ -83,7 +83,7 @@ describe('the way in', () => {
       await act(async () => q('.jar-char-lines')!.querySelectorAll<HTMLButtonElement>('button')[dot]!.click()); await settle(3);
       expect(q('.jar-char-bubble-reading')?.textContent).toBe(LINES[dot]);
       expect(mark(), 'it is on home all the time').toBeNull(); await toMark();
-      expect(mark()?.getAttribute('aria-label')).toBe('Share');
+      expect(mark()?.textContent).toBe('Share');
       await act(async () => { q('.waka-over--line')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); }); await settle(3);
     }
     /* A question is to be answered and not shown: under it is Answer, and home offers no picture of it (2026-12-30). */

@@ -126,7 +126,8 @@ describe.each<Locale>(['en-US', 'ko-KR'])('the first dot is named, and states (%
     first(locale, S.states); expect(dots()).toHaveLength(3);
     world!.unmount(); STATE.principles = [{ ...PRINCIPLE, statement: S.other }];
     await open(locale, questions({ states: { principleId: 'p1', text: S.other, groundSaves: [] } }));
-    first(locale, S.other); expect(dots(), 'the principle is said twice').toHaveLength(3);
+    /* Theirs, so it has their name for it and not WAKA's (2026-12-30). */
+    expect([at() <= 0, label(), words()]).toEqual([true, locale === 'ko-KR' ? '내 원칙' : 'My principle', S.other]); expect(dots(), 'the principle is said twice').toHaveLength(3);
   });
   it('a question they pinned is the first of those behind, never the first', async () => {
     await open(locale, [entry('ask', S.ask, 1, { pinned: true, ...states(locale) }), entry('states', S.states, 0)]);
@@ -164,8 +165,9 @@ describe.each<Locale>(['en-US', 'ko-KR'])('the first dot is named, and states (%
   it('somebody to meet waits behind it, and the first is one press back', async () => {
     STATE.introductions = { available: true, consent: { enabled: true, answered: true }, introduction: { id: 'i1', stage: 'visit' } };
     await open(locale, [entry('states', S.states, 0)]);
+    /* the visit is a piece of its own, and it may be the last of them to land: until it does, nobody is there to have a dot */
+    await vi.waitFor(async () => { await settle(1); expect(dots()).toHaveLength(2); }, { timeout: 20_000 });
     first(locale, S.states); expect(dots()).toHaveLength(2); expect(world!.container.querySelector('.waka-intro-guest')).toBeNull();
-    /* the visit is a piece of its own, and it may be the last of them to land */
     await vi.waitFor(async () => { await settle(1); await press(1); expect(world!.container.querySelector('.waka-intro-guest')).not.toBeNull(); }, { timeout: 20_000 }); expect(label()).toBeNull(); expect(words()).not.toBe(S.states);
     expect(world!.container.querySelector('.waka-intro-guest'), 'nobody is there').not.toBeNull();
     await press(0); first(locale, S.states);
@@ -210,6 +212,43 @@ it('opens an earlier line on its own saves, and "Not quite" is of that line', as
   expect(vi.mocked(createFeedback)).toHaveBeenCalledWith({ targetType: 'top_of_mind_entry', targetId: 'old-line', value: 'partly', correctionText: 'Any room, with friends.' });
 });
 
+/* The second one put right took the first one's place, and the first was at no dot (walked, 2026-12-31). */
+it('two that it thinks about again keep their own two places', async () => {
+  const S = SAYS['en-US'], two = (one: object, other: object) => [entry('ask', S.ask, 0, { states: { entryId: 'one', text: S.states, groundSaves: [ground('bench', 'A bench.')], ...one } }), entry('ask-2', 'Who would you ask to sing first?', 1, { states: { entryId: 'other', text: S.other, groundSaves: [ground('kitchen', 'Cooked for three.')], ...other } })];
+  await open('en-US', two({}, { reaction: { kind: 'moved', at: new Date(Date.now()).toISOString(), days: [] } }));
+  const correct = async (dot: number, closer: string) => {
+    await press(dot); const name = world!.container.querySelector('.jar-char-bubble-of')!.textContent; expect(name).toBeTruthy(); await act(async () => wayOn(world!.container)!.click()); await settle();
+    await act(async () => page()!.querySelector<HTMLButtonElement>('.waka-line-more > button')!.click()); await settle(2);
+    await act(async () => [...page()!.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(one => one.textContent === 'Not quite')!.click()); await settle();
+    expect(world!.container.querySelector('.jar-char-bubble-of')?.textContent, 'the line lost its name while it was corrected').toBe(name);
+    const field = world!.container.querySelector<HTMLInputElement>('.waka-home-bar-answer-field')!;
+    await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, closer); field.dispatchEvent(new Event('input', { bubbles: true })); });
+    await act(async () => world!.container.querySelector<HTMLFormElement>('.waka-home-bar-answer')!.requestSubmit()); await settle();
+  };
+  const crossed = () => world!.container.querySelector('.jar-char-bubble .waka-reading-old')?.textContent ?? null, bubble = () => world!.container.querySelector('.jar-char-bubble')!.textContent;
+  const [first, second] = [words()!, S.states === words() ? S.other : S.states]; let behind = 1; for (; behind < dots().length; behind += 1) { await press(behind); if (words() === second) break; }
+  expect(words()).toBe(second); const many = dots().length;
+  await correct(0, 'Closer to the first.'); expect([crossed(), dots().length, at()]).toEqual([first, many, 0]);
+  await correct(behind, 'Closer to the second.');
+  expect([crossed(), dots().length, at()], 'what they had just put right was somewhere else').toEqual([second, many, behind]); expect(bubble()).toContain('Rethinking');
+  await press(0); expect(crossed(), 'the first they put right was nowhere').toBe(first); expect(bubble()).toContain('Rethinking');
+  await press(behind); expect(crossed()).toBe(second);
+  /* A reading that lands meanwhile and says neither takes neither place. */
+  STATE.wait = Promise.resolve({ id: 'newer', version: 2, reason: 'regenerated', createdMs: Date.now(), lineReports: true, entries: [] }) as unknown as typeof STATE.wait;
+  const asked = STATE.asked; for (let i = 0; i < 6; i += 1) await settle(); expect(STATE.asked, 'the newer one was never heard').toBeGreaterThan(asked);
+  await press(0); expect(crossed(), 'the first went with a reading that does not say it').toBe(first);
+  await press(behind); expect(crossed(), 'the second went with it').toBe(second); expect(bubble()).toContain('Rethinking');
+});
+
+/* The principle had come first and was being said; then the reading came and said it in the first place too (2026-12-30). */
+it('says a principle once, when it was there before the reading that says it', async () => {
+  const S = SAYS['en-US'], entries = [entry('ask', S.ask, 0, { states: { principleId: 'p1', text: S.other, groundSaves: [] } })];
+  let come = (_: unknown) => undefined as void;
+  STATE.principles = [{ ...PRINCIPLE, statement: S.other }]; STATE.wait = new Promise(done => { come = done as typeof come; });
+  await open('en-US', []); await settle(20);
+  await act(async () => { come({ id: 'reading', version: 1, reason: 'initial', createdMs: Date.now(), lineReports: true, entries }); }); await settle(20);
+  expect([at(), label(), words()]).toEqual([0, 'My principle', S.other]); expect(dots(), 'the same sentence has two dots').toHaveLength(2);
+});
 it('opens a principle said first as the principle it is', async () => {
   const S = SAYS['en-US'];
   STATE.principles = [{ ...PRINCIPLE, statement: S.other }];

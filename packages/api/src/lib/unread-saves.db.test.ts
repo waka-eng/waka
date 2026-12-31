@@ -16,6 +16,7 @@ import { whileBusy } from './while-busy.js';
 import { EMBEDDING_2_SPACE } from './embedding-2-space.js';
 import { EMBEDDING_2_CANDIDATE_POLICY } from './embedding-policy.js';
 import { setDefaultModelProviderForTests, type ModelProvider } from './model-provider.js';
+import { OpenRouterHttpError } from './openrouter-http.js';
 
 vi.mock('./audio-enrichment.js', () => ({ enrichAudioAttachment: () => heard() }));
 let t: TestDatabase;
@@ -115,7 +116,7 @@ it('comes back by itself when the row stays held for longer than it waits', asyn
 it('is brought back by the daily sweep when nobody knows how its request ended, three days at most', async () => {
   const save = await saved(), other = await saved();
   const lost = () => asked.mockRejectedValueOnce(Error('Synthetic lost answer'));
-  await t.sql`UPDATE background_jobs SET status='failed', last_error='provider_http_402', updated_at=now()-interval '2 days' WHERE id=${other.jobId}`;
+  await t.sql`UPDATE background_jobs SET status='failed', last_error='provider_http_400', updated_at=now()-interval '2 days' WHERE id=${other.jobId}`;
   lost(); expect(await read('derive_signals')).toMatchObject({ failed: 1 });
   expect(await job(save.jobId)).toEqual({ status: 'failed', last_error: 'embedding_outcome_unknown' });
   expect(await bringBackUnread(getDb())).toBe(0); // Its request may still be under way.
@@ -126,7 +127,7 @@ it('is brought back by the daily sweep when nobody knows how its request ended, 
   expect(await read('derive_signals', day(2))).toMatchObject({ succeeded: 1 });
   expect(await signs(save.profileId)).toHaveLength(1); expect(await requests(save.sourceId)).toEqual(['stale', 'stale', 'committed']);
   expect(await bringBackUnread(getDb(), day(3))).toBe(0);
-  expect(await job(other.jobId)).toEqual({ status: 'failed', last_error: 'provider_http_402' }); // A refusal is not this.
+  expect(await job(other.jobId)).toEqual({ status: 'failed', last_error: 'provider_http_400' }); // A refusal is not this.
 
   const never = await saved(); lost(); await read('derive_signals');
   for (const n of [1, 2, 3, 4]) {
@@ -186,6 +187,50 @@ it.each(['derive_signals', 'derive_review_answer'])('after an outage %s is broug
   expect(await signs(save.profileId)).toHaveLength(1);
 }, 40_000);
 
+/** It ended so, on that day, whatever it was brought back for. */
+const ends = (id: string, error: string, disposition: string, n = 0) => t.sql`UPDATE background_jobs SET status='failed', last_error=${error}, locked_at=NULL, updated_at=${new Date(day(n).getTime() + 60_000).toISOString()}::timestamptz,
+  payload=payload||jsonb_build_object('failureDisposition',${disposition}::text) WHERE id=${id}`;
+const everyDay = Array.from({ length: 14 }, (_, n) => n + 1);
+
+it.each([
+  ['no credit', 'provider_credit_refused', 'permanent', everyDay], ['over its limit', 'provider_http_429', 'exhausted', everyDay], ['down', 'provider_http_503', 'exhausted', everyDay],
+  ['nobody there', '{"category":"transport","code":"ECONNREFUSED"}', 'ambiguous', everyDay], ['our key', 'provider_http_401', 'permanent', everyDay],
+  ['malformed twice', 'malformed_model_output', 'exhausted', [1]], ['its last try', 'model_unusable_output', 'exhausted', [1]],
+  ['refused', 'provider_http_400', 'permanent', []], ['refused, or a key at its limit', 'provider_http_403', 'permanent', []], ['nobody knows', 'embedding_outcome_unknown', 'ambiguous', [1, 2, 3]],
+])('is asked for again by why it was not read: %s', async (_, error, disposition, wanted) => {
+  const save = await saved(), days: number[] = []; await ends(save.jobId, error, disposition);
+  for (let n = 1; n <= 17; n++) if (await bringBackUnread(getDb(), day(n))) { days.push(n); await ends(save.jobId, error, disposition, n); }
+  expect(days).toEqual(wanted);
+}, 40_000);
+
+it('counts only the days the provider answered against its one more try', async () => {
+  const down = ['provider_http_503', 'exhausted'] as const, bad = ['malformed_model_output', 'exhausted'] as const;
+  /* Whichever came first, one more try after an answer that could not be used, and no second. */
+  for (const [order, tries] of [[[bad, down, bad], [1, 1, 0]], [[down, bad, bad], [1, 1, 0]]] as const) {
+    const save = await saved(), back: number[] = [];
+    for (const [n, how] of order.entries()) { await ends(save.jobId, how[0], how[1], n); back.push(await bringBackUnread(getDb(), day(n + 1))); }
+    expect(back).toEqual(tries);
+  }
+});
+
+it.each(['the reader', 'the index'])('is read once there is credit again, refused by %s before', async who => {
+  const save = await saved();
+  if (who === 'the reader') extracted.mockRejectedValueOnce(new OpenRouterHttpError('Synthetic refusal', 402));
+  else asked.mockResolvedValueOnce(Response.json({ error: { code: 402, message: 'x' } }, { status: 402 }));
+  expect(await read('derive_signals')).toMatchObject({ failed: 1 });
+  expect((await job(save.jobId))!.last_error).toBe(who === 'the reader' ? 'provider_credit_refused' : 'embedding_provider_refused');
+  expect(await bringBackUnread(getDb(), day(1))).toBe(1); expect(await read('derive_signals', day(1))).toMatchObject({ succeeded: 1 });
+  expect(await signs(save.profileId)).toHaveLength(1);
+}, 30_000);
+
+it('three a day ask whether the provider answers, and the rest come when it does', async () => {
+  const saves: { jobId: string }[] = []; for (let n = 0; n < 5; n++) saves.push(await saved());
+  const all = async (n: number) => { for (const save of saves) await ends(save.jobId, 'provider_credit_refused', 'permanent', n); };
+  await all(0); expect(await bringBackUnread(getDb(), day(1))).toBe(3); await all(1);
+  await t.sql`UPDATE background_jobs SET status='succeeded', completed_version=request_version, updated_at=${new Date(day(1).getTime() + 3_600_000).toISOString()}::timestamptz WHERE id=${saves[0]!.jobId}`;
+  expect(await bringBackUnread(getDb(), day(2))).toBe(4);
+}, 30_000);
+
 it.each(['same pattern', 'taken back'])('asks each question once, however often it has to wait: %s', async kind => {
   const save = await saved(); await read('derive_signals'); expect(await signs(save.profileId)).toHaveLength(1);
   if (kind === 'taken back') await t.sql`UPDATE signals SET status='retired', dismissed_at=now() WHERE profile_id=${save.profileId}`;
@@ -227,6 +272,22 @@ it('takes at most ten of one person a day, and stops when the day\'s money is us
   await t.sql`UPDATE background_jobs SET status='succeeded', completed_version=request_version WHERE status='pending'`;
   expect(await bringBackUnread(getDb(), day(1))).toBe(10);
 }, 60_000);
+
+it('after an outage gives everybody their newest before anybody a second', async () => {
+  const people = [await saved(), await saved(), await saved()];
+  await t.sql`UPDATE background_jobs SET status='succeeded', completed_version=request_version WHERE type='index_embedding'`;
+  /* The first of them made all of theirs last. */
+  for (const [at, one] of people.entries()) for (let n = 0; n < 2; n++) {
+    const [row] = await t.sql`INSERT INTO inspirations(profile_id,text) VALUES (${one.profileId},${`${text} ${n}`}) RETURNING id`;
+    const { jobId } = await enqueueDeriveSignals(one.profileId, row!.id, 'created');
+    await t.sql`UPDATE background_jobs SET created_at=now()-${at * 10 - n}*interval '1 minute' WHERE id=${jobId}`;
+  }
+  await t.sql`UPDATE background_jobs SET status='failed', last_error='embedding_outcome_unknown', updated_at=now()-interval '1 hour' WHERE type='derive_signals'`;
+  const had = async () => (await t.sql`SELECT count(*) FILTER (WHERE payload ? 'sweptAgain')::int AS n FROM background_jobs WHERE type='derive_signals' GROUP BY profile_id ORDER BY n`).map(row => row.n);
+  expect(await bringBackUnread(getDb(), new Date(), 20_000)).toBe(2); expect(await had()).toEqual([0, 1, 1]);
+  await t.sql`UPDATE background_jobs SET status='succeeded', completed_version=request_version WHERE status='pending'`;
+  expect(await bringBackUnread(getDb(), day(1), 20_000)).toBe(2); expect(await had()).toEqual([1, 1, 2]);
+}, 30_000);
 
 it('spends one day when three sweeps start at once, and a run that finds another at it leaves', async () => {
   const people = [await saved(), await saved()]; await t.sql`UPDATE background_jobs SET status='succeeded', completed_version=request_version`;

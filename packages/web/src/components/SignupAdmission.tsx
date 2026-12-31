@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import {fetchSignupAdmission,fetchSignupAdmissionConfiguration,verifySignupAdmission,type SignupAdmissionConfiguration} from '../lib/api';
+import {neverHeard} from '../lib/api/http';
 import {t,type MessageKey,type SupportedLocale} from '../lib/locales';
 import {platformServices} from '../lib/platform';
 import {checkedNativeApiOrigin} from '../lib/platform/api-origin';
@@ -38,11 +39,13 @@ export function NativePasswordSignup({locale,children,handoffNote='signupNativeB
   {mode==='handoff'&&<button type="button" className="btn-primary btn-doorway" onClick={()=>void open()}>{t(locale,'signupOpenBrowser')}</button>}
  </div>;
 }
-/** Only the explicit new-account surface loads the human widget. Returning
+/** Turned away by the host before our code ran, nothing is known of the check:
+ * it is said to try in a moment, never that it ran out (2026-12-30).
+ * Only the explicit new-account surface loads the human widget. Returning
  * sign-in does not mount this component or depend on its readiness. */
 export function SignupAdmission({flow,locale,onReady}:{flow:'password'|'google'|'apple'|'guest';locale:SupportedLocale;onReady?:(ready:boolean)=>void}){
  const host=useRef<HTMLDivElement>(null),callback=useRef(onReady);callback.current=onReady;
- const [config,setConfig]=useState<SignupAdmissionConfiguration|null>(null),[state,setState]=useState<'loading'|'checking'|'required'|'verified'|'failed'>('loading'),[revision,setRevision]=useState(0);
+ const [config,setConfig]=useState<SignupAdmissionConfiguration|null>(null),[state,setState]=useState<'loading'|'checking'|'required'|'verified'|'failed'>('loading'),[full,setFull]=useState(false),[revision,setRevision]=useState(0);
  useEffect(()=>{
   const controller=new AbortController();let stopped=false,expired=false,submitted=false,id:string|undefined,adapter:Turnstile|undefined;
   // Start BEFORE config/nonce/script work. A conservative270s local window
@@ -51,7 +54,7 @@ export function SignupAdmission({flow,locale,onReady}:{flow:'password'|'google'|
   const active=()=>!stopped&&!expired&&Date.now()<wallDeadline&&performance.now()<monoDeadline;
   const expire=()=>{if(stopped||expired)return;expired=true;controller.abort();if(adapter&&id){adapter.remove(id);id=undefined;}setState('failed');callback.current?.(false);};
   const expiry=setTimeout(expire,270000);
-  callback.current?.(false);setState('loading');setConfig(null);
+  callback.current?.(false);setState('loading');setFull(false);setConfig(null);
   void fetchSignupAdmission(flow,controller.signal).then(async value=>{
    if(!active()){expire();return;}setConfig(value);
    if(value.mode==='off'){clearTimeout(expiry);callback.current?.(true);return;}
@@ -65,17 +68,17 @@ export function SignupAdmission({flow,locale,onReady}:{flow:'password'|'google'|
       if(!active()){expire();return;}
       if(!result||typeof result!=='object'||Array.isArray(result)||Object.keys(result).join()!=='verified'||result.verified!==true)throw new Error('Verification unavailable');
       setState('verified');callback.current?.(true);
-     }).catch(()=>{if(active()){setState('failed');callback.current?.(false);}});
+     }).catch((reason:unknown)=>{if(active()){setFull(neverHeard(reason));setState('failed');callback.current?.(false);}});
     },
     'error-callback':()=>{if(active()){setState('failed');callback.current?.(false);}},
     'expired-callback':()=>{if(active()){setState('failed');callback.current?.(false);}},
    });
-  }).catch(()=>{if(active())setState('failed');});
+  }).catch((reason:unknown)=>{if(active()){setFull(neverHeard(reason));setState('failed');}});
   return ()=>{stopped=true;clearTimeout(expiry);controller.abort();if(adapter&&id)adapter.remove(id);};
  },[flow,revision]);
  if(config?.mode==='off')return null;
  return <div>
-  <p className="waka-settings-note" role="status">{t(locale,state==='verified'?'signupVerified':state==='failed'?'signupVerificationUnavailable':state==='checking'||state==='loading'?'signupVerificationChecking':'signupVerificationRequired')}</p>
+  <p className="waka-settings-note" role="status">{t(locale,state==='verified'?'signupVerified':state==='failed'?(full?'worldWhyServerBusy':'signupVerificationUnavailable'):state==='checking'||state==='loading'?'signupVerificationChecking':'signupVerificationRequired')}</p>
   <div ref={host}/>
   {state==='failed'&&<button type="button" className="login-link" onClick={()=>setRevision(v=>v+1)}>{t(locale,'signupVerificationRetry')}</button>}
  </div>;

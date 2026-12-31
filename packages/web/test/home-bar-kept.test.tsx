@@ -37,7 +37,7 @@ it('stands Saves, the pill and Talk in that order, and says no numeral', async (
   /* The two outer places say their word, seen and heard once (2026-12-30): a drawing alone said nothing. */
   for (const place of ['saves', 'chat']) expect(host.querySelector(`.waka-home-bar-${place} :is(svg, [aria-hidden])`), place).toBeNull();
   expect(host.querySelectorAll('.waka-home-bar-pill .waka-home-bar-glyph svg')).toHaveLength(2);
-  expect(host.querySelector('.waka-home-bar-pill .waka-home-bar-field')?.textContent?.trim()).toBe('New');
+  expect(host.querySelector('.waka-home-bar-pill .waka-home-bar-field')?.textContent?.trim()).toBe('Save');
   expect(host.textContent, 'a numeral reached the bar').not.toMatch(/\d/);
   expect(host.querySelector('.waka-home-bar-pull'), 'the old handle is still drawn').toBeNull();
 });

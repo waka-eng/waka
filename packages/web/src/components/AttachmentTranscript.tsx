@@ -24,6 +24,10 @@ import { useEffect, useRef, useState } from 'react';
 import { ApiError, correctAttachmentTranscript, fetchAttachmentTranscript, retryAttachmentTranscript, type ApiAttachmentTranscript } from '../lib/api';
 import { formatMessage, t, type MessageKey, type SupportedLocale } from '../lib/locales';
 import { timeOf } from '../lib/words';
+import { orStalled } from '../lib/or-stalled';
+import { keepTyped, leftUnanswered, readTyped, wordsWent } from '../lib/typed-answers';
+import { useTyper } from '../lib/use-typer';
+import { heardAbout, onlyHeard } from './HeardWords';
 
 /** Which line this row's state speaks, as a key — never as a finished
     sentence. The words are chosen where they are rendered, so a locale
@@ -51,7 +55,17 @@ export function AttachmentTranscript({ id, locale, readOnly=false }: { id: strin
   const [conflict, setConflict] = useState<ApiAttachmentTranscript | null>(null);
   const base = useRef(''), mutation = useRef<AbortController | null>(null);
   const say = (key: MessageKey) => t(locale, key);
-  useEffect(() => () => mutation.current?.abort(), [id]);
+  const scope = useTyper(), alive = useRef(true), over = useRef<ApiAttachmentTranscript | null>(null);
+  /* Leaving stops no send: their words are on the way. */
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  const edit = (from: ApiAttachmentTranscript, words: string) => { over.current = from; base.current = from.revision; setDraft(words); setEditing(true); setConflict(null); setError(null); };
+  const type = (words: string) => { setDraft(words); if (over.current) keepTyped(scope, heardAbout(over.current), words === over.current.effectiveText ? null : { text: words }); };
+  useEffect(() => {
+    if (row?.status !== 'ready' || editing) return;
+    onlyHeard(scope, row);
+    const left = readTyped(scope, heardAbout(row));
+    if (left?.unsent && row.canEdit && !readOnly) { keepTyped(scope, heardAbout(row), { text: left.text }); edit(row, left.text); }
+  }, [row, scope, editing, readOnly]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (editing || busy) return;
     const controller = new AbortController(); let timer = 0, checks = 0;
@@ -72,13 +86,16 @@ export function AttachmentTranscript({ id, locale, readOnly=false }: { id: strin
   }, [id, refresh, editing, busy]);
   const change = async (correction: string | null, revision = base.current) => {
     const controller = new AbortController(); mutation.current?.abort(); mutation.current = controller;
+    const from = over.current;
     setBusy(true); setError(null);
     try {
-      const saved = await correctAttachmentTranscript(id, { revision, correction }, controller.signal);
+      const saved = await orStalled(correctAttachmentTranscript(id, { revision, correction }, controller.signal));
+      if (from && correction !== null) wordsWent(scope, heardAbout(from), correction);
       if (controller.signal.aborted) return;
       setRow(saved); setEditing(false); setConflict(null);
     } catch (reason) {
       if (controller.signal.aborted) return;
+      if (!alive.current) { if (from && correction !== null) void leftUnanswered(scope, heardAbout(from), correction, async () => (await fetchAttachmentTranscript(id)).effectiveText !== from.effectiveText); return; }
       if (reason instanceof ApiError && reason.status === 409) {
         try { const latest = await fetchAttachmentTranscript(id, controller.signal); if (!controller.signal.aborted) setConflict(latest); }
         catch { /* keep the user's edit even if comparison cannot be loaded */ }
@@ -109,7 +126,7 @@ export function AttachmentTranscript({ id, locale, readOnly=false }: { id: strin
       {row.retryAfter ? <p>{formatMessage(locale, 'worldAttachmentRetryAfter', { time: timeOf(new Date(row.retryAfter).getTime(), locale) })}</p> : null}
       <div className="jar-transcript-actions">
         {row.canEdit && !readOnly && row.effectiveText !== null ? <button type="button" disabled={busy} onClick={() => {
-          base.current = row.revision; setDraft(row.effectiveText ?? ''); setEditing(true); setConflict(null); setError(null);
+          edit(row, readTyped(scope, heardAbout(row))?.text ?? row.effectiveText ?? '');
         }}>{say('worldTranscriptEdit')}</button> : null}
         {row.canRetry && !readOnly ? <button type="button" disabled={busy} onClick={() => void retry()}>{say('worldTranscriptRetry')}</button> : null}
       </div>
@@ -118,10 +135,10 @@ export function AttachmentTranscript({ id, locale, readOnly=false }: { id: strin
       </details> : null}
     </> : null}
     {editing ? <>
-      <textarea aria-label={say('worldTranscriptEdit')} value={draft} maxLength={16000} disabled={busy} onChange={event => setDraft(event.target.value)} />
+      <textarea aria-label={say('worldTranscriptEdit')} value={draft} maxLength={16000} disabled={busy} onChange={event => type(event.target.value)} />
       {conflict ? <div><p>{say('worldTranscriptLatestSaved')}</p><p className="jar-transcript-text">{conflict.effectiveText || say('worldTranscriptNoWords')}</p></div> : null}
       <div className="jar-transcript-actions"><button type="button" disabled={busy} onClick={() => void change(draft, conflict?.revision ?? base.current)}>{say(busy ? 'worldSaving' : conflict ? 'worldTranscriptUseMyEdit' : 'worldTranscriptSaveChanges')}</button>
-        <button type="button" disabled={busy} onClick={() => { setEditing(false); setConflict(null); setError(null); }}>{say('worldCancelEdit')}</button></div>
+        <button type="button" disabled={busy} onClick={() => { if (over.current) keepTyped(scope, heardAbout(over.current), null); setEditing(false); setConflict(null); setError(null); }}>{say('worldCancelEdit')}</button></div>
     </> : null}
     {error ? <p role="alert">{say(error)}</p> : null}
     {loadFailed ? <p role="alert">{say('worldTranscriptLoadFailed')}</p> : null}

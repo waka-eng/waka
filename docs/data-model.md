@@ -2310,13 +2310,19 @@ places and 4 to 6 with eight.
 - When it still cannot be written, the run that holds the vectors gives them up (`stale`), and the
   job's ordinary next try starts clean. So does work that found its inputs moved (`InputsMovedError`),
   for the jobs that only read: `derive_signals`, `derive_review_answer`, `review_signal_support`.
-- The daily sweep (`bringBackUnread`) looks for what ended without anybody knowing how, ran out of
-  tries, or was left by a worker that died: a save's reading, a review answer's, and a save's or a
-  pattern's place in the index. Newest first, up to 30 days back, on three days for what is new and
-  once for what was over a week old. **One reading each a day**, at most ten things of one person, and
-  it stops for the day at half a dollar, each counted high (a cent for a reading, three times the estimate). An
-  outage's refusals (429, 5xx) are given up with the uncertain requests, or they would fill the limit
-  of three and the reading would be paid for and lost. Any other refusal stays. Two sweeps at once
+- The daily sweep (`bringBackUnread`) looks at a save's reading, a review answer's, and a save's or a
+  pattern's place in the index, everybody's newest before anybody's second, and goes by WHY it ended (2026-12-31). **Never read at
+  all**, because the provider was out of credit, over its limit, down, or did not take our key or our
+  model (`provider_credit_refused`, `provider_http_401/404/408/409/410/429/5xx`, `model_configuration`,
+  nobody at the address): each day for 14 days. While it still refuses everybody, three a day ask
+  whether it answers and the rest wait. **Its tries spent**, or malformed twice: once more, the next
+  sweep. **Nobody knows how it ended**, or its worker died: on three days, once if it was over a week
+  old. **Refused in any other way** (`provider_http_400/403/413/422`, an input too large): never, for
+  that may be a refusal of the words. The words refused by the MODEL are no failure: it is judged yes.
+  **One reading each a day**, at most ten things of one person, and
+  it stops for the day at half a dollar, each counted high (a cent for a reading, three times the estimate). Such
+  refusals of a vector are given up with the uncertain requests, or they would fill the limit
+  of three and the reading would be paid for and lost. Two sweeps at once
   spend one day: each thing is taken under one lock with the day counted again, and a run that finds
   the lock held leaves. What it brings back in vain is told in one line a day, not one each.
 - The same sweep writes out recordings that met a voice model that was gone (`transcription_http_404`,

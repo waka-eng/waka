@@ -16,6 +16,7 @@ import { Link, useNavigate } from 'react-router-dom';
 
 import { Door } from '../components/Door';
 import { ApiError, finishPasswordFirstInApp } from '../lib/api';
+import { neverHeard } from '../lib/api/http';
 import { answerPasswordFirst, fetchPasswordFirst, type PasswordFirstAnswer, type PasswordFirstWaiting } from '../lib/api/password-first';
 import { useAuth } from '../lib/auth-context';
 import { caretAtADesk } from '../lib/desk-focus';
@@ -74,7 +75,7 @@ export default function PasswordFirst(): JSX.Element {
     } catch (reason) {
       setBusy(false);
       if (reason instanceof ApiError && reason.status === 410) { holdInApp(null); setStanding({ kind: 'over' }); return; }
-      setTrouble(!(reason instanceof ApiError) ? 'loginFailed' : reason.code === 'incorrect_password' ? 'passwordFirstWrong' : reason.status === 429 ? 'profilePasswordWait'
+      setTrouble(!(reason instanceof ApiError) ? 'loginFailed' : reason.code === 'incorrect_password' ? 'passwordFirstWrong' : reason.status === 429 && !neverHeard(reason) ? 'profilePasswordWait'
         : reason.status === 0 ? 'loginNetworkError' : 'loginFailed');
     }
   };

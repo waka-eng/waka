@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 /**
  * THE VOCABULARY GATE, RUN AS A PROCESS.
@@ -99,6 +99,10 @@ function miniPackage(files: Record<string, string>): string {
   cpSync(GATE, join(root, "scripts", "check-vocabulary.mjs"));
   return root;
 }
+
+/* EVERY CASE RUNS THE GATE AS A PROCESS, some of them several times: up to five seconds each on a busy machine, which is
+   the runner's default limit and broke ten of them there with nothing wrong. How long it takes is not what is asked. */
+vi.setConfig({ testTimeout: 60_000 });
 
 const temporary: string[] = [];
 afterEach(() => {
@@ -791,7 +795,7 @@ describe("the vocabulary gate, when the mistake is in the gate", () => {
       "a suite holding exactly its floor in cases must print exactly its floor",
     ).toEqual(floors);
     // Four child runs of the gate in one test; a slow CI runner took 5.4s.
-  }, 30_000);
+  });
 
   it("fails when the self-test has shrunk", () => {
     /*

@@ -74,7 +74,7 @@ it('a chat about a principle brings back only what was written about it', async 
 });
 it('a correction half typed is kept a week under what it answers', () => {
   keepTyped(scope, 'line:x', { text: WORDS }); expect(readTyped(scope, 'line:x')).toEqual({ text: WORDS });
-  vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 8 * 86_400_000 }); dropOldTyped(scope); vi.useRealTimers();
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 8 * 86_400_000 }); dropOldTyped(); vi.useRealTimers();
   expect(readTyped(scope, 'line:x')).toBeNull();
   keepTyped(scope, 'line:x', { text: WORDS }); keepTyped(scope, 'line:x', { text: ' ' }); expect(readTyped(scope, 'line:x')).toBeNull();
 });

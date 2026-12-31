@@ -557,7 +557,9 @@ export function decodeAdminDirectoryCursor(raw: string): { createdAt: string; pr
     if (!ADMIN_DIRECTORY_UUID_RE.test(parsed.p)) return null;
     const ms = Date.parse(parsed.c);
     if (!Number.isFinite(ms)) return null;
-    return { createdAt: new Date(ms).toISOString(), profileId: parsed.p.toLowerCase() };
+    /* To the millionth, as it was written: cut to the thousandth, whoever was made in the same one was passed over. */
+    const exact = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(parsed.c);
+    return { createdAt: exact ? parsed.c : new Date(ms).toISOString(), profileId: parsed.p.toLowerCase() };
   } catch {
     return null;
   }

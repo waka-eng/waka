@@ -14,7 +14,7 @@
 import { and, asc, eq, gt, isNull, sql } from 'drizzle-orm';
 
 import { inspirationRevisions, inspirations, profiles } from '../db/index.js';
-import { saysBeingHurt } from './being-hurt.js';
+import { saveSaysHurt } from './being-hurt.js';
 import type { getDb } from './db.js';
 import { ownWordsOf } from './save-material.js';
 import { acquireSignalDerivationLock } from './signal-match-or-mint.js';
@@ -39,7 +39,7 @@ export interface OlderHardSaves {
 }
 
 export const hardKind = (own: readonly string[]): HardKind | null =>
-  wearyAmong([...own]) === 'plain' ? 'dying' : own.some(saysBeingHurt) ? 'hurt' : null;
+  wearyAmong([...own]) === 'plain' ? 'dying' : own.some(saveSaysHurt) ? 'hurt' : null;
 
 /** Half of the two flags is a mistake, and stops it. */
 export function mayWrite(flags: { write?: boolean; 'yes-this-cannot-be-undone'?: boolean }): boolean {

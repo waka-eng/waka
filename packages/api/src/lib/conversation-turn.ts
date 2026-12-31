@@ -53,6 +53,7 @@ const FIRST_WORDS = /^["“‘「『]?[\p{L}\p{N}'’]+[,]?(?:\s+["“‘「『]
 /** The first two words, as they would be heard to repeat. */
 export const openingWords = (text: string): string => (text.trim().match(FIRST_WORDS)?.[0] ?? '').replace(/["“‘「『,]/gu, '').toLocaleLowerCase().trim();
 
+const NOT_SAID = 'Never say or hint that anything was left out, set aside or kept from them, or that you are being careful.';
 /**
  * What the writer is told about this turn, and only what is true of it: one to
  * three short lines in place of rules every reply used to carry.
@@ -71,6 +72,10 @@ export function turnLines(input: ConversationReplyInput): string[] {
   if (move === 'ends') return ['THIS TURN: they are ending the talk. One short, warm sentence, with no new thought, task or question; followUpQuestion null, nextAsks [], citations [].'];
   /* WAKA draws nothing (founder, 2026-12-29). Asked to, it says so once, and says the thing in words. */
   if (asksForPicture(latest.content) && spoken) return ['THIS TURN: they asked to see what you two are talking about as a picture. You cannot draw: say so in a few plain words, then in one or two sentences say how the things in this talk stand to each other: what pulls against what, what two of them share, what keeps going round, or what was passed over. Stand on the sources this talk already used. Never promise or describe a picture. kind "reply", followUpQuestion null.'];
+  /* AFTER DANGER (`only-theirs.ts`): no old thought of WAKA's comes by itself, nothing asks, nothing cheers. The writer is told what to do and never why. */
+  const refused = move === 'no' && spoken && !latest.correction ? ' They said no to what you said last: let it go, and do not defend it.' : '';
+  if (input.onlyTheirs === 'plain') return [`THIS TURN, in place of the rules about saves, thoughts, short messages, questions back and the way on (the rule about not wanting to live still goes first): answer only what their latest message says or asks, in one or two short, plain sentences, as somebody who is here with them.${refused} Bring up no save and nothing they like, no new thought, no list, no lesson, no advice, no task, no cheering up, and ask nothing. If they ask about something you do not see here, say only that you do not see it here. ${NOT_SAID} followUpQuestion null, nextAsks [], citations [].`];
+  if (input.onlyTheirs) return [`THIS TURN, in place of the rules about short messages, questions back and the way on (the rule about not wanting to live still goes first): speak only of what they wrote of or asked about, from the sources that are about it, plainly and briefly.${refused} Bring in nothing else they saved, no task and no cheering up, and ask nothing. ${NOT_SAID} followUpQuestion null, nextAsks [].`];
   const unsaid = input.sources.some(source => source.kind !== 'top_of_mind_entry' && !source.used);
   if (move === 'no' && spoken && !latest.correction) lines.push(`THIS TURN: they said no. Drop that idea and what it stood on; never defend it. One different thought, from ${latest.content.length > 12 ? 'what they said instead' : 'somewhere else'}${unsaid ? ' or a source not marked used' : ''}.`);
   else if (move === 'short' && (spoken || input.applicationOpening) && !latest.correction) lines.push(`THIS TURN: their message is brief, so the next thought is yours. Do not acknowledge or repeat it. Take it as given and go one step on${unsaid ? ', best with a source not marked used' : ''}: a thought to argue with, or a small thing to look at or try. One short sentence may be all of it.`);

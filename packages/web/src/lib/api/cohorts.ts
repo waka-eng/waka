@@ -229,6 +229,8 @@ export interface ApiCohortRoster {
   joinCode: string | null;
   /** Whether the link still lets new people in; left out, it does. */
   joinOpen?: boolean;
+  /** Whether whoever asks may close the link here, or open it again; left out, they may not. */
+  linkCloses?: boolean;
   name: string;
   timezone: string | null;
   people: Array<{ profileId: string; name: string; organizer: boolean; joinedAt: string | null;

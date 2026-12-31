@@ -36,11 +36,12 @@ const FACTS = vi.hoisted(() => ({ inspirations: [
   { id: 'other', text: 'Something unrelated.', daysAgo: 30 },
 ] }));
 const SAVE = vi.hoisted(() => (id: string, preview: string) => ({ inspirationId: id, preview, quote: null, attachments: [], savedAt: '2026-12-20T10:00:00.000Z', lit: [], litFrom: null }));
-const STATE = vi.hoisted(() => ({ version: 1, lines: [] as Array<{ id: string; body: string; asks?: string[]; old?: string }>, opener: null as unknown, said: {} as Record<string, unknown>,
+const STATE = vi.hoisted(() => ({ version: 1, lines: [] as Array<{ id: string; body: string; asks?: string[]; old?: string; earlier?: { id: string; body: string } }>, opener: null as unknown, said: {} as Record<string, unknown>,
   device: { native: false, back: null as null | (() => void) } }));
 const reading = vi.hoisted(() => () => ({ id: `reading-${STATE.version}`, version: STATE.version, reason: 'initial', createdMs: Date.now(), lineReports: true,
   entries: STATE.lines.map((row, sortOrder) => ({ id: row.id, type: 'pattern', body: row.body, belief: null, prompt: null, locked: false, pinned: false, dismissed: false, sortOrder,
-    citedSignals: [], createdMs: Date.now(), asks: row.asks ?? [], ...(row.old ? { old: row.old } : {}), groundSaves: [SAVE('six', 'I want evenings where nobody needs me after six'), SAVE('founders', 'The founders answered at 2am and I trusted them')] })) }));
+    citedSignals: [], createdMs: Date.now(), asks: row.asks ?? [], ...(row.old ? { old: row.old } : {}), ...(row.earlier ? { notBehind: true, states: { entryId: row.earlier.id, text: row.earlier.body, groundSaves: [SAVE('six', 'I want evenings where nobody needs me after six')] } } : {}),
+    groundSaves: [SAVE('six', 'I want evenings where nobody needs me after six'), SAVE('founders', 'The founders answered at 2am and I trusted them')] })) }));
 vi.mock('../src/lib/data', async (original) => ({ ...await original<typeof import('../src/lib/data')>(), ...dataMockFrom(FACTS),
   /* as the server has it: each reading has an id, and an earlier one still says what it said */
   loadTopOfMindVersion: async (id: string) => { const now = reading(); if (id === now.id) { STATE.said[id] = now; return now; } return STATE.said[id] ?? now; },
@@ -70,6 +71,8 @@ beforeAll(() => { installCanvasStub(); setViewport(390, 844); (globalThis as { I
   if (!hadAnimate) (Element.prototype as unknown as { animate: () => void }).animate = () => undefined; });
 afterAll(() => { if (!hadAnimate) delete (Element.prototype as unknown as { animate?: unknown }).animate; });
 const FIRST = { id: 'a1', body: 'You guard your evenings.', asks: ['Who gets the mornings?'] };
+/** The first line, said by an earlier reading in the place of a question: what "Not quite" corrects, now that a line of this reading has Edit alone (2026-12-31). */
+const EARLIER = { id: 'q1', body: 'Who gets your evenings?', earlier: FIRST };
 const SECOND = { id: 'a2', body: 'What would one more free evening change?' };
 beforeEach(() => { localStorage.clear(); sessionStorage.clear(); forgetChatSubjects(); vi.mocked(createFeedback).mockReset().mockResolvedValue({ id: 'f' } as never); vi.mocked(reportLineMet).mockClear();
   Object.assign(STATE, { said: {}, version: 1, lines: [FIRST, SECOND], opener: null }); STATE.device.native = false; STATE.device.back = null;
@@ -103,13 +106,17 @@ const comesBack = async (lines: typeof STATE.lines) => {
 const LANDED = [{ id: 'b1', body: 'You trust whoever answers late.' }, { id: 'b2', body: FIRST.body }, { id: 'b3', body: 'Who would you ask first?' }];
 
 it('keeps the page a line was opened on when another reading lands, and Not quite is of the line it shows', async () => {
-  await mount(); await click(row());
+  STATE.lines = [EARLIER, SECOND]; await mount(); await click(row());
   expect(said()).toBe(FIRST.body);
   await comesBack(LANDED);
   expect(said(), 'the page changed to another line while it was read').toBe(FIRST.body);
   await item('Not quite');
   expect(page()).toBeNull();
   expect(sentence()!.textContent, 'the line being corrected is not in front of them').toBe(FIRST.body);
+  /* it stays to be looked at, unstruck, and only the field asks */
+  expect(world!.container.querySelector('.waka-reading-old')).toBeNull();
+  expect(world!.container.querySelector('.jar-char-bubble')!.textContent).not.toContain('What fits better?');
+  expect(field()!.placeholder).toBe('What fits better?');
   await type(field()!, 'It is the mornings.');
   await act(async () => world!.container.querySelector<HTMLFormElement>('.waka-home-bar-answer')!.requestSubmit());
   expect(vi.mocked(createFeedback)).toHaveBeenCalledWith({ targetType: 'top_of_mind_entry', targetId: 'a1', value: 'partly', correctionText: 'It is the mornings.' });
@@ -146,21 +153,18 @@ it('a line that asks is answered by its row, and its words open the page it can 
   expect(said()).toBe(SECOND.body);
   expect(page()!.querySelectorAll('[data-ground-save]')).toHaveLength(2);
   expect(page()!.querySelector('.waka-line-ask')?.textContent).toBe('Answer');
-  await item('Not quite');
-  /* the line stays to be looked at, unstruck, and only the field asks */
-  expect(sentence()!.textContent).toBe(SECOND.body);
-  expect(world!.container.querySelector('.waka-reading-old')).toBeNull();
-  expect(world!.container.querySelector('.jar-char-bubble')!.textContent).not.toContain('What fits better?');
-  expect(field()!.placeholder).toBe('What fits better?');
+  await item('Edit');
+  expect(page()!.hasAttribute('data-writing'), 'it is not corrected where it stands').toBe(true);
+  expect(page()!.querySelectorAll('[data-ground-save]')).toHaveLength(2);
 });
 
 it('an answer that does not go is given back in the field, and nothing says it is rethinking', async () => {
   vi.mocked(createFeedback).mockRejectedValueOnce(new Error('down'));
-  await mount(); await click(row()); await item('Not quite');
+  STATE.lines = [EARLIER, SECOND]; await mount(); await click(row()); await item('Not quite');
   await type(field()!, 'It is the mornings.');
   await act(async () => world!.container.querySelector<HTMLFormElement>('.waka-home-bar-answer')!.requestSubmit()); await settle(3);
   expect(field()?.value).toBe('It is the mornings.');
-  expect(world!.container.querySelector('.waka-home-bar-notice')?.textContent).toContain('Couldn’t send');
+  expect(world!.container.querySelector('.waka-home-bar-notice')?.textContent).toContain('Your words aren’t saved yet.');
   expect(localStorage.getItem(`waka:lines-read:${VIEWER_ID}`) ?? '').not.toContain(lineMark('It is the mornings.'));
   expect(world!.container.querySelector('.jar-char-bubble')!.textContent).not.toContain('Rethinking');
   await act(async () => world!.container.querySelector<HTMLFormElement>('.waka-home-bar-answer')!.requestSubmit()); await settle(2);
@@ -171,7 +175,7 @@ it('an answer that does not go is given back in the field, and nothing says it i
 
 it('an answer the network never answers for is given back too, not rethought for ever', async () => {
   vi.mocked(createFeedback).mockImplementationOnce(() => new Promise(() => undefined));
-  await mount(); await click(row()); await item('Not quite');
+  STATE.lines = [EARLIER, SECOND]; await mount(); await click(row()); await item('Not quite');
   await type(field()!, 'It is the mornings.');
   await act(async () => world!.container.querySelector<HTMLFormElement>('.waka-home-bar-answer')!.requestSubmit()); await settle(2);
   expect(world!.container.querySelector('.jar-char-bubble')!.textContent).toContain('Rethinking');
@@ -250,7 +254,7 @@ it('the address of a pair or a just-made save, with nothing of it left, is home 
 /* The phone closes an app whenever it likes (an audit of a student's first week, 2026-12-28): what
    was half typed under Not quite went with it, where a chat's words are kept. */
 it('what was half typed under Not quite is there when home is opened again, with the line it answers', async () => {
-  await mount(); await click(row()); await item('Not quite'); await type(field()!, 'It is the morn');
+  STATE.lines = [EARLIER, SECOND]; await mount(); await click(row()); await item('Not quite'); await type(field()!, 'It is the morn');
   world!.unmount(); await mount();
   expect([sentence()!.textContent, field()!.value]).toEqual([FIRST.body, 'It is the morn']);
   expect(document.activeElement, 'a keyboard came up unasked').not.toBe(field());
@@ -260,11 +264,11 @@ it('what was half typed under Not quite is there when home is opened again, with
   expect(field(), 'sent, and still in the field').toBeNull();
 });
 it('its line gone, or put away, home opens as it does', async () => {
-  await mount(); await click(row()); await item('Not quite'); await type(field()!, 'It is the morn');
+  STATE.lines = [EARLIER, SECOND]; await mount(); await click(row()); await item('Not quite'); await type(field()!, 'It is the morn');
   world!.unmount(); STATE.lines = [SECOND]; await mount();
   /* what is left only asks, and a question is never first (founder, 2026-12-29) */
   expect([sentence()!.textContent, field()]).toEqual(['It’s too soon to say it in one line. I’m still reading.', null]);
-  world!.unmount(); STATE.lines = [FIRST, SECOND]; await mount();
+  world!.unmount(); STATE.lines = [EARLIER, SECOND]; await mount();
   await act(async () => { field()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); });
   world!.unmount(); await mount(); expect(field()).toBeNull();
   /* a phone has no Escape, and home opened on this row with nowhere to save: its "<" is seen */

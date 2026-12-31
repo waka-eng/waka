@@ -123,7 +123,9 @@ export async function projectPersonalEntries<T extends EntryForProjection>(db: D
       AND ${signalContradictions.resolvedAt} IS NULL AND (${signalContradictions.aSignalId}=${signals.id} OR ${signalContradictions.bSignalId}=${signals.id}))`:sql<boolean>`false`,
     current: sql<boolean>`${citationStatementCurrent('top_of_mind_entry_signals')}
       AND ${citationBodyCurrent('top_of_mind_entry_signals', 'top_of_mind_entries', 'entry_body_revision', 'body_revision')}
-      AND ${personalSignalReadable(profileId)}` })
+      AND ${personalSignalReadable(profileId)}`,
+    /* Whatever the words over it are now: a line they put in their own words came from the same saves. */
+    came: sql<boolean>`${citationStatementCurrent('top_of_mind_entry_signals')} AND ${personalSignalReadable(profileId)}` })
     .from(topOfMindEntrySignals).leftJoin(signals, sql`${signals.id} = ${topOfMindEntrySignals.signalId}`)
     .leftJoin(topOfMindEntries, sql`${topOfMindEntries.id} = ${topOfMindEntrySignals.entryId}`)
     .where(inArray(topOfMindEntrySignals.entryId, rows.map((row) => row.id))):[];

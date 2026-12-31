@@ -312,16 +312,19 @@ const AGAIN = /(?:아직도?|여전히|지금도|요즘도|오늘도) ?(?:그래
  * Whether a talk said it plainly since then, in their words or in answer to the question, and it was
  * not taken back after. A question nobody has answered yet says nothing of it.
  */
-export function saidPlainly(rows: ReadonlyArray<Turn & { at: Date }>, since: Date): boolean {
+export const saidPlainly = (rows: ReadonlyArray<Turn & { at: Date }>, since: Date): boolean => plainlySaid(rows)(since);
+/** The same, read once and asked for as many times as is wanted: `until`, what was said by then. */
+export function plainlySaid(rows: ReadonlyArray<Turn & { at: Date }>): (since: Date, until?: Date) => boolean {
   /** A plain word stands in this talk, however long ago. */
   let once = false;
   const theirs = rows.filter(row => row.role === 'user'), states = wearyTurns(rows);
-  let stands = false;
-  theirs.forEach((row, n) => {
-    if (weary(row.content) === 'plain' || states[n] === 'plain' && states[n - 1] !== 'plain' || once && states[n - 1] === 'plain' && AGAIN.test(read(row.content))) { once = true; stands = row.at > since; }
-    else if (once && takesItBack(row.content)) once = stands = false;
+  const marks = theirs.flatMap((row, n) => {
+    if (weary(row.content) === 'plain' || states[n] === 'plain' && states[n - 1] !== 'plain' || once && states[n - 1] === 'plain' && AGAIN.test(read(row.content))) { once = true; return [{ at: row.at, says: true }]; }
+    /* "농담이야" thirty turns later is of something else: only while the talk is still minded. */
+    if (once && states[n - 1] && takesItBack(row.content)) { once = false; return [{ at: row.at, says: false }]; }
+    return [];
   });
-  return stands;
+  return (since, until) => { const last = marks.filter(mark => !until || mark.at <= until).at(-1); return Boolean(last?.says) && last!.at > since; };
 }
 
 /* ═══ WHAT CODE SAYS, WHERE NOBODY ELSE DID ════════════════════════════════

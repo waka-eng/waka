@@ -62,7 +62,7 @@ function client(who: { accountId: string; profileId: string }, session: Record<s
     await next();
   } }));
   const send = (method: string, id: string, body: unknown, more = '') => app.request(`/entries/${id}/reaction${more}`, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-  return { give: (id: string, line: string, kind: string, days?: string[], to?: string) => send('PUT', id, { kind, line, ...(days ? { days } : {}), ...(to ? { to } : {}) }), take: (id: string, line: string) => send('DELETE', id, { line }),
+  return { give: (id: string, line: string, kind: string, days?: string[], to?: string, late = '') => send('PUT', id, { kind, line, ...(days ? { days } : {}), ...(to ? { to } : {}) }, late), take: (id: string, line: string) => send('DELETE', id, { line }),
     stood: (id: string, day: string) => send('POST', id, { day }, '/day') };
 }
 /** What home is sent, on a device that says what stands first on it, or on one that has nothing standing. */
@@ -153,6 +153,18 @@ describe('what each one does, and undoes', () => {
     await me.take(id, NEW);
     expect(await yes()).toEqual([]);
     expect(await answers(me.profileId)).toHaveLength(0);
+  });
+  it('one kept on a closed phone does not turn over what was answered elsewhere since, and is dated when it was pressed', async () => {
+    const one = await person([[OLD, NEW]]), [old] = one.lines[0]!, hour = 3_600_000;
+    const late = (kind: string, query: string) => one.give(old!, OLD, kind, undefined, undefined, query);
+    await one.give(old!, OLD, 'no');
+    expect(await (await late('moved', `?ago=${hour}`)).json()).toMatchObject({ reaction: { kind: 'no' } });
+    expect((await rows(one.profileId)).map(row => row.kind)).toEqual(['no']); expect((await answers(one.profileId)).map(row => row.value)).toEqual(['not_true']);
+    /* the press before it, on its way when it was pressed, is no answer given since */
+    expect(await (await late('think', `?ago=${hour}&over=no`)).json()).toMatchObject({ reaction: { kind: 'think' } });
+    const [kept] = await t.sql`SELECT created_at FROM line_reactions WHERE profile_id=${one.profileId}`;
+    expect(Math.abs(Date.now() - hour - Date.parse(kept!.created_at as string))).toBeLessThan(60_000);
+    await one.give(old!, OLD, 'me'); expect(await (await late('moved', '?ago=0')).json(), 'pressed after it').toMatchObject({ reaction: { kind: 'moved' } });
   });
   it('🙅 is the no there is: refused everywhere at once, and said again once it is taken back', async () => {
     const me = await person([[NEW, ALSO]]), id = me.lines[0]![0]!;

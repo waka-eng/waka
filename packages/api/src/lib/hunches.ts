@@ -23,7 +23,7 @@ import { hasSaveMaterial, renderSaveMaterial } from './save-material.js';
 import { feltTrue } from './person-answers.js';
 import { MAY_CLAIM_FEELING } from './borrowed-feeling.js';
 import { isUntrue, wordsOf } from './untrue-lines.js';
-import { loadLiftable, noneTender, notTender, reactionSayable } from './tender.js';
+import { beingRead, loadLiftable, noneTender, notForNow, notTender, reactionSayable } from './tender.js';
 import { goneQuiet, mayComeBack } from './brought-back.js';
 import { isSupportedLocale } from './locales.js';
 import { draftHunchOpening, openingSubjectHash, readStandingOpenings, standingChatFor, writeHunchOpening, type OpenerWork } from './chat-openings.js';
@@ -57,15 +57,24 @@ export const HUNCH_SAVE_CHARS = 500;
  * memory-included saves, the first `HUNCH_SAVES` with anything to read. One
  * definition for the writer and for whether a read landing asks for a run. */
 /** `byItself`: nothing new was saved and nothing was asked, so none they said has gone quiet (`goneQuiet`). */
-async function hunchWindow(db: Pick<Db, 'select'>, profileId: string, byItself = false) {
-  const recent = await db.select({ id: inspirations.id, text: inspirations.text, prompt: inspirations.prompt, createdAt: inspirations.createdAt }).from(inspirations)
-    .where(and(eq(inspirations.profileId, profileId), isNull(inspirations.memoryExcludedAt), byItself ? mayComeBack(profileId) : notTender()))
+/** `leftOut`: filled with the ones a reader still has (`beingRead`), which are then not among them. */
+async function hunchWindow(db: Pick<Db, 'select'>, profileId: string, byItself = false, leftOut?: string[]) {
+  const newest = (read = false) => db.select({ id: inspirations.id, text: inspirations.text, prompt: inspirations.prompt, createdAt: inspirations.createdAt }).from(inspirations)
+    .where(and(eq(inspirations.profileId, profileId), isNull(inspirations.memoryExcludedAt), byItself ? mayComeBack(profileId) : notTender(), read ? sql`NOT ${beingRead()}` : undefined))
     .orderBy(desc(inspirations.createdAt), desc(inspirations.id)).limit(HUNCH_SAVES * 2);
-  const materials = await loadLiftable(db, profileId, recent.map(row => row.id));
-  return recent.flatMap(row => {
-    const material = materials.get(row.id);
-    return material && hasSaveMaterial(material) ? [{ ...row, material }] : [];
-  }).slice(0, HUNCH_SAVES);
+  const windowOf = async (recent: Awaited<ReturnType<typeof newest>>) => {
+    const materials = await loadLiftable(db, profileId, recent.map(row => row.id));
+    return recent.flatMap(row => {
+      const material = materials.get(row.id);
+      return material && hasSaveMaterial(material) ? [{ ...row, material }] : [];
+    }).slice(0, HUNCH_SAVES);
+  };
+  const window = await windowOf(await newest()), waits = leftOut ? await notForNow(db, profileId, window.map(row => row.id)) : new Set<string>();
+  leftOut?.push(...window.flatMap(row => waits.has(row.id) ? [row.id] : []));
+  if (!waits.size) return window;
+  /* Hundreds brought in wait for days, each in its turn: the ones read before them are what there is. */
+  const known = await windowOf(await newest(true)), late = await notForNow(db, profileId, known.map(row => row.id));
+  return known.filter(row => !late.has(row.id));
 }
 
 /** The ids of the saves a hunch reads now. */
@@ -98,7 +107,7 @@ async function answeredSince(db: Pick<Db, 'execute'>, profileId: string, mark: s
 
 /** What a hunch is written from: the newest saves (typed or not), and what was declined. `another`: with nothing new
     saved, so what was guessed already is also told as said. */
-export async function loadHunchInput(db: Pick<Db, 'select'>, profileId: string, another = false): Promise<HunchInput | null> {
+export async function loadHunchInput(db: Pick<Db, 'select'>, profileId: string, another = false, /** Filled with what a reader still has, and is not read here. */ leftOut: string[] = []): Promise<HunchInput | null> {
   const [profile] = await db.select({ preferredLocale: profiles.preferredLocale }).from(profiles).where(eq(profiles.id, profileId)).limit(1);
   if (!profile) return null;
   /* An image, link or recording saved without typed words is a save like any
@@ -106,7 +115,7 @@ export async function loadHunchInput(db: Pick<Db, 'select'>, profileId: string, 
      person whose first saves were photos heard nothing. A save counts when
      its rendering carries anything at all; one still being read is skipped
      until its reading is ready. */
-  const saves = (await hunchWindow(db, profileId, another)).map(row =>
+  const saves = (await hunchWindow(db, profileId, another, leftOut)).map(row =>
     ({ id: row.id, text: row.text, prompt: row.prompt, material: renderSaveMaterial(row.material, HUNCH_SAVE_CHARS) }));
   if (!saves.length) return null;
   /* WHAT A FAR LINK IS FOUND WITH (founder, 2026-12-22: inventing links is
@@ -197,6 +206,8 @@ export async function writeHunchForProfile(db: Db, provider: Pick<ModelProvider,
   openerWork?: OpenerWork;
   /** Home has said all it has, and nothing new was saved (`anotherGuess`): never one it said before. */
   another?: boolean;
+  /** What this run leaves out because a reader still has it, told before the call, so that its end can ask again; and whether nothing else was there. */
+  leavesOut?: (ids: readonly string[], nothingElse: boolean) => Promise<void>;
 }): Promise<'written' | 'skipped'> {
   if (!provider.writeHunch) return 'skipped';
   /* the backstop: a job queued for a first visit (by any path) writes nothing */
@@ -204,7 +215,15 @@ export async function writeHunchForProfile(db: Db, provider: Pick<ModelProvider,
   // Taken first, before anything this run reads: every later answer is after it.
   const mark = await answerMark(db, input.profileId);
   if (await hasLiveReading(db, input.profileId)) return 'skipped';
-  const material = await loadHunchInput(db, input.profileId, input.another);
+  /* Told, and looked at once more: a reading that ended in between is in this run, one that ends later finds what was told. */
+  let leftOut: string[] = [], material = await loadHunchInput(db, input.profileId, input.another, leftOut);
+  await input.leavesOut?.(leftOut, !material);
+  if (leftOut.length) {
+    const told = leftOut.length;
+    material = await loadHunchInput(db, input.profileId, input.another, leftOut = []);
+    /* One that this run has after all is not left out: its end would ask for the same guess again. */
+    if (leftOut.length !== told) await input.leavesOut?.(leftOut, !material);
+  }
   if (!material) return 'skipped';
   const said = input.another ? null : await theOneThoughtSaid(db, input.profileId, material);
   const wrote = said ? { hunch: said.body, inspirationIds: said.inspirationIds } as HunchResult : await provider.writeHunch(material);
@@ -226,7 +245,7 @@ export async function writeHunchForProfile(db: Db, provider: Pick<ModelProvider,
        read cannot miss it. */
     if (await answeredSince(tx, input.profileId, mark)) return 'skipped';
     const cited = await tx.select({ id: inspirations.id }).from(inspirations)
-      .where(and(eq(inspirations.profileId, input.profileId), inArray(inspirations.id, result.inspirationIds), isNull(inspirations.memoryExcludedAt), notTender())).for('share');
+      .where(and(eq(inspirations.profileId, input.profileId), inArray(inspirations.id, result.inspirationIds), isNull(inspirations.memoryExcludedAt), notTender(), sql`NOT ${beingRead()}`)).for('share');
     if (cited.length !== result.inspirationIds.length) return 'skipped';
     await tx.update(hunches).set({ status: 'replaced', updatedAt: sql`now()` })
       .where(and(eq(hunches.profileId, input.profileId), eq(hunches.status, 'pending')));
@@ -282,13 +301,16 @@ export async function readCurrentHunch(db: Pick<Db, 'select' | 'execute'>, profi
   const row = kept.find(stays) ?? (read ? kept.find(one => felt.get(one.body)?.kind === 'think') : undefined) ?? held.find(one => one.id === newest?.id && !rests(one)) ?? held.find(one => !rests(one));
   if (!row) return null;
   const offered = [row, ...held.filter(one => one.id !== row.id)].slice(0, GUESSES_OFFERED);
-  const hashes = new Map(offered.map(one => [one.id, openingSubjectHash('hunch', '', one.body)]));
-  const openings = await readStandingOpenings(db, profileId, [...hashes.values()]);
-  const chats = await standingChatFor(db, profileId, offered.map(one => ({ kind: 'hunch' as const, id: one.id, text: one.body })));
-  const replies = await db.select({ id: saveReactions.inspirationId, line: saveReactions.line, at: saveReactions.createdAt }).from(saveReactions)
+  const replies = await db.select({ id: saveReactions.inspirationId, line: saveReactions.line, does: saveReactions.does, at: saveReactions.createdAt }).from(saveReactions)
     .where(and(eq(saveReactions.profileId, profileId), inArray(saveReactions.inspirationId, [...new Set(offered.flatMap(one => one.inspirationIds))])));
-  const view = (one: (typeof offered)[number]): HunchView => { const reaction = felt.get(one.body), reply = replies.find(row => one.inspirationIds.includes(row.id) && isTheSameSentence(one.body, [row.line]));
-    return { id: one.id, body: one.body, inspirationIds: one.inspirationIds, status: 'pending', asks: openings.find(opening => opening.subjectHash === hashes.get(one.id))?.asks ?? [], chatId: chats.get(one.id) ?? null, ...(reply ? { said: reply.at.toISOString() } : {}), ...(one.does ? { does: one.does } : {}), ...(reaction ? { reaction: asFelt(reaction) } : {}) }; };
+  /* Said of one of its saves already: the same sentence, with the name its writer gave it and the questions written after it. */
+  const replyOf = (one: { body: string; inspirationIds: string[] }) => replies.find(row => one.inspirationIds.includes(row.id) && isTheSameSentence(one.body, [row.line]));
+  const hashes = new Map(offered.map(one => [one.id, openingSubjectHash('hunch', '', one.body)])), saidHash = (id: string) => openingSubjectHash('inspiration', id, '');
+  const openings = await readStandingOpenings(db, profileId, [...hashes.values(), ...offered.flatMap(one => { const reply = replyOf(one); return reply ? [saidHash(reply.id)] : []; })]);
+  const chats = await standingChatFor(db, profileId, offered.map(one => ({ kind: 'hunch' as const, id: one.id, text: one.body })));
+  const view = (one: (typeof offered)[number]): HunchView => { const reaction = felt.get(one.body), reply = replyOf(one), does = one.does ?? reply?.does;
+    const asks = openings.find(opening => opening.subjectHash === hashes.get(one.id))?.asks ?? (reply && openings.find(opening => opening.subjectHash === saidHash(reply.id) && opening.line === reply.line)?.asks) ?? [];
+    return { id: one.id, body: one.body, inspirationIds: one.inspirationIds, status: 'pending', asks, chatId: chats.get(one.id) ?? null, ...(reply ? { said: reply.at.toISOString() } : {}), ...(does ? { does } : {}), ...(reaction ? { reaction: asFelt(reaction) } : {}) }; };
   return { ...view(row), newest: newest?.id ?? null, others: offered.slice(1).map(view) };
 }
 
@@ -303,15 +325,15 @@ export async function readCurrentHunch(db: Pick<Db, 'select' | 'execute'>, profi
  */
 export async function offerWhatWasSaid(db: Db, profileId: string): Promise<'offered' | 'none' | 'not_now'> {
   if (await profileIsGuest(db, profileId) || await hasLiveReading(db, profileId)) return 'not_now';
-  const window = await hunchWindow(db, profileId, true);
+  const window = await hunchWindow(db, profileId, true, []);
   if (!window.length || Date.now() - Math.max(...window.map(row => row.createdAt.getTime())) < SAVED_JUST_NOW_MS) return 'not_now';
   const { standingThought } = await import('./save-close.js');
-  const [replies, no] = await together(() => db.select({ id: saveReactions.inspirationId, line: saveReactions.line, cites: saveReactions.connectsTo, at: saveReactions.createdAt }).from(saveReactions)
+  const [replies, no] = await together(() => db.select({ id: saveReactions.inspirationId, line: saveReactions.line, cites: saveReactions.connectsTo, does: saveReactions.does, at: saveReactions.createdAt }).from(saveReactions)
     .where(and(eq(saveReactions.profileId, profileId), inArray(saveReactions.inspirationId, window.map(row => row.id)), isNull(saveReactions.closerAt), reactionSayable(profileId))).orderBy(desc(saveReactions.createdAt)), () => saidNo(db, profileId));
-  const held: Array<{ body: string; inspirationIds: string[]; at: Date }> = [];
+  const held: Array<{ body: string; inspirationIds: string[]; does: string | null; at: Date }> = [];
   for (const row of replies) {
     const body = asksOrOffers(row.line) ? null : await standingThought(db, profileId, row.id, { line: row.line, no });
-    if (body) held.push({ body, inspirationIds: [row.id, ...row.cites.filter(id => id !== row.id)], at: row.at });
+    if (body) held.push({ body, inspirationIds: [row.id, ...row.cites.filter(id => id !== row.id)], does: row.does, at: row.at });
   }
   if (!held.length) return 'none';
   return db.transaction(async tx => {
@@ -323,7 +345,7 @@ export async function offerWhatWasSaid(db: Db, profileId: string): Promise<'offe
       if (isTheSameSentence(row.body, known)) continue;
       known.push(row.body); offered = true;
       /* Never the newest guess: that is the one written across them. */
-      await tx.insert(hunches).values({ profileId, body: row.body, inspirationIds: row.inspirationIds, status: 'replaced', createdAt: row.at });
+      await tx.insert(hunches).values({ profileId, body: row.body, inspirationIds: row.inspirationIds, does: row.does, status: 'replaced', createdAt: row.at });
     }
     return offered ? 'offered' : 'none';
   });

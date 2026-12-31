@@ -66,11 +66,11 @@ describe("a quiet control's own rule wins over its container's", () => {
   });
 
   /* CODE REVIEW, 2026-11-09: the sheet's "<" lost to `.jar-inspiration-search
-     button` and `.waka-reading-full button`, so two of the "<"s were boxed
+     button` and the reading's own sheet (gone 2026-12-30), so two of the "<"s were boxed
      and padded unlike the rest. Every container that holds one is listed;
      its blanket button rules must lose to the "<"'s own. */
   it("draws every surface's \"<\" the same, whatever surface it sits in", () => {
-    const CONTAINERS = ["jar-inspiration-search", "waka-reading-full", "jar-reading-comparison", "waka-stream", "waka-over",
+    const CONTAINERS = ["jar-inspiration-search", "jar-reading-comparison", "waka-stream", "waka-over",
       "jar-principle-share", "jar-thing-share", "jar-seek", "jar-prov-room", "waka-account", "waka-settings", "login-shell"];
     const rules = selectors();
     const own = rules.filter(({ selector }) => /^[^ ]*\.waka-surface-back(?![\w-])[^ ]*$/.test(selector) && !/:hover|:focus|:disabled/.test(selector));
