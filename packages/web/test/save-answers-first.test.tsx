@@ -27,9 +27,11 @@ import { flushWeekOutbox } from '../src/lib/week-outbox';
 
 const FACTS = vi.hoisted(() => ({ inspirations: [1, 2].map(daysAgo => ({ id: `kept-${daysAgo}`, text: `Something ${daysAgo}`, daysAgo })) }));
 const HAS = vi.hoisted(() => ({ entries: [] as unknown[], hunch: null as unknown, claims: [] as unknown[], principles: [] as unknown[], back: null as unknown, intro: null as unknown, shared: [] as unknown[], film: false, notices: false, night: null as unknown, pair: null as unknown,
-  goes: null as null | Promise<unknown>, says: (async () => ({ phase: 'none' })) as (id: string) => Promise<unknown>, still: (async () => false) as () => Promise<unknown>, saves: 0, list: 0, landed: new Map<string, { id: string; text: string }>(), before: null as null | (() => Promise<void>), chat: null as null | ((made: unknown) => void), close: () => {} }));
+  goes: null as null | Promise<unknown>, says: (async () => ({ phase: 'none' })) as (id: string) => Promise<unknown>, still: (async () => false) as () => Promise<unknown>, saves: 0, landed: new Map<string, { id: string; text: string }>(), before: null as null | (() => Promise<void>), chat: null as null | ((made: unknown) => void), close: () => {} }));
 const made = vi.hoisted(() => (text: string, id: string, pictures: unknown[] = []) => ({ id, profileId: 'profile-viewer', text, kind: 'note', source: 'app', visibility: 'private', attachments: pictures.map((_, at) => ({ id: `${id}-${at}`, type: 'image', url: '', name: 'a.png' })), reflections: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }));
-vi.mock('../src/lib/data', async original => ({ ...await original<typeof import('../src/lib/data')>(), ...dataMockFrom(FACTS), loadInspirations: async () => { if (HAS.list) await new Promise(done => setTimeout(done, HAS.list)); return dataMockFrom(FACTS).loadInspirations(); },
+/** How long the list of their saves is on its way. */
+const SLOW = vi.hoisted(() => ({ list: 0 }));
+vi.mock('../src/lib/data', async original => ({ ...await original<typeof import('../src/lib/data')>(), ...dataMockFrom(FACTS), loadInspirations: async () => { if (SLOW.list) await new Promise(done => setTimeout(done, SLOW.list)); return dataMockFrom(FACTS).loadInspirations(); },
   loadTopOfMind: async () => HAS.entries.length ? { id: 'reading', version: 1, reason: 'initial', createdMs: Date.now(), entries: HAS.entries } : null }));
 /* The saving, the looking whether it landed and what is heard of it are the app's own, over a server played in `fetch` (`plays`). */
 vi.mock('../src/lib/api', async original => { const real = await original<typeof import('../src/lib/api')>();
@@ -94,7 +96,7 @@ const onlyTheirSave = () => { expect(frames.length, 'nothing was drawn, so this 
 
 beforeAll(() => { installCanvasStub(); setViewport(390, 664); (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
 beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] }); vi.stubGlobal('indexedDB', new IDBFactory()); vi.stubGlobal('fetch', plays); localStorage.clear(); sessionStorage.clear(); forgetStill(); history.replaceState(null, '', '/');
-  Object.assign(HAS, { entries: [], hunch: null, claims: [], principles: [], back: null, intro: null, shared: [], film: false, notices: false, night: null, pair: null, goes: null, says: async () => ({ phase: 'none' }), still: async () => false, saves: 0, list: 0, landed: new Map(), before: null, chat: null }); });
+  Object.assign(HAS, { entries: [], hunch: null, claims: [], principles: [], back: null, intro: null, shared: [], film: false, notices: false, night: null, pair: null, goes: null, says: async () => ({ phase: 'none' }), still: async () => false, saves: 0, landed: new Map(), before: null, chat: null }); });
 afterEach(() => { watcher?.disconnect(); world?.unmount(); vi.restoreAllMocks(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 vi.setConfig({ testTimeout: 60_000 });
 const open = async (waits: string) => { EARLIER[waits]![0](); world = await mount(); await settle(16); };
@@ -177,7 +179,7 @@ const again = async (turns = 16) => { world.unmount(); forgetStill(); looks(); w
 const NEW = { id: 'new-1', text: MINE, daysAgo: 0 };
 /* Home is opened more than once here and its minute counts, so the date goes by the timers: by frames it begins again at each mount. */
 const byTimers = () => { date = 'timers'; vi.setSystemTime(1_786_924_800_000); FACTS.inspirations = FACTS.inspirations.filter(row => row.id.startsWith('kept-')); };
-const byFrames = () => { date = 'frames'; FACTS.inspirations = FACTS.inspirations.filter(row => row.id.startsWith('kept-')); };
+const byFrames = () => { date = 'frames'; SLOW.list = 0; FACTS.inspirations = FACTS.inspirations.filter(row => row.id.startsWith('kept-')); };
 describe.each(['a pattern', 'their top of mind', 'a pattern, a film, a list and a guess'])('%s waits, and home is opened while their save is being read', waits => {
   beforeEach(byTimers); afterEach(byFrames);
   /* The server, for a save made `ago`, read after `takes`, by a clock of its own: the world's goes by its frames. */
@@ -246,7 +248,7 @@ describe('a save holds home for its own minute, however often home is opened', (
     await saved(); await settle(20); vi.setSystemTime(Date.now() - 50_000); const from = Date.now(); HAS.still = () => new Promise(() => undefined); await again(4); expect(holds()).toBe(true); expect(await letGo(150) - from).toBeLessThan(MINUTE + 10_000);
   });
   it('the list comes after the server’s answer: still their save, with nothing earlier before it', async () => {
-    const from = await saved(); HAS.still = says(from, 300); HAS.list = 1_500; await again(1); await settle(30); onlyTheirSave(); expect(bubble()).toMatch(/Saved|bench/);
+    const from = await saved(); HAS.still = says(from, 300); SLOW.list = 1_500; await again(1); await settle(30); onlyTheirSave(); expect(bubble()).toMatch(/Saved|bench/);
   });
   it('added from a list, and signed out before it landed: nothing is marked; signed in again, the next one is', async () => {
     const item = (at: number) => ({ id: `11111111-1111-4111-8111-11111111111${at}`, kind: 'text' as const, body: MINE, revision: 1, saveTimes: 0 }); await open('their top of mind'); world.unmount();
