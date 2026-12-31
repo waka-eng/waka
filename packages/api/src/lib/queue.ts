@@ -1591,9 +1591,12 @@ export type ClaimedBackgroundJob = BackgroundJob & {
     saves in ten minutes filled every place, and 4 of the 150 had been read into
     signals. While somebody else's work is due and has no place, nothing is
     written ahead: the press asks the writer, as it does for any question that
-    has no answer ready, and home's lines get theirs with the next save. */
+    has no answer ready, and home's lines get theirs with the next save.
+    Work that a place could be given to, by the claim's own rule: what is held
+    for its search policy stays due for as long as that lasts, and one such row
+    would end writing ahead for everybody. */
 export async function somebodyElseWaits(profileId: string): Promise<boolean> {
-  const rows = await getDb().execute(sql`SELECT 1 FROM background_jobs WHERE status='pending' AND run_after<=clock_timestamp() AND profile_id<>${profileId}::uuid LIMIT 1`);
+  const rows = await getDb().execute(sql`SELECT 1 FROM background_jobs AS candidate WHERE candidate.profile_id<>${profileId}::uuid AND ${runnableBackgroundJobPredicate(new Date().toISOString())} LIMIT 1`);
   return rows.length > 0;
 }
 
@@ -2358,12 +2361,13 @@ function rankedRunnableJobs(nowIso: string,overdueBeforeIso?:string) {
         (candidate.status = 'running'::background_job_status) AS reclaimed,
         -- 5: a chat reply someone is waiting on; 4: a save's answer, then 3: a new account's first read, while they may be
         -- looking; 2: the evening's line, and that answer for ten minutes; 1: that first read a while longer, and an
-        -- answer nobody watches for any more (behind 450 readings the hour it has was over first); 0: everything else.
+        -- answer nobody watches for any more (behind 450 readings the hour it has was over first), and beside it the
+        -- picture just saved, whose own answer waits for that reading; 0: everything else.
         (CASE WHEN ${waitedReply(sql`candidate`, nowIso)} THEN 5
         WHEN ${answersSave(sql`candidate`, nowIso, WATCHED_SECONDS)} THEN 4
         WHEN ${firstRead(sql`candidate`, nowIso, WATCHED_SECONDS)} THEN 3
         WHEN candidate.type = 'write_tonight_line'::background_job_type OR ${answersSave(sql`candidate`, nowIso)} THEN 2
-        WHEN ${firstRead(sql`candidate`, nowIso)} OR ${answersSave(sql`candidate`, nowIso, LATE_THOUGHT_MS / 1000)} THEN 1
+        WHEN ${firstRead(sql`candidate`, nowIso)} OR ${answersSave(sql`candidate`, nowIso, LATE_THOUGHT_MS / 1000)} OR ${readsForAnswer(sql`candidate`, nowIso)} THEN 1
         ELSE 0 END) AS waited_on,
         candidate.run_after,
         candidate.created_at,
@@ -2391,6 +2395,12 @@ export const SAVE_REACTION_STALE_MS = 10 * 60 * 1000;
     minute only, and ten pictures take longer than that to be read (2026-12-30). */
 const answersSave = (job: SQL, nowIso: string, seconds = SAVE_REACTION_STALE_MS / 1000) => sql`(${job}.type = 'react_to_save'::background_job_type
   AND GREATEST(${job}.created_at, ${job}.run_after) > ${nowIso}::timestamptz - (${seconds} || ' seconds')::interval)`;
+/** A picture saved now is answered once it was read: not after every late thought of everybody (2026-12-31). Only one
+    whose answer waits for that reading (`waitingForRead`), so never what was brought in or what an agent kept. */
+const readsForAnswer = (job: SQL, nowIso: string) => sql`(${job}.type = 'enrich_attachment'::background_job_type
+  AND GREATEST(${job}.created_at, ${job}.run_after) > ${nowIso}::timestamptz - (${SAVE_REACTION_STALE_MS / 1000} || ' seconds')::interval
+  AND EXISTS (SELECT 1 FROM background_jobs AS answer WHERE answer.idempotency_key = 'react_to_save:' || ${job}.profile_id || ':' || (${job}.payload->>'inspirationId')
+    AND answer.status = 'pending'::background_job_status AND answer.payload->>'waitingForRead' = 'true'))`;
 /** While they may still be looking, this and a new account's first read go before the evening's lines: a hundred
     and fifty are due at nine at once, and a line some minutes later is still that evening's. */
 const WATCHED_SECONDS = 60;

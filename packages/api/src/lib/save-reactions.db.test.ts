@@ -128,7 +128,8 @@ describe('what is written ahead gives way to anybody waiting', () => {
     await t.sql`INSERT INTO background_jobs(profile_id,type,payload,run_after) VALUES (${other.profileId},'derive_signals','{}',now() - interval '1 second')`;
     await one();
     expect(ahead, 'a place was kept for answers while somebody waited').not.toHaveBeenCalled();
-    await t.sql`UPDATE background_jobs SET run_after = now() + interval '1 day' WHERE profile_id = ${other.profileId}`;
+    /* Due for days and held for its search policy: no place would be given to it, so nobody waits. */
+    await t.sql`UPDATE background_jobs SET payload = jsonb_build_object('embeddingPolicyWaitVersion', request_version::text) WHERE profile_id = ${other.profileId}`;
     await one();
     expect(ahead).toHaveBeenCalledTimes(1);
   });
@@ -486,6 +487,30 @@ describe('a save gets one line back', () => {
       await p.saveWords('A studio with one chair in it, rented by the hour.');
       await late(11); await runReactions(); await late(30); await runReactions();
       expect(react).toHaveBeenCalledTimes(1);
+    });
+
+    it('a picture saved now is read before everybody has had all their late thoughts', async () => {
+      react.mockResolvedValue({ line: LINE, connectsTo: [] });
+      for (let n = 0; n < 2; n += 1) { const p = await person(); for (const words of ['A studio with one chair in it.', 'A studio with one chair and a stove.', 'A studio with one chair by the door.']) await p.saveWords(words); }
+      await late(20);
+      const now = await person(), picture = await save(now.profileId, '', new Date().toISOString());
+      await enqueueSaveReaction(now.profileId, picture, t.db as never, { waitingForRead: true });
+      await t.sql`UPDATE background_jobs SET run_after = now() + interval '1 day' WHERE type <> 'react_to_save'`;
+      await t.sql`INSERT INTO background_jobs(profile_id,type,payload) VALUES (${now.profileId},'enrich_attachment',${JSON.stringify({ inspirationId: picture, attachmentId: randomUUID() })}::text::jsonb)`;
+      for (let turn = 0; turn < 3; turn += 1) await drainBackgroundJobs({ limit: 1, now: new Date(Date.now() + 1000) });
+      expect(await t.sql`SELECT count(*)::int AS n FROM background_jobs WHERE type = 'enrich_attachment' AND started_at IS NOT NULL`, 'it waited behind six late thoughts').toEqual([{ n: 1 }]);
+    });
+
+    it('the newest thing they saved goes first the next day, though an older one was thought of after it', async () => {
+      const p = await person();
+      react.mockResolvedValue({ line: LINE, connectsTo: [] });
+      const older = await p.saveWords('A studio with one chair in it.'); await late(40);
+      const newest = await p.saveWords('A studio with one chair and a stove.');
+      await t.sql`UPDATE inspirations SET created_at = now() - interval '40 minutes' WHERE id = ${older}`;
+      await t.sql`UPDATE background_jobs SET run_after = now() + interval '1 day' WHERE type <> 'react_to_save'`;
+      for (let turn = 0; turn < 2; turn += 1) await drainBackgroundJobs({ limit: 1, now: new Date(Date.now() + 1000) });
+      expect(await t.sql`SELECT inspiration_id AS id FROM save_reactions ORDER BY created_at`).toEqual([{ id: newest }, { id: older }]);
+      expect((await readUnsaidReactions(t.db as never, p.profileId, new Date(), new Date(Date.now() + 1000))).map(row => row.inspirationId)).toEqual([newest, older]);
     });
 
     it('and what is painful gets none, late as ever', async () => {

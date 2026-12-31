@@ -524,7 +524,8 @@ export async function readUnsaidReactions(db: Reader, profileId: string, now = n
       gt(inspirations.createdAt, new Date(now.getTime() - (later ? EARLIER_LINE_WINDOW_MS : LATE_LINE_WINDOW_MS))),
       /* What was passed over for a newer line stays passed over for the day. */
       later || !said?.newest ? undefined : sql`${saveReactions.createdAt} > ${said.newest}::timestamptz`))
-    .orderBy(desc(saveReactions.createdAt), desc(saveReactions.inspirationId)).limit(later ? EARLIER_LINES_READ : 1);
+    /* By when they saved it, not by when it was written: a late thought about an older one is written after the newest's. */
+    .orderBy(desc(inspirations.createdAt), desc(saveReactions.inspirationId)).limit(later ? EARLIER_LINES_READ : 1);
   /* A DAY OPENS ON WHAT IS STATED (review, 2026-12-28): a newest thought that
      asks stood in front of every older statement for up to a week. It keeps its
      place only when there is no statement to open on. Today's own go first. */
