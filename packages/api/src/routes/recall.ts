@@ -1,3 +1,4 @@
+import {AI_NOT_AGREED,mayGoToAi} from '../lib/ai-answer.js';
 import {EMBEDDING_2_SPACE} from '../lib/embedding-2-space.js';
 import {embeddingPolicySql,parseEmbeddingPolicy,embeddingPolicyIdentity,activeEmbeddingSpaceSql,embeddingRetrievalMinimum,embeddingCandidateRules} from '../lib/embedding-policy.js';
 /** Own-profile semantic retrieval. Current support and vector identity are
@@ -68,6 +69,7 @@ export function createRecallRoutes(deps:RecallRouteDependencies={}):Hono<AuthEnv
     try{client=deps.embedClient??createEmbeddingClient({timeoutMs,exchangeTimeoutMs:timeoutMs},before.policy);}
     catch(error){if(!(error instanceof EmbeddingProviderUnavailableError))throw error;return unavailable('recall_embedding_unavailable');}
     const dimensions=before.space.dimensions;
+    if(!await mayGoToAi(db,session.profile.id))return unavailable(AI_NOT_AGREED);
     const reservation=await reserveRecallAttempt(db,session.account.id);
     if(!reservation.allowed){
       await receipt();c.header('Retry-After',String(reservation.retryAfter));

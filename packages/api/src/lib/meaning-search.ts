@@ -18,6 +18,7 @@
 import { and, desc, eq, isNull } from 'drizzle-orm';
 
 import { inspirationEmbeddings, inspirations } from '../db/index.js';
+import { mayGoToAi } from './ai-answer.js';
 import { cosineSimilarity } from '../scoring/vector.js';
 import type { getDb } from './db.js';
 import type { EmbeddingIndexPolicy } from './embedding-policy.js';
@@ -49,7 +50,7 @@ export async function findByMeaning(db: Db, input: {
   try {
     const policy = input.policy ?? await readEmbeddingIndexPolicy(db, input.profileId);
     const client = input.client ?? configuredEmbeddingClient({ timeoutMs: RECALL_TIMEOUT_MS, exchangeTimeoutMs: RECALL_TIMEOUT_MS + 1_000 }, policy).client;
-    if (!client) return [];
+    if (!client || !await mayGoToAi(db, input.profileId)) return [];
     if (!(await reserveRecallAttempt(db, input.accountId)).allowed) return [];
     /* The stored vectors are the same whatever the query turns out to be, so they are read while it is embedded. */
     const [vector, rows] = await together(() => client.embed(input.query, 'RETRIEVAL_QUERY'), () => db.select({ id: inspirationEmbeddings.inspirationId, embedding: inspirationEmbeddings.embedding })

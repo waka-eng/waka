@@ -77,6 +77,7 @@ import { signalRefused } from "../lib/signal-refusal.js";
 import { saveSaysHurt } from "../lib/being-hurt.js";
 import { lastToSayHelp } from "../lib/still-days.js";
 import { saysTender } from "../lib/tender-words.js";
+import { mayGoToAi } from "../lib/ai-answer.js";
 import { emitOperationalMetric } from "../lib/operational-metrics.js";
 import { reflectionSelection, serializeReflection } from "./inspirations-serialization.js";
 import { onTheirOwn, resolveTargetProfile } from "./inspirations-tenancy.js";
@@ -256,6 +257,8 @@ export function registerReactionRoutes(routes: Hono<AuthEnv>, getDatabase: typeo
         ...(moment.link?.why ? {} : { thought: reaction.closer }), old: reaction.closerTo, ask: null, ...(moment.own ? { own: moment.own } : {}) }, 200);
       return c.json({ phase: "ready" as const, outcome: moment.outcome, link: moment.link, ...(thought ? { thought } : {}), ...(asks ? { asks } : {}), ...(reaction.does && (thought ?? moment.link?.why) === reaction.line ? { does: reaction.does } : {}), ask: moment.link ? null : reaction.ask, ...(moment.own ? { own: moment.own } : {}) }, 200);
     }
+    /* Nothing of theirs may be read by AI (`ai-answer.ts`): it is saved, no line is coming, and nobody waits for one. */
+    if (!await mayGoToAi(db, target.profileId)) return c.json({ phase: "none" as const }, 200);
     /* The save decided at save time whether it gets a line: no job means
        none is coming. A job waiting for its read is still pending. */
     /* What is not known yet is left out, not sent as null. */
