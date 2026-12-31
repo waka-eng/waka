@@ -125,7 +125,7 @@ beforeEach(() => {
 });
 /* They have been back before: the first later day is `last-words-home.test.tsx`'s. */
 beforeEach(() => { vi.stubGlobal('indexedDB', new IDBFactory()); localStorage.clear(); localStorage.setItem('waka.profile:kept-owner:profile-viewer:line:said', '1'); sessionStorage.clear(); vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); });
-afterEach(() => { world?.unmount(); world = undefined; vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+afterEach(() => { world?.unmount(); world = undefined; forgetStill(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 async function settle(ms = 100, turns = 8) { for (let turn = 0; turn < turns; turn += 1) { await world!.step(4); await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); } }
 const bubble = () => [...world!.container.querySelectorAll('.jar-char-bubble .jar-char-bubble-reading')].map(n => n.textContent?.trim()).join(' | ');
 /** The bubble with its small label too ("Saved" over the save's own words). */
