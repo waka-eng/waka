@@ -1,7 +1,7 @@
 /**
  * Client for `/api/admin/push` — Admin Push Notification Studio and history.
  */
-import { getJson, postJson } from './http';
+import { apiPath, getJson, postJson } from './http';
 
 export type ApiAdminPushAudience = 'cohorts' | 'all';
 
@@ -110,18 +110,18 @@ export interface ApiAdminPushSelfTestResult {
 }
 
 export async function fetchAdminPushOverview(signal?: AbortSignal): Promise<ApiAdminPushOverview> {
-  return getJson<ApiAdminPushOverview>('/admin/push', 'Push status was not loaded', signal);
+  return getJson<ApiAdminPushOverview>(apiPath('/admin/push'), 'Push status was not loaded', signal);
 }
 
 export async function previewAdminPushAudience(
   payload: { audience: ApiAdminPushAudience; groupIds?: string[] },
   signal?: AbortSignal,
 ): Promise<ApiAdminPushPreview> {
-  return postJson<ApiAdminPushPreview>('/admin/push/preview', payload, 'Reach preview was not loaded', signal);
+  return postJson<ApiAdminPushPreview>(apiPath('/admin/push/preview'), payload, 'Reach preview was not loaded', signal);
 }
 
 export async function sendAdminPush(payload: SendAdminPushPayload): Promise<ApiAdminPushSendResult> {
-  return postJson<ApiAdminPushSendResult>('/admin/push/send', payload, 'Push notification was not sent');
+  return postJson<ApiAdminPushSendResult>(apiPath('/admin/push/send'), payload, 'Push notification was not sent');
 }
 
 export async function sendAdminSelfTestPush(payload: {
@@ -130,7 +130,7 @@ export async function sendAdminSelfTestPush(payload: {
   deepLinkPath?: string;
 }): Promise<ApiAdminPushSelfTestResult> {
   return postJson<ApiAdminPushSelfTestResult>(
-    '/admin/push/test-self',
+    apiPath('/admin/push/test-self'),
     payload,
     'Test notification was not sent',
   );

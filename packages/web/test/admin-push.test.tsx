@@ -195,7 +195,7 @@ describe("AdminPush studio", () => {
     expect(mocks.send.mock.calls[0]![0], "nobody can turn the night off").not.toHaveProperty("respectQuietHours");
     expect(host.querySelector('input[type="checkbox"]:not([data-push-cohort] input)')).toBeNull();
     const sent = host.querySelector("[data-push-sent-banner]")!.textContent;
-    expect(sent).toContain("12 of 18"); expect(sent).toContain("Not sent to: 6");
+    expect(sent).toContain("12 of 18"); expect(sent).toContain("People left out: 6");
     expect(host.querySelector('[data-push-history-item="33333333-3333-4333-8333-333333333333"]')).not.toBeNull();
   });
 
@@ -237,7 +237,8 @@ describe("AdminPush studio", () => {
     await renderPush("ko-KR");
     expect(host.querySelector("[data-push-reach-line]")?.textContent).toContain("보내지 않는 사람: 비공개");
     expect(host.querySelector("[data-push-history-item]")?.textContent).toContain("비공개");
-    expect(host.textContent).not.toMatch(/null|NaN/);
+    expect(host.querySelector("[data-push-history-item]")?.textContent).toContain("알림을 보냈어요");
+    expect(host.textContent, "a word where a number was to stand").not.toMatch(/null|NaN|비공개[대명]/);
   });
 
   it("does not offer to send to fewer than five", async () => {
@@ -257,5 +258,21 @@ describe("AdminPush studio", () => {
     const ids = mocks.send.mock.calls.map(([what]) => (what as { requestId: string }).requestId);
     expect(ids[1]).toBe(ids[0]); expect(ids[2]).not.toBe(ids[0]);
     expect(host.querySelector("[data-push-sent-banner]")?.textContent).toContain("알 수 없어요");
+  });
+
+  it("does not offer to send when it is night for everybody", async () => {
+    mocks.preview.mockResolvedValue({ tooFew: false, targetedProfiles: 16, targetedDevices: 18, iosDevices: 12, androidDevices: 6, notSentNow: 16, deliverableDevices: 0 });
+    await renderPush("ko-KR"); await write();
+    expect(host.querySelector("[data-push-reach-line]")?.textContent).toContain("아무에게도 가지 않아요");
+    expect(host.querySelector<HTMLButtonElement>('[data-act="review-send-push"]')!.disabled).toBe(true);
+  });
+
+  it("says why in the reader's language, and that pressing again is safe", async () => {
+    mocks.send.mockRejectedValueOnce(new ApiError({ status: 503, message: "Push delivery credentials are not configured for ios.", code: "platform_unconfigured" })).mockRejectedValueOnce(new ApiError({ status: 500, message: "Internal server error" }));
+    await renderPush("ko-KR"); await write(); await press("review-send-push");
+    for (const why of ["키가 연결되지 않았어요", "두 번 가지는 않아요"]) {
+      await press("confirm-send-push");
+      expect(host.querySelector("[data-push-error]")?.textContent).toContain(why);
+    }
   });
 });

@@ -11,6 +11,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 vi.hoisted(() => { vi.stubEnv('VITE_API_URL', 'https://waka.im'); });
 vi.mock('../src/lib/platform', () => ({ isMobileBuild: true, mobileDiagnosticsEnabled: false,
   platformServices: async () => ({ credentials: { get: async () => null, set: async () => undefined, remove: async () => undefined } }) }));
+import * as admin from '../src/lib/api/admin-push';
 import * as people from '../src/lib/api/people-device';
 import * as push from '../src/lib/api/push-devices';
 
@@ -23,4 +24,10 @@ it('every call about this phone reaches the server', async () => {
   await push.registerPushDevice({ ...phone, locale: 'ko-KR' }); await push.unregisterPushDevice(phone.installation);
   await people.anybodyToHearFrom(); await people.tellThisPhone(phone); await people.forgetThisPhone(phone.installation);
   expect(asked).toEqual(['GET https://waka.im/api/devices/push?platform=ios', 'PUT https://waka.im/api/devices/push', 'DELETE https://waka.im/api/devices/push', 'GET https://waka.im/api/people', 'PUT https://waka.im/api/people/device', 'DELETE https://waka.im/api/people/device']);
+});
+
+it('and every call of the page that sends', async () => {
+  const words = { title: 'Invented', body: 'Invented' };
+  await admin.fetchAdminPushOverview(); await admin.previewAdminPushAudience({ audience: 'all' }); await admin.sendAdminPush({ requestId: crypto.randomUUID(), audience: 'all', ...words }); await admin.sendAdminSelfTestPush(words);
+  expect(asked).toEqual(['GET https://waka.im/api/admin/push', 'POST https://waka.im/api/admin/push/preview', 'POST https://waka.im/api/admin/push/send', 'POST https://waka.im/api/admin/push/test-self']);
 });
