@@ -21,18 +21,24 @@
  *   they stop it themselves. Reporting either would put a failure under a
  *   note for doing nothing wrong.
  *
- * WHAT THIS MOCKS, AND WHY (gate G6). `window.SpeechRecognition` — the
- * browser API itself, which jsdom does not implement and which cannot be
- * driven from a test even where it exists, since it needs a microphone and
- * a person. The fake is a hand-held engine: the test plays the role of the
- * speech service and emits the events a real one emits. Nothing of this
- * product is mocked; the hook under test is the whole subject.
+ * WHAT THIS MOCKS, AND WHY (gate G6). `window.SpeechRecognition`,
+ * `MediaRecorder`, and `lib/api` (`transcribeSpokenAudio`) — browser media
+ * APIs that jsdom does not implement and the HTTP boundary to Gemini 3.5
+ * Transcribe so no audio leaves the machine. Nothing of the hook under test is
+ * mocked; `useDictation` and `dictationAvailable` are the whole subject.
  */
 import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { ApiError } from "../src/lib/api";
 import { dictationAvailable, useDictation } from "../src/lib/use-dictation";
+
+const mockTranscribe = vi.hoisted(() => vi.fn<(audio: Blob, contentType: string, signal?: AbortSignal) => Promise<string>>());
+vi.mock("../src/lib/api", async (original) => ({
+  ...(await original<typeof import("../src/lib/api")>()),
+  transcribeSpokenAudio: mockTranscribe,
+}));
 
 type Listener = ((event: unknown) => void) | null;
 
@@ -81,6 +87,9 @@ beforeEach(() => {
 afterEach(() => {
   for (const root of mounted.splice(0)) act(() => root.unmount());
   delete (window as unknown as { SpeechRecognition?: unknown }).SpeechRecognition;
+  vi.unstubAllGlobals();
+  Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: undefined });
+  mockTranscribe.mockReset();
   vi.restoreAllMocks();
 });
 
@@ -327,5 +336,172 @@ describe("a refused engine", () => {
     act(() => latest.start());
     act(() => FakeEngine.live!.onerror?.({ error: "network" }));
     expect(fresh.dictationAvailable()).toBe(true);
+  });
+});
+
+/* GEMINI 3.5 TRANSCRIBE PRIMARY PATH (2026-12-31): where MediaRecorder and
+   getUserMedia exist, dictation records compact audio and sends it to
+   /api/audio/transcribe so Korean, English, and mixed speech work automatically
+   regardless of UI locale. */
+describe("Gemini 3.5 Transcribe microphone capture", () => {
+  class FakeRecorder {
+    static isTypeSupported = (type: string) => type === "audio/webm;codecs=opus";
+    static last: FakeRecorder | null = null;
+    static payload = "korean-audio-bytes";
+    state: "inactive" | "recording" = "inactive";
+    mimeType: string;
+    ondataavailable: ((event: { data: Blob }) => void) | null = null;
+    onerror: (() => void) | null = null;
+    onstop: (() => void) | null = null;
+    constructor(_stream: MediaStream, options: { mimeType: string }) {
+      this.mimeType = options.mimeType;
+      FakeRecorder.last = this;
+    }
+    start() {
+      this.state = "recording";
+    }
+    stop() {
+      if (this.state === "inactive") return;
+      this.state = "inactive";
+      if (FakeRecorder.payload) {
+        this.ondataavailable?.({ data: new Blob([FakeRecorder.payload], { type: this.mimeType }) });
+      }
+      this.onstop?.();
+    }
+  }
+
+  function installAudioHardware(getUserMediaImpl?: () => Promise<MediaStream>) {
+    const trackStop = vi.fn();
+    FakeRecorder.last = null;
+    FakeRecorder.payload = "korean-audio-bytes";
+    vi.stubGlobal("MediaRecorder", FakeRecorder);
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: {
+        getUserMedia:
+          getUserMediaImpl ??
+          (async () =>
+            ({
+              getTracks: () => [Object.assign(new EventTarget(), { stop: trackStop })],
+            }) as unknown as MediaStream),
+      },
+    });
+    return { trackStop };
+  }
+
+  it("prefers Gemini audio capture over browser SpeechRecognition even when UI locale is en-US", async () => {
+    const { trackStop } = installAudioHardware();
+    mockTranscribe.mockResolvedValue("오늘 Google 방문에서 들은 이야기가 좋았다.");
+    const d = dictate("Before.");
+    await act(async () => {
+      d.now.start();
+      await Promise.resolve();
+    });
+    expect(FakeEngine.live, "browser SpeechRecognition was started instead of Gemini audio capture").toBeNull();
+    expect(FakeRecorder.last?.state).toBe("recording");
+    expect(d.now.listening).toBe(true);
+    expect(d.now.hasAudio).toBe(true);
+    expect(d.now.seconds).toBe(0);
+
+    let ok = false;
+    await act(async () => {
+      ok = await d.now.finish();
+    });
+    expect(ok).toBe(true);
+    expect(trackStop).toHaveBeenCalled();
+    expect(mockTranscribe).toHaveBeenCalledOnce();
+    expect(d.read()).toBe("Before. 오늘 Google 방문에서 들은 이야기가 좋았다.");
+    expect(d.now.active).toBe(false);
+    expect(d.now.error).toBe("");
+  });
+
+  it("transcribes on pause so words show immediately, appends on resume, and restores on discard", async () => {
+    installAudioHardware();
+    mockTranscribe
+      .mockResolvedValueOnce("첫 번째 문장")
+      .mockResolvedValueOnce("and second sentence");
+    const d = dictate("Start.");
+    await act(async () => {
+      d.now.start();
+      await Promise.resolve();
+    });
+    await act(async () => {
+      d.now.pause();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(d.now.held).toBe(true);
+    expect(d.now.listening).toBe(false);
+    expect(d.read()).toBe("Start. 첫 번째 문장");
+
+    await act(async () => {
+      d.now.resume();
+      await Promise.resolve();
+    });
+    expect(d.now.listening).toBe(true);
+    await act(async () => {
+      await d.now.finish();
+    });
+    expect(d.read()).toBe("Start. 첫 번째 문장 and second sentence");
+
+    // Start fresh and discard restores what was in the note before opening
+    await act(async () => {
+      d.now.start();
+      await Promise.resolve();
+    });
+    await act(async () => {
+      d.now.discard();
+    });
+    expect(d.read()).toBe("Start. 첫 번째 문장 and second sentence");
+    expect(d.now.active).toBe(false);
+  });
+
+  it("surfaces daily limit, empty speech, and denied microphone without falsely blaming SpeechRecognition", async () => {
+    installAudioHardware();
+    mockTranscribe.mockRejectedValueOnce(new ApiError({ status: 429, code: "audio_daily_limit", message: "limit" }));
+    const limited = dictate();
+    await act(async () => { limited.now.start(); await Promise.resolve(); });
+    let ok = true;
+    await act(async () => { ok = await limited.now.finish(); });
+    expect(ok).toBe(false);
+    expect(limited.now.error).toBe("dictation-limit");
+    expect(limited.now.active).toBe(false);
+
+    mockTranscribe.mockResolvedValueOnce("   ");
+    const quiet = dictate();
+    await act(async () => { quiet.now.start(); await Promise.resolve(); });
+    await act(async () => { ok = await quiet.now.finish(); });
+    expect(ok).toBe(false);
+    expect(quiet.now.error).toBe("dictation-empty");
+
+    installAudioHardware(async () => {
+      throw new DOMException("Permission denied", "NotAllowedError");
+    });
+    const denied = dictate();
+    await act(async () => { denied.now.start(); await Promise.resolve(); });
+    expect(denied.now.error).toBe("dictation-denied");
+    expect(denied.now.engineRefused).toBe(false);
+    expect(denied.now.active).toBe(false);
+  });
+
+  it("aborts an in-flight transcription request on discard and drops late transcripts", async () => {
+    installAudioHardware();
+    let capturedSignal: AbortSignal | undefined;
+    let resolveLate!: (text: string) => void;
+    mockTranscribe.mockImplementation((_blob, _type, signal) => {
+      capturedSignal = signal;
+      return new Promise<string>((resolve) => { resolveLate = resolve; });
+    });
+    const d = dictate("Original");
+    await act(async () => { d.now.start(); await Promise.resolve(); });
+    await act(async () => { d.now.stop(); await Promise.resolve(); });
+    expect(d.now.transcribing).toBe(true);
+    expect(capturedSignal?.aborted).toBe(false);
+
+    await act(async () => { d.now.discard(); });
+    expect(capturedSignal?.aborted).toBe(true);
+    expect(d.now.active).toBe(false);
+    await act(async () => { resolveLate("늦게 도착한 문장"); await Promise.resolve(); });
+    expect(d.read()).toBe("Original");
   });
 });

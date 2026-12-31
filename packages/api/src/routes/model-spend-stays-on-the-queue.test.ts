@@ -76,6 +76,13 @@ const ACKNOWLEDGED: Record<string, string> = {
     "allowlisted verified admin email. One attempt, 40s deadline, no retries, in-memory " +
     "per-admin limiter (1 in-flight, 6 per 10 minutes), and metered by requireAuth's " +
     "account/cohort spend ceiling. Isolated in its own file so admin-cohorts.ts remains guarded.",
+  "audio-transcribe.ts":
+    "Synchronous live voice dictation (`POST /api/audio/transcribe`): gated behind requireAuth + " +
+    "humanSessionsOnly (no guests, agent keys, or keeper keys), 4 MiB raw audio body ceiling, " +
+    "1 in-flight per account, and metered by atomic Postgres `account_transcription_limits` " +
+    "reservations (`reserveTranscription`: 1 hour of audio per account per 24 hours). Dispatches " +
+    "only through pinned `transcribeAudio` (Google AI Studio `google/gemini-3.5-transcribe`, " +
+    "`data_collection: deny`), one bounded attempt, never writes audio or transcripts to storage.",
 };
 
 const SPENDS_THE_SHARED_KEY: Record<string, string> = {
@@ -107,9 +114,11 @@ const SPENDS_THE_SHARED_KEY: Record<string, string> = {
   judgeSignalMatch: "src/queue/gemini.ts",
   synthesizeTopOfMind: "src/queue/gemini.ts",
   reviewTopOfMind: "src/queue/gemini.ts",
-  // Enrichment: describing an image is a model call, and the attachment path
-  // reaches it.
+  // Enrichment: describing an image or transcribing audio is a model call,
+  // and the attachment path reaches it.
   describeImage: "src/lib/image-description.ts",
+  transcribeAudio: "src/lib/audio-transcription.ts",
+  hearSpeech: "src/lib/audio-transcription.ts",
   enrichAttachment: "src/lib/signal-enrichment.ts",
   enrichImageAttachment: "src/lib/signal-enrichment.ts",
   // The provider factory and the raw transport, so a route cannot simply

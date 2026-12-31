@@ -154,3 +154,38 @@ it('saves with the press that ends it where the note is new, and never an empty 
   await act(async () => { host.querySelector('.waka-listening')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
   expect(done, 'Escape threw the words at a save').toHaveBeenCalledTimes(1); expect(saved).toHaveBeenCalledTimes(1);
 });
+
+it('shows the recording clock, unlocks Save when audio is captured, and shows transcribing state', async () => {
+  const discard = vi.fn(), pause = vi.fn(), resume = vi.fn(), saved = vi.fn();
+  const base = { held: false, pause, resume, discard };
+  await act(async () => root.render(
+    <ListeningView
+      locale="ko-KR"
+      words=""
+      onDone={() => {}}
+      onSave={saved}
+      dictation={{ ...base, seconds: 12, hasAudio: true, transcribing: false }}
+    />,
+  ));
+  expect(host.querySelector('.waka-listening-clock')?.textContent).toBe('0:12');
+  const saveBtn = host.querySelector<HTMLButtonElement>('.waka-listening-done')!;
+  expect(saveBtn.disabled).toBe(false);
+
+  await act(async () => root.render(
+    <ListeningView
+      locale="ko-KR"
+      words=""
+      onDone={() => {}}
+      onSave={saved}
+      dictation={{ ...base, seconds: 12, hasAudio: true, transcribing: true }}
+    />,
+  ));
+  expect(host.querySelector('.waka-listening-label')?.textContent).toBe('말한 내용을 글로 옮기는 중…');
+  expect(host.querySelector('.waka-listening-clock')).toBeNull();
+  expect(host.querySelector('.waka-listening-working')).toBeTruthy();
+  const acts = host.querySelectorAll<HTMLButtonElement>('.waka-listening-act');
+  expect(acts[0]!.disabled).toBe(false); // Discard remains active to cancel
+  expect(acts[1]!.disabled).toBe(true); // Pause disabled while transcribing
+  expect(host.querySelector<HTMLButtonElement>('.waka-listening-done')!.disabled).toBe(true);
+  expect(hearing).toHaveBeenLastCalledWith(undefined);
+});

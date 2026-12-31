@@ -38,6 +38,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { t, type SupportedLocale } from '../lib/locales';
+import { clockWords } from '../lib/words';
 import '../character/answers';
 import { CREATURE_MARK, CREATURE_PRESENT } from '../character/sizes';
 import { Companion } from './Companion';
@@ -103,9 +104,14 @@ export function ListeningView(props: {
       before it is saved (2026-12-30). */
   onMend?: (at: number | null) => void;
   /** Pause, Resume and Discard beside Done, where the session offers them. */
-  dictation?: Pick<Dictation, 'held' | 'pause' | 'resume' | 'discard'>;
+  dictation?: Pick<Dictation, 'held' | 'pause' | 'resume' | 'discard'> &
+    Partial<Pick<Dictation, 'transcribing' | 'seconds' | 'hasAudio' | 'activity'>>;
 }): JSX.Element {
   const held = props.dictation?.held ?? false;
+  const transcribing = props.dictation?.transcribing ?? false;
+  const seconds = props.dictation?.seconds ?? null;
+  const hasAudio = props.dictation?.hasAudio ?? false;
+  const activity = props.dictation?.activity ?? 0;
   /* The two sizes it has; the small one where the words need the height. */
   const [size] = useState(() => window.innerHeight < 480 ? CREATURE_MARK : CREATURE_PRESENT);
   const say = (key: Parameters<typeof t>[1]) => t(props.locale, key);
@@ -130,8 +136,11 @@ export function ListeningView(props: {
     return () => clearTimeout(timer);
   }, [seen]);
 
-  const mends = props.words.trim() ? props.onMend : undefined;
+  const mends = !transcribing && props.words.trim() ? props.onMend : undefined;
   const words = props.words, recent = recentStart(words, settled);
+  const wordCount = words.split(/\s+/).filter(Boolean).length;
+  const hearingCount = !WAKA_LISTENS || held || transcribing ? undefined : (activity > 0 ? activity : wordCount);
+  const saveDisabled = transcribing || (props.onSave ? (!words.trim() && !hasAudio) : false);
 
   useEffect(() => { (done.current?.disabled ? root.current : done.current)?.focus({ preventScroll: true }); }, []);
   /* ═══ A FULL-SCREEN LAYER: EVERYTHING BEHIND IT IS INERT (nav system) ═══
@@ -186,7 +195,12 @@ export function ListeningView(props: {
         event.preventDefault(); event.stopPropagation(); props.onDone();
       }}>
       <div className="waka-listening-head">
-        <p className="waka-listening-label" role="status">{say(held ? 'worldListeningPaused' : 'worldListening')}</p>
+        <p className="waka-listening-label" role="status">
+          {say(transcribing ? 'worldTranscriptTranscribing' : held ? 'worldListeningPaused' : 'worldListening')}
+        </p>
+        {seconds !== null && !transcribing ? (
+          <span className="waka-listening-clock" aria-hidden="true">{clockWords(seconds)}</span>
+        ) : null}
       </div>
       <div ref={page} className="waka-listening-page" onScroll={onScroll}>
         <p className="waka-listening-words" data-mends={mends ? '' : undefined}
@@ -195,6 +209,11 @@ export function ListeningView(props: {
           {settled > recent ? <span className="waka-listening-recent">{words.slice(recent, settled)}</span> : null}
           {words.length > settled ? <span key={settled} className="waka-listening-arriving">{words.slice(settled)}</span> : null}
         </p>
+        {transcribing && !words.trim() ? (
+          <p className="waka-listening-working" aria-hidden="true">
+            <span className="chat-thinking-dots"><i /><i /><i /></span>
+          </p>
+        ) : null}
         {/* The same press, for a keyboard and a screen reader: the words stay words to read. */}
         {mends ? <button type="button" className="sr-only waka-listening-mend" onClick={() => mends(null)}>{say('worldListeningMend')}</button> : null}
       </div>
@@ -204,13 +223,13 @@ export function ListeningView(props: {
           Paused, it stands straight; `WAKA_LISTENS` turns it off. It takes the place of a light on the save
           page (founder, 2026-11-30: "I don't want the creature to react to it
           just yet") and of a small one that stood still in the chats. */}
-      <div className="waka-listening-being" aria-hidden="true" style={{ ['--being' as string]: `${size}px` }}><Companion size={size} label="" pressable={false} hearing={!WAKA_LISTENS || held ? undefined : words.split(/\s+/).filter(Boolean).length} /></div>
+      <div className="waka-listening-being" aria-hidden="true" style={{ ['--being' as string]: `${size}px` }}><Companion size={size} label="" pressable={false} hearing={hearingCount} /></div>
       <div className={props.dictation ? 'waka-listening-foot waka-listening-foot--row' : 'waka-listening-foot'}>
         {props.dictation ? <>
           <button type="button" className="waka-listening-act" onClick={props.dictation.discard}>{say('worldListeningDiscard')}</button>
-          <button type="button" className="waka-listening-act" onClick={held ? props.dictation.resume : props.dictation.pause}>{say(held ? 'worldListeningResume' : 'worldListeningPause')}</button>
+          <button type="button" className="waka-listening-act" disabled={transcribing} onClick={held ? props.dictation.resume : props.dictation.pause}>{say(held ? 'worldListeningResume' : 'worldListeningPause')}</button>
         </> : null}
-        <button ref={done} type="button" className="waka-listening-done" disabled={props.onSave ? !words.trim() : undefined} onClick={props.onSave ?? props.onDone}>{say(props.onSave ? 'worldKeep' : 'worldComposerDictateStop')}</button>
+        <button ref={done} type="button" className="waka-listening-done" disabled={saveDisabled || undefined} onClick={props.onSave ?? props.onDone}>{say(props.onSave ? 'worldKeep' : 'worldComposerDictateStop')}</button>
       </div>
     </div>
   );
