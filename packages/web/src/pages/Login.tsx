@@ -612,7 +612,7 @@ export function LoginForm({ locale = readStoredLocale(), email: carried = "", sa
           Inside KakaoTalk or Instagram Google's button is not here to point
           at (`OpenElsewhere`), nor in the iPhone app of a stage without Apple
           (`useGoogleMayStand`), so there it says to open a browser first. */}
-      {wrongCredentials ? <p className="login-recover">{t(locale, insideAnApp() || !googleStands ? "loginNoResetInApp" : "loginNoResetYet")}</p> : null}
+      {wrongCredentials ? <p className="login-recover">{t(locale, insideAnApp() ? "loginNoResetInApp" : googleStands ? "loginNoResetYet" : "loginNoReset")}</p> : null}
     </form>
   );
 }
