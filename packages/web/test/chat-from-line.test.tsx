@@ -357,6 +357,13 @@ describe('the way on under a reply',()=>{
     expect(host.querySelector('.chat-scroll > .chat-asks:last-child')).not.toBeNull();
     await type('my own words');expect(asked()).toEqual([]);
   });
+  /* 2026-12-31: in the days after danger a chat on an old save still held two questions out. */
+  it('offers none while home is still: neither under what it was opened on, nor under an answer',async()=>{
+    stored=reply();await act(async()=>root.render(<ConversationPanel scope={scope} id="c-next" locale="en-US" initialConversation={stored} onChoose={choose} onOpenSave={openSave} asksNothing/>));await tick(0);await tick(0);
+    expect(host.textContent).toContain('The smaller one.');expect(asked()).toEqual([]);
+    await act(async()=>root.render(<ConversationPanel key="new" scope={scope} id={null} locale="en-US" onChoose={choose} onOpenSave={openSave} onClose={vi.fn()} asksNothing opener={{selection:lineSelection,turn:true,ask:LINE,asks:ASKS}}/>));await tick(0);await tick(0);await tick(0);
+    expect(host.textContent,'the thought stays').toContain(LINE);expect(asked()).toEqual([]);
+  });
   it('says a pressed one as the person’s next message, once',async()=>{
     vi.mocked(saveConversationMessage).mockImplementation(()=>new Promise(()=>undefined));
     await show();await act(async()=>host.querySelectorAll<HTMLButtonElement>('.chat-ask')[0]!.click());await tick(0);await tick(0);

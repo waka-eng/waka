@@ -26,7 +26,7 @@ import { clearUnsentDrafts } from '../src/lib/draft-eviction';
 
 const FACTS = vi.hoisted(() => ({ inspirations: [1, 2, 3, 4].map(daysAgo => ({ id: `save-${daysAgo}`, text: `A song from day ${daysAgo}`, daysAgo })) }));
 type Answer = { still: boolean; calm?: boolean; later?: boolean; resting?: boolean; readonly ago?: number };
-const STATE = vi.hoisted(() => ({ answer: { still: false } as Record<string, unknown>, asked: 0, fails: false, slow: null as null | Promise<unknown>, pinned: false, reading: true, tender: true, said: { phase: 'none' } as Record<string, unknown>, marked: [] as string[], unsaid: 0, hunch: null as unknown, opener: null as unknown, close: null as null | (() => void) }));
+const STATE = vi.hoisted(() => ({ answer: { still: false } as Record<string, unknown>, asked: 0, fails: false, slow: null as null | Promise<unknown>, pinned: false, reading: true, tender: true, said: { phase: 'none' } as Record<string, unknown>, marked: [] as string[], unsaid: 0, hunch: null as unknown, opener: null as unknown, asksNothing: false, close: null as null | (() => void) }));
 vi.mock('../src/lib/api/http', async original => { const real = await original<typeof import('../src/lib/api/http')>();
   return { ...real, getJson: async (path: string, ...rest: unknown[]) => { if (!path.includes('/inspirations/still')) return (real.getJson as (...all: unknown[]) => unknown)(path, ...rest);
     STATE.asked += 1; const answer = STATE.answer; await STATE.slow; if (STATE.fails) throw new real.ApiError({ status: 0, message: 'no answer', unsaid: true }); return answer; } }; });
@@ -44,7 +44,7 @@ vi.mock('../src/lib/api/principles', async original => ({ ...await original<type
 vi.mock('../src/lib/auth-context', async original => {
   const session = { status: 'authenticated', account: { id: 'page-owner', email: 'you@example.test' }, profile: { id: VIEWER_ID, name: 'You', type: 'human' }, profiles: [], refresh: async () => undefined, signOut: async () => undefined };
   return { ...await original<typeof import('../src/lib/auth-context')>(), useOptionalAuth: () => session, useAuth: () => session }; });
-vi.mock('../src/components/ConversationPanel', () => ({ ConversationPanel: (props: { opener?: unknown; onClose?: () => void }) => { STATE.opener = props.opener ?? null; STATE.close = props.onClose ?? null; return <main className="chat-page" />; } }));
+vi.mock('../src/components/ConversationPanel', () => ({ ConversationPanel: (props: { opener?: unknown; asksNothing?: boolean; onClose?: () => void }) => { STATE.opener = props.opener ?? null; STATE.asksNothing = props.asksNothing ?? false; STATE.close = props.onClose ?? null; return <main className="chat-page" />; } }));
 
 const NO: Answer = { still: false }, DANGER: Answer = { still: true }, HARD: Answer = { still: false, calm: true, later: true }, OLD_SERVER: Answer = { still: false, later: true };
 let world: MountedWorld | undefined;
@@ -108,6 +108,9 @@ describe.each([['danger was said', DANGER, true], ['it was hard, and no danger',
   });
 });
 
+it.each([['danger', DANGER, true], ['no danger', HARD, false], ['an ordinary day', NO, false]] as const)('a chat, on whatever they open: no question is offered while home is still (%s)', async (_, answer, nothing) => {
+  STATE.answer = answer; await open(); await press(all('.waka-home-bar-chat')[0]!); expect(STATE.asksNothing).toBe(nothing);
+});
 it('danger: a press of WAKA brings no thought; the way to somebody is one press', async () => {
   STATE.answer = DANGER; await open(); await waka(); onlyHere(true); await press(ways()[0]!); expect(document.querySelector('.waka-there')).not.toBeNull();
 });
@@ -168,6 +171,13 @@ describe.each([['a thought', { phase: 'ready', outcome: null, link: null, though
     const turn = async (to: 'hidden' | 'visible') => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => to }); await act(async () => { document.dispatchEvent(new Event('visibilitychange')); }); await settle(3); };
     await turn('hidden'); await turn('visible'); delete (document as { visibilityState?: unknown }).visibilityState; asEver(); expect(words()).not.toContain(THOUGHT);
   });
+});
+/* 2026-12-31: beside the words with the way to help stood a second dot, and all it held was that WAKA is here. */
+it('danger just saved: the words with the way to help stand once, and no dot leads to less', async () => {
+  STATE.tender = false; STATE.said = { phase: 'none', still: true, help: 'now' }; await open();
+  STATE.answer = DANGER; await save('Grandmother’s clock had stopped.'); await settle(12); await waka(); await settle(4);
+  expect(ways(), 'help waited').toHaveLength(1); expect(dots()).toHaveLength(0);
+  await waka(); await settle(4); expect(ways(), 'help went with a press').toHaveLength(1); expect(dots()).toHaveLength(0);
 });
 it('on an ordinary day the thought comes, as ever', async () => {
   STATE.tender = false; STATE.said = { phase: 'ready', outcome: null, link: null, thought: THOUGHT, ask: null }; await open(); await save('A chair by the window.'); await settle(40); expect(words()).toContain(THOUGHT);

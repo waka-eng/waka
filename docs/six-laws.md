@@ -6588,3 +6588,14 @@ smallest phone too**: the picture and the microphone had 36 at 320, in English u
 **What is under a sheet is under it**: a menu of one row was lower than the round buttons behind it. **What was turned
 away for a moment says a moment**: joining a program says it as making an account does. **Held by** `a-thumb-at-320`,
 `principle-question-home`, `top-of-mind-first`, `press-turned-away`. **Look next** at thoughts with no › on their name.
+
+### The world never moves unless the user moved it, again: a question went from under the finger (walked, 2026-12-31)
+
+A first save, a press of WAKA, "캡처나 카톡에 적어 둔 메모도 있죠?" with 사진, 메모 and 나중에, and seconds later a guess with its faces
+in the same place, 4 times of 4. A guess waited for a thought and for two kinds of question; it did not know of this one.
+**The class: each thing that arrives keeping its own list of what it may not interrupt.** Now the place itself is held:
+whatever stands first with something to press stays until they press or answer, and a guess or a reading that comes for it
+waits on one dot. Looking away and back is no press. Of two corrections, the one still being thought over keeps a dot too,
+words refused as their page is left are told on the bar, and in the days after danger a chat they open offers no question
+to press. **Held by** `stay-on-this-one` (every such question against everything that comes), `words-outlive-a-press`,
+`chat-from-line`, `calm-home`. **Look next** at a resting sentence with nothing to press: a guess may still take its place.
