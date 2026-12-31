@@ -21,7 +21,7 @@ import { conversationMessages, conversations, inspirations, saveReactions } from
 import { hurtTalk, saveSaysHurt } from "./being-hurt.js";
 import type { getDb } from "./db.js";
 import { tookCare } from "./last-talk.js";
-import { loadSaveMaterials, MINDED_HOURS, ownWordsSince, wornAmong } from "./save-material.js";
+import { loadSaveMaterials, MINDED_HOURS, ownWordsDated, ownWordsSince, wornAmong } from "./save-material.js";
 import { isTender } from "./tender.js";
 import { together } from "./together.js";
 import { saidPlainly, weary, wearyTalk } from "./weary-words.js";
@@ -45,10 +45,29 @@ export async function homeIsStill(db: Db, profileId: string, now = new Date()): 
   /* Or that somebody is hurting them (2026-12-30): the way to somebody who answers stood there, and an hour later home went on. */
   if (saved.some(saysHelp)) return true;
   if (!talks.length) return false;
-  const said = await db.select({ talk: conversationMessages.conversationId, role: conversationMessages.role, content: conversationMessages.content, at: conversationMessages.createdAt }).from(conversationMessages)
-    .where(and(eq(conversationMessages.profileId, profileId), inArray(conversationMessages.conversationId, talks.map(row => row.id))))
-    .orderBy(asc(conversationMessages.conversationId), asc(conversationMessages.position));
+  const said = await saidIn(db, profileId, talks.map(row => row.id));
   return talks.some(({ id }) => saidPlainly(said.filter(row => row.talk === id), since));
+}
+const saidIn = (db: Db, profileId: string, talks: string[]) => db.select({ talk: conversationMessages.conversationId, role: conversationMessages.role, content: conversationMessages.content, at: conversationMessages.createdAt }).from(conversationMessages)
+  .where(and(eq(conversationMessages.profileId, profileId), inArray(conversationMessages.conversationId, talks)))
+  .orderBy(asc(conversationMessages.conversationId), asc(conversationMessages.position));
+
+/**
+ * WHETHER HOME WAS STILL AT EACH OF THESE TIMES, by what had been said until then and stands today. What they
+ * save in those two days is answered with "저장했어요" alone, and what WAKA thought of it is on that save's own page.
+ * Nothing marks it so: asked for here, it is never a dot a day for a week once the two days are over. Words
+ * deleted since count for nothing, as above.
+ */
+export async function wasStillAt(db: Db, profileId: string, times: readonly Date[]): Promise<(at: Date) => boolean> {
+  if (!times.length) return () => false;
+  const before = (at: Date) => new Date(at.getTime() - MINDED_HOURS * 3_600_000), first = before(new Date(Math.min(...times.map(Number))));
+  const [saved, talks] = await together(() => ownWordsDated(db, profileId, first),
+    () => db.selectDistinct({ id: conversationMessages.conversationId }).from(conversationMessages)
+      .innerJoin(conversations, and(eq(conversations.id, conversationMessages.conversationId), isNull(conversations.deletedAt)))
+      .where(and(eq(conversationMessages.profileId, profileId), eq(conversationMessages.role, "user"), gt(conversationMessages.createdAt, first))));
+  const plain = saved.filter(row => saysHelp(row.text)), said = talks.length ? await saidIn(db, profileId, talks.map(row => row.id)) : [];
+  return at => plain.some(row => row.at > before(at) && row.at <= at)
+    || talks.some(({ id }) => saidPlainly(said.filter(row => row.talk === id && row.at <= at), before(at)));
 }
 
 /** Of the ones that say so (`saysHelp`), the last: the way to somebody who answers stands on its page while it is. */

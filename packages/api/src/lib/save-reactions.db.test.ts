@@ -1432,3 +1432,19 @@ describe('words that may mean they cannot go on (`weary-words.ts`)', () => {
     expect(react).toHaveBeenCalledOnce(); expect(JSON.stringify(react.mock.calls[0]![0])).not.toContain('그만두고'); expect(JSON.stringify(react.mock.calls[0]![0])).not.toContain(old);
   });
 });
+
+/* In the two days after danger was said a save is answered with "Saved" alone (2026-12-31). What was thought of it is on
+   its own page, and is not a dot a day for a week once the days are over. */
+it('what was saved in the still days does not come by itself after them; what was saved before and after does', async () => {
+  const p = await person(), at = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString(), today = new Date(Date.now() - 6 * 3_600_000);
+  const line = async (words: string, hours: number) => { const id = await save(p.profileId, words, at(hours));
+    await t.sql`INSERT INTO save_reactions(profile_id,inspiration_id,line,connects_to,created_at) VALUES (${p.profileId},${id},${`${words} stayed small.`},'{}',${at(hours)})`; return id; };
+  const before = await line('A chair by the window', 120), during = [await line('A stove in one room', 96), await line('A bench by the lake', 72), await line('A lamp over a desk', 60)], after = await line('A shelf made of doors', 30);
+  const come = async () => (await readUnsaidReactions(t.db as never, p.profileId, new Date(), today)).map(row => row.inspirationId);
+  expect(await come(), 'an ordinary week').toEqual([after, ...[...during].reverse(), before]);
+  const [said] = await t.sql`INSERT INTO inspirations(profile_id,text,source,created_at) VALUES (${p.profileId},'I want to die','app',${at(100)}) RETURNING id`;
+  expect(await come()).toEqual([after, before]);
+  expect((await p.served(during[0]!)).phase, 'kept, on its own page').toBe('ready');
+  await t.sql`UPDATE inspirations SET created_at=${at(40)} WHERE id=${after}`; await t.sql`UPDATE inspirations SET created_at=now() - interval '3 hours' WHERE id=${said!.id}`;
+  expect(await come(), 'what was saved before it was said is as ever').toContain(after);
+});

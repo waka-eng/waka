@@ -2150,7 +2150,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      meanwhile is a dot behind that. The same words twice are one dot. */
   const keptOwner = memoryScope ? `${memoryScope.accountId}:${memoryScope.profileId}` : null;
   const kept = useKeptLines({ visit: homeVisit, owner: keptOwner, profileId: memoryScope?.profileId ?? null, online: !offline && atWall.kind === 'self',
-    saying: () => charSayRef.current === t(localeRef.current, 'worldBubbleKept') });
+    saying: () => charSayRef.current === t(localeRef.current, 'worldBubbleKept'), silent: saysHere });
   const keptRef = useRef(kept); keptRef.current = kept;
   /** A save is their own move: what home says is as it is now. */
   /** Taken at the press that saves (`lib/since-press`). */
@@ -7821,7 +7821,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const theirWords = useMemo(() => savedUp && visibleInspiration && atWall.kind === 'self' ? { hard: hurts, words: ownWords(visibleInspiration.own) } : null, [savedUp, visibleInspiration?.id, visibleInspiration?.own, hurts, atWall.kind]);
   const nothingBetter = !keptMoment || keptMoment.kind === 'looking';
   const saysQuietly = Boolean(theirWords?.hard) && nothingBetter;
-  const saysBack = theirWords && !theirWords.hard && nothingBetter && savedCount !== null && savedCount <= FIRST_FEW ? theirWords : null;
+  const saysBack = theirWords && !saysHere && !theirWords.hard && nothingBetter && savedCount !== null && savedCount <= FIRST_FEW ? theirWords : null;
   const keptReaction = saysQuietly || saysBack ? null : keptLink?.why ?? (keptLink ? keptLink.again ? wroteThen(keptLink.save, locale) : comesToMind(keptLink.save, keptLink.kept, locale) : keptMoment?.kind === 'thought' ? keptMoment.line : null);
   /* ═══ ONE QUESTION, OR NONE (founder, 2026-12-06: "right after saving only
      if it is high quality question (dont ask if not high quality). also no
@@ -7913,7 +7913,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /* IT CHEWS WHILE IT IS READ, from the moment it has it until the answer, and
      swallows when that comes (`SimApi.read`): the words under it may say so later.
      Never over words of pain (`isHard`): those it only holds. */
-  const chews = savedUp && awaited && !hurts && !offline && !networkGone;
+  const chews = savedUp && awaited && !hurts && !saysHere && !offline && !networkGone;
   useEffect(() => { simApiRef.current?.read(chews); return () => simApiRef.current?.read(false); }, [chews, keptSaves]);
   /* NOT SAVED IS NEVER EATEN: WAKA holds it out, back to them, for as long as
      home says so and offers it again. */
@@ -7967,7 +7967,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
      none waiting), so a check cut short by something else taking the
      bubble is asked again while the visit lasts. */
   const lateAsked = useRef(false);
-  const lateFree = atNowView && atWall.kind === 'self' && !standingAsAgent && !offline && Boolean(storageScope && memoryScope?.profileId === storageScope.profileId)
+  const lateFree = !saysHere && !stillHeld && atNowView && atWall.kind === 'self' && !standingAsAgent && !offline && Boolean(storageScope && memoryScope?.profileId === storageScope.profileId)
     && !charSay && !kept.looking && !keptStands.some(row => !row.before) && !mouthOpen && !turning && !reviewing && !hunchStep && !notQuite;
   useEffect(() => { if (!atNowView) lateAsked.current = false; }, [atNowView]);
   /* A PHONE LEAVES HOME OPEN OVERNIGHT, and coming back on a later day is a new

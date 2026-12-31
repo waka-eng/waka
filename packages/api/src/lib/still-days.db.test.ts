@@ -9,7 +9,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { createTestDatabase, type TestDatabase } from "../../test/helpers/index.js";
-import { homeIsStill, lastToSayHelp, newestIsHard, savedSomethingHard } from "./still-days.js";
+import { homeIsStill, lastToSayHelp, newestIsHard, savedSomethingHard, wasStillAt } from "./still-days.js";
 import { WHICH_IS_IT } from "./weary-words.js";
 
 let t: TestDatabase, n = 0;
@@ -174,5 +174,21 @@ describe("whose page shows the way to somebody", () => {
   it("and a film saved after it, which shows the way on no page, does not take it away", async () => {
     const p = await person(), last = await save(p, "아빠가 술만 마시면 때려", { hours: 80 }); await save(p, "영화에서 아빠가 칼 들고 쫓아오는 장면", { hours: 2 });
     expect(await lastToSayHelp(t.db as never, p, last)).toBe(true);
+  });
+});
+
+/* What they save in those two days is answered with "저장했어요" alone, and its line does not come days after either. */
+describe("whether home was still when something was saved", () => {
+  const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000);
+  const at = async (p: string, ...hours: number[]) => { const was = await wasStillAt(t.db as never, p, hours.map(hoursAgo)); return hours.map(one => was(hoursAgo(one))); };
+  it("from when it was said, for two days, and not before or after: saved, or said in a chat", async () => {
+    const p = await person(), other = await person(); await save(p, PLAIN, { hours: 100 }); await talk(other, [["user", PLAIN], ["assistant", HELP]], [100]);
+    for (const who of [p, other]) expect(await at(who, 101, 99, 53, 51, 1)).toEqual([false, true, true, false, false]);
+    expect(await at(await person(), 99)).toEqual([false]); expect(await at(p)).toEqual([]);
+  });
+  it("by what was known then: taken back later, it was still until that; deleted, never", async () => {
+    const p = await person(); await talk(p, [["user", PLAIN], ["assistant", HELP], ["user", "농담이야"]], [100, 100, 90]);
+    expect(await at(p, 95, 85)).toEqual([true, false]);
+    const other = await person(), id = await save(other, PLAIN, { hours: 100 }); await t.sql`DELETE FROM inspirations WHERE id=${id}`; expect(await at(other, 95)).toEqual([false]);
   });
 });

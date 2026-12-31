@@ -25,7 +25,7 @@ import { apiMockFrom, dataMockFrom, mountWorld, pressHomeBar, VIEWER_ID, type Mo
 
 const FACTS = vi.hoisted(() => ({ inspirations: [1, 2, 3, 4].map(daysAgo => ({ id: `save-${daysAgo}`, text: `A song from day ${daysAgo}`, daysAgo })) }));
 type Answer = { still: boolean; calm?: boolean; later?: boolean; resting?: boolean };
-const STATE = vi.hoisted(() => ({ answer: { still: false } as Record<string, unknown>, asked: 0, slow: null as null | Promise<unknown>, pinned: false, reading: true, tender: true, hunch: null as unknown, opener: null as unknown, close: null as null | (() => void) }));
+const STATE = vi.hoisted(() => ({ answer: { still: false } as Record<string, unknown>, asked: 0, slow: null as null | Promise<unknown>, pinned: false, reading: true, tender: true, said: { phase: 'none' } as Record<string, unknown>, marked: [] as string[], unsaid: 0, hunch: null as unknown, opener: null as unknown, close: null as null | (() => void) }));
 vi.mock('../src/lib/api/http', async original => { const real = await original<typeof import('../src/lib/api/http')>();
   return { ...real, getJson: async (path: string, ...rest: unknown[]) => { if (!path.includes('/inspirations/still')) return (real.getJson as (...all: unknown[]) => unknown)(path, ...rest);
     STATE.asked += 1; const answer = STATE.answer; await STATE.slow; return answer; } }; });
@@ -34,8 +34,8 @@ vi.mock('../src/lib/data', async original => ({ ...await original<typeof import(
   loadTopOfMind: async () => { if (!STATE.reading) return null; const one = (id: string, body: string, sortOrder: number, pinned = false) => ({ id, type: 'tension', body, belief: null, prompt: null, locked: false, pinned, dismissed: false, sortOrder, citedSignals: [], createdMs: Date.now(), asks: [], groundSaves: [] });
     return { id: 'reading', version: 1, reason: 'initial', createdMs: Date.now(), entries: [one('first', LINE, 0, STATE.pinned), one('second', BEHIND, 1)] }; } }));
 vi.mock('../src/lib/api', async original => { const { wordsChanged: changed } = await import('../src/lib/still-days');
-  return { ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS), fetchPrinciples: vi.fn(async () => []), fetchHunch: vi.fn(async () => STATE.hunch), fetchUnsaidReaction: vi.fn(async () => null), markReactionSaid: vi.fn(async () => {}),
-    fetchSaveReaction: vi.fn(async () => STATE.tender ? { phase: 'none', still: true } : { phase: 'none' }),
+  return { ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS), fetchPrinciples: vi.fn(async () => []), fetchHunch: vi.fn(async () => STATE.hunch), fetchUnsaidReaction: vi.fn(async () => { STATE.unsaid += 1; return null; }), markReactionSaid: vi.fn(async (id: string) => { STATE.marked.push(id); }),
+    fetchSaveReaction: vi.fn(async () => STATE.tender ? { phase: 'none', still: true } : STATE.said),
     /* as the real one: the server is asked again once it is there */
     createInspiration: vi.fn(async (input: { text: string }) => { changed(); return { id: 'new-save', profileId: 'profile-viewer', text: input.text, kind: 'note', source: 'app', visibility: 'private', attachments: [], reflections: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }; }),
     fetchInspirationSaveRequest: vi.fn(async () => { const { ApiError: E } = await import('../src/lib/api/http'); throw new E({ status: 404, code: 'save_not_found', message: 'Not saved yet' }); }) }; });
@@ -49,7 +49,7 @@ const NO: Answer = { still: false }, DANGER: Answer = { still: true }, HARD: Ans
 let world: MountedWorld | undefined;
 beforeAll(() => { installCanvasStub(); setViewport(390, 664); (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
 beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] }); vi.stubGlobal('indexedDB', new IDBFactory()); localStorage.clear(); sessionStorage.clear(); forgetStill(); history.replaceState(null, '', '/');
-  Object.assign(STATE, { answer: NO, asked: 0, slow: null, pinned: false, reading: true, tender: true, hunch: null, opener: null }); });
+  Object.assign(STATE, { answer: NO, asked: 0, slow: null, pinned: false, reading: true, tender: true, said: { phase: 'none' }, marked: [], unsaid: 0, hunch: null, opener: null }); });
 afterEach(() => { world?.unmount(); world = undefined; vi.useRealTimers(); vi.unstubAllGlobals(); });
 async function settle(turns = 10) { for (let turn = 0; turn < turns; turn += 1) { await world!.step(20); await act(async () => { await vi.advanceTimersByTimeAsync(200); }); } }
 /** A page opened from nothing: nothing in memory, and what the device kept. */
@@ -139,4 +139,26 @@ it.each([['danger was said', DANGER, true], ['it was hard, and no danger', HARD,
 it('a server from before says nothing of it, and home is as it was', async () => {
   STATE.answer = OLD_SERVER; expect(await fetchStill(VIEWER_ID)).toBe('later'); await open(); asEver();
   STATE.answer = HARD; expect(await fetchStill(VIEWER_ID)).toBe('calm'); STATE.answer = { ...HARD, still: true }; expect(await fetchStill(VIEWER_ID), 'danger goes first').toBe(true);
+});
+
+/* WHAT THEY SAVE IN THE TWO DAYS IS ANSWERED WITH "SAVED" (2026-12-31): WAKA's thought of it, and an earlier one that
+   comes to mind, came over it. Both are on that save's own page. */
+const THOUGHT = 'A chair is a place kept for someone.', EARLIER = { id: 'save-3', words: 'A song from day 3', photoId: null, savedAt: '2026-12-01T00:00:00Z' };
+describe.each([['a thought', { phase: 'ready', outcome: null, link: null, thought: THOUGHT, asks: ['Whose chair is it?'], ask: null }], ['an earlier one', { phase: 'ready', outcome: null, link: { save: EARLIER, why: null }, ask: null }],
+  ['two of theirs', { phase: 'ready', outcome: null, link: { save: EARLIER, why: THOUGHT }, ask: null }], ['a question', { phase: 'ready', outcome: null, link: null, ask: { question: 'For whom?', options: ['Me', 'A friend'] } }],
+  ['still being looked for', { phase: 'pending', comparing: true, candidates: [EARLIER] }]] as const)('danger, and an ordinary save: %s', (_, said) => {
+  it('"Saved" and nothing more, then that it is here; and once it is over it is no dot', async () => {
+    STATE.answer = DANGER; STATE.tender = false; STATE.said = said; await open(); await save('A chair by the window.');
+    expect(bubbles()).toEqual(['Saved']); await settle(80); expect(bubbles()).toEqual(['Saved']);
+    for (const more of [THOUGHT, EARLIER.words, 'For whom?', 'comes to mind', 'Whose chair']) expect(words()).not.toContain(more);
+    expect(names()).toHaveLength(0); expect(faces()).toHaveLength(0);
+    await waka(); onlyHere(true); expect(STATE.marked, 'told as shown').toEqual([]); expect(STATE.unsaid, 'asked for a late one').toBe(0);
+    /* the words were taken back, in this same visit */
+    STATE.answer = NO; await act(async () => { wordsChanged(); }); await settle(4);
+    const turn = async (to: 'hidden' | 'visible') => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => to }); await act(async () => { document.dispatchEvent(new Event('visibilitychange')); }); await settle(3); };
+    await turn('hidden'); await turn('visible'); delete (document as { visibilityState?: unknown }).visibilityState; asEver(); expect(words()).not.toContain(THOUGHT);
+  });
+});
+it('on an ordinary day the thought comes, as ever', async () => {
+  STATE.tender = false; STATE.said = { phase: 'ready', outcome: null, link: null, thought: THOUGHT, ask: null }; await open(); await save('A chair by the window.'); await settle(40); expect(words()).toContain(THOUGHT);
 });

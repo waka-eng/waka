@@ -52,6 +52,7 @@ import { keptLineWords, readLineWords, storeLineWords } from './line-words.js';
 import { lineWordsAvailable } from './line-words-flag.js';
 import { saveExcerpt, saveGround, saveVoice, saysNothing, shownExcerpt, SHOWN_SAVE_CHARS } from './save-reaction-material.js';
 import { saidNo, saysItAgain } from './said-no.js';
+import { wasStillAt } from './still-days.js';
 import { gateStance } from './save-stance.js';
 import { gateSaveReactionAsk, judgeSaveReaction, TIME_APART, type GatedSaveReaction, type SaveReactionRefusal } from './save-reaction-gates.js';
 import { readInspirationRevision } from './inspiration-processing.js';
@@ -73,7 +74,7 @@ import { OpenAiHttpError } from './openai-http.js';
 import { AnthropicHttpError } from './anthropic-http.js';
 
 type Db = ReturnType<typeof getDb>;
-type Reader = Pick<Db, 'select'>;
+type Reader = Pick<Db, 'select' | 'selectDistinct'>;
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 
 /** Enough of the saves between an echo and now to tell a return. */
@@ -508,8 +509,10 @@ export async function readUnsaidReactions(db: Reader, profileId: string, now = n
   /* A DAY OPENS ON WHAT IS STATED (review, 2026-12-28): a newest thought that
      asks stood in front of every older statement for up to a week. It keeps its
      place only when there is no statement to open on. Today's own go first. */
+  /* Saved in the still days, it was answered with "Saved" alone: its line is on its own page and does not come after. */
+  const still = await wasStillAt(db, profileId, rows.map(row => row.savedAt));
   const asks = (row: { line: string; savedAt: Date }) => Number(later && row.savedAt < today! && asksOrOffers(row.line));
-  return rows.sort((a, b) => asks(a) - asks(b)).slice(0, EARLIER_LINES_TRIED).map(({ question, options, answeredAt, held, savedAt, moment, ...rest }) => {
+  return rows.filter(row => !still(row.savedAt)).sort((a, b) => asks(a) - asks(b)).slice(0, EARLIER_LINES_TRIED).map(({ question, options, answeredAt, held, savedAt, moment, ...rest }) => {
     const before = later && savedAt < today!;
     const standsOn = lineWordsAvailable() ? readLineWords(moment) : null;
     return { ...rest, ...(standsOn ? { standsOn } : {}), connectsTo: rest.connectsTo.filter(id => held.includes(id)), ask: before ? null : openAsk({ question, options, answeredAt }), before };
