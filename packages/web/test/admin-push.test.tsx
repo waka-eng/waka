@@ -221,4 +221,22 @@ describe("AdminPush studio", () => {
     await renderPush("en-US");
     expect(host.textContent).toContain("Only admins can open this.");
   });
+
+  it("clears stale reach preview and disables send when reach preview fails", async () => {
+    await renderPush("en-US");
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-push-preset="list"]')!.click();
+    });
+    expect(host.querySelector<HTMLButtonElement>('[data-act="review-send-push"]')!.disabled).toBe(false);
+
+    mocks.preview.mockRejectedValueOnce(new ApiError({ status: 500, message: "Boom" }));
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-audience-mode="all"]')!.click();
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(host.querySelector("[data-push-reach-line]")?.textContent).not.toContain("16 phones");
+    expect(host.querySelector<HTMLButtonElement>('[data-act="review-send-push"]')!.disabled).toBe(true);
+  });
 });
