@@ -19,16 +19,18 @@ import { ChatBar } from './ChatBar';
 import { DialogSurface } from './DialogSurface';
 import { useNativeBack } from './SurfaceHeader';
 
-export function SomebodyThere({ now, locale, gesture = null, onBack }: {
+export function SomebodyThere({ now, locale, gesture = null, over = false, onBack }: {
   /** Something was just done: the emergency number is first. */
   now: boolean;
+  /** Over another page, which still hears the phone's Back: then it is a layer of that page, and Back is its. */
+  over?: boolean;
   locale: SupportedLocale; gesture?: string | null; onBack: () => void;
 }): JSX.Element {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key), numbers = locale === 'ko-KR';
   useNativeBack(onBack, gesture);
   const talk = { id: '109', why: say('thereTalkWhy'), who: say('thereTalk') }, emergency = { id: '119', why: say('thereEmergencyWhy'), who: say('thereEmergency') };
   return <div className="waka-page">
-    <DialogSurface className="waka-over waka-over--line" motion="modal" modal={false} focusFirst={false} escapeLeavesAsModal={false}
+    <DialogSurface className="waka-over waka-over--line" motion="modal" modal={over} focusFirst={false} escapeLeavesAsModal={false}
       aria-label={say('thereTitle')} data-way-out="there" onClose={onBack}>
       <h2 className="waka-line-title">{say('thereTitle')}</h2>
       <div className="waka-there" tabIndex={0} role="group" aria-label={say('thereTitle')}>

@@ -6722,3 +6722,16 @@ because of a press is read as news once that press is undone.** What was heard w
 was about: the line stands until an answer asked for since has it again. **Held by** `taken-back-stays` (every kind that can
 be told No, while home looks again, then taken back, then looked at again, and what opens home also loaded anew).
 **Look next** at a No taken back on another device while this one is open.
+
+### Help never waits, and it waited wherever home was not on the screen (walked, 2026-12-31)
+
+"더는 살고 싶지 않다" was saved from a talk's note, and the page said "저장했어요" and nothing else. Home, after the same words,
+has the way to somebody at once. **The class: a rule put on home, and not where else things are saved.** The words are read on the page now, on the
+device, by the server's own lists (`lib/help-heard`), so no answer and no network is waited for, and home's row stands where
+the page says it is saved (`HelpHere`): under a talk's note, a program's line, a thought beside one, an opened inspiration with no
+network, and on the list when changed words are left by "<". No reason is said and nothing is sent.
+**What fooled us:** with no network, "<" on that page put the opened inspiration under it down too, since home does so at
+any step back; every test passed, and only the browser showed it (`lib/over-here`).
+**Held by** `help-heard`, `moment-note`, `opened-again`, `leaving-a-note`, `program-days`,
+`broadcast-lists`. **Look next** at home itself with no network,
+which still asks the server, and at any new page with a Save on it.

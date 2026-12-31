@@ -89,6 +89,7 @@ const SHEETS: ReadonlyArray<{ file: string; what: string }> = [
   { file: "components/PairShare.tsx", what: "asking a friend about two inspirations — never opted in, like the other shares; its < or Escape leaves it" },
   { file: "components/SavesOverlay.tsx", what: "the inspirations days card: its own dim, \"Back to now\" and Escape close it; a note opened from it is a page; and Trash over the list, the whole window, left by its < or Escape" },
   { file: "components/IntroductionVisit.tsx", what: "an introduction's preview — its own scrim closes it, back to the visit, never answering for the person" },
+  { file: "components/SomebodyThere.tsx", what: "who answers, the whole window, over a page that is not home: its <, Escape or the phone's Back is back to that page; at home it is a page" },
   { file: "components/people/PeoplePair.tsx", what: "my line and somebody else's, the whole window: its < or Escape goes back to home and answers nothing" },
   { file: "components/people/PeopleStart.tsx", what: "asking friends something, the whole window: its < or Escape leaves; once the link is made it goes on to the talk" },
   { file: "components/people/PeopleTalk.tsx", what: "a talk with people, the whole window: its < or Escape goes one step up inside it, then out; what was half written stays" },

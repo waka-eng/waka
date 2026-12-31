@@ -31,6 +31,7 @@ import type { LineContent } from '../components/LinePage';
 import type { ApiPastThought } from '../lib/api/top-of-mind';
 import { asksOrOffers, guessAsks, lineKind } from '../lib/line-asks';
 import { askBeyond } from '../lib/same-thought';
+import { overHere } from '../lib/over-here';
 import { useNetworkGone } from '../lib/use-network-gone';
 import type { GroundSaveCard } from '../components/GroundSaves';
 import { PublicWord } from '../components/PublicChoice';
@@ -3493,7 +3494,8 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const poppedFrom = useRef<string | null>(null);
   useEffect(() => { poppedFrom.current = null; }, [viewNavigation.key]);
   useEffect(() => {
-    const popped = () => { poppedFrom.current = viewNavigationRef.current.key; commitOpenNote(); };
+    /* Out of a page that lay over it: the inspiration is still open under it. */
+    const popped = () => { if (overHere.open) return; poppedFrom.current = viewNavigationRef.current.key; commitOpenNote(); };
     window.addEventListener("popstate", popped);
     return () => window.removeEventListener("popstate", popped);
   }, [commitOpenNote]);

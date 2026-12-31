@@ -420,3 +420,36 @@ it('a line further off than the one above the caret stands in light while it is 
   await type('첫 줄 first\n\n\n'); caretAtEnd(); expect(act_().textContent).toBe('이 줄 저장'); expect(next()).toEqual(['첫 줄 first']);
   await press('mark'); expect(server.marks).toEqual([[0, 0]]); expect(next()).toEqual([]); expect(host.querySelectorAll('.waka-moment-note-lit')).toHaveLength(1);
 });
+
+/* ── HELP NEVER WAITS HERE EITHER (2026-12-31): on this page they read only "저장했어요". ── */
+const way = () => host.querySelector<HTMLButtonElement>('[data-help-here] button');
+const pause = async () => { await act(async () => { vi.advanceTimersByTime(NOTE_SEND_PAUSE_MS); }); await settle(); };
+
+it('a line pressed that says they want to die has the way to somebody under it, as it is pressed and with no network; it stays', async () => {
+  await open(); server.up = false;
+  await type('첫 talk notes\n나 진짜 죽고 싶어');
+  expect(way()).toBeNull();
+  await act(async () => host.querySelector<HTMLElement>('[data-act="mark"]')!.click());
+  expect(way()?.textContent).toBe('사람이 받는 전화 보기');
+  await settle(); server.up = true;
+  await type('첫 talk notes\n나 진짜 죽고 싶어\n다음 줄'); await press('mark');
+  expect(way(), 'it went as they wrote on').not.toBeNull();
+  expect(server.sent.join(), 'something of it was sent').not.toContain('사람이');
+});
+it('the note itself is heard as it is put down, a line of a film or a hard day is not, nor what stood there before', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  server.text = '나 진짜 죽고 싶어';
+  await open(); await pause();
+  await type('나 진짜 죽고 싶어\n영화에서 남편이 아내를 때리는 장면\n오늘 너무 힘들었다'); await pause();
+  expect(way()).toBeNull();
+  await type('나 진짜 죽고 싶어\n영화에서 남편이 아내를 때리는 장면\n남편이 나를 때렸어'); expect(way()).toBeNull(); await pause();
+  expect(way()).not.toBeNull();
+});
+it('opens the page with the calls over the talk, "<" is back to the note, and where something was just done 119 is first', async () => {
+  await open(); await type('약 한 움큼 먹었어'); await press('mark');
+  await act(async () => way()!.click());
+  const calls = () => [...document.querySelectorAll('.waka-there a')].map((one) => one.getAttribute('href'));
+  expect(calls()).toEqual(['tel:119', 'tel:109']);
+  await act(async () => { document.querySelector<HTMLButtonElement>('.chat-back-now')!.click(); await new Promise((done) => setTimeout(done, 50)); });
+  expect(calls()).toEqual([]); expect(field().value).toBe('약 한 움큼 먹었어'); expect(way()).not.toBeNull();
+});

@@ -23,15 +23,21 @@
  * any page. This page draws it. A letter still being composed is never touched:
  * lines from another device wait for it to end. A line longer than a save is
  * said plainly and dropped; it is still in the note.
+ *
+ * HELP NEVER WAITS HERE EITHER (2026-12-31). Words saved here that say what home answers with the way to
+ * somebody get that same way, under the note (`HelpHere`): a line as it is pressed, the note as it is put down after a
+ * pause. They are read on the device, before anything is sent. What stood in the note when it was opened is not read.
  */
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { noteExportPath, type ApiMomentNote } from "../lib/api/notes";
+import { helpIn, orHeard, type Help } from "../lib/help-heard";
 import { t, type SupportedLocale } from "../lib/i18n";
 import { linesAt, linesToSave, litLines } from "../lib/note-lines";
 import { profileStorageKey, type ProfileStorageScope } from "../lib/profile-storage";
 import { heardFromTab, keepTalkMark, keepTalkText, linesOf, NOTE_MAX_CHARS, openTalk, sendTalk, talkMarks, talkText, talkUnkept, watchTalkNotes } from "../lib/talk-notes";
 import { textLang } from "../lib/text-lang";
+import { HelpHere } from "./HelpHere";
 
 export const NOTE_SEND_PAUSE_MS = 800;
 /** Two presses closer than this, with nothing typed between them, are one. */
@@ -66,7 +72,21 @@ export function MomentNote({ scope, momentId, groupId, locale, focus = false, in
   const composing = useRef(false), joined = useRef({ before: "", after: "" });
   /** Where the caret goes once words were put in around it. */
   const caret = useRef<[number, number] | null>(null);
+  const [help, setHelp] = useState<Help | null>(null);
+  const hear = (...words: string[]) => { const now = helpIn(...words); if (now) setHelp((was) => orHeard(was, now)); };
+  /** Lines read already, and those that were not typed here on this visit. */
+  const known = useRef(new Set<string>());
+  /** Those typed here since: each by itself, and together, as one save of them would be read. */
+  const hearNote = () => {
+    const fresh = latest.current.split("\n").filter((line) => line.trim() && !known.current.has(line));
+    if (!fresh.length) return;
+    for (const line of fresh) known.current.add(line);
+    hear(...fresh, fresh.join("\n"));
+  };
   const show = (value: string, moved = 0) => {
+    /* From another device or tab. */
+    const typed = new Set(latest.current.split("\n"));
+    for (const line of value.split("\n")) if (!typed.has(line)) known.current.add(line);
     const area = field.current;
     if (area && document.activeElement === area) caret.current = [area.selectionStart + moved, area.selectionEnd + moved];
     latest.current = value; setText(value);
@@ -78,14 +98,14 @@ export function MomentNote({ scope, momentId, groupId, locale, focus = false, in
   useLayoutEffect(() => { if (caret.current) { field.current?.setSelectionRange(...caret.current); caret.current = null; } }, [text]);
   const send = () => { if (timer.current) window.clearTimeout(timer.current); timer.current = null; return sendTalk(scope, momentId).catch(() => undefined); };
 
-  const sendSoon = () => { if (timer.current) window.clearTimeout(timer.current); timer.current = window.setTimeout(() => void send(), NOTE_SEND_PAUSE_MS); };
+  const sendSoon = () => { if (timer.current) window.clearTimeout(timer.current); timer.current = window.setTimeout(() => { hearNote(); void send(); }, NOTE_SEND_PAUSE_MS); };
 
   useEffect(() => {
     let alive = true;
     /* The phone's copy at once; the server's when it answers, unless something was typed. */
     composing.current = false; joined.current = { before: "", after: "" };
     const kept = talkText(scope, momentId)?.text ?? "";
-    latest.current = kept; setText(kept); setNote(null); setRead(Boolean(kept)); setKept(false); setNotKept(false);
+    latest.current = kept; known.current = new Set(kept.split("\n")); setHelp(null); setText(kept); setNote(null); setRead(Boolean(kept)); setKept(false); setNotKept(false);
     const state = () => {
       const row = talkText(scope, momentId), waits = Boolean(row?.unsent) || talkMarks(scope, momentId).length > 0;
       setWaiting(waits && Boolean(row?.tried) && !row?.refused);
@@ -122,6 +142,7 @@ export function MomentNote({ scope, momentId, groupId, locale, focus = false, in
       const words = field.current?.value;
       if (document.visibilityState === "hidden" && words !== undefined && words !== latest.current) change(words);
       if (document.visibilityState === "hidden" && !timer.current) return;
+      if (timer.current) hearNote();
       trying = send().finally(() => { trying = null; });
     };
     /* The same talk in another tab: one note, so what was typed there stands here. */
@@ -194,6 +215,7 @@ export function MomentNote({ scope, momentId, groupId, locale, focus = false, in
     setKept(false); setNotKept(false);
     /* On the phone first: a mark made with no network is sent when it returns. */
     keepTalkMark(scope, momentId, { clientMarkId: newId(), ...lines, expected, inCohort: inCohort && Boolean(expected), at: new Date().toISOString(), ...(groupId ? { groupId } : {}) });
+    hearNote(); hear(expected);
     onMarked?.(); setOnItsWay((was) => was + 1);
     await send();
   };
@@ -261,6 +283,8 @@ export function MomentNote({ scope, momentId, groupId, locale, focus = false, in
         </ul>
       ) : null}
       {kept ? <p className={kept === "lit" ? "sr-only" : "waka-moment-note-quiet"} role="status" data-kept>{say("weekMarked")}</p> : null}
+      {/* Before what comes and goes under it, so it keeps its place. */}
+      {help ? <HelpHere help={help} locale={locale} /> : null}
       {notKept ? <p className="waka-moment-note-quiet" role="status" data-not-kept>{say("weekMarkNotKept")}</p> : null}
       {waiting ? <p className="waka-moment-note-quiet" role="status" data-note-waiting>{say(talkUnkept(scope, momentId) ? "worldSendsWhileOpen" : "worldSendsItself")}</p> : null}
       {stuck ? <p className="waka-moment-note-quiet" role="status" data-note-stuck>{say(stuck)}</p> : null}

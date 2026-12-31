@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { CREATURE_MARK } from '../character/sizes';
 import { fetchCloseSaves, fetchSaveReaction, markLinkOpened, type CloseSave, type SaveLink, type SaveReaction } from '../lib/api';
@@ -8,6 +8,7 @@ import { inACohort } from '../lib/cohort-membership';
 import { reactionLooks, savedMoment } from '../lib/kept-bubble';
 import { MISSES } from '../lib/kept-lines';
 import { asksOrOffers } from '../lib/line-asks';
+import { helpIn } from '../lib/help-heard';
 import { t, type SupportedLocale } from '../lib/locales';
 import { prefersStillness } from '../lib/motion';
 import { askBeyond } from '../lib/same-thought';
@@ -36,7 +37,7 @@ const wentToSomebody = new Set<string>();
 function useBecame(id: string, profileId: string | null, saved: boolean, onRead?: (has: Has) => void): Became | null {
   const tell = useRef(onRead); tell.current = onRead;
   const [became, setBecame] = useState<{ id: string; read: Became } | null>(null);
-  const [back] = useState(() => wentToSomebody.has(id)), justSaved = saved || back;
+  const justSaved = saved;
   useEffect(() => { wentToSomebody.delete(id); }, [id]);
   useEffect(() => {
     const controller = new AbortController();
@@ -141,9 +142,15 @@ const stoodOpen = new Map<string, number>();
  * HELP NEVER WAITS. New words saved on this page that say plainly they may not want to live, or that somebody is
  * hurting them, get what home gives them, "Saved" and one row to somebody who answers (`onSomebody`).
  */
-export function SaveBecame({ id, profileId, locale, onOpen, stands = true, theirs = '', onAsk, onSaid, onRead, saved = false, onSomebody }: { /** Their words on this page. */ theirs?: string; /** Its words were changed and saved here, on this visit. */ saved?: boolean; /** To the page of who answers (`SomebodyThere`). */ onSomebody?: (now: boolean) => void; /** What this page has to say, once it is known: a picture over it takes the room that is left. */ onRead?: (has: Has) => void; /** The sentence of WAKA's on the page now, which "Not quite" answers; null with none, or once they have. */ onSaid?: (line: string | null) => void; id: string; profileId: string | null; locale: SupportedLocale; onOpen?: (id: string) => void; /** False while the page's own words are not there yet. */ stands?: boolean;
+export function SaveBecame({ id, profileId, locale, onOpen, stands = true, theirs = '', onAsk, onSaid, onRead, saved = false, waits, onSomebody }: { /** Words changed here that have not been sent: they go by themselves. */ waits?: string; /** Their words on this page. */ theirs?: string; /** Its words were changed and saved here, on this visit. */ saved?: boolean; /** To the page of who answers (`SomebodyThere`). */ onSomebody?: (now: boolean) => void; /** What this page has to say, once it is known: a picture over it takes the room that is left. */ onRead?: (has: Has) => void; /** The sentence of WAKA's on the page now, which "Not quite" answers; null with none, or once they have. */ onSaid?: (line: string | null) => void; id: string; profileId: string | null; locale: SupportedLocale; onOpen?: (id: string) => void; /** False while the page's own words are not there yet. */ stands?: boolean;
   /** The talk WAKA's sentence begins. */ onAsk?: (sentence: string, /** What they might ask next, kept for the talk. */ asks: readonly string[]) => void }) {
-  const read = useBecame(id, profileId, saved, onRead);
+  const [back] = useState(() => wentToSomebody.has(id)), justSaved = saved || back;
+  const read = useBecame(id, profileId, justSaved, onRead);
+  /* Read on the device too, by the same lists: it waits for no answer, and none comes with no network. What is not sent is not said to be saved. */
+  const heard = useMemo(() => {
+    const help = waits !== undefined ? helpIn(waits) : justSaved ? helpIn(theirs) : null;
+    return help ? { now: help === 'now', ...(waits !== undefined ? { again: true as const } : {}) } : undefined;
+  }, [waits, justSaved, theirs]);
   /* Who else is read on its own, so the line and the readings never wait on it. */
   const [whoElse, setWhoElse] = useState<{ id: string; people: ApiWhoElsePerson[] } | null>(null);
   useEffect(() => {
@@ -190,8 +197,9 @@ export function SaveBecame({ id, profileId, locale, onOpen, stands = true, their
     if (page && at) page.scrollTop = at;
   }, [listed, id]);
   /* A picture keeps its height, and under one the row was behind the bar (2026-12-30): the page goes to it. */
-  const somebody = useRef<HTMLDivElement>(null), helps = stands ? read?.help : undefined;
-  useEffect(() => { if (helps && !helps.again) somebody.current?.scrollIntoView?.({ block: 'nearest', behavior: prefersStillness() ? 'auto' : 'smooth' }); }, [helps]);
+  const somebody = useRef<HTMLDivElement>(null), helps = stands ? heard ? { ...heard, now: heard.now || Boolean(read?.help?.now) } : read?.help : undefined;
+  const brings = Boolean(helps && (!helps.again || waits !== undefined));
+  useEffect(() => { if (brings) somebody.current?.scrollIntoView?.({ block: 'nearest', behavior: prefersStillness() ? 'auto' : 'smooth' }); }, [brings]);
   if (helps && onSomebody) return (
     <section className="waka-became" aria-label={t(locale, 'worldNoteBecame')}>
       <div ref={somebody} className="waka-became-says waka-became-helps">

@@ -18,6 +18,7 @@ import type { getDb } from "./db.js";
 import { eq } from "drizzle-orm";
 import { lockPeople } from "./introductions.js";
 import { PEOPLE_COLOURS, PEOPLE_SHADES } from "./people-words.js";
+import { no } from "./refusal.js";
 
 export type Db = ReturnType<typeof getDb>;
 export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
@@ -38,9 +39,7 @@ export function peopleSettingsProblem(env: Env = process.env): string | null {
 /** Off unless the founder turned it on and its settings are filled in. Off: every route answers as if it were not there, and nothing is queued or told. */
 export const peopleAvailable = (env: Env = process.env): boolean => env.WAKA_PEOPLE === "1" && peopleSettingsProblem(env) === null;
 
-/** What an act answers when it is not taken. The route says it; no reason that is about somebody else is ever one. */
-export type Refusal = { ok: false; status: 400 | 404 | 409 | 429; code: string };
-export const no = (status: Refusal["status"], code: string): Refusal => ({ ok: false, status, code });
+export { no, type Refusal } from "./refusal.js";
 export const GONE = no(404, "not_found");
 
 export const WINDOW_DAYS = 14;
