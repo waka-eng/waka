@@ -28,7 +28,7 @@ import { keepTyped, lineKey, readTyped } from '../src/lib/typed-answers';
 
 const FACTS = vi.hoisted(() => ({ inspirations: [1, 2, 3, 4].map(daysAgo => ({ id: `save-${daysAgo}`, text: `A song from day ${daysAgo}`, daysAgo })) }));
 type Answer = { still: boolean; calm?: boolean; later?: boolean; resting?: boolean; readonly ago?: number };
-const STATE = vi.hoisted(() => ({ answer: { still: false } as Record<string, unknown>, asked: 0, fails: false, slow: null as null | Promise<unknown>, pinned: false, reading: true, tender: true, said: { phase: 'none' } as Record<string, unknown>, past: [] as unknown[], marked: [] as string[], unsaid: 0, hunch: null as unknown, opener: null as unknown, asksNothing: false, close: null as null | (() => void) }));
+const STATE = vi.hoisted(() => ({ answer: { still: false } as Record<string, unknown>, asked: 0, fails: false, slow: null as null | Promise<unknown>, pinned: false, reading: true, tender: true, said: { phase: 'none' } as Record<string, unknown>, past: [] as unknown[], marked: [] as string[], unsaid: 0, hunch: null as unknown, opener: null as unknown, asksNothing: false, close: null as null | (() => void), /* how their answer to a guess goes */ sent: Promise.resolve() as Promise<unknown> }));
 vi.mock('../src/lib/api/http', async original => { const real = await original<typeof import('../src/lib/api/http')>();
   return { ...real, getJson: async (path: string, ...rest: unknown[]) => { if (!path.includes('/inspirations/still')) return (real.getJson as (...all: unknown[]) => unknown)(path, ...rest);
     STATE.asked += 1; const answer = STATE.answer; await STATE.slow; if (STATE.fails) throw new real.ApiError({ status: 0, message: 'no answer', unsaid: true }); return answer; } }; });
@@ -37,7 +37,7 @@ vi.mock('../src/lib/data', async original => ({ ...await original<typeof import(
   loadTopOfMind: async () => { if (!STATE.reading) return null; const one = (id: string, body: string, sortOrder: number, pinned = false) => ({ id, type: 'tension', body, belief: null, prompt: null, locked: false, pinned, dismissed: false, sortOrder, citedSignals: [], createdMs: Date.now(), asks: [], groundSaves: [] });
     return { id: 'reading', version: 1, reason: 'initial', createdMs: Date.now(), entries: [one('first', LINE, 0, STATE.pinned), one('second', BEHIND, 1)] }; } }));
 vi.mock('../src/lib/api', async original => { const { wordsChanged: changed } = await import('../src/lib/still-days');
-  return { ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS), fetchPrinciples: vi.fn(async () => []), fetchHunch: vi.fn(async () => STATE.hunch), fetchUnsaidReaction: vi.fn(async () => { STATE.unsaid += 1; return null; }), markReactionSaid: vi.fn(async (id: string) => { STATE.marked.push(id); }),
+  return { ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS), fetchPrinciples: vi.fn(async () => []), fetchHunch: vi.fn(async () => STATE.hunch), answerHunch: () => STATE.sent, fetchUnsaidReaction: vi.fn(async () => { STATE.unsaid += 1; return null; }), markReactionSaid: vi.fn(async (id: string) => { STATE.marked.push(id); }),
     fetchSaveReaction: vi.fn(async () => STATE.tender ? { phase: 'none', still: true } : STATE.said),
     /* as the real one: the server is asked again once it is there */
     createInspiration: vi.fn(async (input: { text: string }) => { changed(); return { id: 'new-save', profileId: 'profile-viewer', text: input.text, kind: 'note', source: 'app', visibility: 'private', attachments: [], reflections: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }; }),
@@ -297,6 +297,13 @@ describe('what they had half typed waits, and is not lost', () => {
     typed(`guess:${lineKey(GUESS)}`); STATE.answer = DANGER; await open(); onlyHere(true); bar(); const older = STATE.hunch;
     STATE.hunch = { id: 'g2', body: 'You save the last train.', inspirationIds: ['save-2'], status: 'pending', newest: 'g2', others: [older] };
     STATE.answer = NO; await open(); expect(words()).toContain('You save the last train.'); await given(); expect(words()).toContain(GUESS);
+  });
+  it.each([['and it goes', true], ['and it does not go', false]] as const)('sent as they were, and pressed on before the answer (%s): offered again only where they did not go', async (_, goes) => {
+    typed(`guess:${lineKey(GUESS)}`); STATE.answer = DANGER; await open(); const older = STATE.hunch;
+    STATE.hunch = { id: 'g2', body: 'You save the last train.', inspirationIds: ['save-2'], status: 'pending', newest: 'g2', others: [older] };
+    STATE.answer = NO; await open(); await given(); let ends!: () => void; STATE.sent = new Promise<void>((done, fails) => { ends = () => goes ? done() : fails(new Error('down')); });
+    await act(async () => (all('.waka-home-bar-answer')[0] as HTMLFormElement).requestSubmit()); await settle(6); await waka(); expect(offered(), 'offered while they are on their way').toBeUndefined();
+    await act(async () => { ends(); }); await settle(6); if (goes) { expect(offered(), 'they went, and are said not to have').toBeUndefined(); expect(readTyped(ME, `guess:${lineKey(GUESS)}`)).toBeNull(); } else await given();
   });
   it('and the same guess was written again, under another name: it is the one they were answering', async () => {
     STATE.reading = false; STATE.hunch = { id: 'g1', body: GUESS, inspirationIds: ['save-1'], status: 'pending' }; keepTyped(ME, `guess:${lineKey(GUESS)}`, { text: 'It' }); await open(); await settle(10); expect(field()?.value).toBe('It');

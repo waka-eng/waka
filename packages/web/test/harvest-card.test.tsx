@@ -502,6 +502,13 @@ describe.each([["their own reason", "Something else", "worldWrittenNotSaved", "S
   it("sent and taken, it is on home, until they press on", async () => {
     await withBasket([CANDIDATE], [CLAIM]); await typing(row, DANGER); await act(async () => button(sends).click()); await answered(); expect(field()).toBeNull(); expect(ways()).toHaveLength(1);
   }, 60_000);
+  it.each([["their words land", false], ["danger is heard", true]] as const)("the page of numbers is open over it as %s: it stays, and back is home, with the way", async (_, heard) => {
+    await withBasket([CANDIDATE], [CLAIM]); await typing(row, DANGER); let lands!: () => void; const slow = () => new Promise(done => { lands = () => done(SAVED(DANGER)); });
+    vi.mocked(declineHarvest).mockImplementation(slow as never); vi.mocked(createInspiration).mockImplementation(slow as never); const there = () => document.querySelectorAll(".waka-there").length;
+    await act(async () => button(sends).click()); await act(async () => ways()[0]!.click()); await world.step(6); expect(there()).toBe(1);
+    if (heard) await act(async () => { heardStill(VIEWER_ID, true); }); else await act(async () => lands()); await answered(); expect(field()).toBeNull(); expect(there(), "taken from under them").toBe(1);
+    await act(async () => document.querySelector<HTMLButtonElement>('[data-way-out="there"] .chat-list-bar button')!.click()); await answered(); expect(there()).toBe(0); expect(ways()).toHaveLength(1); if (heard) lands();
+  }, 60_000);
   it("one, where home already knows", async () => {
     await withBasket([CANDIDATE], [CLAIM]); down(); await typing(row, DANGER); await act(async () => button(sends).click()); await answered(); await act(async () => { heardStill(VIEWER_ID, true); }); await world.step(6);
     expect(inBubble()).toBe("I’m here."); expect(ways()).toHaveLength(1);
