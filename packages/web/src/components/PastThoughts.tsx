@@ -68,12 +68,14 @@ export function PastThoughts({ past, now: standing, cards, locale, gesture = nul
   const onward = [...thoughts].reverse(), stands = standing === null ? undefined : thoughts.find(one => sameWords(one.text, standing));
   const [asked, setAsked] = useState(said.current);
   const at = Math.max(0, onward.findIndex(one => one.id === (onward.some(held => held.id === asked) ? asked : (stands ?? thoughts[0])?.id)));
-  const one = onward[at], before = one?.follows ? onward[at - 1] : undefined, next = onward[at + 1];
+  /* Read anew while they were on a thought further back: that one is waited for, and no other stands in its place. */
+  const seeks = asked !== null && more && state !== 'failed' && thoughts.length > 0 && !onward.some(held => held.id === asked);
+  const one = seeks ? undefined : onward[at], before = one?.follows ? onward[at - 1] : undefined, next = onward[at + 1];
   const moved = (of: ApiPastThought | undefined) => of?.follows ? eachOnce(cards(of.movedBy).map((card, index) => ({ ...card, lit: undefined, talk: of.movedBy[index]!.talk }))) : [];
   const fell = moved(one);
 
   const stage = useRef<HTMLDivElement>(null), scroller = useRef<HTMLDivElement>(null), place = useRef<HTMLDivElement>(null), body = useRef<CompanionHandle | null>(null);
-  const went = useRef<{ was: Stood; onward: boolean } | null>(null), stop = useRef<() => void>(() => undefined), wants = useRef(false);
+  const went = useRef<{ was: Stood; onward: boolean; inside: boolean } | null>(null), stop = useRef<() => void>(() => undefined), wants = useRef(false);
   const [looksUp, setLooksUp] = useState(false), [lit, setLit] = useState(0);
   useEffect(() => () => stop.current(), []);
 
@@ -83,7 +85,7 @@ export function PastThoughts({ past, now: standing, cards, locale, gesture = nul
     if (!to) { if (step < 0 && more) { wants.current = true; older(); } return; }
     wants.current = false;
     stop.current();
-    went.current = stage.current ? { was: stood(stage.current, scroller.current!.parentElement!), onward: step > 0 } : null;
+    went.current = stage.current ? { was: stood(stage.current, scroller.current!.parentElement!), onward: step > 0, inside: stage.current.contains(document.activeElement) } : null;
     setLooksUp(step > 0 && moved(to).length > 0 && !prefersStillness());
     said.current = to.id; setAsked(to.id);
   };
@@ -100,6 +102,8 @@ export function PastThoughts({ past, now: standing, cards, locale, gesture = nul
     below();
     const from = went.current; went.current = null;
     if (!from) return;
+    /* What they pressed is gone from under them: on to the button that does the same. The thought is read out once, where it changes. */
+    if (from.inside) view.parentElement!.querySelector<HTMLElement>(`.waka-past-ways button:nth-child(${from.onward ? 2 : 1})`)?.focus({ preventScroll: true });
     if (from.onward && fell.length && prefersStillness()) setLit(times => times + 1);
     stop.current = landed(page, view.parentElement!, place.current, from.was, from.onward, () => {
       setLooksUp(false); setLit(times => times + 1);
@@ -107,6 +111,7 @@ export function PastThoughts({ past, now: standing, cards, locale, gesture = nul
     });
   }, [one?.id, below]);
   useEffect(() => { if (more && state === 'read' && thoughts.length && at < NEAR_FIRST) older(); }, [more, state, at, thoughts.length, older]);
+  useEffect(() => { if (seeks && state === 'read') older(); }, [seeks, state, thoughts.length, older]);
   useEffect(() => { if (wants.current && at > 0) press.current(-1); }, [thoughts.length]);
   /* The arrows of a keyboard are the two buttons, and here before they are home's own (`onKey` in `Home`). */
   const keys = useCallback((event: KeyboardEvent) => {
@@ -124,7 +129,7 @@ export function PastThoughts({ past, now: standing, cards, locale, gesture = nul
   /* All of them where they fit, and then only the lit one goes; else the string goes under it. */
   const still = !more && along <= REACH, middle = still ? along / 2 : lights[at]?.x ?? 0;
   const way = (word: 'pastBefore' | 'pastThen', step: 1 | -1, open: boolean) => <button type="button" className="waka-line-ask" aria-disabled={open ? undefined : true} onClick={() => go(step)}>{say(word)}</button>;
-  const waits = state === 'reading' && at === 0 || !thoughts.length && state === 'none';
+  const waits = seeks || state === 'reading' && at === 0 || !thoughts.length && state === 'none';
 
   return <div className="waka-page">
     <DialogSurface className="waka-over waka-over--line waka-over--past" motion="modal" modal={false} focusFirst={false} escapeLeavesAsModal={false}

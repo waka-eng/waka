@@ -18,6 +18,7 @@
 import { readFileSync } from 'node:fs';
 import { wayOn } from './helpers/under-waka';
 import { act } from 'react';
+import { createRoot } from 'react-dom/client';
 import { useLocation, useNavigate, type NavigateFunction } from 'react-router-dom';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
@@ -25,6 +26,7 @@ import { mountWorld, dataMockFrom, apiMockFrom, VIEWER_ID, type MountedWorld } f
 import en from '../src/lib/i18n/messages/en-US.json';
 import { createFeedback } from '../src/lib/api';
 import { fetchPastThoughts, type ApiPastThought } from '../src/lib/api/top-of-mind';
+import { usePastThoughts, type Past } from '../src/lib/past-thoughts';
 import { forgetChatSubjects } from '../src/lib/chat-subjects';
 
 const FACTS = vi.hoisted(() => ({ inspirations: [
@@ -281,4 +283,35 @@ it('reads them again once something of theirs is gone, so what was deleted is no
   await act(async () => { own.unmount(); });
   const home = readFileSync('src/pages/Home.tsx', 'utf8'), at = home.indexOf('const inspirationRemovedFromView = useCallback');
   expect(home.slice(at, at + 260), 'home does not say so').toContain('pastAgain.current()');
+});
+
+/* A press on the thought before, or an arrow with the words focused, put a keyboard back at the top of the page: what was pressed is drawn anew. */
+it('keeps a keyboard at the way on when what it pressed is gone', async () => {
+  await mount(); await go('/?open=past');
+  before()!.focus(); await click(before()); expect(document.activeElement).toBe(way(en.pastBefore));
+  said().focus(); await act(async () => { said().dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true })); }); await settle(2);
+  expect(said().dataset.thought).toBe('a1'); expect(document.activeElement).toBe(way(en.pastThen));
+});
+
+it('opened long after it was read, it is read anew: what may fall may have been changed or judged since', async () => {
+  await mount(); vi.mocked(fetchPastThoughts).mockResolvedValue({ thoughts: [{ ...NOW, movedBy: [] }, THEN], next: null });
+  vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 3_600_000); await go('/?open=past');
+  expect(said().dataset.thought).toBe('a1'); expect(fell()).toEqual([]);
+});
+
+it('and back on one far from the first, it is that one again', async () => {
+  const list = Array.from({ length: 40 }, (_, at) => one(`t${at}`, `Thought ${at} of theirs.`, new Date(Date.parse('2026-12-20') - at * 864e5).toISOString()));
+  vi.mocked(fetchPastThoughts).mockImplementation(async ({ before: from } = {}) => { const at = from ? list.findIndex(row => row.id === from) + 1 : 0; return { thoughts: list.slice(at, at + 12), next: at + 12 < 40 ? list[at + 11]!.id : null }; });
+  await mount(); await go('/?open=past'); for (let press = 0; press < 25; press += 1) await back();
+  expect(said().dataset.thought).toBe('t25'); await click(said());
+  vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 3_600_000); await act(async () => navigate(-1)); await settle(6);
+  expect(said().dataset.thought).toBe('t25');
+}, 60_000);
+
+it('something of theirs gone while it is being read: that answer is not heard, and it is asked again', async () => {
+  const comes: Array<() => void> = []; let held!: Past;
+  vi.mocked(fetchPastThoughts).mockImplementation(() => new Promise(done => { comes.push(() => done({ thoughts: PAST, next: null })); }));
+  function Reads() { held = usePastThoughts('p', 'r', 'now'); return null; }
+  const own = createRoot(document.createElement('div')); await act(async () => own.render(<Reads />)); await act(async () => held.again()); await act(async () => comes[0]!());
+  expect(held.thoughts).toEqual([]); expect(comes, 'it waited for good').toHaveLength(2); await act(async () => comes[1]!()); expect(held.thoughts).toEqual(PAST); await act(async () => own.unmount());
 });
