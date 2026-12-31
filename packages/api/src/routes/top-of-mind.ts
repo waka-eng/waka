@@ -56,7 +56,7 @@ import type { LineReaction } from "../../../web/src/lib/line-reactions.js";
 import { refusedSignals } from "../lib/refused-signals.js";
 import { askForNewFromOld, newFromOldAvailable } from "../lib/new-from-old.js";
 import { loadPersonAnswers, theirWordsFor } from "../lib/person-answers.js";
-import { isRefused, saidNo } from "../lib/said-no.js";
+import { isRefused, saidNo, type SaidNo } from "../lib/said-no.js";
 import { askForHiddenLineRewrite } from "../lib/hidden-line-rewrite.js";
 import { safeErrorDiagnostic } from "../lib/error-diagnostics.js";
 import { lineLandingAvailable, markHomeLine } from "../lib/line-landing.js";
@@ -234,6 +234,8 @@ async function loadEntries(
   forOthers = false,
   /** Home checks the reading on its screen every half minute: how they felt goes with it, or their face goes from the page. */
   felts = forHome && !forOthers,
+  /** Told whether a line of it is not said, so nobody reads the lines again to know (`hidden-line-rewrite.ts`). */
+  onHidden?: (hidden: boolean) => void,
 ): Promise<{ entries: TopOfMindEntryView[]; supportChanged: boolean; felt?: FeltElsewhere }> {
   const entryRows = rows ?? await entriesOf(db, topOfMindId);
 
@@ -243,20 +245,24 @@ async function loadEntries(
   /* Asked of every line here at once, whether or not it ends up said: which
      still stand, which are hidden, and what a press on each opens. */
   const subjects = selected.map((row) => ({ kind: "top_of_mind_entry" as const, id: row.id, text: row.body }));
+  /* Asked for once, however many of the pieces below want it. */
+  let heard: Promise<SaidNo[]> | undefined;
+  const readNo = () => heard ??= saidNo(db, profileId);
   const [projected, hidden, old, openings, chats, theirs, no, felt] = await together(
     () => projectPersonalEntries(db, profileId, selected, includeWithheld, true),
-    () => includeWithheld ? new Set<string>() : hiddenLineIds(db, profileId, selected),
+    () => includeWithheld ? new Set<string>() : hiddenLineIds(db, profileId, selected, undefined, readNo),
     () => includeWithheld ? new Set<string>() : notBehindIds(db, profileId, selected),
     () => readStandingOpenings(db, profileId, subjects.map((row) => openingSubjectHash(row.kind, row.id, row.text))),
     () => standingChatFor(db, profileId, subjects),
     () => theirWordsFor(db, profileId, selected),
-    () => includeWithheld ? [] : saidNo(db, profileId),
+    () => includeWithheld ? [] : readNo(),
     () => felts ? readLineReactions(db, profileId) : new Map() as Awaited<ReturnType<typeof readLineReactions>>);
   const reactionTo = (body: string) => { const one = felt.get(body); return one ? { reaction: asFelt(one) } : {}; };
   /* A line WAKA wrote under the old rule, or with an English word left in
      its Korean, is not said (`hidden-lines.ts`, founder 2026-12-28); the next
      reading replaces it. Nothing is deleted, and a line the person kept,
      rewrote or said yes to is theirs. */
+  onHidden?.(hidden.size > 0);
   const saidNow = projected.entries.filter((row) => !hidden.has(row.id));
   /* Home is told which it does not show behind the first; whoever else they let in is not told the line. */
   const unshown = forOthers ? butTheFirst(saidNow, old) : new Set<string>();
@@ -315,7 +321,7 @@ async function loadEntries(
   const said = answers ? [...no.map((row) => row.words), ...answers.corrected.map((row) => row.after)] : [];
   const heldHere = !stands || visible.some((row) => row.id === stands) || [...states.values()].some((row) => row.id === stands) || right?.id === stands;
   const [earliers, principlesHeld, held, guesses] = turns ? await together(
-    () => earlierStatements(db, profileId, standing, said, new Date(), [...(heldHere ? [] : [stands!]), ...keptByReaction(felt, "line")]), () => confirmedPrinciples(db, profileId, standing, said, stands, keptByReaction(felt, "principle")),
+    () => earlierStatements(db, profileId, standing, said, new Date(), [...(heldHere ? [] : [stands!]), ...keptByReaction(felt, "line")], false, readNo), () => confirmedPrinciples(db, profileId, standing, said, stands, keptByReaction(felt, "principle")),
     () => standingSignals(db, profileId, [...new Set([...(heldHere ? [] : [stands!]), ...keptByReaction(felt, "pattern")])], standing[0]!),
     () => feltGuesses(db, profileId, felt, no)) : [[], [], [], []];
   const refusedHeld = await refusedSignals(db, profileId, held.map((row) => row.id));
@@ -399,7 +405,7 @@ const entriesOf = (db: WakaDb | WakaTx, topOfMindId: string | SQL) => db.select(
 
 export async function getLiveTopOfMind(
   db: WakaDb,
-  input: { profileId: string; includeDismissed?: boolean; stands?: string; forOthers?: boolean },
+  input: { profileId: string; includeDismissed?: boolean; stands?: string; forOthers?: boolean; onHidden?: (hidden: boolean) => void },
 ): Promise<TopOfMindView | null> {
   return readProfileArtifact(db, input);
 }
@@ -408,7 +414,7 @@ export async function getTopOfMindVersion(db: WakaDb, input: { profileId: string
   return readProfileArtifact(db, input);
 }
 
-async function readProfileArtifact(db: WakaDb, input: { profileId: string; artifactId?: string; includeDismissed?: boolean; stands?: string; forOthers?: boolean; own?: boolean }): Promise<TopOfMindView | null> {
+async function readProfileArtifact(db: WakaDb, input: { profileId: string; artifactId?: string; includeDismissed?: boolean; stands?: string; forOthers?: boolean; own?: boolean; onHidden?: (hidden: boolean) => void }): Promise<TopOfMindView | null> {
   // The token and its projected data must come from one snapshot. Stamping
   // an old projection with a newer token would defeat client stale-read guards.
   return db.transaction(async (tx) => {
@@ -439,7 +445,7 @@ async function readProfileArtifact(db: WakaDb, input: { profileId: string; artif
     contentUpdatedAt: new Date(artifact.contentUpdatedAt ?? artifact.createdAt).toISOString(),
     profileId: input.profileId,
     generationRevision: revision.revision.toString(),
-    ...await loadEntries(tx, input.profileId, artifact.id, input.includeDismissed === true, false, entryRows, !input.artifactId, input.stands, input.forOthers === true, input.own),
+    ...await loadEntries(tx, input.profileId, artifact.id, input.includeDismissed === true, false, entryRows, !input.artifactId, input.stands, input.forOthers === true, input.own, input.onHidden),
   };
   });
 }
@@ -651,11 +657,13 @@ export function createTopOfMindRoutes(
 
     const session = c.get("session");
     const theirOwn = session.profile.type === "human" && !session.keyScoped && !session.guest && scope.profileId === session.profile.id;
+    let hidden: boolean | undefined;
     const topOfMind = await getTopOfMind(db, {
       profileId: scope.profileId,
       ...(theirOwn ? {} : { forOthers: true }),
       includeDismissed: parsedQuery.data.includeDismissed === true,
       ...(parsedQuery.data.stands ? { stands: parsedQuery.data.stands } : {}),
+      onHidden: (one) => { hidden = one; },
     });
     /* the read side answers for itself — the version served is the receipt,
        and "nothing synthesized yet" is a serve worth recording too */
@@ -673,7 +681,7 @@ export function createTopOfMindRoutes(
        answers (`asked-before.ts`): their own session only, read apart from the
        reading so no other reader of it can carry it, and never at its cost. */
     const looksBack = topOfMind !== null && theirOwn && askedBeforeAvailable();
-    const [, , asked] = await together(receipt, () => topOfMind && theirOwn ? (deps.askForRewrite ?? askForHiddenLineRewrite)(db, scope.profileId).catch((error: unknown) => {
+    const [, , asked] = await together(receipt, () => topOfMind && theirOwn ? (deps.askForRewrite ?? askForHiddenLineRewrite)(db, scope.profileId, undefined, hidden).catch((error: unknown) => {
       console.warn("[top-of-mind] rewrite of a hidden line not asked for", { profileId: scope.profileId, error: safeErrorDiagnostic(error) });
     }) : null, () => looksBack ? readAsked(db, scope.profileId).catch((error: unknown) => {
       console.warn("[top-of-mind] an old question not read", { profileId: scope.profileId, error: safeErrorDiagnostic(error) });

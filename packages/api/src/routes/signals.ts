@@ -197,6 +197,8 @@ export interface ListSignalsInput {
   experience?: string;
   limit: number;
   includeInspirationIds?:boolean;
+  /** What kind of profile it is, when the session already says. */
+  profileType?:string;
 }
 
 export interface GetSignalInput {
@@ -406,7 +408,7 @@ export async function listProfileSignals(
 
   let includeOrigins=false;
   if(input.includeInspirationIds){
-    const [profile]=await db.select({type:profiles.type}).from(profiles).where(eq(profiles.id,input.profileId)).limit(1);
+    const [profile]=input.profileType?[{type:input.profileType}]:await db.select({type:profiles.type}).from(profiles).where(eq(profiles.id,input.profileId)).limit(1);
     // Group sharing exposes statements, never members' original identities.
     includeOrigins=profile?.type==='human'||profile?.type==='agent';
   }
@@ -1016,7 +1018,7 @@ export function createSignalRoutes(deps: SignalRouteDependencies = {}): Hono<Aut
       profileId: scope.profileId,
       status: parsedQuery.data.status,
       limit: parsedQuery.data.limit ?? DEFAULT_SIGNAL_LIMIT,
-      ...(parsedQuery.data.include?{includeInspirationIds:true}:{}),
+      ...(parsedQuery.data.include?{includeInspirationIds:true,...(scope.profileId===c.get('session').profile.id?{profileType:c.get('session').profile.type}:{})}:{}),
     });
     /* the read side answers for itself: this serve is on the record before
        the response leaves — goals/no-quiet-corners.md Phase 1 */

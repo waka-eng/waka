@@ -67,13 +67,12 @@ export async function lastToSayHelp(db: Db, profileId: string, id: string): Prom
  */
 export async function savedSomethingHard(db: Db, profileId: string, now = new Date()): Promise<false | "week" | "only"> {
   const since = (days: number) => new Date(now.getTime() - days * 86_400_000), mine = eq(inspirations.profileId, profileId);
-  const [[hard], [newest]] = await together(
-    () => db.select({ id: inspirations.id }).from(inspirations).where(and(mine, gt(inspirations.createdAt, since(1)), sql`${inspirations.tender} IS TRUE`)).limit(1),
-    () => db.select({ id: inspirations.id, tender: inspirations.tender, at: inspirations.createdAt, answered: saveReactions.inspirationId }).from(inspirations)
-      .leftJoin(saveReactions, eq(saveReactions.inspirationId, inspirations.id))
-      .where(mine).orderBy(desc(inspirations.createdAt), desc(inspirations.id)).limit(1));
-  if (hard) return "week";
+  const hard = db.select({ id: inspirations.id }).from(inspirations).where(and(mine, gt(inspirations.createdAt, since(1)), sql`${inspirations.tender} IS TRUE`));
+  const [newest] = await db.select({ id: inspirations.id, tender: inspirations.tender, at: inspirations.createdAt, answered: saveReactions.inspirationId, hard: sql<boolean>`EXISTS ${hard}` }).from(inspirations)
+    .leftJoin(saveReactions, eq(saveReactions.inspirationId, inspirations.id))
+    .where(mine).orderBy(desc(inspirations.createdAt), desc(inspirations.id)).limit(1);
   if (!newest) return false;
+  if (newest.hard) return "week";
   if (newest.tender === null && !newest.answered && newest.at > since(1)) return "week";
   if (!newest.tender && !await allHard(db, profileId, [newest.id])) return false;
   if (newest.at > since(7)) return "week";

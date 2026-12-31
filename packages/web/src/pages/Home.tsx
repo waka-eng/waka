@@ -2139,8 +2139,9 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      on screen because they just saved, not because it comes first. What lands
      meanwhile is a dot behind that. The same words twice are one dot. */
   const keptOwner = memoryScope ? `${memoryScope.accountId}:${memoryScope.profileId}` : null;
+  const keptOnScreen = useRef<string | null>(null);
   const kept = useKeptLines({ visit: homeVisit, owner: keptOwner, profileId: memoryScope?.profileId ?? null, online: !offline && atWall.kind === 'self',
-    saying: () => charSayRef.current === t(localeRef.current, 'worldBubbleKept') });
+    saying: () => charSayRef.current === t(localeRef.current, 'worldBubbleKept'), quiet: stillDays, reads: () => keptOnScreen.current });
   const keptRef = useRef(kept); keptRef.current = kept;
   /** A save is their own move: what home says is as it is now. */
   const savedHere = useRef(() => {}); savedHere.current = () => { savesMade.current += 1; stays.anew(); openAnew(); };
@@ -7629,6 +7630,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   }, [navigate, say, memoryScope?.profileId, storageScope?.profileId, talking]);
   /** The save being spoken of: the newest under "Saved", else the one whose dot this is. */
   const visibleInspiration = charSay === say('worldBubbleKept') ? kept.newest : kept.lines.find(row => keptKey(row) === companionPrompt) ?? null;
+  keptOnScreen.current = atNowView ? visibleInspiration?.id ?? null : null;
   /* ═══ THE WORDS READ OFF WHAT WAS JUST KEPT (design E4, E3/E3′) ════════
      A screenshot's words are read by the server after the save, so the
      "Kept" bubble is the first place they can be shown: quoted under

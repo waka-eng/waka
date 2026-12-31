@@ -13,7 +13,7 @@ import { resolve } from 'node:path';
 import { expect, it } from 'vitest';
 import { REST_BLEED } from '../src/character/raster';
 import { CREATURE_PRESENT } from '../src/character/sizes';
-import { FIRST_READS, HELLO_BUDGET, LOCALE_KEY, pagesAhead, POPUP_KEY, SEEN_KEY, STEADY, VIEWER_KEY } from '../pages-ahead';
+import { FIRST_READS, HELLO_BUDGET, LOCALE_KEY, pagesAhead, POPUP_KEY, SEEN_KEY, STANDS_KEY, STEADY, VIEWER_KEY } from '../pages-ahead';
 
 const chunk = (fileName: string, facadeModuleId: string | null, imports: string[] = [], css: string[] = [], isEntry = false) =>
   ({ type: 'chunk', fileName, isEntry, facadeModuleId, imports, code: `/* ${fileName} */ "onb"`, viteMetadata: { importedCss: new Set(css) } });
@@ -116,11 +116,18 @@ it('brings the typeface after the page it dresses, whether or not each of the pa
 });
 it('asks who this is on every page, and home’s first reads for somebody known, as their own profile', () => {
   const home = run('/', known);
-  expect(home.sent.map(([url]) => url)).toEqual(['/api/auth/me', ...FIRST_READS.home.map((path) => `/api${path.replace('{profile}', 'p')}`)]);
+  expect(home.sent.map(([url]) => url)).toEqual(['/api/auth/me', ...FIRST_READS.home.map((path) => `/api${path.replace('{profile}', 'p').replace('{stands}', '')}`)]);
   expect(home.kept).toEqual(home.sent.map(([url]) => url));
   for (const [, init] of home.sent) expect({ ...init, headers: { ...init.headers } }).toEqual({ method: 'GET', credentials: 'include', headers: { Accept: 'application/json' } });
   expect(run('/week', known).sent.map(([url]) => url)).toEqual(['/api/auth/me', '/api/groups']);
   for (const [path, viewer] of [['/', null], ['/login', null], ['/login', known], ['/', JSON.stringify({ account: { onboardingCompletedAt: 'x' }, profile: { id: 'agent', type: 'agent' } })]] as const) expect(run(path, viewer).sent.map(([url]) => url), path).toEqual(['/api/auth/me']);
+});
+it('names the line that stands first here, whole or not at all, and only their own', () => {
+  const reading = (held: Record<string, string>) => run('/', known, ALL, 0, { held }).sent[1]![0], line = { id: 'e-1', mark: 'm', days: ['2026-12-30'] };
+  expect(reading({ [`${STANDS_KEY}p`]: JSON.stringify(line) })).toBe('/api/top-of-mind?profile=p&stands=e-1');
+  for (const held of ['{', 'null', '"e-1"', JSON.stringify({ ...line, id: '' }), JSON.stringify({ ...line, id: 7 }), JSON.stringify({ id: 'e-1', mark: 'm' }), JSON.stringify({ id: 'e-1', days: [] })])
+    expect(run('/', known, ALL, 0, { held: { [`${STANDS_KEY}p`]: held } }).sent.map(([url]) => url).slice(0, 2), held).toEqual(['/api/auth/me', '/api/top-of-mind?profile=p']);
+  expect(reading({ [`${STANDS_KEY}another`]: JSON.stringify(line) })).toBe('/api/top-of-mind?profile=p');
 });
 it('stands before the first stylesheet, which would hold it back', () => {
   const html = build();
