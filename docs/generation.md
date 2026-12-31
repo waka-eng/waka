@@ -3545,8 +3545,8 @@ thirty starts in every hour.
 save's thought that had waited ten minutes was settled with no call. When a hall
 of 150 saved three things each in one minute, that was most of the saves and
 every one of some people's. Now each still gets its own while it is at most an
-hour late (`LATE_THOUGHT_MS`), after everybody's work that somebody looks at,
-and home says it the next time they come (`lateThoughtIsDue`). Nobody gets a
+hour late (`LATE_THOUGHT_MS`), after everybody's work that somebody looks at and
+before the readings nobody waits for, and home says it the next time they come (`lateThoughtIsDue`). Nobody gets a
 second before everybody has one: the queue serves whoever was served longest
 ago. Past the hour, after an outage, only the last thing a person saved does,
 within its day. It is the call that the save would have had on time: the same

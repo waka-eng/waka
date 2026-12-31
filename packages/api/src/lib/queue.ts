@@ -204,7 +204,7 @@ import { koreanForQuotes } from './talk-transcript.js';
 import { tonightDue, writeTonightLine } from './tonight-line.js';
 import { weekReadingJobKey, writeWeekReading } from './week-reading.js';
 import { writePodSteps } from './pod-steps.js';
-import { lateThoughtIsDue, writeSaveReaction } from './save-reactions.js';
+import { LATE_THOUGHT_MS, lateThoughtIsDue, writeSaveReaction } from './save-reactions.js';
 import { lookForAskedAnswer, writeAskedAnswer } from './asked-before.js';
 import { recordSaveMoment } from './save-moment.js';
 import { embeddingEchoes } from './save-echoes.js';
@@ -2276,13 +2276,13 @@ function rankedRunnableJobs(nowIso: string,overdueBeforeIso?:string) {
         candidate.type,
         (candidate.status = 'running'::background_job_status) AS reclaimed,
         -- 5: a chat reply someone is waiting on; 4: a save's answer, then 3: a new account's first read, while they may be
-        -- looking; 2: the evening's line, and that answer for as long as it would be written; 1: that first read a
-        -- while longer; 0: everything else.
+        -- looking; 2: the evening's line, and that answer for ten minutes; 1: that first read a while longer, and an
+        -- answer nobody watches for any more (behind 450 readings the hour it has was over first); 0: everything else.
         (CASE WHEN ${waitedReply(sql`candidate`, nowIso)} THEN 5
         WHEN ${answersSave(sql`candidate`, nowIso, WATCHED_SECONDS)} THEN 4
         WHEN ${firstRead(sql`candidate`, nowIso, WATCHED_SECONDS)} THEN 3
         WHEN candidate.type = 'write_tonight_line'::background_job_type OR ${answersSave(sql`candidate`, nowIso)} THEN 2
-        WHEN ${firstRead(sql`candidate`, nowIso)} THEN 1
+        WHEN ${firstRead(sql`candidate`, nowIso)} OR ${answersSave(sql`candidate`, nowIso, LATE_THOUGHT_MS / 1000)} THEN 1
         ELSE 0 END) AS waited_on,
         candidate.run_after,
         candidate.created_at,

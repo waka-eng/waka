@@ -6,7 +6,8 @@
  * asked another way now (`rankedRunnableJobs`). `asBefore` below is the question as
  * it stood until then, word for word but for its constants (and for the two places given on
  * purpose that same night: the evening's line, and ten minutes to a save's answer; and for a minute that answer, then a new
- * account's first read, before the line), and on many made-up
+ * account's first read, before the line; and on 2026-12-31 an answer up to an hour late, before what nobody
+ * looks at), and on many made-up
  * queues the look at the head and the claim must each choose what it chooses: with
  * jobs alike in every way but their id, with new accounts, stale leases, waits, and
  * a place for one derivation at a time.
@@ -57,6 +58,9 @@ async function asBefore(hosted: boolean, overdue: string | null): Promise<string
             AND account.created_at > ${at}::timestamptz - interval '30 minutes'
             AND NOT EXISTS (SELECT 1 FROM inspirations AS kept WHERE kept.profile_id = owner.id
               OFFSET 6 LIMIT 1))) THEN 1
+      WHEN candidate.type = 'react_to_save'
+        AND GREATEST(candidate.created_at, candidate.run_after) > ${at}::timestamptz - interval '3600 seconds'
+        THEN 1
       ELSE 0 END) AS waited_on,
       turn.last_started,
       candidate.run_after,
@@ -92,7 +96,7 @@ function dice(seed: number) {
 }
 const TYPES = ["react_to_save", "derive_signals", "index_embedding", "enrich_attachment", "generate_hunch", "refresh_top_of_mind", "refresh_principles", "generate_conversation_reply", "write_week_reading", "write_tonight_line"] as const;
 /** On both sides of every limit there is, and few enough that many jobs are alike. */
-const AGES = [-5, 0, 0, 1, 59, 60, 61, 119, 120, 121, 179, 180, 181, 599, 600, 601, 899, 900, 901, 4_000] as const;
+const AGES = [-5, 0, 0, 1, 59, 60, 61, 119, 120, 121, 179, 180, 181, 599, 600, 601, 899, 900, 901, 3_599, 3_600, 3_601, 4_000] as const;
 
 async function fill({ of, chance, upTo }: ReturnType<typeof dice>): Promise<void> {
   const people: string[] = [];
