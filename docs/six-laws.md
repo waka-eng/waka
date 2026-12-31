@@ -6779,3 +6779,19 @@ When only the signals could not be read, home drew none, as for somebody who has
 a failed read shown as an empty one.** It asks again by itself until they are there, and no page answers with less than
 there is when its connection fails: whole, or an error. **Held by** `home-load-retry`, `whole-or-failed`. **Look next** at
 any other `catch` on a page that sets an empty list.
+
+### Danger ends what stands, however late it is heard (2026-12-31)
+
+No founder words; found on a walk, on an answer six seconds late. REPLACES "Danger heard late leaves the sentence where it is"
+in "Law 1, for the worst days" (2026-12-30). That kept the way to somebody and the thought they were reading both on the
+screen. **Why it goes: a thought of WAKA's beside a phone button makes the button one of two things.** The thought goes at
+once, with its faces and its dots, and "여기 있을게요." stands with the way to somebody. Only what is hard and no danger waits
+until they look away. **Held by** `calm-home`.
+
+The same walk: "조금 달라요", half typed as danger was said, stood in the bar with 보내기 where saving and a chat are. **The class:
+each thing that can stand in the bar's field asked for itself whether it was a day for it, and one did not.** Now one word in
+`Home.tsx` answers for all of them (`fieldWaits`): an answer to something WAKA said, a line in their own words, what they
+typed where they were asked why not. The bar is the ordinary bar, the words stay on the device, and the bar offers them once
+the days are over. A new inspiration they are writing is left alone, and a message to somebody that was not sent is said on
+any day. A line that has gone from the reading by then is found among the earlier ones. **Look next** at an early guess gone
+by then: the device knows what was typed by an id alone, and nothing says that guess any more.
