@@ -642,7 +642,8 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
       let evicted: Promise<void> | undefined;
       const forget = () => { evicted ??= clearUnsentDrafts(leaving, viewerRef.current !== null && viewerRef.current.account.id !== leaving?.accountId); };
       window.addEventListener('waka:session-expired', forget);
-      try { await apiLogout(); } catch (failed) { pressedSignOut = viewerRef.current === null; if (aliveRef.current && leaving && viewerRef.current?.account.id === leaving.accountId) setSignOutFailed(true); throw failed; }
+      /* `evicted`: the session did end, and only something after that failed. The rest of leaving is still done. */
+      try { await apiLogout(); } catch (failed) { if (!evicted) { pressedSignOut = viewerRef.current === null; if (aliveRef.current && leaving && viewerRef.current?.account.id === leaving.accountId) setSignOutFailed(true); throw failed; } }
       finally { window.removeEventListener('waka:session-expired', forget); }
       forget();
       // Unregister OS push & reset installation ID after durable retirement so

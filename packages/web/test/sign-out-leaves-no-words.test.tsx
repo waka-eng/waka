@@ -98,3 +98,11 @@ it('a sign-out that failed clears nothing', async () => {
   expect(readProfileText(of(A), 'draft')).toBe('never sent');
   expect(auth.account?.id).toBe(A.account.id);
 });
+
+it('the session ended and only the last step failed: the phone lets go of its notices all the same', async () => {
+  vi.mocked(logout).mockImplementation(async () => { ends(); throw new Error('the old key would not go'); });
+  await act(async () => { await auth.logout(); });
+  expect(unregisterNoticesForSignOut).toHaveBeenCalledWith(A.profile.id);
+  expect(readProfileText(of(A), 'draft')).toBeFalsy();
+  expect(auth.account).toBeNull();
+});
