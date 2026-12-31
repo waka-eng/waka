@@ -16,6 +16,7 @@ import {
   readBroadcastFeedForProfile,
   readListDetailForProfile,
   readListsForProfile,
+  readEmptiedSessions,
   readProgramLinesForProfile,
   undismissBroadcastItem,
 } from '../lib/broadcast-lists.js';
@@ -63,7 +64,8 @@ export function createListRoutes(deps: ListRouteDependencies = {}): Hono<AuthEnv
 
   routes.get('/lines', async (c) => {
     const profileId = c.get('session').profile.id;
-    return c.json({ lines: await readProgramLinesForProfile(getDatabase(), { profileId, cohortsOn: cohortsOn() }) });
+    const lines = await readProgramLinesForProfile(getDatabase(), { profileId, cohortsOn: cohortsOn() });
+    return c.json({ lines, emptied: await readEmptiedSessions(getDatabase(), { profileId, cohortsOn: cohortsOn() }, lines) });
   });
 
   /* The evening's two or three lines, or null: what was said today in their own sessions (`lib/program-evening.ts`). */

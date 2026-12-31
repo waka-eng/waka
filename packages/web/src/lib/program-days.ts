@@ -31,12 +31,16 @@ export interface ProgramSession {
   ms: number;
   /** It is going on now: its own page is where what is heard there is written. */
   on?: true;
-  lines: ApiProgramLine[];
+  /** Lines came, and every one was taken down: "nothing yet" is not true of it. */
+  emptied?: true;
+  lines: ProgramLine[];
 }
+/** `down`: taken down while they pressed it, and whether it was saved. Its words are gone from here; where it stood says what became of the press. */
+export type ProgramLine = ApiProgramLine & { down?: "saved" | "unsaved" };
 export interface ProgramDay { key: string; /** Local midnight of that date, for the words of it. */ ms: number; sessions: ProgramSession[] }
 export interface ProgramMonth { key: string; ms: number; days: ProgramDay[] }
 
-export function programMonths(seat: Pick<CohortSeat, "id" | "timezone" | "moments">, lines: readonly ApiProgramLine[], now: number): ProgramMonth[] {
+export function programMonths(seat: Pick<CohortSeat, "id" | "timezone" | "moments">, lines: readonly ProgramLine[], now: number, emptied: readonly string[] = []): ProgramMonth[] {
   const sessions = new Map<string, ProgramSession>();
   const talks = new Map(seat.moments.filter((moment) => !moment.removed).map((moment) => [moment.id, moment]));
   /* An older list's lines first in its session: what is added later goes under what was read. */
@@ -53,7 +57,7 @@ export function programMonths(seat: Pick<CohortSeat, "id" | "timezone" | "moment
     const begins = Date.parse(talk.startsAt), over = Date.parse(talk.endsAt), on = begins <= now && now < over;
     /* Another team's hour, or a tour nobody said is theirs, is not a place they are waiting on. */
     if (sessions.has(talk.id) || begins > now || now - over > WAITS_MS || (talk.groupingId && talk.mine !== true)) continue;
-    sessions.set(talk.id, { key: talk.id, momentId: talk.id, title: talk.title, ms: begins, ...(on ? { on } : {}), lines: [] });
+    sessions.set(talk.id, { key: talk.id, momentId: talk.id, title: talk.title, ms: begins, ...(on ? { on } : {}), ...(emptied.includes(talk.id) ? { emptied: true as const } : {}), lines: [] });
   }
   const months: ProgramMonth[] = [];
   for (const session of [...sessions.values()].sort((a, b) => b.ms - a.ms || a.key.localeCompare(b.key))) {

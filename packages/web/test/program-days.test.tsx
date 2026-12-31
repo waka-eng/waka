@@ -23,10 +23,10 @@ import { atTheirOwn, type ListViewState } from '../src/lib/list-view-state';
 import { firstOpen, programMonths } from '../src/lib/program-days';
 import { notifyBroadcastFeedChanged } from '../src/lib/use-together-door';
 
-const net = vi.hoisted(() => ({ lines: [] as unknown[], save: vi.fn(), opened: vi.fn(), reads: 0, waiting: new Set<string>() }));
+const net = vi.hoisted(() => ({ lines: [] as unknown[], save: vi.fn(), opened: vi.fn(), reads: 0, emptied: [] as string[], waiting: new Set<string>() }));
 vi.mock('../src/lib/api/lists', async (original) => ({
   ...(await original<typeof import('../src/lib/api/lists')>()),
-  fetchProgramLines: async () => { net.reads += 1; return net.lines; },
+  fetchProgramLines: async () => { net.reads += 1; return { lines: net.lines, emptied: net.emptied }; },
   markListOpened: async (id: string) => { net.opened(id); },
 }));
 vi.mock('../src/lib/save-list-item', async (original) => ({ ...(await original<typeof import('../src/lib/save-list-item')>()), saveListItem: net.save }));
@@ -222,4 +222,32 @@ it('a reload of a list\'s page keeps their own place once they chose it', async 
   await act(async () => root.unmount()); root = createRoot(host);
   await show('list-m1', { viewState: view, returned: true });
   expect(host.querySelector('[data-shelf="own"]')?.getAttribute('aria-selected')).toBe('true');
+});
+
+/* Walked 2026-12-31: a line was taken down while it was read. Pressed, it said saved for a tenth of a second and was
+   gone, and the session said that nothing had come yet. It was in their own. */
+it('taken down as they pressed it: its words go, and where it stood says it is in their own and opens it', async () => {
+  await show(); await press('[data-shelf="g1"]'); const opened = row('b')!.textContent!;
+  net.save.mockImplementationOnce(async () => { net.lines = net.lines.filter((one) => (one as ApiProgramLine).id !== 'b'); net.emptied = ['m2']; return { kind: 'landed', inspiration: { id: 'mine-b' } }; });
+  await press('[data-line="b"] [data-act="add-line"]');
+  await act(async () => notifyBroadcastFeedChanged('p1')); await settle();
+  expect(row('b')!.textContent).toBe("This line was taken down. It's saved in your inspirations."); expect(opened).toContain('Said b');
+  expect(host.querySelector('[data-program-place]')!.textContent).not.toContain('Said b');
+  expect(host.querySelector('[data-session="m2"] [data-act="open-added"]')).not.toBeNull();
+  expect(host.querySelector('[data-program-place] [role="status"]')!.textContent).toContain('saved in your inspirations');
+  /* The next press does not change what is said of this one. */
+  await press('[data-line="c"] [data-act="add-line"]'); expect(row('b')!.textContent).toContain('saved in');
+});
+it('taken down and refused, it says that it was not saved, whatever is pressed next', async () => {
+  await show(); await press('[data-shelf="g1"]');
+  net.save.mockImplementationOnce(async () => { net.lines = net.lines.filter((one) => (one as ApiProgramLine).id !== 'b'); throw new Error('gone'); });
+  await press('[data-line="b"] [data-act="add-line"]'); await settle();
+  expect(row('b')!.textContent).toBe("This line was taken down. It wasn't saved.");
+  await press('[data-line="c"] [data-act="add-line"]'); await settle(); expect(row('b')!.textContent).toContain("wasn't saved");
+});
+it('says that nothing has come yet only where nothing ever came', async () => {
+  net.lines = [line('b', 'm2')]; net.emptied = ['m3'];
+  await show(); await press('[data-shelf="g1"]');
+  expect(host.querySelector('[data-session="m3"]')!.textContent).not.toContain('Nothing');
+  expect(host.querySelector('[data-session="m3"] .waka-from-none')).toBeNull(); expect(host.querySelector('[data-session="m1"] .waka-from-none')).not.toBeNull();
 });

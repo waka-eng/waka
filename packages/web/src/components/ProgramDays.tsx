@@ -19,7 +19,7 @@ import { Link } from "react-router-dom";
 
 import type { ApiProgramLine } from "../lib/api/lists";
 import { t, type SupportedLocale } from "../lib/i18n";
-import type { ProgramMonth, ProgramSession } from "../lib/program-days";
+import type { ProgramLine, ProgramMonth, ProgramSession } from "../lib/program-days";
 import { textLang } from "../lib/text-lang";
 import type { LineAdded } from "../lib/use-program-lines";
 import { dayKey } from "../lib/archive-days";
@@ -34,9 +34,23 @@ const FIRST_LINES = 5;
 const HALF = 0.5;
 
 function Line({ line, added, refused, locale, onAdd, onOpen }: {
-  line: ApiProgramLine; added: LineAdded; refused: boolean; locale: SupportedLocale;
+  line: ProgramLine; added: LineAdded; refused: boolean; locale: SupportedLocale;
   onAdd: () => void; onOpen: (id: string) => void;
 }): JSX.Element {
+  /* TAKEN DOWN AS THEY PRESSED IT: nobody's words stand here any more, and what became of the press does. */
+  if (line.down && added !== "sending") {
+    const said = t(locale, saidDown(line.down, added));
+    return (
+      <li className="waka-from-line" data-line={line.id} data-down>
+        {added && typeof added === "object" ? (
+          <button type="button" className="waka-list-row waka-thread-row waka-from-row waka-from-down" data-act="open-added" onClick={() => onOpen(added.id)}>
+            <span className="waka-from-words">{said}</span>
+            <svg className="waka-from-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+          </button>
+        ) : <p className="waka-from-none">{said}</p>}
+      </li>
+    );
+  }
   const host = line.kind === "link" && line.url ? hostOf(line.url) : null;
   return (
     <li className="waka-from-line" data-line={line.id} data-list={line.listId} data-added={added ? "" : undefined}>
@@ -57,6 +71,7 @@ function Line({ line, added, refused, locale, onAdd, onOpen }: {
   );
 }
 const wordOf = (added: LineAdded) => added === "waiting" ? "programLineWaits" as const : added ? "programLineAdded" as const : "programLineAdd" as const;
+const saidDown = (down: "saved" | "unsaved", added: LineAdded) => down === "unsaved" ? "programLineDownNotSaved" as const : added === "waiting" ? "programLineDownWaits" as const : "programLineDownSaved" as const;
 const hostOf = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return null; } };
 
 export function ProgramDays({ programId, timezone, months, now, locale, added, refused, open, pinned, onUnfold, onWhole, onAdd, onOpenSave, onSeen, onLeave, talkState }: {
@@ -85,6 +100,7 @@ export function ProgramDays({ programId, timezone, months, now, locale, added, r
 }): JSX.Element {
   const place = useRef<HTMLDivElement>(null);
   const [pressed, setPressed] = useState<ApiProgramLine | null>(null);
+  const down = pressed && months.flatMap((month) => month.days).flatMap((day) => day.sessions).flatMap((one) => one.lines).find((line) => line.id === pressed.id)?.down;
   /* THE KEYBOARD STAYS WHERE IT WAS: what was pressed goes as it opens, so
      focus moves to the session's name, or to the first line that came. */
   const next = useRef<string | null>(null);
@@ -92,7 +108,7 @@ export function ProgramDays({ programId, timezone, months, now, locale, added, r
     const to = next.current && place.current?.querySelector<HTMLElement>(next.current);
     if (to) { next.current = null; to.focus({ preventScroll: true }); }
   });
-  const read = months.flatMap((month) => month.days).flatMap((day) => day.sessions).filter((session) => open.has(session.key)).flatMap((session) => session.lines.map((line) => line.listId));
+  const read = months.flatMap((month) => month.days).flatMap((day) => day.sessions).filter((session) => open.has(session.key)).flatMap((session) => session.lines.filter((line) => !line.down).map((line) => line.listId));
   const seen = [...new Set(read)].join(" ");
   /* Read is what was on the screen, not what stood open further down. */
   useEffect(() => {
@@ -124,7 +140,7 @@ export function ProgramDays({ programId, timezone, months, now, locale, added, r
           ) : <span className="waka-from-door" tabIndex={-1}>{name}</span>}
           {one.momentId ? <span className="waka-from-time">{timeIn(one.ms, timezone, locale)}</span> : null}
         </h5>
-        {!one.lines.length ? <p className="waka-from-none">{t(locale, one.on ? "weekNoteLabel" : "programSessionNone")}</p> : stands ? (
+        {!one.lines.length ? one.emptied && !one.on ? null : <p className="waka-from-none">{t(locale, one.on ? "weekNoteLabel" : "programSessionNone")}</p> : stands ? (
           <ul className="waka-from-lines">
             {(all ? one.lines : one.lines.slice(0, FIRST_LINES)).map((line) => (
               <Line key={line.id} line={line} added={added(line)} refused={refused === line.id} locale={locale} onAdd={() => { setPressed(line); onAdd(line); }} onOpen={onOpenSave} />
@@ -138,7 +154,7 @@ export function ProgramDays({ programId, timezone, months, now, locale, added, r
   return (
     <div ref={place} className="waka-days-months waka-from" data-program-place={programId}>
       {/* One voice for the page: what became of the last press. A refusal speaks for itself, under its line. */}
-      <p className="sr-only" role="status">{pressed && added(pressed) ? t(locale, wordOf(added(pressed))) : ""}</p>
+      <p className="sr-only" role="status">{down && added(pressed) !== "sending" ? t(locale, saidDown(down, added(pressed))) : pressed && added(pressed) ? t(locale, wordOf(added(pressed))) : ""}</p>
       {months.map((month) => {
         const name = monthWords(month.ms, now, locale);
         return (

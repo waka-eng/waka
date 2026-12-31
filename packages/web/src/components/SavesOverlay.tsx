@@ -1589,7 +1589,7 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
   const lineAdded = useCallback((line: ApiProgramLine) => { told.current?.(line.id); void load(false, true); }, [load]);
   const program = useProgramLines(scope, seats.length > 0, lineAdded);
   const seat = seats.find((one) => one.id === shelf) ?? null;
-  const months = useMemo(() => (seat ? programMonths(seat, program.lines, now) : []), [seat, program.lines, now]);
+  const months = useMemo(() => (seat ? programMonths(seat, program.lines, now, program.emptied) : []), [seat, program.lines, program.emptied, now]);
   /* Back from a talk's page: as it was left, and as far down. Read once, as it opens. */
   const leftAt = useRef(returned && memory.place !== undefined ? memory.scrollTop : null);
   const [openSessions, setOpenSessions] = useState<ReadonlySet<string>>(() => new Set(memory.openSessions ?? []));
