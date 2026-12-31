@@ -41,6 +41,13 @@ test('Apple hands the app its address, Android registers nothing by itself, and 
   assert.match(manifest, /firebase_messaging_auto_init_enabled" android:value="false"/); assert.match(manifest, /default_notification_channel_id" android:value="people"/);
   assert.match(manifest, /@drawable\/ic_notice/); assert.ok(existsSync(new URL('../android/app/src/main/res/drawable/ic_notice.xml', import.meta.url)));
   assert.match(read('../../web/src/lib/platform/native.ts'), /const CHANNEL = 'people'/);
+  assert.match(app, /EarlyNotificationProxy\.shared\.installIfNeeded\(\)/);
+  assert.match(read('../ios/App/App/SceneDelegate.swift'), /EarlyNotificationProxy\.shared\.flushIfReady\(\)/);
+  assert.match(read('../android/app/src/main/java/im/waka/app/MainActivity.java'), /google\.message_id/);
+  assert.match(manifest, /android:dataExtractionRules="@xml\/data_extraction_rules"/);
+  assert.match(read('../android/app/src/main/res/xml/data_extraction_rules.xml'), /<device-transfer>[\s\S]*?<exclude domain="database"/);
+  const filePaths = read('../android/app/src/main/res/xml/file_paths.xml');
+  assert.doesNotMatch(filePaths, /path="\."/); assert.match(filePaths, /path="waka-handed\/"/);
 });
 test('Apple is told once that WAKA encrypts nothing of its own', () => {
   assert.match(read('../ios/App/App/Info.plist'), /<key>ITSAppUsesNonExemptEncryption<\/key>\s*<false\/>/);

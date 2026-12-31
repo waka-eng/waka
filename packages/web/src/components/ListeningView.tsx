@@ -35,14 +35,14 @@
  * audio, and opening the microphone a second time to measure it would ask
  * for it twice.)
  */
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 import { t, type SupportedLocale } from '../lib/locales';
 import { clockWords } from '../lib/words';
 import '../character/answers';
 import { CREATURE_MARK, CREATURE_PRESENT } from '../character/sizes';
 import { Companion } from './Companion';
-import type { Dictation } from '../lib/use-dictation';
+import { dictationErrorKey, type Dictation, type DictationMeter } from '../lib/use-dictation';
 
 /** THE ONE SWITCH for WAKA answering while they talk (founder, 2026-11-30: "I
     don't want the creature to react to it just yet"; it leans in since
@@ -90,6 +90,10 @@ function recentStart(words: string, settled: number): number {
   return from;
 }
 
+const noopSubscribe = () => () => {};
+const EMPTY_METER: DictationMeter = { seconds: null, activity: 0 };
+const emptyMeterSnapshot = () => EMPTY_METER;
+
 export function ListeningView(props: {
   locale: SupportedLocale;
   /** The words heard so far — the draft as dictation writes it. */
@@ -105,13 +109,19 @@ export function ListeningView(props: {
   onMend?: (at: number | null) => void;
   /** Pause, Resume and Discard beside Done, where the session offers them. */
   dictation?: Pick<Dictation, 'held' | 'pause' | 'resume' | 'discard'> &
-    Partial<Pick<Dictation, 'transcribing' | 'seconds' | 'hasAudio' | 'activity'>>;
+    Partial<Pick<Dictation, 'transcribing' | 'seconds' | 'hasAudio' | 'activity' | 'error' | 'canRetry' | 'retry' | 'subscribeMeter' | 'getMeterSnapshot'>>;
 }): JSX.Element {
   const held = props.dictation?.held ?? false;
   const transcribing = props.dictation?.transcribing ?? false;
-  const seconds = props.dictation?.seconds ?? null;
   const hasAudio = props.dictation?.hasAudio ?? false;
-  const activity = props.dictation?.activity ?? 0;
+  const canRetry = props.dictation?.canRetry ?? false;
+  const retryErrorKey = canRetry ? dictationErrorKey(props.dictation?.error ?? '') : null;
+  const liveMeter = useSyncExternalStore(
+    props.dictation?.subscribeMeter ?? noopSubscribe,
+    props.dictation?.getMeterSnapshot ?? emptyMeterSnapshot,
+  );
+  const seconds = props.dictation?.subscribeMeter ? liveMeter.seconds : (props.dictation?.seconds ?? null);
+  const activity = props.dictation?.subscribeMeter ? liveMeter.activity : (props.dictation?.activity ?? 0);
   /* The two sizes it has; the small one where the words need the height. */
   const [size] = useState(() => window.innerHeight < 480 ? CREATURE_MARK : CREATURE_PRESENT);
   const say = (key: Parameters<typeof t>[1]) => t(props.locale, key);
@@ -195,8 +205,16 @@ export function ListeningView(props: {
         event.preventDefault(); event.stopPropagation(); props.onDone();
       }}>
       <div className="waka-listening-head">
-        <p className="waka-listening-label" role="status">
-          {say(transcribing ? 'worldTranscriptTranscribing' : held ? 'worldListeningPaused' : 'worldListening')}
+        <p className="waka-listening-label" role={retryErrorKey ? 'alert' : 'status'}>
+          {say(
+            transcribing
+              ? 'worldTranscriptTranscribing'
+              : retryErrorKey
+                ? retryErrorKey
+                : held
+                  ? 'worldListeningPaused'
+                  : 'worldListening',
+          )}
         </p>
         {seconds !== null && !transcribing ? (
           <span className="waka-listening-clock" aria-hidden="true">{clockWords(seconds)}</span>
@@ -227,7 +245,11 @@ export function ListeningView(props: {
       <div className={props.dictation ? 'waka-listening-foot waka-listening-foot--row' : 'waka-listening-foot'}>
         {props.dictation ? <>
           <button type="button" className="waka-listening-act" onClick={props.dictation.discard}>{say('worldListeningDiscard')}</button>
-          <button type="button" className="waka-listening-act" disabled={transcribing} onClick={held ? props.dictation.resume : props.dictation.pause}>{say(held ? 'worldListeningResume' : 'worldListeningPause')}</button>
+          {canRetry && props.dictation.retry ? (
+            <button type="button" className="waka-listening-act" disabled={transcribing} onClick={props.dictation.retry}>{say('worldTranscriptRetry')}</button>
+          ) : (
+            <button type="button" className="waka-listening-act" disabled={transcribing} onClick={held ? props.dictation.resume : props.dictation.pause}>{say(held ? 'worldListeningResume' : 'worldListeningPause')}</button>
+          )}
         </> : null}
         <button ref={done} type="button" className="waka-listening-done" disabled={saveDisabled || undefined} onClick={props.onSave ?? props.onDone}>{say(props.onSave ? 'worldKeep' : 'worldComposerDictateStop')}</button>
       </div>

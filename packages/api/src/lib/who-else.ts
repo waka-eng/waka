@@ -144,6 +144,7 @@ export async function readWhoElseEach(db: Db, input: { inspirationIds: readonly 
         AND p.account_id <> (SELECT account_id FROM profiles WHERE id = ${input.profileId})
         AND coalesce(btrim(p.name), '') <> ''
         AND NOT people_apart(p.id, ${input.profileId}::uuid)
+      ORDER BY gi.created_at DESC LIMIT ${MEANING_CANDIDATES}
     )`;
 
   /* 1. Every classmate's placements in this cohort, with their words and
@@ -165,9 +166,15 @@ export async function readWhoElseEach(db: Db, input: { inspirationIds: readonly 
       (SELECT array_agg(DISTINCT ${LINK('coalesce(a.final_url, a.url)')}) FROM attachments a
         WHERE a.inspiration_id = gi.inspiration_id AND a.profile_id = gi.profile_id AND a.type = 'link'),
       ${placedReadings('gi')}
-    FROM group_inspirations gi
+    FROM (
+      SELECT gi.profile_id, gi.inspiration_id, gi.group_moment_id
+      FROM group_inspirations gi
+      JOIN inspirations i ON i.id = gi.inspiration_id AND i.profile_id = gi.profile_id
+      WHERE gi.group_id IN (SELECT group_id FROM mine) AND gi.profile_id = ${input.profileId} AND ${notTender('i')}
+      ORDER BY (gi.inspiration_id IN (${sql.join(asked.map((id) => sql`${id}::uuid`), sql`, `)})) DESC, gi.created_at DESC
+      LIMIT 500
+    ) gi
     JOIN inspirations i ON i.id = gi.inspiration_id AND i.profile_id = gi.profile_id
-    WHERE gi.group_id IN (SELECT group_id FROM mine) AND gi.profile_id = ${input.profileId} AND ${notTender('i')}
   `) as unknown as Array<{ profile_id: string; name: string | null; inspiration_id: string; group_moment_id: string | null; text: string | null; arrived_via: string | null; links: string[] | null; readings: PlacedReading[] | null }>;
   const anchors = asked.flatMap((id) => placed.find((row) => row.profile_id === input.profileId && row.inspiration_id === id) ?? []);
   if (!anchors.length) return said;

@@ -12,6 +12,7 @@ import { fetchAdminAnalyticsStatus, type ApiAdminAnalyticsStatus } from "../../l
 import type { ApiAdminCohort } from "../../lib/api/lists";
 import { t, type SupportedLocale } from "../../lib/i18n";
 import { textLang } from "../../lib/text-lang";
+import "../../styles/admin.css";
 
 export type AdminShellNav = "overview" | "people" | "send" | "push" | "programs" | "reports";
 
@@ -79,16 +80,18 @@ export function AdminShell({
 }): JSX.Element {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const [fetchedStatus, setFetchedStatus] = useState<ApiAdminAnalyticsStatus | null>(null);
+  const [unread, setUnread] = useState(false);
 
   useEffect(() => {
     if (providedStatus !== undefined) return;
     const controller = new AbortController();
     void Promise.resolve(fetchAdminAnalyticsStatus(controller.signal))
       .then((found) => {
-        if (found && !controller.signal.aborted) setFetchedStatus(found);
+        if (found && !controller.signal.aborted) { setFetchedStatus(found); setUnread(false); }
       })
       .catch(() => {
-        // Non-fatal: the page's own data loader handles auth/network errors
+        // The page's own loader says why. This box says only that it does not know.
+        if (!controller.signal.aborted) setUnread(true);
       });
     return () => controller.abort();
   }, [providedStatus]);
@@ -96,11 +99,11 @@ export function AdminShell({
   const status = providedStatus !== undefined ? providedStatus : fetchedStatus;
   const cohortsOn = providedCohortsOn !== undefined ? providedCohortsOn : Boolean(status?.cohorts ?? (cohorts && cohorts.length > 0));
   const needsLook = Boolean(status && status.running.state === "ok" && status.running.needsLook.length > 0);
-  const statusKind = needsLook ? "look" : status?.running.state === "failed" ? "failed" : "ok";
+  const statusKind = needsLook ? "look" : unread || status?.running.state === "failed" ? "failed" : status ? "ok" : "waiting";
   const statusLabel =
-    !status
+    statusKind === "waiting"
       ? "\u00a0"
-      : status.running.state === "failed"
+      : statusKind === "failed"
         ? say("adminStatusUnknown")
         : needsLook
           ? say("adminStatusNeedsLook")

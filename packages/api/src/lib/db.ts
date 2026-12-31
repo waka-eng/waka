@@ -179,6 +179,8 @@ export function getDb() {
   const prepared = preparedQueriesEnabled();
   const sql = answersToTheirAskers(one => postgres(connectionString, {
     prepare: prepared,
+    /* A line left idle is closed, and `postgres-answers.ts` opens another for the next question. */
+    ...(process.env.AWS_LAMBDA_FUNCTION_NAME ? { idle_timeout: 20, connect_timeout: 15 } : {}),
     // See `requiredTlsMode`: false for a database on this machine, TLS
     // demanded of every other one, and a throw for a URL that asked for
     // cleartext across a network.

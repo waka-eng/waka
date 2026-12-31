@@ -1,5 +1,45 @@
 import UIKit
+import UserNotifications
 import Capacitor
+
+/// Captures any cold-start push tap delivered before `SceneDelegate` instantiates
+/// `WakaViewController` and hands `UNUserNotificationCenter.current().delegate`
+/// over to Capacitor's `NotificationRouter`, then replays it once Capacitor attaches.
+final class EarlyNotificationProxy: NSObject, UNUserNotificationCenterDelegate {
+    static let shared = EarlyNotificationProxy()
+    private var pendingResponses: [UNNotificationResponse] = []
+
+    func installIfNeeded() {
+        let center = UNUserNotificationCenter.current()
+        if center.delegate == nil {
+            center.delegate = self
+        }
+    }
+
+    func flushIfReady() {
+        guard !pendingResponses.isEmpty else { return }
+        let center = UNUserNotificationCenter.current()
+        guard let delegate = center.delegate, delegate !== self else { return }
+        let queued = pendingResponses
+        pendingResponses.removeAll()
+        for response in queued {
+            delegate.userNotificationCenter?(center, didReceive: response) {}
+        }
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                willPresent notification: UNNotification,
+                                withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        completionHandler([])
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                didReceive response: UNNotificationResponse,
+                                withCompletionHandler completionHandler: @escaping () -> Void) {
+        pendingResponses.append(response)
+        completionHandler()
+    }
+}
 
 @UIApplicationMain
 class AppDelegate: UIResponder, UIApplicationDelegate {
@@ -7,30 +47,28 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     var window: UIWindow?
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        // Override point for customization after application launch.
+        EarlyNotificationProxy.shared.installIfNeeded()
         return true
     }
 
     func applicationWillResignActive(_ application: UIApplication) {
-        // Sent when the application is about to move from active to inactive state. This can occur for certain types of temporary interruptions (such as an incoming phone call or SMS message) or when the user quits the application and it begins the transition to the background state.
-        // Use this method to pause ongoing tasks, disable timers, and invalidate graphics rendering callbacks. Games should use this method to pause the game.
+        // Sent when the application is about to move from active to inactive state.
     }
 
     func applicationDidEnterBackground(_ application: UIApplication) {
-        // Use this method to release shared resources, save user data, invalidate timers, and store enough application state information to restore your application to its current state in case it is terminated later.
-        // If your application supports background execution, this method is called instead of applicationWillTerminate: when the user quits.
+        // Use this method to release shared resources and store enough state to restore later.
     }
 
     func applicationWillEnterForeground(_ application: UIApplication) {
-        // Called as part of the transition from the background to the active state; here you can undo many of the changes made on entering the background.
+        // Called as part of the transition from the background to the active state.
     }
 
     func applicationDidBecomeActive(_ application: UIApplication) {
-        // Restart any tasks that were paused (or not yet started) while the application was inactive. If the application was previously in the background, optionally refresh the user interface.
+        EarlyNotificationProxy.shared.flushIfReady()
     }
 
     func applicationWillTerminate(_ application: UIApplication) {
-        // Called when the application is about to terminate. Save data if appropriate. See also applicationDidEnterBackground:.
+        // Called when the application is about to terminate.
     }
 
     // Where Apple reaches this phone, handed to the push plugin.

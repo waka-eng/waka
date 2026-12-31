@@ -8,7 +8,7 @@
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): `lib/platform` (the app's build; the
  * phone's own question, token and presses, since there is no phone), and
- * `lib/api/http`'s `getJson` and `requestVoid`, the wire to `/api/devices/push`
+ * `lib/api/http`'s `getJson`, `postJson` and `requestVoid`, the wire to `/api/devices/push`
  * and `/api/people`. The rules, the line and the Settings row are the shipped ones.
  * `helpers/whole-words` only puts the words of both languages in again after a reload.
  */
@@ -59,6 +59,7 @@ vi.mock('../src/lib/platform', async (original) => ({
 vi.mock('../src/lib/api/http', async (original) => ({
   ...(await original<typeof import('../src/lib/api/http')>()),
   getJson: vi.fn(),
+  postJson: vi.fn(),
   requestVoid: vi.fn(),
 }));
 import type * as Lib from '../src/lib/notices';
@@ -176,6 +177,16 @@ it('says what will be told, asks inside the press, and hands the server this pho
   expect(PHONE.register).toHaveBeenCalled();
   await act(async () => PHONE.token!(TOKEN));
   expect((wire()[0]![2] as { installation: string }).installation).toBe(body.installation);
+
+  /* another language: the server learns it at the next look, and once */
+  vi.clearAllMocks();
+  localStorage.setItem('waka.ui.locale', 'en-US');
+  await act(async () => lib.noticesFor('p1'));
+  expect(PHONE.register).toHaveBeenCalledTimes(1);
+  await act(async () => PHONE.token!(TOKEN));
+  expect((wire()[0]![2] as { locale: string }).locale).toBe('en-US');
+  await act(async () => lib.noticesFor('p1'));
+  expect(PHONE.register).toHaveBeenCalledTimes(1);
 });
 
 it('mirrors device registration to /people/device when peopleEnabled is true', async () => {
@@ -188,6 +199,99 @@ it('mirrors device registration to /people/device when peopleEnabled is true', a
     ['/api/devices/push', 'PUT'],
     ['/api/people/device', 'PUT'],
   ]);
+});
+
+it('does not downgrade to /api/people/device on transient network errors', async () => {
+  localStorage.setItem('waka:notices-program:p1', 'yes');
+  PHONE.permission = 'yes';
+  let call = 0;
+  await open('p1', async (path) => {
+    call += 1;
+    if (call === 1) throw new http.ApiError({ status: 0, message: 'offline' });
+    if (path === PUSH) return COHORT_PUSH_READY;
+    throw new Error(`Should not fall back to ${path}`);
+  });
+  // Transient error skipped registration instead of hitting /api/people/device.
+  expect(PHONE.register).not.toHaveBeenCalled();
+  // Next foreground recovers cleanly and registers on /api/devices/push.
+  await act(async () => {
+    await lib.noticesFor('p1');
+  });
+  expect(PHONE.register).toHaveBeenCalledTimes(1);
+  await act(async () => PHONE.token!(TOKEN));
+  expect(String(wire()[0]![0])).toMatch(/\/api\/devices\/push$/);
+});
+
+it('unregisters OS push and rotates installation ID on sign-out', async () => {
+  await open('p1', async (path) => (path === PUSH ? COHORT_PUSH_READY : WITH_SOMEBODY));
+  await press('[data-notices="yes"]');
+  await act(async () => PHONE.token!(TOKEN));
+  const beforeId = localStorage.getItem('waka:installation');
+  expect(beforeId).toMatch(/^[0-9a-f-]{36}$/);
+  expect(localStorage.getItem('waka:notices-program:p1')).toBe('yes');
+
+  await act(async () => {
+    await lib.unregisterNoticesForSignOut('p1');
+  });
+  expect(PHONE.unregister).toHaveBeenCalledTimes(1);
+  expect(localStorage.getItem('waka:installation')).toBeNull();
+  expect(localStorage.getItem('waka:notices-program:p1')).toBeNull();
+});
+
+it('every push and people-device client prefixes its path with /api via apiPath()', async () => {
+  const adminPushApi = await import('../src/lib/api/admin-push');
+  const peopleDeviceApi = await import('../src/lib/api/people-device');
+  const pushDevicesApi = await import('../src/lib/api/push-devices');
+
+  vi.mocked(http.getJson).mockResolvedValue({ available: true, offer: true, peopleEnabled: false, registeredDevices: 0, chats: [] });
+  vi.mocked(http.postJson).mockResolvedValue({});
+  vi.mocked(http.requestVoid).mockResolvedValue(undefined);
+
+  await pushDevicesApi.fetchPushAvailability('ios');
+  await pushDevicesApi.registerPushDevice({
+    installation: '00000000-0000-4000-8000-000000000001',
+    platform: 'ios',
+    token: TOKEN,
+    night: 780,
+    locale: 'ko-KR',
+  });
+  await pushDevicesApi.unregisterPushDevice('00000000-0000-4000-8000-000000000001');
+  await peopleDeviceApi.anybodyToHearFrom();
+  await peopleDeviceApi.tellThisPhone({
+    installation: '00000000-0000-4000-8000-000000000001',
+    platform: 'ios',
+    token: TOKEN,
+    night: 780,
+  });
+  await peopleDeviceApi.forgetThisPhone('00000000-0000-4000-8000-000000000001');
+  await adminPushApi.fetchAdminPushOverview();
+  await adminPushApi.previewAdminPushAudience({ audience: 'all' });
+  await adminPushApi.sendAdminPush({
+    requestId: '00000000-0000-4000-8000-000000000002',
+    audience: 'all',
+    title: 'Hello',
+    body: 'Body',
+  });
+  await adminPushApi.sendAdminSelfTestPush({ title: 'Test', body: 'Test body' });
+
+  const allUrls = [
+    ...vi.mocked(http.getJson).mock.calls.map((c) => String(c[0])),
+    ...vi.mocked(http.postJson).mock.calls.map((c) => String(c[0])),
+    ...vi.mocked(http.requestVoid).mock.calls.map((c) => String(c[0])),
+  ];
+  expect(allUrls.length).toBe(10);
+  for (const url of allUrls) {
+    expect(url, `missing /api prefix on ${url}`).toMatch(/(?:^|\/)api\/(?:devices\/push|people(?:\/device)?|admin\/push(?:\/(?:preview|send|test-self))?)(?:\?platform=ios)?$/);
+  }
+});
+
+it('a phone that only the people of a talk were given is given again to the program', async () => {
+  await open('p1', async (path) => (path === PUSH ? { ...COHORT_PUSH_READY, peopleEnabled: true } : WITH_SOMEBODY));
+  await press('[data-notices="yes"]');
+  vi.mocked(http.requestVoid).mockRejectedValueOnce(new TypeError('no way through'));
+  await act(async () => PHONE.token!(TOKEN));
+  await act(async () => lib.noticesFor('p1'));
+  expect(PHONE.register).toHaveBeenCalledTimes(2);
 });
 
 it('any no is the last, on either sheet, and Settings keeps the way', async () => {
@@ -322,10 +426,17 @@ it('somewhere else on earth, the server learns the new night', async () => {
   zone.mockRestore();
 });
 
-it('a pressed notice opens its talk or verified internal path, and rejects external or admin URLs', async () => {
+it('a pressed notice opens its talk or verified internal path, survives StrictMode double-mount, and rejects external URLs', async () => {
   await open('p1', async (path) => (path === PUSH ? COHORT_PUSH_READY : WITH_SOMEBODY));
   const went: string[] = [];
-  const end = await lib.listenForNotices((path) => went.push(path));
+  // Simulate StrictMode: mount 1 registers, mount 2 replaces activeGo before mount 1 cleanup runs.
+  const end1Promise = lib.listenForNotices(() => {
+    went.push('stale-mount-1');
+  });
+  const end2Promise = lib.listenForNotices((path) => went.push(path));
+  const [end1, end2] = await Promise.all([end1Promise, end2Promise]);
+  end1(); // Stale unmount must NOT drop mount 2's listener!
+
   for (const data of [
     { chatId: TALK },
     { path: `/together/c/${GROUP}` },
@@ -356,8 +467,16 @@ it('a pressed notice opens its talk or verified internal path, and rejects exter
     '/',
     '/',
   ]);
-  end();
+  end2();
   expect(PHONE.press).toBeNull();
+});
+
+it('the press that opened the app waits until somebody listens', async () => {
+  await open();
+  const end = await lib.listenForNotices(() => undefined); const pressed = PHONE.press!; end();
+  pressed({ path: '/week' });
+  const went: string[] = []; await lib.listenForNotices((path) => went.push(path));
+  expect(went).toEqual(['/week']);
 });
 
 it('tells the server 22:00 where they are as a minute of the UTC day, and no more', async () => {

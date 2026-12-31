@@ -3,9 +3,10 @@
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): the auth middleware (hand-crafted session),
  * the database handle (in-memory query stub for route-contract verification), and
- * the push transport (`PushSender` fake). Every Zod validator, quiet-hours calculation,
- * deep-link allowlist and middleware gate is real code. Who is told, what is counted and what is
- * forgotten is held over the real database in `lib/push-hold-back.db.test.ts`.
+ * the push transport (`PushSender` fake). Every Zod validator, token format guard,
+ * quiet-hours calculation, deep-link allowlist and middleware gate is real code. Who is told, what
+ * is counted, the claim before the send and what is forgotten are held over the real database in
+ * `lib/push-hold-back.db.test.ts`.
  */
 import type { MiddlewareHandler } from 'hono';
 import { describe, expect, it, vi } from 'vitest';
@@ -13,6 +14,8 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   isDeviceInQuietHours,
   isValidPushDeepLinkPath,
+  isValidPushToken,
+  MAX_DEVICES_PER_PROFILE,
 } from '../lib/push-notifications.js';
 import type { PushSender } from '../lib/push-sender.js';
 import type { AuthEnv } from '../lib/middleware.js';
@@ -26,6 +29,8 @@ const GROUP_ID = '33333333-3333-4333-8333-333333333333';
 const MOMENT_ID = '44444444-4444-4444-8444-444444444444';
 const INSTALL_ID = '55555555-5555-4555-8555-555555555555';
 const REQUEST_ID = '77777777-7777-4777-8777-777777777777';
+const VALID_IOS_TOKEN = 'a'.repeat(64);
+const VALID_FCM_TOKEN = 'fcmToken_0123456789:APA91b' + 'X'.repeat(100);
 
 function makeSession(overrides: Partial<AuthenticatedSession> = {}): AuthenticatedSession {
   return {
@@ -43,7 +48,7 @@ function authWith(session: AuthenticatedSession): MiddlewareHandler<AuthEnv> {
   };
 }
 
-describe('deep-link allowlist & quiet hours', () => {
+describe('deep-link allowlist, token formats, and quiet hours', () => {
   it('allows only verified internal WAKA app paths and rejects external/admin/injection URLs', () => {
     for (const ok of [
       '/',
@@ -76,13 +81,20 @@ describe('deep-link allowlist & quiet hours', () => {
     }
   });
 
+  it('validates push token syntax strictly per platform', () => {
+    expect(isValidPushToken('ios', VALID_IOS_TOKEN)).toBe(true);
+    expect(isValidPushToken('ios', 'not-hex-token-'.repeat(8))).toBe(false);
+    expect(isValidPushToken('ios', 'a'.repeat(32))).toBe(false);
+    expect(isValidPushToken('android', VALID_FCM_TOKEN)).toBe(true);
+    expect(isValidPushToken('android', 'short_fcm')).toBe(false);
+    expect(isValidPushToken('android', 'has spaces ' + 'a'.repeat(90))).toBe(false);
+  });
+
   it('detects 22:00-09:00 local quiet hours across UTC midnight wraparound', () => {
-    // Seoul (UTC+9): 22:00 KST = 13:00 UTC (minute 780). Quiet window is 13:00..23:59 UTC.
-    expect(isDeviceInQuietHours(780, new Date('2027-01-05T13:00:00Z'))).toBe(true); // 22:00 KST
-    expect(isDeviceInQuietHours(780, new Date('2027-01-05T23:59:00Z'))).toBe(true); // 08:59 KST
-    expect(isDeviceInQuietHours(780, new Date('2027-01-06T00:00:00Z'))).toBe(false); // 09:00 KST
-    expect(isDeviceInQuietHours(780, new Date('2027-01-05T05:00:00Z'))).toBe(false); // 14:00 KST
-    // San Francisco (UTC-8): 22:00 PST = 06:00 UTC (minute 360). Quiet window is 06:00..16:59 UTC.
+    expect(isDeviceInQuietHours(780, new Date('2027-01-05T13:00:00Z'))).toBe(true);
+    expect(isDeviceInQuietHours(780, new Date('2027-01-05T23:59:00Z'))).toBe(true);
+    expect(isDeviceInQuietHours(780, new Date('2027-01-06T00:00:00Z'))).toBe(false);
+    expect(isDeviceInQuietHours(780, new Date('2027-01-05T05:00:00Z'))).toBe(false);
     expect(isDeviceInQuietHours(360, new Date('2027-01-05T06:30:00Z'))).toBe(true);
     expect(isDeviceInQuietHours(360, new Date('2027-01-05T17:00:00Z'))).toBe(false);
     // An hour nobody knows, or that is none: night.
@@ -106,13 +118,31 @@ describe('/api/devices/push routes', () => {
     expect(getDb).not.toHaveBeenCalled();
   });
 
-  it('validates PUT and DELETE payloads and persists registration cleanly', async () => {
+  it('validates platform token formats, enforces bodyLimit, and caps per-profile devices', async () => {
     const txDeleteWhere = vi.fn().mockResolvedValue(undefined);
     const txInsertOnConflict = vi.fn().mockResolvedValue(undefined);
     const dbDeleteWhere = vi.fn().mockResolvedValue(undefined);
+    let txSelectCall = 0;
     const fakeDb = {
       transaction: vi.fn(async (fn: (tx: unknown) => Promise<void>) =>
         fn({
+          select: () => ({
+            from: () => ({
+              where: () => {
+                txSelectCall += 1;
+                if (txSelectCall === 1) return { for: () => Promise.resolve([{ id: PROFILE_ID }]) };
+                // Return MAX_DEVICES_PER_PROFILE + 1 rows to verify oldest device eviction!
+                return {
+                  orderBy: () =>
+                    Promise.resolve(
+                      Array.from({ length: MAX_DEVICES_PER_PROFILE + 1 }, (_, i) => ({
+                        installationId: `00000000-0000-4000-8000-00000000000${i}`,
+                      })),
+                    ),
+                };
+              },
+            }),
+          }),
           delete: () => ({ where: txDeleteWhere }),
           insert: () => ({ values: () => ({ onConflictDoUpdate: txInsertOnConflict }) }),
         }),
@@ -125,26 +155,37 @@ describe('/api/devices/push routes', () => {
       authMiddleware: authWith(makeSession()),
     });
 
+    // Rejects non-hex iOS token
     const badRes = await app.request('/push', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ installation: 'not-uuid', platform: 'ios', token: 'short' }),
+      body: JSON.stringify({ installation: INSTALL_ID, platform: 'ios', token: 'z'.repeat(64) }),
     });
     expect(badRes.status).toBe(400);
 
+    // Rejects oversized body > 8 KiB
+    const hugeRes = await app.request('/push', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'Content-Length': '9000' },
+      body: JSON.stringify({ installation: INSTALL_ID, platform: 'ios', token: 'a'.repeat(9000) }),
+    });
+    expect(hugeRes.status).toBe(413);
+
+    // Valid iOS token locks profile, evicts duplicate token, upserts, and trims excess devices
     const putRes = await app.request('/push', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         installation: INSTALL_ID,
         platform: 'ios',
-        token: 'a'.repeat(64),
+        token: VALID_IOS_TOKEN,
         night: 780,
       }),
     });
     expect(putRes.status).toBe(200);
-    expect(txDeleteWhere).toHaveBeenCalledTimes(1);
     expect(txInsertOnConflict).toHaveBeenCalledTimes(1);
+    // 1 delete for duplicate token + 1 delete for excess device beyond MAX_DEVICES_PER_PROFILE
+    expect(txDeleteWhere).toHaveBeenCalledTimes(2);
 
     const delRes = await app.request('/push', {
       method: 'DELETE',

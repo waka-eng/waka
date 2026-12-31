@@ -42,6 +42,7 @@ import {
 import {forgetChatSubjects} from './chat-subjects';
 import {chatStands, forgetChatStands, noteChatStands, onChatStands} from './chat-stands';
 import {clearUnsentDrafts} from './draft-eviction';
+import {unregisterNoticesForSignOut} from './notices';
 import {setInspirationSnapshotOwner} from './inspiration-snapshots';
 import { endOwedSession, oweSignOut, signOutOwed, watchSignOut, whileSigningIn } from './sign-out-owed';
 import type { ReactNode } from "react";
@@ -633,6 +634,10 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
       pressedSignOut = true;
       try { await apiLogout(); } catch (failed) { pressedSignOut = viewerRef.current === null; if (aliveRef.current && leaving && viewerRef.current?.account.id === leaving.accountId) setSignOutFailed(true); throw failed; }
       answerAi(false);
+      // Unregister OS push & reset installation ID after durable retirement so
+      // offline logout stops lock-screen delivery immediately without touching a
+      // newer sign-in that arrived while logout was finishing.
+      if (viewerRef.current === null) await unregisterNoticesForSignOut(leaving?.profileId ?? null);
       await clearUnsentDrafts(leaving);
       return;
     }
@@ -679,7 +684,11 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
 
   const deleteAccount = useCallback(async (currentPassword?: string): Promise<void> => {
     const startedAt = authMutationRef.current;
+    const leavingProfileId = viewerRef.current?.profile?.id ?? null;
     await apiDeleteAccount(currentPassword);
+    if (isMobileBuild && aliveRef.current && startedAt === authMutationRef.current) {
+      await unregisterNoticesForSignOut(leavingProfileId);
+    }
     if (aliveRef.current && startedAt === authMutationRef.current) applyViewer(null);
   }, [applyViewer]);
 

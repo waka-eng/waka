@@ -69,6 +69,7 @@
  *
  *   product   global.css:10 (58 rules), system.css:2 (12), home.css:10 (358)
  *   chrome    chrome.css:2 (260), chat.css:1 (65), claims.css:26 (318),
+ *             admin.css (admin dashboard, loaded with AdminShell),
  *             home.css:4584 (22), onboarding.css:13 (about 100 — the
  *             onboarding screens, loaded with that page), legal.css (13),
  *             people.css (finding people, loaded with its own pages),
