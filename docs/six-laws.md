@@ -6351,7 +6351,10 @@ home stopped looking after one: three in four had theirs the next time they came
 is still here, and not told.** Home looks a few more times inside five minutes, each person at their own uneven moment, and
 once when they come back to the page, since a phone in a pocket stops its clock. What comes is one more dot. "Saved" stays
 where it is, and an earlier save being read is not swapped for it until they press on. No looking on a quiet home, for five
-minutes after something hard, past the hour's work, or once all has its answer. **Held by** `slow-looks` and `kept-bubble`.
+minutes after something hard, past the hour's work, or once all has its answer.
+The guess that rests on what they just saved comes by the same beat (2026-12-31): it is written after the save was read,
+so it was ready at about the minute home stopped asking. It is looked for only while "Saved" stands and nothing was
+pressed. **Held by** `slow-looks`, `kept-bubble` and `hunch-bubble`.
 **Look next** at what else is written while they wait and only told at the next opening: an early guess, a week's sentence.
 
 ## How to use this

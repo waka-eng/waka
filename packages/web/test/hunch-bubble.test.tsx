@@ -221,6 +221,44 @@ describe('a guess after a save whose own line did not come', () => {
     await settle(5_000); expect(bubble()).toContain('put it in here'); lands(OF_IT);
     await settle(1_000); expect(bubble()).toContain(OF_IT.body);
   });
+  /* WRITTEN AFTER THE FIRST MINUTE (2026-12-31): behind a slow reader the guess was ready at about
+     the minute home stopped asking, so it waited for the next visit. */
+  describe('written after the first minute', () => {
+    /* The page's clock moves with its frames, so the waits are let by at the same pace, half a second at a time. */
+    const goesBy = async (seconds: number) => { for (let half = 0; half < seconds * 2; half += 1) { await world!.step(30); await act(async () => { await vi.advanceTimersByTimeAsync(500); }); } };
+    /* Each look is a little sooner or later than its time: here at its time. */
+    let evenly: ReturnType<typeof vi.spyOn>;
+    beforeEach(() => { FACTS.inspirations = []; HUNCH.now = null; evenly = vi.spyOn(Math, 'random').mockReturnValue(0.5); });
+    afterEach(() => { evenly.mockRestore(); });
+    const asked = () => vi.mocked(fetchHunch).mock.calls.length;
+    it('it still comes in place of "Saved", and is asked for no more', async () => {
+      world = await mountWorld(FACTS); await settle(); await saves(); await goesBy(60);
+      expect(bubble()).toContain('put it in here'); lands(OF_IT);
+      await goesBy(25); expect(bubble()).toContain(OF_IT.body);
+      const was = asked(); await goesBy(300); expect(asked()).toBe(was); expect(bubble()).toContain(OF_IT.body);
+    });
+    it('one that never comes is asked for a few more times and no more, and "Saved" stays', async () => {
+      world = await mountWorld(FACTS); await settle(); await saves(); await goesBy(60); const was = asked();
+      await goesBy(500); /* six, `slow-looks.test`; the first may be before `was` */ expect(asked() - was).toBeGreaterThanOrEqual(5); expect(asked() - was).toBeLessThanOrEqual(6); expect(bubble()).toContain('put it in here');
+    });
+    it('once they pressed on it is not looked for', async () => {
+      FACTS.inspirations = kept; HUNCH.now = OLD; world = await mountWorld(FACTS); await settle(); await saves(); await goesBy(60); await press(); await settle();
+      const was = asked(); lands(OF_IT); await goesBy(300); expect(asked()).toBe(was); expect(bubble()).toContain('Two of your saves');
+    });
+    it('nor after words of pain', async () => {
+      world = await mountWorld(FACTS); await settle(); await saves('할머니 장례를 치르고 왔다.'); await goesBy(60);
+      const was = asked(); lands(OF_IT); await goesBy(300); expect(asked()).toBe(was); expect(bubble()).not.toContain(OF_IT.body);
+    });
+    it('a phone in a pocket asks nothing, and asks once when it is out again', async () => {
+      world = await mountWorld(FACTS); await settle(); await saves(); await goesBy(60);
+      const seen = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden'), was = asked();
+      try {
+        await goesBy(80); expect(asked()).toBe(was); lands(OF_IT); seen.mockReturnValue('visible');
+        await act(async () => { document.dispatchEvent(new Event('visibilitychange')); await vi.advanceTimersByTimeAsync(0); });
+        expect(asked()).toBe(was + 1); await settle(); expect(bubble()).toContain(OF_IT.body);
+      } finally { seen.mockRestore(); }
+    });
+  });
   it('one that does not rest on it waits for a press', async () => {
     world = await mountWorld(FACTS); await settle(); await saves();
     lands({ ...OF_IT, inspirationIds: ['quit'] });
