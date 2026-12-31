@@ -107,7 +107,12 @@ describe('what stands whole', () => {
   });
   /* 2026-12-31: a pressed question was not counted as theirs, and one that holds a loss was answered a word at a time. */
   describe('what answers hard words, whoever wrote them', () => {
-    const HARD = '실패한 날에도 적었어?';
+    const HARD = '장례식 날에도 적었어?';
+    it('not an everyday word in a question of WAKA’s, then or two turns on', async () => {
+      const SMALL = '실패한 날에도 적었어?'; makes(ANSWER); await opens({ opener: onLine({ asks: [SMALL] }) }); await presses(host.querySelector('.chat-ask')); await comesIn(); expect(writes()).toBe(true); await wait(20_000);
+      vi.mocked(saveConversationMessage).mockImplementation(async (_profile, _id, input) => { turns.push({ role: 'user', id: input.id, content: input.content }); answers('막차가 떠날 때도 그랬어요. 가게 불이 꺼질 때도요.'); return chat(); });
+      await types('셔터 소리도 적었어'); await act(async () => host.querySelector<HTMLButtonElement>('.chat-send')!.click()); for (let turn = 0; turn < 80 && !answered().textContent!.includes('막차가'); turn += 1) await wait(100); expect(writes()).toBe(true);
+    });
     it('their own', async () => { turns = [{ role: 'user', content: '요즘 너무 힘들어서 아무것도 못 하겠어' }]; phase = 'running'; await opens({ first: CHAT }); await wait(1_500); answers(); await comesIn(); expect(writes()).toBe(false); });
     it.each([['written ahead', ANSWER], ['written now', null]] as const)('a question under a line, pressed, %s', async (_, ahead) => {
       makes(ahead); await opens({ opener: onLine({ asks: [HARD, NEXT] }) }); await presses(host.querySelector('.chat-ask')); if (!ahead) { await wait(3_000); answers(); } await comesIn(); expect(writes()).toBe(false); expect(host.querySelector('.chat-piece')).toBeNull();

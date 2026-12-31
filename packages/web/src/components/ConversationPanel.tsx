@@ -134,11 +134,12 @@ const AFTER_WORDS=800;
 const SAID_AFTER=150;
 interface Coming {id:string;whole:string;since:number;lead:number;still:boolean;rest?:number}
 /** The answer that was asked for here is written from now on, or goes on on a page drawn again; null: it stands whole. */
-function comesNow(chat:ApiConversation,came:ApiConversation['messages'][number]):Coming|null{
-  /* A QUESTION OF WAKA'S THAT THEY PRESSED COUNTS AS THEIRS (2026-12-31): whoever wrote the words, somebody who sent them is
-     not kept waiting for what answers a loss, a word at a time. */
-  const sent=chat.messages.filter(message=>message.role==='user').slice(-3).map(message=>message.content).join('\n');
-  if(document.hidden||standsWhole(came,sent,Boolean(chat.still)))return null;
+function comesNow(chat:ApiConversation,came:ApiConversation['messages'][number],opener:ConversationPanelProps['opener']):Coming|null{
+  /* A QUESTION OF WAKA'S THAT THEY PRESSED COUNTS WHERE IT IS ABOUT A LOSS (2026-12-31): whoever wrote the words, somebody who
+     sent them is not kept waiting for what answers it, a word at a time. Its everyday words say nothing of how they are. */
+  const offered=new Set([...(opener?.asks??[]),opener?.say,...chat.messages.flatMap(message=>message.nextAsks??[])].map(ask=>ask?.trim()));
+  const sent=chat.messages.filter(message=>message.role==='user').slice(-3),of=(asked:boolean)=>sent.filter(message=>offered.has(message.content.trim())===asked).map(message=>message.content).join('\n');
+  if(document.hidden||standsWhole(came,of(false),Boolean(chat.still),of(true)))return null;
   const since=askedHere.writes(chat.id,came.id);
   return {id:came.id,whole:[came.content,came.followUpQuestion].filter(Boolean).join('\n'),since,lead:performance.now()-since,still:prefersStillness()};
 }
@@ -312,7 +313,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
   const [aloud,setAloud]=useState(''),silent=useRef<string|null>(null);
   useState(()=>{const came=initial?.messages.at(-1);if(initial&&came?.role==='assistant'&&askedHere.waits(initial.id)&&!askedHere.wasHeard(initial.id))silent.current=[came.content,came.followUpQuestion].filter(Boolean).join('\n').replace(/\*\*|`/g,'');});
   useEffect(()=>{if(!silent.current)return;const say=window.setTimeout(()=>setAloud(silent.current??''),SAID_AFTER),gone=window.setTimeout(()=>{silent.current=null;setAloud('');},3_000);return()=>{window.clearTimeout(say);window.clearTimeout(gone);};},[]);
-  const stands=useRef<TheirWordsStay|null>(null),[coming,setComing]=useState<Coming|null>(()=>{const came=initial?.messages.at(-1);return initial&&came?.role==='assistant'&&askedHere.waits(initial.id)?comesNow(initial,came):null;}),comingRef=useRef(coming);comingRef.current=coming;
+  const stands=useRef<TheirWordsStay|null>(null),[coming,setComing]=useState<Coming|null>(()=>{const came=initial?.messages.at(-1);return initial&&came?.role==='assistant'&&askedHere.waits(initial.id)?comesNow(initial,came,requestedOpener):null;}),comingRef=useRef(coming);comingRef.current=coming;
   const waitedFor=useRef(false),[wereSaid,setWereSaid]=useState<ReadonlyMap<string,{still:boolean;rest?:number}>>(()=>new Map());
   /** The chat this page is: its address, or the one its first message makes. */
   const chatHere=useRef(id);if(id)chatHere.current=id;
@@ -417,7 +418,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
     if(conversationRef.current?.id===next.id&&conversationRef.current.profileId===next.profileId&&conversationRef.current.revision>next.revision)next=conversationRef.current;
     const shown=conversationRef.current,came=next.messages.at(-1);
     if(came?.role==='assistant'&&(waitedFor.current&&shown?.id===next.id||askedHere.waits(next.id))&&!(shown?.id===next.id&&shown.messages.some(message=>message.id===came.id))){
-      const comes=comesNow(next,came);if(comes)setComing(comes);
+      const comes=comesNow(next,came,requestedOpener);if(comes)setComing(comes);
     }
     conversationRef.current=next;setConversation(next);setGenerationEnabled(next.generationEnabled??false);
     /* THE ID IS THE MESSAGE. Ids are chosen here, and the server refuses (409)

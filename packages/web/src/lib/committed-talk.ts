@@ -14,5 +14,9 @@ export function stillCommitted(held: CommittedTalk | null, owner: string, open: 
   if (!held || held.owner !== owner) return null;
   return held.row.id === open || open === null && !held.arrived ? held : null;
 }
-/** From an effect: this chat is what is on the screen. */
-export function arrives(held: CommittedTalk | null, open: string | null | undefined): void { if (held && held.row.id === open) held.arrived = true; }
+/** From an effect: `open` is what is on the screen. Left once it was there, for home too, it is let go: opened again from the
+    row it was made with, a chat showed its first two messages and nothing said since. */
+export function arrives(held: CommittedTalk | null, open: string | null | undefined): CommittedTalk | null {
+  if (held && held.row.id === open) held.arrived = true;
+  return held?.arrived && held.row.id !== open ? null : held;
+}

@@ -13,14 +13,14 @@
  */
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import { forgetStill, heardStill } from '../src/lib/still-days';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { mountWorld, dataMockFrom, apiMockFrom, VIEWER_ID, type MountedWorld } from './helpers/render-home';
 import { ConversationPanel } from '../src/components/ConversationPanel';
 import { forgetChatStands, noteChatStands } from '../src/lib/chat-stands';
-import { fetchConversation, fetchConversationReply, fetchLastTalk, listConversations, prepareConversationOpening, type ApiConversation } from '../src/lib/api/conversations';
+import { createConversation, fetchConversation, fetchConversationReply, fetchLastTalk, listConversations, prepareConversationOpening, type ApiConversation } from '../src/lib/api/conversations';
 import { talkedWhen } from '../src/lib/last-talk';
 
 const FACTS = vi.hoisted(() => ({ inspirations: [{ id: '00000000-0000-4000-8000-0000000000a1', profileId: 'viewer', text: 'Whoever leaves last turns off the lights', createdAt: '2026-12-20T00:00:00.000Z' }] as never[], groups: [] as never[] }));
@@ -28,7 +28,7 @@ const GUESS = vi.hoisted(() => ({ now: null as { id: string; body: string; inspi
 vi.mock('../src/lib/api/principles', async original => ({ ...await original<typeof import('../src/lib/api/principles')>(), fetchPrincipleRead: vi.fn(async () => ({ principles: [], status: { phase: 'ready', eligible: false } })) }));
 vi.mock('../src/lib/data', async original => ({ ...await original<typeof import('../src/lib/data')>(), ...dataMockFrom(FACTS) }));
 vi.mock('../src/lib/api', async original => ({ ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS), fetchPrinciples: vi.fn(async () => []), fetchHunch: vi.fn(async () => GUESS.now) }));
-vi.mock('../src/lib/api/conversations', async original => ({ ...await original<typeof import('../src/lib/api/conversations')>(), fetchLastTalk: vi.fn(), prepareConversationOpening: vi.fn(async () => { throw new Error('not here'); }), listConversations: vi.fn(), fetchConversation: vi.fn(), fetchConversationReply: vi.fn() }));
+vi.mock('../src/lib/api/conversations', async original => ({ ...await original<typeof import('../src/lib/api/conversations')>(), fetchLastTalk: vi.fn(), prepareConversationOpening: vi.fn(async () => { throw new Error('not here'); }), listConversations: vi.fn(), fetchConversation: vi.fn(), fetchConversationReply: vi.fn(), createConversation: vi.fn() }));
 vi.mock('../src/lib/auth-context', async original => {
   const session = { status: 'authenticated', account: { id: 'account-1', email: 'you@example.test' }, profile: { id: VIEWER_ID, name: 'You', type: 'human' }, profiles: [], refresh: async () => undefined, signOut: async () => undefined };
   return { ...await original<typeof import('../src/lib/auth-context')>(), useOptionalAuth: () => session, useAuth: () => session };
@@ -39,8 +39,8 @@ const SAID = 'Maybe I should talk to the one who fixed the tables';
 const talk = (words: string, onlyAnswer = false, answered = true): ApiConversation => ({ id: CHAT, profileId: VIEWER_ID, revision: answered ? 2 : 1, createdAt: '2026-12-28T00:00:00Z', updatedAt: '2026-12-28T00:00:00Z', generationEnabled: true,
   messages: [{ id: '22222222-2222-4222-8222-222222222222', profileId: VIEWER_ID, conversationId: CHAT, position: 1, role: 'user', content: words, createdAt: '2026-12-28T00:00:00Z', ...(onlyAnswer ? { onlyAnswer: true } : {}) },
     ...(answered ? [{ id: '33333333-3333-4333-8333-333333333333', profileId: VIEWER_ID, conversationId: CHAT, position: 2, role: 'assistant', content: 'The moment you ask, they stop being nobody.', createdAt: '2026-12-28T00:00:05Z' }] : [])] }) as ApiConversation;
-let world: MountedWorld | undefined, here = '';
-function Here() { here = useLocation().pathname; return null; }
+let world: MountedWorld | undefined, here = '', go: ReturnType<typeof useNavigate>;
+function Here() { go = useNavigate(); here = useLocation().pathname; return null; }
 beforeAll(() => { installCanvasStub(); setViewport(390, 664); (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
 beforeEach(() => { Object.defineProperty(window, 'matchMedia', { configurable: true, value: phone }); localStorage.clear(); sessionStorage.clear(); vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   vi.mocked(listConversations).mockResolvedValue({ profileId: VIEWER_ID, conversations: [], generationEnabled: true });
@@ -175,4 +175,19 @@ it('WAKA stands by the newest of its own words, once', async () => {
   expect(by).toHaveLength(1);
   expect(by[0]!.closest('.chat-message')?.textContent).toContain('그럼 표부터 물어봐요.');
   await gone();
+});
+
+/* 2026-12-31: opened again from the row it was made with, it showed the first two messages and nothing said since. */
+it('a chat made on this visit, left for home and opened again, has all that was said in it', async () => {
+  await arrive(null); await chat(); let made = CHAT, first = '';
+  const row = (more = false): ApiConversation => { const one = talk(SAID), all = [{ ...one.messages[0]!, id: first }, one.messages[1]!, ...(more ? [{ ...one.messages[0]!, id: '44444444-4444-4444-8444-444444444444', position: 3, content: 'Later words' }, { ...one.messages[1]!, id: '55555555-5555-4555-8555-555555555555', position: 4, content: 'A later answer' }] : [])];
+    return { ...one, id: made, revision: all.length, messages: all.map(message => ({ ...message, conversationId: made })) } as ApiConversation; };
+  vi.mocked(createConversation).mockImplementation(async (_profile, id, _signal, _principle, said) => { made = id; first = said!.id!; return row(); });
+  const area = world!.container.querySelector<HTMLTextAreaElement>('.chat-page textarea')!;
+  await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(area, SAID); area.dispatchEvent(new Event('input', { bubbles: true })); });
+  await act(async () => world!.container.querySelector<HTMLButtonElement>('.chat-send')!.click()); await wait(1_500); expect(here).toBe('/chat/' + made);
+  vi.mocked(fetchConversation).mockImplementation(async () => row(true));
+  await act(async () => go('/')); await wait(1_500); expect(world!.container.querySelector('.chat-messages')).toBeNull();
+  await act(async () => go('/chat/' + made)); await wait(1_500);
+  expect(world!.container.querySelector('.chat-messages')!.textContent).toContain('A later answer');
 });

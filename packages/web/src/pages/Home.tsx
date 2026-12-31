@@ -5554,7 +5554,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
      words land. Cleared the moment the owner or the conversation changes, so
      one account can never see another's committed question. */
   const committedTalk = useRef<CommittedTalk|null>(null);
-  useEffect(()=>{arrives(committedTalk.current,viewNavigation.view?.conversationId);});
+  useEffect(()=>{committedTalk.current=arrives(committedTalk.current,viewNavigation.view?.conversationId);});
 
   /**
    * ═══ THE FOUR PLACES ARE PLACES, SO YOU MOVE — YOU DO NOT STACK ═════════

@@ -13,7 +13,10 @@ const row = { id: 'made' } as ApiConversation, makes = () => ({ owner: 'me', row
 it('is there for the page with its address, however often home is drawn before that is shown', () => {
   /* its address, drawn and not shown; the old one once more; then what is shown */
   let held = stillCommitted(makes(), 'me', null); held = stillCommitted(held, 'me', 'made'); held = stillCommitted(held, 'me', null); held = stillCommitted(held, 'me', 'made'); expect(held?.row).toBe(row);
-  arrives(held, 'made'); expect(stillCommitted(held, 'me', 'made')?.row).toBe(row);
+  expect(arrives(held, 'made')).toBe(held); expect(stillCommitted(held, 'me', 'made')?.row).toBe(row);
+});
+it('is let go as they go home from it, and not before it was there', () => {
+  const held = makes(); expect(arrives(held, null)).toBe(held); expect(arrives(held, 'new')).toBe(held); arrives(held, 'made'); expect(arrives(held, null)).toBeNull();
 });
 it('is gone once they left it, for another chat, for a new one, or as somebody else', () => {
   const held = makes(); arrives(held, 'other'); expect(stillCommitted(held, 'me', null)).not.toBeNull(); arrives(held, 'made'); for (const open of [null, 'other']) expect(stillCommitted(held, 'me', open)).toBeNull();
