@@ -1,12 +1,11 @@
 /**
  * ═══ BEING TOLD ON THE PHONE (2026-12-29, extended 2026-12-31) ══════════
  *
- * Only in the installed mobile app (`VITE_PUSH_PLATFORMS`). Supports both:
- * - App-wide & program notifications (`/api/devices/push`, always available on
- *   installed mobile builds; offered once on Home when the person is in a
- *   program, and always toggleable in Settings).
- * - People chat notifications (`/api/people/device`, mirrored when `WAKA_PEOPLE`
- *   is enabled on the server).
+ * Only in the installed mobile app (`VITE_PUSH_PLATFORMS`), and only where the server says
+ * it can reach this kind of phone (`/api/devices/push`): the phone's own question comes once,
+ * and a yes to something that cannot be sent is spent. Offered once on Home when the person
+ * is in a program or has somebody to hear from; Settings keeps it. People's own news
+ * (`/api/people/device`) goes to the same phone where the server has people.
  *
  * A phone asks once. Asked at the first opening it is asked about nothing, and
  * a no there is for good. So WAKA waits until there is a program or somebody to
@@ -15,7 +14,9 @@
  *
  * THEIR ANSWER IS THEIR PROFILE'S, not the phone's: the next person to sign in
  * here said nothing yet, though the phone may already allow it (and Android 12
- * and older allow it before anybody was asked).
+ * and older allow it before anybody was asked). And it is an answer to what was asked: a yes
+ * from when the line spoke of people alone is not one to a program's news, so WAKA asks again.
+ * A no from then stays.
  *
  * OFF MEANS FORGOTTEN. The server deletes this phone's address, and where it could not be
  * reached that is owed: asked again whenever the app is looked at, until it is done. The
@@ -42,7 +43,8 @@ interface Now {
 
 const NOBODY: Now = { profileId: null, phone: null, available: false, somebody: false, answer: null };
 let now: Now = NOBODY;
-let told = false;
+/** The night this phone was handed over with, or null: another one is another place on earth. */
+let told: number | null = null;
 let off = false;
 let devicesOn = false;
 let peopleOn = false;
@@ -60,18 +62,24 @@ const become = (next: Partial<Now>) => {
   for (const one of listeners) one();
 };
 
-const answerKey = (profileId: string) => `waka:notices:${profileId}`;
+const answerKey = (profileId: string) => `waka:notices-program:${profileId}`;
+/** What was answered when the line spoke of people alone. */
+const olderKey = (profileId: string) => `waka:notices:${profileId}`;
 const readAnswer = (profileId: string): Now['answer'] => {
   try {
     const kept = localStorage.getItem(answerKey(profileId));
-    return kept === 'yes' || kept === 'no' ? kept : null;
+    if (kept === 'yes' || kept === 'no') return kept;
+    return localStorage.getItem(olderKey(profileId)) === 'no' ? 'no' : null;
   } catch {
     return null;
   }
 };
 function answered(answer: 'yes' | 'no') {
   try {
-    if (now.profileId) localStorage.setItem(answerKey(now.profileId), answer);
+    if (now.profileId) {
+      localStorage.setItem(answerKey(now.profileId), answer);
+      localStorage.removeItem(olderKey(now.profileId));
+    }
   } catch {
     /* remembered until the app closes */
   }
@@ -137,15 +145,12 @@ async function forget(profileId: string): Promise<void> {
   if (gone.every(Boolean)) settled();
 }
 
-async function syncTokenToServer(platform: 'ios' | 'android', token: string): Promise<boolean> {
+async function syncTokenToServer(platform: 'ios' | 'android', token: string, night: number): Promise<boolean> {
   const id = thisInstallation();
-  const night = nightHere();
   const locale = readStoredLocale();
-  const tasks: Array<Promise<void>> = [];
-  if (devicesOn) {
-    tasks.push(registerPushDevice({ installation: id, platform, token, night, locale }));
-  }
-  if (peopleOn || !devicesOn) {
+  if (!devicesOn) return false;
+  const tasks = [registerPushDevice({ installation: id, platform, token, night, locale })];
+  if (peopleOn) {
     tasks.push(tellThisPhone({ installation: id, platform, token, night }));
   }
   const results = await Promise.allSettled(tasks);
@@ -158,9 +163,10 @@ async function register(notices: PhoneNotices): Promise<void> {
     .register(t(readStoredLocale(), 'noticesName'), (token) => {
       if (now.profileId !== profileId || now.answer !== 'yes') return;
       /* Not reached: asked again when they come back to the app. */
-      void syncTokenToServer(notices.platform, token).then((ok) => {
+      const night = nightHere();
+      void syncTokenToServer(notices.platform, token, night).then((ok) => {
         if (!ok) return;
-        told = true;
+        told = night;
         settled();
       });
     })
@@ -172,7 +178,7 @@ async function register(notices: PhoneNotices): Promise<void> {
 export async function noticesFor(profileId: string | null): Promise<void> {
   if (!isMobileBuild) return;
   if (profileId !== now.profileId) {
-    told = false;
+    told = null;
     off = false;
     devicesOn = false;
     peopleOn = false;
@@ -185,60 +191,39 @@ export async function noticesFor(profileId: string | null): Promise<void> {
   if (mine !== round) return;
   become({ phone });
   if (profileId && (owes() === profileId || (now.answer === 'yes' && phone === 'no'))) {
-    told = false;
+    told = null;
     await forget(profileId);
     if (mine !== round) return;
   }
 
-  if (!off && !devicesOn) {
-    const availability = await fetchPushAvailability();
+  if (!off && (!devicesOn || !now.somebody)) {
+    const availability = await fetchPushAvailability(notices.platform);
     if (mine !== round) return;
-    if (availability !== 'off') {
-      if (availability.available) {
-        devicesOn = true;
-        peopleOn = availability.peopleEnabled;
-        let offer = availability.offer;
-        if (!offer && availability.peopleEnabled) {
-          const fromPeople = await anybodyToHearFrom();
-          if (mine !== round) return;
-          if (fromPeople === true) offer = true;
-        }
-        become({ available: true, somebody: offer });
-      }
-    } else {
-      const fromPeople = await anybodyToHearFrom();
-      if (mine !== round) return;
-      if (fromPeople === 'off') {
-        off = true;
-        become({ available: false, somebody: false });
-      } else {
-        peopleOn = true;
-        become({ available: false, somebody: fromPeople === true });
-      }
-    }
-  } else if (devicesOn && !now.somebody) {
-    const availability = await fetchPushAvailability();
-    if (mine !== round) return;
-    if (availability !== 'off' && availability.available) {
+    if (availability === 'off') {
+      off = true;
+      devicesOn = false;
+      become({ available: false, somebody: false });
+    } else if (availability.available) {
+      devicesOn = true;
+      peopleOn = availability.peopleEnabled;
       let offer = availability.offer;
-      if (!offer && availability.peopleEnabled) {
-        const fromPeople = await anybodyToHearFrom();
+      if (!offer && peopleOn) {
+        offer = (await anybodyToHearFrom()) === true;
         if (mine !== round) return;
-        if (fromPeople === true) offer = true;
       }
-      if (offer) become({ somebody: true });
+      become({ available: true, somebody: offer });
     }
   }
 
   if (now.answer === 'yes' && phone === 'yes') {
-    if (!told) await register(notices);
+    if (told !== nightHere()) await register(notices);
   }
 }
 
 /** From their press, and only from it. */
 export async function takeNotices(): Promise<void> {
   const notices = await phoneNotices();
-  if (!notices || !now.profileId) return;
+  if (!notices || !now.profileId || !now.available) return;
   const profileId = now.profileId;
   const phone = await notices.ask().catch(() => 'no' as const);
   if (now.profileId !== profileId) return;
@@ -248,12 +233,20 @@ export async function takeNotices(): Promise<void> {
 }
 
 export function declineNotices(): void {
+  const profileId = now.profileId;
+  let before: string | null = null;
+  try {
+    before = profileId && localStorage.getItem(olderKey(profileId));
+  } catch {
+    /* nothing was kept */
+  }
   answered('no');
+  if (profileId && before === 'yes') void forget(profileId);
 }
 
 export async function endNotices(): Promise<void> {
   answered('no');
-  told = false;
+  told = null;
   const profileId = now.profileId;
   const notices = await phoneNotices();
   await Promise.allSettled([notices?.unregister(), profileId ? forget(profileId) : undefined]);

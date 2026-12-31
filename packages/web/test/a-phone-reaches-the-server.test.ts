@@ -19,8 +19,8 @@ beforeEach(() => { asked.length = 0; vi.stubGlobal('fetch', vi.fn(async (url: st
 
 it('every call about this phone reaches the server', async () => {
   const phone = { installation: crypto.randomUUID(), platform: 'ios' as const, token: 'an-invented-token', night: 780 };
-  expect(await push.fetchPushAvailability()).toMatchObject({ available: true, offer: true });
+  expect(await push.fetchPushAvailability('ios')).toMatchObject({ available: true, offer: true });
   await push.registerPushDevice({ ...phone, locale: 'ko-KR' }); await push.unregisterPushDevice(phone.installation);
   await people.anybodyToHearFrom(); await people.tellThisPhone(phone); await people.forgetThisPhone(phone.installation);
-  expect(asked).toEqual(['GET', 'PUT', 'DELETE'].map((how) => `${how} https://waka.im/api/devices/push`).concat(['GET https://waka.im/api/people', 'PUT https://waka.im/api/people/device', 'DELETE https://waka.im/api/people/device']));
+  expect(asked).toEqual(['GET https://waka.im/api/devices/push?platform=ios', 'PUT https://waka.im/api/devices/push', 'DELETE https://waka.im/api/devices/push', 'GET https://waka.im/api/people', 'PUT https://waka.im/api/people/device', 'DELETE https://waka.im/api/people/device']);
 });
