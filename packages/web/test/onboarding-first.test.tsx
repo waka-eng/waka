@@ -191,7 +191,7 @@ describe("a signed-out visitor", () => {
     expect(page.querySelector("h1")?.textContent).toBe("How many things have you saved and never looked at again?");
     expect(page.querySelector(".onb-say .onb-say-note")).toBeNull();
     expect(page.querySelectorAll("h1")).toHaveLength(1);
-    expect(page.querySelector(".onb-skip"), "Skip beside Sign in").toBeNull();
+    expect(page.querySelector("[data-skip]"), "Skip beside Sign in").toBeNull();
     expect(page.querySelectorAll(".onb-dot")).toHaveLength(4);
   });
 

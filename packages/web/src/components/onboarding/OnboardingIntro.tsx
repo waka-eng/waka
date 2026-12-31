@@ -238,7 +238,7 @@ export function OnboardingIntro({ locale, onDone, welcome, waitsFor = null, trou
                 aria-label={`${say("profileLanguageLabel")}: ${option.nativeLabel}`}
                 onClick={() => welcome.onLocale(option.code)}>{option.nativeLabel}</button>
             )) : null}
-            {(welcome && first) || last ? null : <button type="button" className="onb-quiet onb-skip" disabled={still} onClick={() => leave(onDone)}>{say("onboardingSkip")}</button>}
+            {(welcome && first) || last ? null : <button type="button" data-skip className="onb-quiet" disabled={still} onClick={() => leave(onDone)}>{say("onboardingSkip")}</button>}
           </QuietLine>
           <Fine />
         </div>

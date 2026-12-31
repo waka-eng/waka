@@ -64,12 +64,12 @@ it("skips straight on from any step but the last, which has only Start", async (
   const done = vi.fn();
   await act(async () => root.render(<OnboardingIntro locale="en-US" onDone={done} />));
   for (let at = 0; at < 3; at += 1) {
-    expect(host.querySelector(".onb-skip")?.textContent).toBe("Skip");
+    expect(host.querySelector("[data-skip]")?.textContent).toBe("Skip");
     await press(act1());
   }
-  expect(host.querySelector(".onb-skip"), "Skip stood beside Start").toBeNull();
+  expect(host.querySelector("[data-skip]"), "Skip stood beside Start").toBeNull();
   await act(async () => root.render(<OnboardingIntro key="again" locale="en-US" onDone={done} />));
-  await press(host.querySelector<HTMLButtonElement>(".onb-skip")!);
+  await press(host.querySelector<HTMLButtonElement>("[data-skip]")!);
   await pass();
   expect(done).toHaveBeenCalledTimes(1);
 });
