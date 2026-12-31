@@ -42,6 +42,8 @@ const OUT_AT_MS = 360;
 /** Where it goes up, from WAKA's middle. MEASURED at 390: a full line ends 118 out and the star of the principles begins
     145 out, and 12 each side of this clears both. A short bubble's edge is nearer, and it goes up along that. */
 const ROUND_PX = 132;
+/** Where it leaves WAKA: the edge of its body nearest the corner. MEASURED at 390: the body is 104 wide and 92 high. */
+const SHOULDER = { x: 50, y: 22 };
 /** From the next thought's first frame until it is there to be answered: its words are in, and the faces nearly out. */
 const READY_MS = DUR.spring;
 
@@ -148,12 +150,12 @@ function FeltMark({ kind, to, locale, from, beside, unheard, waits, onTakeBack }
     node.focus({ preventScroll: true });
     const face = node.querySelector('.waka-face')!;
     if (prefersStillness() || typeof node.animate !== 'function') return;
-    /* Out of WAKA's middle, to the side, past the end of the words, and then up: round them and never over them. */
-    const is = face.getBoundingClientRect(), bubble = place!.getBoundingClientRect(), out = Math.min(waka.x + ROUND_PX, bubble.right - 5) - is.x - is.width / 2, x = waka.x - is.x - is.width / 2, y = waka.y - is.y - is.height / 2, when = { duration: 600, delay: OUT_AT_MS, fill: 'backwards' as const, easing: scriptEasing('settle') };
+    /* Off WAKA's shoulder as a light, which has its face again once it is clear of WAKA; to the side, past the end of the words, and then up: round them and never over them. */
+    const is = face.getBoundingClientRect(), bubble = place!.getBoundingClientRect(), out = Math.min(waka.x + ROUND_PX, bubble.right - 5) - is.x - is.width / 2, x = waka.x + SHOULDER.x - is.x - is.width / 2, y = waka.y - SHOULDER.y - is.y - is.height / 2, when = { duration: 600, delay: OUT_AT_MS, fill: 'backwards' as const, easing: scriptEasing('settle') };
     /* On a phone on its side the words are between WAKA and the corner: there it is only seen to be there. */
     if (waka.x < bubble.left && bubble.width) return;
     node.animate([{ translate: `${x}px 0` }, { translate: `${out}px 0`, offset: 0.45 }, { translate: `${out}px 0`, offset: 0.8 }, { translate: '0 0' }], when);
-    face.animate([{ translate: `0 ${y}px`, scale: 1.4, opacity: 0 }, { translate: `0 ${y}px`, opacity: 1, offset: 0.35 }, { translate: '0 0', scale: 1, opacity: 1 }], when);
+    face.animate([{ translate: `0 ${y}px`, scale: 1.4, opacity: 0, filter: 'blur(6px)' }, { translate: `0 ${y}px`, opacity: 0.9, filter: 'blur(6px)', offset: 0.25 }, { translate: `0 ${y * 0.85}px`, filter: 'blur(0)', offset: 0.5 }, { translate: '0 0', scale: 1, opacity: 1, filter: 'blur(0)' }], when);
   }, [place, from, beside]);
   const as = saidAs(kind, to), word = t(locale, as.word), says = formatMessage(locale, unheard ? 'feelYours' : 'feelTakeBack', { word });
   return place ? createPortal(<button ref={at} type="button" className="waka-felt" data-felt={kind} data-flew={flew ? '' : undefined} disabled={unheard || waits} aria-label={says} title={unheard ? word : t(locale, 'feelRemove')} onClick={onTakeBack}>

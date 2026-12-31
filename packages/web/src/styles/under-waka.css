@@ -45,8 +45,8 @@
 .waka-felt > small { position: relative; font-size: var(--t-ui); }
 .waka-felt::before { content: ""; position: absolute; inset: 4px; border-radius: var(--sp-20); background: var(--jar-deep); box-shadow: 0 0 0 1px color-mix(in srgb, var(--jar-live) 22%, transparent); }
 .waka-felt > .waka-face { position: relative; width: var(--sp-24); height: var(--sp-24); filter: drop-shadow(0 0 5px color-mix(in srgb, var(--moon-warm) 55%, transparent)); }
-.waka-felt[data-flew] > small { animation: waka-feel-said 240ms var(--ease-settle) 840ms backwards; }
-.waka-felt[data-flew]::before { animation: waka-felt-ground 240ms var(--ease-settle) 760ms backwards; }
+/* Its ground and its word come as the face gets there, and never before it: an empty dark pill stood on the corner. */
+.waka-felt[data-flew] > small, .waka-felt[data-flew]::before { animation: waka-feel-said 180ms var(--ease-settle) 860ms backwards; }
 .waka-felt:active > .waka-face { scale: 0.9; }
 .waka-felt:disabled { cursor: default; }
 /* MEASURED at 390: the bubble ends 35px from the window's edge; under 360 it ends 16. */
@@ -159,6 +159,6 @@
 }
 @keyframes waka-feel-out { from { opacity: 0; translate: var(--ox) var(--oy); scale: 0.3; } }
 @keyframes waka-feel-in { 55% { opacity: 0.8; } to { opacity: 0; visibility: hidden; translate: var(--ox) var(--oy); scale: 0.3; } }
-@keyframes waka-feel-becomes { 60% { opacity: 1; } to { opacity: 0; translate: var(--ox) var(--oy); scale: 1.6; } }
-@keyframes waka-felt-ground { from { scale: 0; } }
+/* A light by the time it touches WAKA, so that there are never two faces, one on the other. */
+@keyframes waka-feel-becomes { from { filter: blur(0); } 45% { opacity: 0.9; filter: blur(9px); } 70% { opacity: 0.4; } to { opacity: 0; filter: blur(9px); translate: var(--ox) var(--oy); scale: 1.6; } }
 @keyframes waka-feel-said { from { opacity: 0; } }
