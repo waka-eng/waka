@@ -6478,3 +6478,14 @@ taken to be over once it was read.** The server is right to offer it no second t
 nothing else. With no reading and no guess, home asks for the newest of today's saves that WAKA has something to say of,
 waits for it before it asks anything (three seconds at the most), and says it first. What is asked is one dot behind.
 **Held by** `thought-read-stands`. **Look next** at a first evening opened again after four in the morning.
+
+### Law 2, again: a long message was written in half of its bar (2026-12-31)
+
+On a phone the words of a chat stood between "<" and ＋ and 보내기: 178px of 358 at 390 wide, 108 at 320, so a message of a
+few sentences was six short lines, and the oldest of them was cut through its middle. It was so before Send had its word;
+the word took 20px more. **The class: a place made for one line, kept for many.** From the second line on the words have
+the bar's whole width (318 and 248), and what is pressed stands in a row under them. **Nothing that is pressed moves**:
+"<", ＋ and 보내기 were measured on the same pixel before and after the turn, and the bar grows upward only. Whether it turns is
+always measured in the one line's place, so it cannot go back and forth over the same words. Six whole lines at the most,
+and an edge with more past it fades. The same on a desk, where the row took 40 percent. **Held by** `long-words`. **Look
+next** at home's answer bar, which is one line however much is written in it.

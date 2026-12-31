@@ -105,6 +105,7 @@ import {timeOf} from '../lib/words';
 import {citedOnce} from '../lib/same-words';
 import {dictationAvailable,useDictation} from '../lib/use-dictation';
 import {useFieldGrows} from '../lib/use-field-grows';
+import {useLongWords} from '../lib/long-words';
 import {ApiError,fetchPrinciples,type ApiPrinciple} from '../lib/api';
 import {createInspiration} from '../lib/api/inspirations';
 import {t,type SupportedLocale} from '../lib/locales';
@@ -974,6 +975,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
      spoken over one already typed joins it rather than replacing it. */
   const dictation=useDictation(()=>draftRef.current?.content??'',(text)=>edit(text),locale);
   const first=conversation?.initialPrinciple??(unheard?null:focusPrinciple),canCompose=!id||Boolean(conversation);
+  useLongWords(editor,draft?.pending?'':draft?.content??'',canCompose&&!dictation.active);
   useFieldGrows(editor,draft?.pending?'':draft?.content??'',canCompose&&!dictation.active);
   const lineSaysIt=Boolean(sending&&canCompose&&!limitReached&&reply.terminal!=='gone');
   const unsentWaits=Boolean(draft?.pending&&!busy);
