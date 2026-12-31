@@ -15,7 +15,7 @@ import { correctAttachmentTranscript, fetchAttachmentTranscript, type ApiAttachm
 import type { SupportedLocale } from '../lib/locales';
 import type { FixOutcome } from '../lib/use-image-words';
 import { orStalled } from '../lib/or-stalled';
-import { keepTyped, leftUnanswered, lineKey, onlyTyped, readTyped, wordsWent } from '../lib/typed-answers';
+import { keepTyped, leftUnanswered, lineKey, onlyTyped, readTyped, useRefusedHere, wordsWent } from '../lib/typed-answers';
 import { useTyper } from '../lib/use-typer';
 import { ReadWordsQuote } from './ImageWords';
 
@@ -29,7 +29,7 @@ const AGAIN_MS = 3000, MOST_ASKS = 20;
 export function HeardWords({ id, locale, alone }: { id: string; locale: SupportedLocale;
   /** The recording is all of it: its words are the page's words. */
   alone: boolean }): JSX.Element | null {
-  const [row, setRow] = useState<ApiAttachmentTranscript | null>(null), scope = useTyper(), alive = useRef(true);
+  const [row, setRow] = useState<ApiAttachmentTranscript | null>(null), scope = useTyper(), alive = useRef(true), refusedHere = useRefusedHere(scope);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   useEffect(() => { if (row?.status === 'ready') onlyHeard(scope, row); }, [row, scope]);
   useEffect(() => {
@@ -50,7 +50,7 @@ export function HeardWords({ id, locale, alone }: { id: string; locale: Supporte
     try { const now = await orStalled(correctAttachmentTranscript(id, { revision: row.revision, correction })); wordsWent(scope, about, correction); setRow(now); return 'saved'; }
     catch (error) {
       if (!alive.current) { void leftUnanswered(scope, about, correction, async () => (await fetchAttachmentTranscript(id)).effectiveText !== row.effectiveText); return 'failed'; }
-      if (!(error instanceof ApiError && error.status === 409)) return 'failed';
+      if (!(error instanceof ApiError && error.status === 409)) { refusedHere(about, correction); return 'failed'; }
       try {
         const now = await fetchAttachmentTranscript(id), landed = now.effectiveText?.trim() === correction;
         /* Put over what it says now, which is what is under the field from here on. */

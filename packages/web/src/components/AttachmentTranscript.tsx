@@ -25,7 +25,7 @@ import { ApiError, correctAttachmentTranscript, fetchAttachmentTranscript, retry
 import { formatMessage, t, type MessageKey, type SupportedLocale } from '../lib/locales';
 import { timeOf } from '../lib/words';
 import { orStalled } from '../lib/or-stalled';
-import { keepTyped, leftUnanswered, readTyped, wordsWent } from '../lib/typed-answers';
+import { keepTyped, leftUnanswered, readTyped, useRefusedHere, wordsWent } from '../lib/typed-answers';
 import { useTyper } from '../lib/use-typer';
 import { heardAbout, onlyHeard } from './HeardWords';
 
@@ -55,7 +55,7 @@ export function AttachmentTranscript({ id, locale, readOnly=false }: { id: strin
   const [conflict, setConflict] = useState<ApiAttachmentTranscript | null>(null);
   const base = useRef(''), mutation = useRef<AbortController | null>(null);
   const say = (key: MessageKey) => t(locale, key);
-  const scope = useTyper(), alive = useRef(true), over = useRef<ApiAttachmentTranscript | null>(null);
+  const scope = useTyper(), refusedHere = useRefusedHere(scope), alive = useRef(true), over = useRef<ApiAttachmentTranscript | null>(null);
   /* Leaving stops no send: their words are on the way. */
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const edit = (from: ApiAttachmentTranscript, words: string) => { over.current = from; base.current = from.revision; setDraft(words); setEditing(true); setConflict(null); setError(null); };
@@ -100,7 +100,7 @@ export function AttachmentTranscript({ id, locale, readOnly=false }: { id: strin
         try { const latest = await fetchAttachmentTranscript(id, controller.signal); if (!controller.signal.aborted) setConflict(latest); }
         catch { /* keep the user's edit even if comparison cannot be loaded */ }
         if (!controller.signal.aborted) setError('worldTranscriptChangedElsewhere');
-      } else setError('worldTranscriptSaveFailed');
+      } else { if (from && correction !== null) refusedHere(heardAbout(from), correction); setError('worldTranscriptSaveFailed'); }
     } finally { if (!controller.signal.aborted) setBusy(false); }
   };
   const retry = async () => {

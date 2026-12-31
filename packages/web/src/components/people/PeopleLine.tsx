@@ -30,7 +30,7 @@ import { colourLight } from "../../lib/people-colour";
 import { refusedAs } from "../../lib/people-refused";
 import { peopleSay, type PeopleWord } from "../../lib/people-words";
 import { textLang } from "../../lib/text-lang";
-import { keepTyped, leftUnanswered, lineKey, onlyTyped, readTyped, wordsSeen, wordsWent } from "../../lib/typed-answers";
+import { keepTyped, leftUnanswered, lineKey, onlyTyped, readTyped, useRefusedHere, wordsSeen, wordsWent } from "../../lib/typed-answers";
 import { useTyper } from "../../lib/use-typer";
 import { Companion } from "../Companion";
 import { SettingsFrame, SettingsWait } from "../SettingsFrame";
@@ -54,7 +54,7 @@ export function PeopleLine({ locale, back, onDone, stepBack, titleRef }: {
   const [state, setState] = useState<ApiPeopleFinding | ApiPeopleStopped | null>(null);
   const [unread, setUnread] = useState(false);
   /* The line they type, over the one others see now, until the server has it. */
-  const scope = useTyper(), over = useRef(""), about = () => `peopleLine:${lineKey(over.current)}`;
+  const scope = useTyper(), refusedHere = useRefusedHere(scope), over = useRef(""), about = () => `peopleLine:${lineKey(over.current)}`;
   const [draft, setDraft] = useState<LineDraft>({ line: "", from: null });
   const [editing, setEditing] = useState(false);
   const [turn, setTurn] = useState(0);
@@ -102,6 +102,7 @@ export function PeopleLine({ locale, back, onDone, stepBack, titleRef }: {
       const moved = error instanceof ApiError && (error.status === 409 || error.status === 403);
       const refused = refusedAs(error);
       setTrouble(moved ? "elsewhere" : refused.word ?? "failed"); setHelp(refused.help);
+      if (!moved && !refused.word && next.line) refusedHere(was, next.line);
       const now = moved ? await load() : null;
       /* What they typed stays in the field, under what the other device says now; Cancel takes that one. */
       if (alive.current && now && !("stopped" in now) && next.line && next.line !== now.finding.line) {
