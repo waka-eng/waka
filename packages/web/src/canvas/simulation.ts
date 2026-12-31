@@ -732,7 +732,9 @@ export interface SimApi {
       five quick ones roll it over (`character/gesture.ts`). */
   poke: (at: { x: number; y: number } | null) => void;
   /** Something of theirs is on its way: it goes up and catches it (`lib/give-to-waka`). */
-  take: (thing: HTMLCanvasElement, way: { picture: boolean; short: boolean; /** Held, and not jumped for: words of pain. */ quiet?: boolean }) => void;
+  take: (thing: HTMLCanvasElement, way: { picture: boolean; short: boolean }) => void;
+  /** What it took turned out to be words of pain: no chewing and no swallow, its hands empty, and it stands there. */
+  letGo: () => void;
   /** What it was given is being read: it chews until it has been. */
   read: (on: boolean) => void;
   /** What was not saved, held out to them; null once there is none. */
@@ -5188,7 +5190,7 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
       }
       /* With something in its hands it faces them: turned aside, one hand was
          behind it (2026-12-30). What it was looking at, it looks at after. */
-      const holds = companion.body.kind === "catch" || companion.body.kind === "keep" || companion.body.kind === "offer";
+      const holds = companion.body.kind === "catch" || companion.body.kind === "offer";
       const lookX = holds ? 0 : companion.lookX, lookY = holds ? 0 : companion.lookY;
       if (companion.lookNowX !== lookX || companion.lookNowY !== lookY) {
         for (const [now, want] of [["lookNowX", lookX], ["lookNowY", lookY]] as const)
@@ -6214,7 +6216,8 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
           at ? from(at.y - (box.top + companion.y + companion.lift + companion.asideNow - cam.y)) : -0.3);
         wake();
       },
-      take: (thing, way) => { companion.thing = thing; companion.body.play(way.quiet ? "keep" : "catch", performance.now(), way); wake(); },
+      take: (thing, way) => { companion.thing = thing; companion.body.play("catch", performance.now(), way); wake(); },
+      letGo: () => { const { kind } = companion.body; if (kind === "catch" || kind === "chew" || kind === "gulp") companion.body.settle(performance.now()); wake(); },
       read: (on) => { companion.body.read(on, performance.now()); wake(); },
       offer: (thing) => {
         if (thing) { companion.thing = thing; companion.body.play("offer", performance.now()); }

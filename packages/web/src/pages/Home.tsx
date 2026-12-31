@@ -2315,6 +2315,8 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   /** Where bringing things in has got to: said below. */
   const [importRun, setImportRun] = useState<null | 'bringing' | 'reading'>(null);
   /* ═══ THEIR SAVE IS ANSWERED FIRST (2026-12-31, `lib/save-first`) ═══ */
+  /** Ends what is on its way to WAKA (`lib/give-to-waka`). */
+  const giving = useRef<(() => void) | null>(null);
   const closeAfterSaveRef = useRef(false), [pressedSave, setPressedSave] = useState(false), [owedSaved, setOwedSaved] = useState(false), /** How many picked from their day are on their way: one that was quicker does not let go of the one before it. */ [picksGoing, setPicksGoing] = useState(0), keepsPick = picksGoing > 0, hardWaits = useRef(false), helpWaits = useRef<Help | null>(null);
   const unreadNow = useUnreadSave(atWall.kind === 'self' ? storageScope : null), unreadHere = unreadNow && !kept.knows(unreadNow.id) && unreadNow.until > Date.now() ? unreadNow : null;
   const waitsSaid = charSay !== '' && (['weekWaiting', 'worldSendsItself', 'worldChatSending', 'worldImportBringing'] as const).some(key => t(locale, key) === charSay);
@@ -6334,12 +6336,15 @@ const RETRY_READ_LIMIT_MS = 20_000;
         setMouthOpen(false);
         if (initiated) {
           const sim = simApiRef.current;
-          /* WORDS OF PAIN ARE TAKEN QUIETLY (2026-12-30): into its hands and held,
-             with no jump, no light, no swallow and no chewing. */
-          const quiet = isHard(made.text), says = () => { if (!quiet) sim?.acknowledge('kept'); };
-          if (!wakaHands.current) says();
-          else wakaHands.current.giveToWaka(document.querySelector('.jar-inspiration-composer'), { at: () => sim?.creatureAt({ resting: true }) ?? null, take: (thing, way) => sim?.take(thing, way), quiet },
+          /* WORDS OF PAIN OR DANGER ARE NOT TAKEN (2026-12-31; it held them on a small paper, and "나 진짜 죽고 싶어" stood
+             in its hands over the way to somebody): no paper, no jump, no light, no swallow. It is simply there. */
+          let hard = isHard(made.text) || helpIn(made.text) !== null;
+          const says = () => { if (!hard) sim?.acknowledge('kept'); };
+          if (hard) { /* it is there */ }
+          else if (!wakaHands.current) says();
+          else { const ends = wakaHands.current.giveToWaka(document.querySelector('.jar-inspiration-composer'), { at: () => sim?.creatureAt({ resting: true }) ?? null, take: (thing, way) => sim?.take(thing, way) },
             document.querySelector<HTMLElement>('.jar'), says);
+            giving.current = () => { hard = true; ends(); }; }
         }
         /* "I'M INSPIRED!", SAID BY THE ONE WHO JUST JUMPED. Founder,
            2026-10-16: "saved and lets chat about it should come from the
@@ -8074,15 +8079,17 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const settlesToSaved = savedUp && !saysBack && !saysQuietly && !keptMoment && visibleInspiration?.done === true && lookedFor.current === visibleInspiration.beat;
   /* IT CHEWS WHILE IT IS READ, from the moment it has it until the answer, and
      swallows when that comes (`SimApi.read`): the words under it may say so later.
-     Never over words of pain (`isHard`): those it only holds. */
+     Never over words of pain: it takes none of them, and where that is heard only after it began, it ends quietly. */
   const chews = savedUp && awaited && !hurts && !saysHere && !offline && !networkGone;
+  useEffect(() => { if (!hurts) return; giving.current?.(); simApiRef.current?.letGo(); }, [hurts, visibleInspiration?.beat]);
   useEffect(() => { simApiRef.current?.read(chews); return () => simApiRef.current?.read(false); }, [chews, keptSaves]);
   /* NOT SAVED IS NEVER EATEN: WAKA holds it out, back to them, for as long as
      home says so and offers it again. */
   const notSaved = !mouthOpen && (Boolean(refusedSave) || saveRetries(inspirationSave) || inspirationSave.phase === 'rejected' || inspirationSave.phase === 'invalid');
   const notSavedWords = notSaved ? inspirationSave.pending?.input.text ?? '' : '';
   useEffect(() => {
-    if (!notSaved) return;
+    /* nor are they held out on one, when they could not be saved: the bubble says that, with the way to send them again */
+    if (!notSaved || isHard(notSavedWords) || helpIn(notSavedWords)) return;
     let stands = true;
     void bringHands().then(hands => { if (stands) simApiRef.current?.offer(hands.smallPaper(notSavedWords)); }).catch(() => undefined);
     return () => { stands = false; simApiRef.current?.offer(null); };

@@ -7,7 +7,6 @@
  * nothing here starts by itself:
  *
  *   catch   something was saved: up on its toes, caught, looked at, taken in
- *   keep    it was words of pain: taken into its hands and held, and that is all
  *   chew    that thing is being read, for exactly as long as it is
  *   gulp    the reading is over
  *   offer   it was not saved: held out, back to the person
@@ -53,7 +52,7 @@ export interface BodyPose {
   /** 0…1: the eyes and the hands are as large as the body has become, and stay round (`featureScale`). */
   whole: number;
 }
-export type Gesture = "catch" | "keep" | "chew" | "gulp" | "offer" | "poke" | "roll" | Feeling | "lean" | Shape;
+export type Gesture = "catch" | "chew" | "gulp" | "offer" | "poke" | "roll" | Feeling | "lean" | Shape;
 /** What it does with its whole body when it shows its secret. */
 export type Shape = "melt" | "grow" | "headstand" | "stretch" | "shrink" | "peek";
 /** What a person answered: the seven faces (`lib/line-answers`). One feeling, one move, whatever control they said it with. */
