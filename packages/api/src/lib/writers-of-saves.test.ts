@@ -14,11 +14,13 @@ import { describe, expect, it } from 'vitest';
 /** Hands saves to a writer, or keeps what one wrote: leaves out what is still being read. These have a guard in
  * another file: the saves of a guess (`chat-openings`) were asked for by `hunches`, which asks once more at its commit; and
  * what a chat is opened on, and shown with (`conversation-opening`), is asked for by `conversation-replies` before it writes.
- * One look of `cohort-shown` only says which few of the others' a talk's page is sent; no writer asks with it. */
+ * One look of `cohort-shown` only says which few of the others' a talk's page is sent; no writer asks with it.
+ * Two of `save-reactions` (`lateThoughtIsDue`) only ask whether a save is from the last day and whether a newer one was made; no
+ * words leave them, and a newer one still being read has to count, or an older one would get the late thought. */
 const WRITES: Record<string, [looks: number, guards: number]> = {
   'asked-before': [11, 2], 'brought-back': [5, 2], 'cohort-shown': [3, 1], 'chat-openings': [3, 2], 'conversation-context': [12, 1], 'conversation-opening': [8, 2], 'conversation-replies': [5, 6],
   'distant-pairs': [2, 1], hunches: [8, 5], 'person-answers': [3, 1], pods: [6, 3], 'principle-generation': [2, 1], queue: [13, 3],
-  'reading-originals': [2, 1], 'reflection-question-context': [1, 1], 'save-reactions': [16, 4], 'save-twins': [9, 1], 'signal-derivation': [6, 1],
+  'reading-originals': [2, 1], 'reflection-question-context': [1, 1], 'save-reactions': [18, 4], 'save-twins': [9, 1], 'signal-derivation': [6, 1],
   'tonight-line': [6, 3], 'top-of-mind-synthesis': [4, 3], 'week-reading': [8, 2],
 };
 /** No writer behind it, and why. */
