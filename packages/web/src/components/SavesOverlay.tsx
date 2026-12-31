@@ -151,6 +151,8 @@ export interface SavesPrograms {
 const OWN = "";
 const BACK_HERE = { fromPlace: true };
 
+/** Their device shows text at about 140% or more. */
+const wordsAreMuchLarger = () => (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) >= 22;
 /** How long a picture waits to know its room, and what an older one and a thought of two lines each take of it. */
 const SPACE_WAIT_MS = 700, SPACE_FOR_WAKA = 340, SPACE_FOR_WORDS = 64;
 
@@ -1829,7 +1831,7 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
 
                DELETE IS ONE PRESS, and a month in Trash (`eraseOpen`). It used
                to ask first, because it could not be taken back; it can now. */}
-            <article key={open.id} ref={article} className="waka-over-one" data-note={open.id} data-brief={brief ? (even ? "even" : "") : undefined} data-large={isLarge ? "" : undefined} data-has={spaceIs} data-beside={open.attachments.some(item => item.type === "image") ? "" : undefined}>
+            <article key={open.id} ref={article} className="waka-over-one" data-note={open.id} data-brief={brief ? (even ? "even" : "") : undefined} data-large={isLarge ? "" : undefined} data-larger={wordsAreMuchLarger() ? "" : undefined} data-has={spaceIs} data-beside={open.attachments.some(item => item.type === "image") ? "" : undefined}>
               {/* ═══ THE SAME PAGE A NEW NOTE IS ═════════════════════════════
                   Founder: "when clicking on a saved inspiration, it should go
                   to the same exact UI as when I'm creating a new inspiration

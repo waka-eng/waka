@@ -6682,3 +6682,12 @@ corner. A no is given as kindly as a yes, and is not sad. **Held by** `waka-beco
 **What fooled us:** every pressed button springs back by itself, and that spring took the place of the pressed face's own
 way in, so for a while the two they did *not* press went into WAKA. It passed every test, and only a film of it, frame by
 frame, showed it. **Look next** at "해 봤어요?", whose answers have WAKA's moves and are words alone.
+
+### What it says is what is true, and all of it can be read (2026-12-31)
+
+From a walk of every page, not from the founder. A line under the organizer's phrases promised students a way to save one
+piece, which no screen gives them. A line taken down while a student saved it went from "저장했어요" to "아직 없어요" though it was
+saved. And with the text at 200%, what waits under WAKA stood in the middle of WAKA's own sentence, and another was cut
+through a line. **The class: a page that says what we plan, or what the list holds, in place of what happened to them.** The
+line stays where they pressed it and says it was taken down and is in 내 영감; what goes on under the foot goes out softly.
+**Held by** `program-days`, `longer-than-the-window`. **Look next** at every other line that is read again while it is open.
