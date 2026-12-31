@@ -188,6 +188,11 @@ export function dialMonth(ms: number, T: number, locale: WordsLocale = "en-US"):
   return thisYear ? month : `${month} ${d.getFullYear()}`;
 }
 
+/** Over a month of days, where the year is read as on any calendar: `December 2026`, `2026년 12월`. */
+export const monthOver = (ms: number, locale: WordsLocale = "en-US"): string =>
+  locale === "ko-KR" ? monthTag(ms, locale) : `${monthName(ms, locale)} ${new Date(ms).getFullYear()}`;
+/** The day of the week in one letter, over a month. */
+export const weekdayLetter = (ms: number, locale: WordsLocale = "en-US"): string => new Date(ms).toLocaleDateString(locale, { weekday: "narrow" });
 /** The month in full, with no year: `June`, `6월`. Only for what is less than a year past. */
 export const monthName = (ms: number, locale: WordsLocale = "en-US"): string =>
   locale === "ko-KR" ? `${new Date(ms).getMonth() + 1}월` : new Date(ms).toLocaleDateString("en-US", { month: "long" });

@@ -45,7 +45,12 @@ async function person(saves: Record<string, number>, lines: Line[]) {
   for (const id of Object.values(saved)) await clear(id);
   return { profileId, accountId: account!.id as string, saved, signal, line };
 }
-const read = (profileId: string, before?: string) => pastThoughts(t.db as never, profileId, before, day(60));
+/** And each time, whatever was hidden, refused or gone: the days are of what is shown and of nothing else. */
+const read = async (profileId: string, before?: string) => {
+  const past = await pastThoughts(t.db as never, profileId, before, day(60));
+  if (!before && past.thoughts.length && !past.next) expect(past.days).toEqual(past.thoughts.map(({ id, at }) => ({ id, at })));
+  return past;
+};
 const plain = async (profileId: string) => (await read(profileId)).thoughts.map(one => [one.text, one.follows, one.movedBy.map(save => save.preview)]);
 const SHOP: Record<string, number> = { 'A small bakery.': 2, 'Regulars get theirs set aside.': 8, 'Closed on Tuesdays, she went up the hill.': 18 };
 const shop = () => person(SHOP, [{ on: 3, body: A, from: ['A small bakery.'] }, { on: 9, body: B, from: ['A small bakery.', 'Regulars get theirs set aside.'] }, { on: 19, body: C, from: ['Regulars get theirs set aside.', 'Closed on Tuesdays, she went up the hill.'] }]);
@@ -137,6 +142,15 @@ describe('what never appears', () => {
       expect(JSON.stringify(await read(who.profileId))).not.toContain('Tuesdays');
     }
   });
+  it('one whose inspiration is painful, nor its day', async () => {
+    const who = await person(SHOP, [{ on: 3, body: A, from: ['A small bakery.'] }, { on: 9, body: B, from: ['A small bakery.', 'Regulars get theirs set aside.'] }, { on: 19, body: C, from: ['Closed on Tuesdays, she went up the hill.'], signal: 'rest' }]);
+    const id = who.saved['Closed on Tuesdays, she went up the hill.']!;
+    await t.sql`DELETE FROM signal_evidence WHERE inspiration_id=${id} AND signal_id=${who.signal.shop!}`;
+    expect((await read(who.profileId)).days!.map(one => one.at.slice(0, 10))).toContain('2027-01-19');
+    await t.sql`UPDATE inspirations SET tender=true WHERE id=${id}`;
+    const past = await read(who.profileId);
+    expect(past.thoughts.map(one => one.text)).toEqual([B, A]); expect(JSON.stringify(past)).not.toContain('2027-01-19'); expect(JSON.stringify(past)).not.toContain(who.line[C]!);
+  });
   it('what they put right stands in their words, and what they rewrote is never shown as it was', async () => {
     const mine = '누가 오는지 아는 가게가 좋아요.', right = await shop();
     await createFeedbackForProfile(t.db as never, { profileId: right.profileId, targetType: 'top_of_mind_entry', targetId: right.line[B]!, value: 'partly', correctionText: mine });
@@ -174,6 +188,7 @@ it('comes a page at a time, every one of them once, and what joins two pages is 
   const who = await person(Object.fromEntries(nouns.map((word, at) => [word, at * 2 + 1])), nouns.map((word, at) => ({ on: at * 2 + 2, body: `${word}보다 ${things[at]}이 먼저예요.`, from: [word] })));
   const first = await read(who.profileId), rest = await read(who.profileId, first.next!);
   expect(first.thoughts).toHaveLength(PAST_PAGE); expect(first.thoughts.at(-1)!.follows).toBe(true); expect(first.thoughts.at(-1)!.movedBy).toHaveLength(1);
+  expect(first.days, 'a day further back than the first page is not known').toEqual([...first.thoughts, ...rest.thoughts].map(({ id, at }) => ({ id, at }))); expect(rest).not.toHaveProperty('days');
   expect(rest.next).toBeNull(); expect(new Set([...first.thoughts, ...rest.thoughts].map(one => one.id)).size).toBe(nouns.length);
 });
 
