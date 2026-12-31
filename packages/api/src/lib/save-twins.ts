@@ -31,7 +31,7 @@ import { cosineSimilarity } from '../scoring/vector.js';
 import { configuredEmbeddingClient } from './embedding-provider.js';
 import type { ModelProvider } from './model-provider.js';
 import { renderSaveMaterial } from './save-material.js';
-import { loadLiftable, notTender } from './tender.js';
+import { loadLiftableRead, notTender } from './tender.js';
 import { readEmbeddingIndexPolicy } from './embedding-index-coordination.js';
 import type { GeminiEmbeddingClient } from './inspiration-embeddings.js';
 
@@ -199,7 +199,7 @@ export async function checkTwinRelation(db: Db, provider: Pick<ModelProvider, 'r
       .where(and(eq(saveReactions.profileId, input.profileId), inArray(saveReactions.inspirationId, ids), isNull(inspirations.memoryExcludedAt), notTender()));
     const own = whys.find(row => row.id === input.inspirationId), other = whys.find(row => row.id === twin.twinId);
     if (!own?.why || !other?.why || !own.embedding || !other.embedding || own.model !== other.model) return null;
-    const materials = await loadLiftable(db, input.profileId, ids);
+    const materials = await loadLiftableRead(db, input.profileId, ids);
     const a = materials.get(input.inspirationId), b = materials.get(twin.twinId);
     if (!a || !b) return null;
     const said = await provider.relateTwin({

@@ -57,6 +57,21 @@ export const notTender = (as = 'inspirations'): SQL<boolean> => sql<boolean>`(${
 /** Judged no, of the material as it is now. What a game asks, and anything WAKA lays out by itself. */
 export const clearOfTender = (as = 'inspirations'): SQL<boolean> => sql<boolean>`(${sql.identifier(as)}.tender IS FALSE AND ${sql.identifier(as)}.tender_revision = (
   SELECT read_as.personal_revision FROM inspiration_revisions AS read_as WHERE read_as.inspiration_id = ${sql.identifier(as)}.id))`;
+/** The day a save began to be judged, as it was put on. One from before it that nobody has judged goes by the lists. */
+export const JUDGED_SINCE = new Date('2026-12-30T03:00:00Z');
+/**
+ * NOBODY HAS JUDGED IT FOR THE WORDS IT HAS, AND THAT IS STILL TO COME (2026-12-30). A guess is written fifteen seconds
+ * after a save, and a reading can take longer or fail: an earlier one that spoke of pain, in words no list knows, was
+ * written from and shown until its yes came. So no writer is handed such a one, and each asks again at its commit:
+ * while a reader has it or is waiting to, and after a reading that failed. The daily sweep asks again for one
+ * nobody read, or once when its tries were spent (`unread-sweep.ts`); one whose words may have been refused stays out until they change. One whose reading ended with an answer that did not say, and everything from before anybody was
+ * asked, goes by the lists as it did. `writers-of-saves.test.ts` names every place that looks saves up.
+ */
+export const beingRead = (as = 'inspirations'): SQL<boolean> => sql<boolean>`(${notTender(as)} AND NOT ${clearOfTender(as)} AND EXISTS (SELECT 1 FROM background_jobs AS reader
+  WHERE reader.profile_id = ${sql.identifier(as)}.profile_id AND reader.payload->>'inspirationId' = ${sql.identifier(as)}.id::text
+    AND (reader.status IN ('pending'::background_job_status, 'running'::background_job_status)
+        AND reader.type IN ('react_to_save'::background_job_type, 'derive_signals'::background_job_type, 'enrich_attachment'::background_job_type)
+      OR reader.status = 'failed'::background_job_status AND reader.type = 'derive_signals'::background_job_type AND reader.updated_at >= ${JUDGED_SINCE.toISOString()}::timestamptz)))`;
 /** No save of these ids (a uuid array, or anything `= ANY` takes) is judged yes. */
 export const noneTender = (profileId: string, ids: SQL): SQL<boolean> => sql<boolean>`NOT EXISTS (SELECT 1 FROM inspirations AS left_alone
   WHERE left_alone.profile_id = ${profileId}::uuid AND left_alone.tender IS TRUE AND left_alone.id = ANY(${ids}))`;
@@ -89,6 +104,26 @@ export async function loadLiftable(db: Reader, profileId: string, ids: readonly 
   const materials = await loadSaveMaterials(db, profileId, ids);
   for (const [id, save] of materials) if (isTender(save)) materials.delete(id);
   return materials;
+}
+/** The same for whoever WRITES from them with nobody having asked: none a reader still has (`beingRead`). Asked after
+    the words were read, so a yes that came in between is heard too. */
+export async function loadLiftableRead(db: Reader, profileId: string, ids: readonly string[]): Promise<Map<string, SaveMaterial>> {
+  const materials = await loadLiftable(db, profileId, ids);
+  for (const id of await notForNow(db, profileId, [...materials.keys()])) materials.delete(id);
+  return materials;
+}
+/** Of these, the ones being read, and those judged yes since. */
+export async function notForNow(db: Reader, profileId: string, ids: readonly string[]): Promise<ReadonlySet<string>> {
+  if (!ids.length) return new Set();
+  return new Set((await db.select({ id: inspirations.id }).from(inspirations)
+    .where(and(eq(inspirations.profileId, profileId), inArray(inspirations.id, [...new Set(ids)]), sql`(${inspirations.tender} IS TRUE OR ${beingRead()})`))).map(row => row.id));
+}
+
+/** Every one being read now. A chat asks once, when a reply is asked for, and holds to it (`unread` in the job): a reading
+    that ends while a reply is written is no change under it. */
+export async function readNow(db: Reader, profileIds: readonly string[]): Promise<string[]> {
+  if (!profileIds.length) return [];
+  return (await db.select({ id: inspirations.id }).from(inspirations).where(and(inArray(inspirations.profileId, [...profileIds]), beingRead())).orderBy(inspirations.id)).map(row => row.id);
 }
 
 /** Of these saves, the ones judged yes: the check every line's sources pass before it is stored or said. */

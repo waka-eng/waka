@@ -43,7 +43,7 @@ import { fitToShow } from './fit-to-show.js';
 import type { getDb } from './db.js';
 import { letters } from './shared-words.js';
 import { together } from './together.js';
-import { clearOfTender, notTender } from './tender.js';
+import { beingRead, clearOfTender, notTender } from './tender.js';
 import { readWeekAtHome, type WeekReadingView } from './week-reading.js';
 
 type Db = ReturnType<typeof getDb>;
@@ -85,7 +85,7 @@ export const goneQuiet = (profileId: string, id: SQL = sql`"inspirations"."id"`)
  * `inspirations`, and the one place for it: not gone quiet, and not judged to speak of
  * something WAKA leaves alone (`tender.ts`), whenever that was judged.
  */
-export const mayComeBack = (profileId: string): SQL => sql`(NOT ${goneQuiet(profileId)} AND ${notTender()})`;
+export const mayComeBack = (profileId: string): SQL => sql`(NOT ${goneQuiet(profileId)} AND ${notTender()} AND NOT ${beingRead()})`;
 
 /** What they pressed themselves: the ones they picked for an evening. */
 const holds = async (db: Pick<Db, 'select'>, profileId: string): Promise<Set<string | null>> => new Set((await db.select({ id: broughtBack.inspirationId }).from(broughtBack)

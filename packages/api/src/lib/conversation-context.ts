@@ -58,21 +58,23 @@ export function conversationPromptSources(sources:ConversationSource[],messageAt
  * scored nothing has nothing to boost. Nothing short of pinning makes "the
  * agent can read it" true.
  */
-export async function readConversationContext(db:Reader,profileId:string,question:string,referenceIds?:ConversationReference[],initialPrincipleId?:string|null,initialInspirationId?:string|null,queryVector?:number[],onRetrievalTrace?:(trace:ConversationRetrievalTrace)=>void,embeddingPolicy?:EmbeddingIndexPolicy,echoBefore?:Date,held?:AlreadyRead){
+export async function readConversationContext(db:Reader,profileId:string,question:string,referenceIds?:ConversationReference[],initialPrincipleId?:string|null,initialInspirationId?:string|null,queryVector?:number[],onRetrievalTrace?:(trace:ConversationRetrievalTrace)=>void,embeddingPolicy?:EmbeddingIndexPolicy,echoBefore?:Date,held?:AlreadyRead,unread?:readonly string[]){
   return measurePerformanceStage('context_read','conversation',async()=>{
   const byKind=(kind:ConversationReference['kind'])=>referenceIds?.filter(row=>row.kind===kind).map(row=>row.id);
   const pIds=byKind('principle'),rIds=byKind('top_of_mind_entry'),iIds=byKind('inspiration');
+  /* What a reader still has takes no place from the rest, by words or by meaning: it is left out before the few are picked. */
+  const not=unread?.filter(id=>id!==initialInspirationId);
   /* None of the three needs another, so they are asked for together; `held` lets a second pass in one transaction keep them. */
   const readPrinciples=async()=>pIds?.length===0?[]:db.select({id:principles.id,text:principles.statement,revision:sql<string>`${principles.statementRevision}::text`,rank:principles.rank,state:principles.state,locked:sql<boolean>`${principles.lockedAt} IS NOT NULL`,supportCurrent:sql<boolean>`${principles.unsupportedAt} IS NULL AND ${personalPrincipleSupportCurrent(profileId,PRINCIPLE_MIN_SIGNALS)}`})
     .from(principles).where(and(eq(principles.profileId,profileId),personalPrincipleReadable(profileId,PRINCIPLE_MIN_SIGNALS),pIds?inArray(principles.id,pIds):undefined)).orderBy(...(initialPrincipleId?[desc(sql`${principles.id}=${initialPrincipleId}::uuid`)]:[]),asc(principles.rank),asc(principles.id)).limit(10);
-  const [p,readings,lexical]=await once(held,`context:${profileId}`,()=>together(()=>readPrinciples(),()=>rIds?.length===0?[]:readConversationReadings(db,profileId,question,rIds),()=>readConversationMaterial(db,profileId,conversationSearchTerms(question),iIds)));
+  const [p,readings,lexical]=await once(held,`context:${profileId}`,()=>together(()=>readPrinciples(),()=>rIds?.length===0?[]:readConversationReadings(db,profileId,question,rIds),()=>readConversationMaterial(db,profileId,conversationSearchTerms(question),iIds,{not})));
   const r=readings.map(row=>{
     const {historical,...proof}=row;
     return {...row,hash:'reading-v2:'+conversationHash(proof),legacyHash:conversationHash({id:row.id,text:row.text,revision:row.revision,locked:row.locked,supportCurrent:row.supportCurrent})};
   });
   let i=lexical,close=false;
   if(queryVector&&!referenceIds){
-    const semantic=await readSemanticConversationCandidates(db,profileId,queryVector,undefined,i.map(row=>row.id),embeddingPolicy);
+    const semantic=await readSemanticConversationCandidates(db,profileId,queryVector,undefined,i.map(row=>row.id),embeddingPolicy,not);
     onRetrievalTrace?.(semantic.trace);
     const ids=rankConversationCandidates(i.map(row=>row.id),semantic.candidates,semantic.similarities,embeddingPolicy);
     close=semantic.candidates.length>0;
@@ -94,7 +96,9 @@ export async function readConversationContext(db:Reader,profileId:string,questio
    * (`tender.ts`, 2026-12-29): "아빠한테 맞았다" while they ask what to give 아빠
    * for his birthday. It comes when what they wrote is about that very thing: a
    * word in both that says more than who, or one of these things said outright
-   * about the same person. A chat opened on it has it (the pin, below). */
+   * about the same person. A chat opened on it has it (the pin, below). One
+   * nobody has judged yet (`unread`) was not looked for at all: the writer is
+   * told only that one is still being read. */
   if(!referenceIds&&i.length){
     const found=await loadSaveMaterials(db,profileId,i.map(row=>row.id));
     i=i.filter(row=>{const save=found.get(row.id);
@@ -245,20 +249,20 @@ function interleave(kind:ConversationSource['kind'],a:ConversationSource[],b:Con
   }
   return out;
 }
-export async function readPerspectiveContext(db:Reader,memory:ConversationMemory,question:string,initialPrincipleId?:string|null,initialInspirationId?:string|null,queryVector?:number[],onRetrievalTrace?:(trace:ConversationRetrievalTrace)=>void,echoBefore?:Date,held?:AlreadyRead){
+export async function readPerspectiveContext(db:Reader,memory:ConversationMemory,question:string,initialPrincipleId?:string|null,initialInspirationId?:string|null,queryVector?:number[],onRetrievalTrace?:(trace:ConversationRetrievalTrace)=>void,echoBefore?:Date,held?:AlreadyRead,unread?:readonly string[]){
   const policy=(id:string)=>memory.embeddingPolicies?.find(p=>p.profileId===id);
   if(memory.perspective==='both'&&new Set(memory.embeddingPolicies?.map(p=>p.activeSpace)).size>1)queryVector=undefined;
   if(memory.perspective==='mine'||!memory.agentId)
-    return readConversationContext(db,memory.personId,question,undefined,initialPrincipleId,initialInspirationId,queryVector,onRetrievalTrace,policy(memory.personId),echoBefore,held);
+    return readConversationContext(db,memory.personId,question,undefined,initialPrincipleId,initialInspirationId,queryVector,onRetrievalTrace,policy(memory.personId),echoBefore,held,unread);
   const tag=(owner:'person'|'agent',rows:ConversationSource[])=>rows.map(row=>({...row,owner}));
   /* The pins belong to the person's own memory; the agent's is read plain.
      A chat on the agent's memory alone carries no pins at all — the routes
      refuse them — so nothing pinned can be shown that the model never saw. */
-  const agent=await readConversationContext(db,memory.agentId,question,undefined,null,null,queryVector,memory.perspective==='agent'?onRetrievalTrace:undefined,policy(memory.agentId),undefined,held);
+  const agent=await readConversationContext(db,memory.agentId,question,undefined,null,null,queryVector,memory.perspective==='agent'?onRetrievalTrace:undefined,policy(memory.agentId),undefined,held,unread);
   if(memory.perspective==='agent')
     /* The context is still the person's chat's: `profileId` names them, not the agent. */
     return {...agent,profileId:memory.personId,principles:tag('agent',agent.principles),reading:tag('agent',agent.reading),inspirations:tag('agent',agent.inspirations)};
-  const mine=await readConversationContext(db,memory.personId,question,undefined,initialPrincipleId,initialInspirationId,queryVector,onRetrievalTrace,policy(memory.personId),echoBefore,held);
+  const mine=await readConversationContext(db,memory.personId,question,undefined,initialPrincipleId,initialInspirationId,queryVector,onRetrievalTrace,policy(memory.personId),echoBefore,held,unread);
   return {...mine,
     principles:interleave('principle',tag('person',mine.principles),tag('agent',agent.principles)),
     reading:interleave('top_of_mind_entry',tag('person',mine.reading),tag('agent',agent.reading)),
