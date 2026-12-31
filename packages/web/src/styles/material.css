@@ -254,6 +254,10 @@
 }
 @keyframes waka-grip-up { from { opacity: 0; transform: translateY(40%); } }
 .jar[data-behind][data-behind][data-behind] .jar-char-bubble > .jar-char-bubble-body { animation-duration: 1ms; }
+/* THE BUBBLE STANDS, AND ONLY ITS WORDS CHANGE (2026-12-30; MEASURED on a first save: "Saved" went, there was no bubble for
+   a quarter of a second and up to 0.9 on a slow phone, and then the guess's own faded in). The same fade, over at once:
+   taken off later it does not play again. */
+.jar .jar-char-bubble[data-in-place] > .jar-char-bubble-body { animation-delay: -1s; }
 /* What was just saved, on its way to WAKA's hands (`lib/give-to-waka`). What
    WAKA says of it waits, unseen, at its first frame: the motion first, then
    the bubble. No press can reach the copy. */

@@ -75,6 +75,9 @@
 /* Not a word is said behind the waiting screen. */
 .jar[data-covered] .waka-comes > .chat-piece.chat-piece { animation-play-state: paused; }
 .jar-char-bubble-reaction:has(> .waka-comes) { animation: none; }
+/* In the bubble "Saved" stood in there is nothing to wait for: its first words are already on their way, so no bubble
+   stands there with nothing in it (founder, 2026-12-30). */
+.jar .jar-char-bubble-reaction:has(> .waka-comes), .jar .jar-char-bubble[data-in-place] { --says: -120ms; }
 }
 
 /* ═══ THE THING PRESSED BECOMES THE PLACE IT OPENS (`lib/carry.ts`) ═══════

@@ -227,7 +227,12 @@ describe('a guess after a save whose own line did not come', () => {
   it('the very first save: it comes by itself, once "Saved" could be read, and stays', async () => {
     FACTS.inspirations = []; HUNCH.now = null; world = await mountWorld(FACTS); await settle();
     await saves(); expect(bubble()).toContain('put it in here'); lands(OF_IT);
-    await settle(1_000); expect(bubble(), 'it waits behind a press').toContain(OF_IT.body);
+    /* No moment with no bubble, or with an empty one (founder, 2026-12-30). */
+    const empty: string[] = [], watch = new MutationObserver(() => { if (!bubble().trim()) empty.push(world!.container.querySelector('.jar-char-bubble')?.outerHTML ?? 'none'); });
+    watch.observe(world.container, { childList: true, subtree: true, characterData: true });
+    await settle(1_000); watch.disconnect(); expect(bubble(), 'it waits behind a press').toContain(OF_IT.body);
+    expect(empty, 'the place of the bubble was empty between them').toEqual([]);
+    expect(world.container.querySelector('.jar-char-bubble')?.hasAttribute('data-in-place'), 'the bubble comes anew').toBe(true);
     await settle(3_000); expect(bubble()).toContain(OF_IT.body);
   });
   it('a later save, with an older guess standing: the one that rests on it comes, whichever home would say first', async () => {

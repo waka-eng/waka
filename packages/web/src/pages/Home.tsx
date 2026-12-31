@@ -1976,6 +1976,9 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   /** The guess that came by itself in place of "Saved" (`savesAnswered`), and the press it stands until. */
   const [guessAnswers, setGuessAnswers] = useState<{ id: string; presses: number } | null>(null);
   const hunch = useGuess(heardHunch, { answers: guessAnswers?.presses === presses.current ? guessAnswers.id : null, visit: homeVisit, scope: storageScope?.profileId ?? null, presses: presses.current, busy: hunchStep !== null, refused: refusedWords, feltAt: row => feltHere.of(row.body, row.reaction) });
+  /** It answers what they just saved: "Saved" stands until it is said, in the same bubble, with no empty place between
+      (founder, 2026-12-30). */
+  const answersSave = hunch !== null && guessAnswers?.id === hunch.id, standsIn = answersSave && guessAnswers.presses === presses.current;
   /** The first ask for a hunch has answered (or failed): until then the day
       one ask does not stand in a place a hunch may be about to take. */
   const [hunchAsked, setHunchAsked] = useState(false);
@@ -12322,6 +12325,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
                   /* A NEW LINE, MET FOR THE FIRST TIME: one soft glow, said in
                      light alone (founder, 2026-12-26). */
                   data-new-line={leadGlows ? '' : undefined}
+                  /* The guess that is the answer to what they just saved is said in the bubble "Saved" stood in. */
+                  data-in-place={standsIn ? '' : undefined}
                   data-jar-chrome="1"
                   /* Both states of this bubble are pressable — a reading and
                      the empty line — so the flag is unconditional. */
@@ -12539,7 +12544,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                                     (founder, 2026-12-27: "now two things to
                                     read"); the ⋯ at the foot shows them
                                     (2026-12-28). */}
-                                <ReadingBubbleText key="hunch" of={say(guessLabel(hunch))} text={hunch.body} old={hunch.old} locale={locale}
+                                <ReadingBubbleText key="hunch" of={say(guessLabel(hunch))} text={hunch.body} comes={answersSave && !hunch.old} old={hunch.old} locale={locale}
                                   row={stillDays ? undefined : tryRow(hunch, saying => chatOnGuess(hunch, saying, true)) ?? (guessAsks(hunch.body) && !hunch.old && !offline ? { at: 'talk', chat: true, disabled: talking, ...guessLine(hunch).ask! } : guessMore(hunch) ?? pageRow(guessLine(hunch)))}
                                   page={stillDays ? undefined : pageRow(guessLine(hunch))} />
                               </>
