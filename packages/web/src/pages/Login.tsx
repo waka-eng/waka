@@ -60,7 +60,7 @@ import { LegalLinks } from "../components/LegalLinks";
 import {NativePasswordSignup,SignupAdmission} from "../components/SignupAdmission";
 import {isMobileBuild} from "../lib/platform";
 import { GoogleSignInButton, oauthErrorMessageKey } from "../components/GoogleSignIn";
-import { AppleSignInButton, appleErrorMessageKey, appleNeedsVerification } from "../components/AppleSignIn";
+import { AppleSignInButton, appleErrorMessageKey, appleNeedsVerification, useGoogleMayStand } from "../components/AppleSignIn";
 import { DoorWaysBack } from "../components/DoorWaysBack";
 import { ApiError } from "../lib/api";
 import { neverHeard } from "../lib/api/http";
@@ -440,7 +440,7 @@ export function LoginForm({ locale = readStoredLocale(), email: carried = "", sa
    * fresh into a page the same week. A state flag set where the 401 is
    * actually handled cannot drift from the copy, because it does not read it.
    */
-  const [wrongCredentials, setWrongCredentials] = useState(false);
+  const [wrongCredentials, setWrongCredentials] = useState(false), googleStands = useGoogleMayStand() !== false;
   const [submitting, setSubmitting] = useState(false);
   const [shown, setShown] = useState(false);
   /* The fields were off while it asked, so focus fell to the page: at a desk
@@ -610,8 +610,9 @@ export function LoginForm({ locale = readStoredLocale(), email: carried = "", sa
           unavailable endpoint is not a person who has forgotten
           something, and offering them a way back in would be noise.
           Inside KakaoTalk or Instagram Google's button is not here to point
-          at (`OpenElsewhere`), so there it says to open a browser first. */}
-      {wrongCredentials ? <p className="login-recover">{t(locale, insideAnApp() ? "loginNoResetInApp" : "loginNoResetYet")}</p> : null}
+          at (`OpenElsewhere`), nor in the iPhone app of a stage without Apple
+          (`useGoogleMayStand`), so there it says to open a browser first. */}
+      {wrongCredentials ? <p className="login-recover">{t(locale, insideAnApp() || !googleStands ? "loginNoResetInApp" : "loginNoResetYet")}</p> : null}
     </form>
   );
 }
@@ -719,7 +720,7 @@ function TodaysDoor({ passkeys }: { passkeys: boolean }): JSX.Element {
      inside another app that Google refuses and that opens no browser of its
      own, or where email was pressed on the page before (`tools/e2e/groups.ts`
      walks a student signing up by email from a cohort link there). */
-  const inApp = insideAnApp() !== null, leaves = opensABrowser(), onlyEmail = inApp && !leaves;
+  const googleStands = useGoogleMayStand() === true, inApp = insideAnApp() !== null, leaves = opensABrowser(), onlyEmail = inApp && !leaves;
   const chose = (location.state as { emailChosen?: unknown } | null)?.emailChosen === true;
   const [open, setOpen] = useState(() => (arrived.get("signup") === "1" && arrived.has("preferredLocale")) || onlyEmail || chose);
 
@@ -753,7 +754,7 @@ function TodaysDoor({ passkeys }: { passkeys: boolean }): JSX.Element {
                 pebble it is about ("what a page adds stacks above the
                 pebble", `Door`): under the fine print it pushed the pebble
                 47px up from where sign-in keeps it (MEASURED at 390x760). */}
-            {!inApp && (!returning || mode === "signup") && <p className="onb-ways-hint">{t(locale, "loginGoogleDataUse")}</p>}
+            {!inApp && googleStands && (!returning || mode === "signup") && <p className="onb-ways-hint">{t(locale, "loginGoogleDataUse")}</p>}
             {/* INSIDE KAKAOTALK, INSTAGRAM OR THREADS (2026-12-29): Google
                 refuses to sign in there, so its pebble is not drawn, and the
                 way to a real browser stands in its place: lit in KakaoTalk. */}

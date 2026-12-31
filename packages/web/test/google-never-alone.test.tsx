@@ -5,7 +5,7 @@
  * `@capacitor/core` (jsdom is no phone: which one is said here), `lib/platform` (this is
  * the installed app, with nobody's key in it), `VITE_API_URL` (the one server it may ask),
  * `lib/platform/google-sign-in` (no browser to leave for) and `lib/auth-context` (nobody is
- * signed in). Both real buttons and the question they ask run. */
+ * signed in) and `components/Companion` (a canvas jsdom cannot draw). Both real buttons and the question they ask run. */
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
@@ -16,9 +16,12 @@ vi.mock('@capacitor/core', async (original) => ({ ...await original<typeof impor
   Capacitor: { isNativePlatform: () => true, getPlatform: () => phone.is }, registerPlugin: () => ({}) }));
 vi.mock('../src/lib/platform', () => ({ isMobileBuild: true, mobileDiagnosticsEnabled: false, platformServices: async () => ({ credentials: { get: async () => null, set: async () => undefined, remove: async () => undefined } }) }));
 vi.mock('../src/lib/platform/google-sign-in', () => ({ hasNativeGoogleSignIn: async () => phone.pending, cancelNativeGoogleSignIn: async () => undefined, startNativeGoogleSignIn: async () => undefined }));
-vi.mock('../src/lib/auth-context', () => ({ useAuth: () => ({ refresh: async () => null }) }));
+vi.mock('../src/lib/auth-context', () => ({ useAuth: () => ({ account: null, refresh: async () => null, login: async () => null }), hasSignedInHere: () => false, sessionEndedHere: () => false }));
+vi.mock('../src/components/Companion', () => ({ Companion: () => null }));
 import { AppleSignInButton } from '../src/components/AppleSignIn';
 import { GoogleSignInButton } from '../src/components/GoogleSignIn';
+import LoginPage from '../src/pages/Login';
+import { t } from '../src/lib/locales';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let root: Root, host: HTMLDivElement, asked = 0;
@@ -50,4 +53,13 @@ it('a sign-in with Google that is already under way can still be put away', asyn
 });
 it('Android keeps Google, and asks nothing about Apple', async () => {
   phone.is = 'android'; expect(await door(() => { throw new Error('asked'); })).toEqual(['Continue with Google']); expect(asked).toBe(0);
+});
+it('what Google hands over is said only where Google stands', async () => {
+  const said = async (native: boolean) => {
+    await door(() => Response.json({ web: true, native }));
+    await act(async () => root.render(createElement(MemoryRouter, { key: String(native), initialEntries: ['/login?signup=1'] }, createElement(LoginPage))));
+    await act(async () => { await new Promise((done) => setTimeout(done, 200)); });
+    return [host.textContent!.includes(t('en-US', 'loginGoogleDataUse')), host.textContent!.includes('Continue with Google')];
+  };
+  expect(await said(true)).toEqual([true, true]); expect(await said(false)).toEqual([false, false]);
 });
