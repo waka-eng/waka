@@ -77,6 +77,20 @@ async function open(lead: string, address: Partial<Parameters<typeof Archive>[0]
   await turns();
 }
 
+/* 2026-12-31: opened beside a photo with words, the page went to the list by itself and their words went over its top. */
+it("opens the close ones under WAKA without moving the page, and the talk waits after them", async () => {
+  const went = vi.fn(); Element.prototype.scrollIntoView = went;
+  reads.reaction.mockResolvedValue({ phase: "ready", outcome: "none", link: null, thought: "One pair of hands, start to finish.", asks: [], ask: null });
+  await open("A cabin", { onWaka: { ask: vi.fn(), notQuite: vi.fn() } });
+  const order = () => [...became()!.querySelectorAll(".waka-became-waka, .jar-char-bubble-acts, .waka-became-part")].map(part => part.classList[0]);
+  expect(order()).toEqual(["waka-became-waka", "jar-char-bubble-acts"]);
+  await unfold(); await act(async () => { await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))); });
+  expect(order(), "the talk stood where the list begins").toEqual(["waka-became-waka", "waka-became-part", "jar-char-bubble-acts"]);
+  expect(went, "the page went by itself").not.toHaveBeenCalled();
+  await unfold(); expect(order()).toEqual(["waka-became-waka", "jar-char-bubble-acts"]);
+  delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+});
+
 it("shows the earlier save under a light with its day, WAKA saying why, and the other close one behind one press", async () => {
   reads.reaction.mockResolvedValue(linked("A cabin by one pair of hands, a bakery that remembers by name."));
   await open("A cabin");

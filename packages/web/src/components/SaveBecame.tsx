@@ -19,6 +19,7 @@ import { Companion } from './Companion';
 import { LinkedSave } from './LinkedSave';
 import { LiveWord } from './LiveWord';
 import { BubbleFoot, BubbleOf, wordsOpen } from './ReadingBubbleText';
+import { holdOver } from '../lib/theirs-in-place';
 import { WhoElse } from './WhoElse';
 
 /** `link`: the ONE earlier save this one connects with, and the line why
@@ -192,7 +193,7 @@ export function SaveBecame({ id, profileId, locale, onOpen, stands = true, their
   const beside = useMediaQuery(BESIDE);
   /* Its place is there before WAKA's own is known: the page is laid out once. */
   const word = beside && onWord ? <button key="word" type="button" className="waka-line-ask waka-became-word" style={read ? undefined : { visibility: 'hidden' }} onClick={onWord}>{t(locale, 'worldComposeLeadPlaceholder')}</button> : null;
-  const near = useRef<HTMLDivElement>(null), [open, setOpen] = useState(() => stoodOpen.has(id));
+  const section = useRef<HTMLElement>(null), near = useRef<HTMLDivElement>(null), [open, setOpen] = useState(() => stoodOpen.has(id));
   const listed = Boolean(stands && read && open);
   useLayoutEffect(() => {
     const at = stoodOpen.get(id), page = near.current?.closest('.waka-over--note');
@@ -222,19 +223,23 @@ export function SaveBecame({ id, profileId, locale, onOpen, stands = true, their
   const alone = link && !link.why ? link : null;
   const said = read.thought ?? link?.why ?? null;
   const close = eachOnce(alone ? [alone.save, ...read.close] : read.close);
+  /* OPENED, THEY GO DOWN FROM UNDER WAKA AND NOTHING ELSE MOVES (2026-12-31): the page went to them by itself, and the
+     words they were reading went over its top. What the page leaves free over WAKA is held as it is while they are open. */
   const turn = () => {
+    if (section.current) holdOver(section.current, !open);
     setOpen(!open);
-    if (!open) requestAnimationFrame(() => near.current?.scrollIntoView?.({ block: 'nearest', behavior: prefersStillness() ? 'auto' : 'smooth' }));
   };
   const opened = (then?: () => void) => () => { stoodOpen.set(id, near.current?.closest('.waka-over--note')?.scrollTop ?? 0); then?.(); };
   const counted = () => { void markLinkOpened(id, profileId ? { profile: profileId } : {}).catch(() => { /* a count, never in the way */ }); };
   const similar = say('worldNoteBecameClose');
   const talk = said && !read.old && onOpen && onAsk ? { at: 'talk' as const, label: say(asksOrOffers(said) ? 'worldLineAnswer' : 'worldLineMore'),
     run: () => onAsk(said, read.asks.filter(ask => askBeyond(said, [ask]) !== null)) } : null;
-  const behind = close.length > 0;
+  const behind = close.length > 0, shown = open && behind;
+  /* On a phone the talk goes to the foot of the page, where it waits on a long one: the list has its place under WAKA. */
+  const talkLast = Boolean(talk && shown && !beside);
   const similarOnes = !said && close.length ? <button type="button" className="waka-line-ask waka-became-near" aria-expanded={open} onClick={turn}>{similar}</button> : null;
   return (
-    <section className="waka-became" aria-label={say('worldNoteBecame')} data-comes={comes.current === 'said' ? '' : undefined} data-late={arrived && comes.current === 'whole' ? '' : undefined}
+    <section ref={section} className="waka-became" aria-label={say('worldNoteBecame')} data-listed={said && shown && !beside ? '' : undefined} data-comes={comes.current === 'said' ? '' : undefined} data-late={arrived && comes.current === 'whole' ? '' : undefined}
       style={comes.current === 'said' ? { ['--ends' as string]: `${comesFor(said!)}ms` } : undefined}>
       {/* A place that arrives full is silence to a screen reader: what came late is said once (`LiveWord`), and goes. */}
       {arrived && said && aloud ? <LiveWord text={said} lang={textLang(said)} /> : null}
@@ -249,7 +254,7 @@ export function SaveBecame({ id, profileId, locale, onOpen, stands = true, their
           <span className="jar-char-bubble-reading" data-line lang={textLang(said)} {...wordsOpen(behind ? turn : undefined)}><BreathWords text={said} comes={comes.current === 'said'} /></span>
         </div> : null}
         <div key="waka" className="waka-became-waka"><Companion size={CREATURE_MARK} /></div>
-        {talk ? <BubbleFoot row={talk} /> : null}
+        {talk && !talkLast ? <BubbleFoot row={talk} /> : null}
         {beside ? similarOnes : null}
         {word}
       </div> : null}
@@ -266,6 +271,7 @@ export function SaveBecame({ id, profileId, locale, onOpen, stands = true, their
           </ul>
         </div>
       ) : null}
+      {talk && talkLast ? <BubbleFoot row={talk} /> : null}
       <WhoElse people={who} locale={locale} />
     </section>
   );

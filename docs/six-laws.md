@@ -6491,6 +6491,8 @@ Every page was photographed at 390x664 and 1728x993 and looked at, one by one. N
   quieter. A photo and WAKA are one group too, with the day under WAKA. A long text keeps the size it is read at.
 - **Law 6, one place from the first.** Where the two stand is measured once, before they are seen. A bubble that comes
   late, a letter typed, the close ones opened and a press to write move neither the photo nor how high WAKA stands.
+  On 2026-12-31 the close ones still did: the page went to them by itself, and the words they were reading went over its
+  top. They go down from under WAKA now, the first of them is in sight at the foot, and the page goes when they move it.
 
 **Held by** `timeless-sky-refits`, `principles-ground`, `hunch-bubble`, `bubble-spec`, `became-beside-words`, `theirs-in-place`,
 `phone-breakpoints`.

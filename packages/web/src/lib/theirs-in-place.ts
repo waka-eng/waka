@@ -48,5 +48,15 @@ export function standWord(page: HTMLElement): void {
   hold(page, { '--pair-left': seen.getBoundingClientRect().left - pair.getBoundingClientRect().left, '--seen-wide': seen.offsetWidth, '--under-waka': says.getBoundingClientRect().bottom - waka.getBoundingClientRect().bottom });
 }
 export function leavePair(page: HTMLElement): void { for (const name of ['--pair-top', '--seen-top', '--says-high', '--under-waka', '--pair-left', '--seen-wide']) page.style.removeProperty(name); }
+/** At the press for the close ones, on every opened page: what is free over WAKA, and over a picture beside it, is held as
+    it is while they are open, so they go down from under WAKA and nothing over them moves. */
+export function holdOver(became: HTMLElement, held: boolean): void {
+  const seen = became.closest('.waka-note-two')?.querySelector<HTMLElement>('.waka-note-seen'), over = seen?.parentElement;
+  const parts = [...became.querySelectorAll<HTMLElement>('.waka-became-says, .waka-became-says > .jar-char-bubble-body, .waka-became-near')];
+  const free = parts.map(part => getComputedStyle(part).marginTop);
+  const down = seen && over && getComputedStyle(over).display === 'grid' ? seen.getBoundingClientRect().top - over.getBoundingClientRect().top - px(getComputedStyle(over).paddingTop) : null;
+  parts.forEach((part, at) => { part.style.marginTop = held ? free[at]! : ''; });
+  if (seen) Object.assign(seen.style, held && down !== null ? { alignSelf: 'start', marginTop: `${Math.max(0, down)}px` } : { alignSelf: '', marginTop: '' });
+}
 const theTwo = (page: HTMLElement) => ['.waka-note-two', '.waka-note-seen', '.waka-became-says'].map(name => page.querySelector<HTMLElement>(name));
 const hold = (page: HTMLElement, held: Record<string, number>) => { for (const [name, value] of Object.entries(held)) page.style.setProperty(name, `${Math.max(0, Math.round(value))}px`); };

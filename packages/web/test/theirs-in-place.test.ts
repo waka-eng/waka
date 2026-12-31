@@ -7,7 +7,7 @@
  * answers with one line.
  */
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { leavePair, standPair, standTheirs, standWord } from '../src/lib/theirs-in-place';
+import { holdOver, leavePair, standPair, standTheirs, standWord } from '../src/lib/theirs-in-place';
 
 const box = (at: Element, left: number, top: number, width: number, height: number) => {
   Object.defineProperties(at, { offsetWidth: { configurable: true, value: width }, clientWidth: { configurable: true, value: width }, offsetHeight: { configurable: true, value: height } });
@@ -47,4 +47,15 @@ it('beside a picture the two stay where they stood, for the close ones and for a
   standPair(page); standWord(page);
   expect(['--pair-top', '--seen-top', '--says-high', '--pair-left', '--seen-wide', '--under-waka'].map(held)).toEqual(['92px', '16px', '584px', '336px', '467px', '246px']);
   leavePair(page); expect(page.getAttribute('style') ?? '').toBe('');
+});
+it('the close ones opened under WAKA push nothing up: what was free over it, and over the picture, is held until they close', () => {
+  const part = at('.waka-became-says'), body = at('.jar-char-bubble-body'), seen = at('.waka-note-seen'), became = at('.waka-note-said');
+  at('.waka-note-two').style.display = 'grid'; body.style.marginTop = '138px';
+  box(at('.waka-note-two'), 0, 92, 1440, 616); box(seen, 336, 140, 467, 360);
+  const css = document.head.appendChild(document.createElement('style')); css.textContent = '.waka-became-says { margin-top: 31px; }';
+  holdOver(became, true);
+  expect([part, body, seen].map(one => one.style.marginTop)).toEqual(['31px', '138px', '48px']); expect(seen.style.alignSelf).toBe('start');
+  holdOver(became, false);
+  expect([part, body, seen].map(one => one.style.marginTop)).toEqual(['', '', '']); expect(seen.style.alignSelf).toBe('');
+  css.remove();
 });

@@ -91,6 +91,7 @@
 .waka-became-says > .jar-char-bubble-body { max-width: min(320px, 100%); }
 /* NEVER HALF SEEN (MEASURED at 390x664, 320x568 and 1000x575, a picture and three lines of an older one): the foot is empty
    between the "<" and the ⋯, so what is pressed waits there, whole, until the page has gone down to its own place under WAKA. */
+.waka-over-one:has(> .waka-note-row > .waka-note-bar--looking) .waka-became > .jar-char-bubble-acts,
 .waka-over-one:has(> .waka-note-row > .waka-note-bar--looking) .waka-became-says:not(.waka-became-helps) > .jar-char-bubble-acts { position: sticky; z-index: 4; bottom: calc(var(--bar-bottom) + (var(--bar-height) - var(--sp-44)) / 2); }
 /* Its menu open, nothing of the page is over it. MEASURED at 390x664: what waits lay on "Add file", and took its press. */
 .waka-over--note .waka-over-one > .waka-note-row:has([aria-expanded="true"]) { z-index: 5; }
@@ -112,7 +113,14 @@
 .waka-became-part > .waka-became-what { margin: 0; font-weight: inherit; text-align: center; }
 .waka-became-near { justify-self: center; margin: auto auto 0; flex: none; }
 .waka-over--note .waka-became-helps { scroll-margin-bottom: calc(var(--bar-height) + var(--bar-bottom) + var(--sp-16)); }
-.waka-over--note .waka-became-part { flex: none; width: calc(min(100%, var(--bar-width)) - var(--sp-12)); margin: var(--sp-16) auto var(--sp-8); scroll-margin-bottom: calc(var(--bar-height) + var(--bar-bottom) + var(--sp-16)); }
+.waka-over--note .waka-became-part { flex: none; width: calc(min(100%, var(--bar-width)) - var(--sp-12)); margin: var(--sp-16) auto var(--sp-8); }
+/* THE CLOSE ONES BEGIN IN SIGHT, WITHOUT THE PAGE MOVING (2026-12-31). MEASURED at 390x664, under a picture: they began
+   behind the round buttons. Under a bubble what they are is said beside WAKA's feet, and the talk waits at the foot. */
+.waka-over--note .waka-became[data-listed] > .waka-became-part { margin-top: calc(-1 * var(--sp-16)); }
+.waka-became[data-listed] > .waka-became-part > .waka-became-what { text-align: start; padding-inline-start: var(--sp-12); }
+.waka-became > .jar-char-bubble-acts { flex: none; align-self: center; margin: var(--sp-10) auto; }
+.waka-over-one[data-beside] .waka-became > .waka-became-near { margin-top: var(--sp-4); }
+.waka-over-one[data-beside] .waka-became > .waka-became-near ~ .waka-became-part { margin-top: var(--sp-8); }
 
 /* Looked at, the foot is a line's page's: the round "<" and the round ⋯. */
 .waka-over--note .waka-over-one > .waka-note-row > .waka-note-bar--saved.waka-note-bar--looking { flex: none; box-sizing: border-box; width: var(--bar-height); height: var(--bar-height); margin-inline-start: auto; padding: 0; border-radius: 50%; background: var(--waka-raised); box-shadow: none; color: var(--ink); }
@@ -224,8 +232,11 @@
   .waka-over-one[data-note][data-beside] .waka-note-said:has(.waka-became-word) { --under: calc(var(--sp-44) + var(--sp-16)); }
   .waka-over-one[data-note][data-beside] .waka-note-said:has(.waka-became-says > :is(.jar-char-bubble-acts, .waka-became-near) ~ .waka-became-word), .waka-over-one[data-note][data-beside][data-has="late"] .waka-note-said:has(.waka-became-word) { --under: calc(var(--sp-44) + var(--bubble-act-h) + var(--sp-24)); }
   .waka-over--note .waka-over-one[data-note][data-beside] .waka-note-said:has(.waka-became-word) > .waka-note-day { position: absolute; top: calc(var(--says-high, 100%) / 2 + var(--under) + var(--sp-44) + var(--sp-12)); left: 0; right: 0; margin: 0; text-align: center; }
-  /* Looked at, there is no bar at the foot of a wide window to keep the close ones over. */
-  .waka-over--note .waka-became-part { scroll-margin-bottom: var(--sp-24); }
+  /* Looked at, there is no bar at the foot of a wide window: the page goes out at the window's own edge, and the first of
+     the close ones is read there. MEASURED at 1440x800, beside a picture with words: all of it was behind the end. */
+  .waka-over--note .waka-over-one[data-note] > .waka-note-row:has(> .waka-note-bar--looking)::before { inset-block-start: var(--sp-72); }
+  /* Under a long text they were pages down: they are under WAKA, which stands beside it, and go up and down there. */
+  .waka-over--note .waka-over-one[data-note]:not([data-beside], [data-large]) .waka-became > .waka-became-part { position: fixed; z-index: 1; box-sizing: border-box; top: calc(50% + var(--sp-44) + var(--bubble-act-h) + var(--sp-32)); right: calc((100vw - var(--theirs) - var(--apart) - var(--wakas)) / 2); width: var(--wakas); max-height: calc(50% - var(--sp-44) - var(--bubble-act-h) - var(--sp-44)); margin: 0; overflow-y: auto; overscroll-behavior: contain; }
   /* The close ones begin under the day, and not under the empty half of WAKA's place. */
   .waka-over--note .waka-over-one[data-note][data-beside] .waka-note-said:has(.waka-became-word) .waka-became-part { margin-top: calc(var(--under) + 2 * var(--sp-44) + var(--sp-44) - var(--says-high, 0px) / 2); }
   .waka-became-word { margin-top: var(--sp-16); }
