@@ -115,9 +115,10 @@ it('the pages of a program ask together too',async()=>{
   const p=await person(),{program,talk,list}=(await seated('in one program',p))!,G='/groups/'+program;
   const {body}=await p.send('/inspirations','POST',{kind:'note',text:'Kelp ropes drying on a rail.'}),id=body.inspiration.id as string;
   /* Asked one after another, these were 2, 3, 5, 4, 3, 4, 4, 5, 3, 5, 3, 3, 3, 3, 5, 3, 2 and 2. Where the answer names somebody
-     else, the line saying it was read is written before it leaves, and that is one more. */
+     else, the line saying it was read is written before it leaves, and that is one more. Whether the week can be read is one more too since
+     2026-12-31: which of its saves nobody has judged yet is asked after their words are read, so that a yes in between is heard. */
   const pages:Array<[string,string,number]>=[['which programs','/groups',2],['its talks',G+'/moments',2],['what was brought back','/brought-back?today='+new Date().toISOString(),3],['its lists','/lists',3],['what a list added','/lists/items',2],
-    ['a list opened','/lists/'+list,2],['its people',G+'/people',3],['its pod',G+'/pod',2],['the week read',G+'/week-reading',2],['whether the week can be read',G+'/week-reading/offer',4],['tonight',G+'/tonight',2],['whom to meet',G+'/meetings',2],
+    ['a list opened','/lists/'+list,2],['its people',G+'/people',3],['its pod',G+'/pod',2],['the week read',G+'/week-reading',2],['whether the week can be read',G+'/week-reading/offer',5],['tonight',G+'/tonight',2],['whom to meet',G+'/meetings',2],
     ['how it is grouped',G+'/groupings',2],['the field of a talk',`${G}/field?moment=${talk}`,2],['after a talk',`${G}/moments/${talk}/after`,2],['where an inspiration stands',`/inspirations/${id}/groups/${program}`,2],['who else',`/inspirations/${id}/who-else`,2],['conversations','/conversations',2]];
   const found:Record<string,number>={};
   for(const [name,path,limit] of pages)found[name]=await cost(limit,()=>p.send(path));
@@ -131,6 +132,8 @@ it('the morning after a program costs no more than its last evening, and one tri
   for(const p of [few,full,read]){
     const {program}=(await seated('in one program',p,'20 hours'))!,ids:string[]=[];
     for(const text of ['Kelp ropes drying on a rail.','A foghorn answered the lighthouse.','Crab pots stacked by the door.'].slice(0,p===few?1:3))ids.push((await p.send('/inspirations','POST',{kind:'note',text})).body.inspiration.id);
+    /* Read by now: a week is not offered from what nobody has judged yet (`beingRead`). */
+    await t.sql`UPDATE background_jobs SET status='succeeded',completed_version=request_version WHERE profile_id=${p.profileId} AND type IN ('react_to_save','derive_signals')`;
     if(p===read)await t.sql`INSERT INTO week_readings(group_id,profile_id,body,inspiration_ids,saves_read) VALUES(${program},${p.profileId},'The harbour keeps coming back.',${ids},3)`;
   }
   for(const [name,p,back] of [['one save',few,null],['three saves',full,{kind:'week',reading:null}],['a reading written',read,{kind:'week',reading:{body:'The harbour keeps coming back.'}}]] as const){

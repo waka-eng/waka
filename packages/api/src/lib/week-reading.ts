@@ -22,7 +22,7 @@ import type { getDb } from './db.js';
 import { isSupportedLocale } from './locales.js';
 import type { HunchInput, ModelProvider } from './model-provider.js';
 import { hasSaveMaterial, renderSaveMaterial } from './save-material.js';
-import { loadLiftableRead, noneTender, notTender } from './tender.js';
+import { loadLiftable, loadLiftableRead, noneTender, notForNow, notTender } from './tender.js';
 import { citedSaves, type CitedSave } from './cited-saves.js';
 import { acrossTalks, saveTalks } from './save-talks.js';
 import { allOrNone, heldBack } from './outcomes-report.js';
@@ -86,8 +86,13 @@ export async function readWeekAtHome(db: Pick<Db, 'select'>, profileId: string, 
     .where(and(noneTender(profileId, sql`${weekReadings.inspirationIds}`), eq(weekReadings.groupId, groupId), eq(weekReadings.profileId, profileId)))
     .orderBy(desc(weekReadings.writtenAt)).limit(1), () => weekRows(db, profileId, new Date(first.getTime() - WEEK_LEAD_MS)));
   return { reading: reading ?? null, /** Whether there is a week to read: what `weekSaves` would give, counted, and nothing more asked for too few. */
-    enough: async (): Promise<boolean> => rows.length >= WEEK_READING_MIN_SAVES
-      && carrying(rows, await loadLiftableRead(db, profileId, rows.map((row) => row.id))).length >= WEEK_READING_MIN_SAVES };
+    enough: async (): Promise<boolean> => {
+      if (rows.length < WEEK_READING_MIN_SAVES) return false;
+      /* Asked together: this only offers, and `weekSaves` asks again, in turn, before anything is written. */
+      const ids = rows.map((row) => row.id), [materials, held] = await together(() => loadLiftable(db, profileId, ids), () => notForNow(db, profileId, ids));
+      for (const id of held) materials.delete(id);
+      return carrying(rows, materials).length >= WEEK_READING_MIN_SAVES;
+    } };
 }
 
 /**
