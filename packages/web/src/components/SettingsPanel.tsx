@@ -3,7 +3,7 @@ import { useAgainByItself } from "../lib/again-by-itself";
 import { bookmarkletHref } from "../lib/bookmarklet";
 
 import { changePassword, fetchCurrentViewer } from "../lib/api/auth";
-import { answerAi, askAboutAi, asksAboutAi, mayGoToAi } from "../lib/ai-yes";
+import { answerWaits, askAboutAi, noteAi, sayAi, useAi, useAnswerWaits } from "../lib/ai-yes";
 import { ApiError, neverHeard } from "../lib/api/http";
 import { isMobileBuild, platformServices } from "../lib/platform";
 import { fetchProfiles, type ApiOwnedProfile } from "../lib/api/profiles";
@@ -144,7 +144,15 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
     props.onBackHandler?.(() => stepUpRef.current());
     return () => props.onBackHandler?.(null);
   }, []);
-  const [ai, setAi] = useState(mayGoToAi);
+  const ai = useAi(), aiYes = ai?.answer === "yes";
+  const [aiSaid, setAiSaid] = useState<"aiAskStopped" | "aiAskNotKept" | null>(null), aiGoing = useRef(false), waits = useAnswerWaits();
+  /* An answer on its way says so until the server has it; over a yes, a no has stopped nothing yet. */
+  const aiLine = waits ? aiYes && waits === "no" ? "aiAskNoWaits" as const : "aiAskWaits" as const : aiYes && aiSaid !== "aiAskNotKept" ? null : aiSaid;
+  const turnAi = async () => {
+    if (aiGoing.current) return;
+    aiGoing.current = true; setAiSaid(null);
+    try { if (aiYes) { await sayAi("no"); setAiSaid("aiAskStopped"); } else await askAboutAi(); } catch { setAiSaid(!answerWaits() ? "aiAskNotKept" : aiYes ? "aiAskStopped" : null); } finally { aiGoing.current = false; }
+  };
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   /* ═══ THE PASSWORD, ONCE MORE, BEFORE THE ONE ACT WITH NO UNDO (G17) ═══
@@ -228,11 +236,12 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
             : row("trash", say("worldDeletedShelf"))}
           {row("data", say("profileExportPrepare"))}
         </SettingsGroup>
-        {/* The yes can be taken back where it can be found (`lib/ai-yes.ts`; only in an app that asks). */}
-        {asksAboutAi ? <SettingsGroup>
-          <button type="button" className="waka-settings-row" data-settings-ai aria-pressed={ai} onClick={() => { if (ai) { answerAi(false); setAi(false); } else void askAboutAi().then(setAi); }}>
-            <span>{say("aiAskSetting")}</span><RowState>{say(ai ? "settingsOn" : "settingsOff")}</RowState>
+        {/* The yes can be taken back where it can be found (`lib/ai-yes.ts`; only for whoever is asked), and given here too. */}
+        {ai?.asks ? <SettingsGroup>
+          <button type="button" className="waka-settings-row" data-settings-ai aria-pressed={aiYes} onClick={() => { void turnAi(); }}>
+            <span>{say("aiAskSetting")}</span><RowState>{say(aiYes ? "settingsOn" : "settingsOff")}</RowState>
           </button>
+          {aiLine ? <p className="waka-settings-note" role="status">{say(aiLine)}</p> : null}
         </SettingsGroup> : null}
         {props.inProgram ? (
           <SettingsGroup>
@@ -353,6 +362,7 @@ function useSignIn() {
     void Promise.allSettled([fetchCurrentViewer(), listPasskeys(controller.signal)]).then(([viewer, keys]) => {
       if (controller.signal.aborted) return;
       if (viewer.status === "fulfilled" && typeof viewer.value?.account.hasPassword === "boolean") setHasPassword(viewer.value.account.hasPassword);
+      if (viewer.status === "fulfilled" && viewer.value?.ai) noteAi(viewer.value.ai);
       if (viewer.status === "fulfilled") setWithApple(viewer.value?.account.withApple === true);
       if (keys.status === "fulfilled") setPasskeys(keys.value.passkeys ?? []);
       setReady(true);

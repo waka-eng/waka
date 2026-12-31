@@ -1010,6 +1010,21 @@ it('while WAKA rests it says that, that their words stay, and that it answers wh
   await tick(20000);
   expect(host.textContent).not.toContain('WAKA is resting');
 });
+it('before their yes it says in one line what an answer needs, with the one button; nobody waits, and after a yes the answer comes',async()=>{
+  const ai=await import('../src/lib/ai-yes'); ai.noteAi({asks:true,answer:'no',at:null}); let asked=0; const gone=ai.asksWith(async()=>{asked++;ai.noteAi({asks:true,answer:'yes',at:null});return true;});
+  try{
+    stored.generationEnabled=true; await mount();
+    await type('One more thing'); await click('Send');
+    replyState={...replyState,phase:'pending',needsYes:true};
+    await tick(2000);
+    expect(host.textContent).toContain('WAKA needs your yes to AI before it can answer.');expect(host.querySelector('.chat-waiting')).toBeNull();
+    expect(host.querySelectorAll('[data-ai-ask]').length).toBe(1);expect(asked).toBe(0);expect(host.querySelector('.chat-send--stop')).toBeNull();
+    await tick(60000); expect(host.textContent).not.toContain('Check again');
+    replyState={...replyState,phase:'running',needsYes:undefined};
+    await click('Read and decide'); await tick(2000);
+    expect(asked).toBe(1);expect(host.textContent).not.toContain('needs your yes');expect(host.querySelector('.chat-waiting')).not.toBeNull();
+  }finally{gone();ai.forgetAi();}
+});
 /* DESIGN E5: A CHAT STARTS FROM THE SAVE. "Talk about it" pins the save as
    `initialInspiration`; it stands on top, and the opening turn that only
    repeated it is not printed again, so the creature's question comes first. */

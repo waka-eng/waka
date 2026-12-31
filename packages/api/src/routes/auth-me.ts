@@ -27,6 +27,7 @@ import type { Context } from "hono";
 import { z } from "zod";
 
 import { accounts, profiles, sessions } from "../db/index.js";
+import { aiSwitch, answerAboutAi, readAiStanding } from "../lib/ai-answer.js";
 import { eraseAccount } from "../lib/account-erasure.js";
 import { buildSessionClearCookie } from "../lib/auth.js";
 import { profileHasStandingChat } from "../lib/conversation-stands.js";
@@ -142,6 +143,8 @@ export async function meHandler(c: Context<AuthEnv>): Promise<Response> {
     () => getDb().select({ hasPassword: sql<boolean>`${accounts.passwordHash} IS NOT NULL`, withApple: sql<boolean>`${accounts.appleSub} IS NOT NULL` }).from(accounts)
       .where(eq(accounts.id, session.account.id)).limit(1),
     () => profileHasStandingChat(getDb(), session.profile.id));
+  /* Their answer about AI (`lib/ai-answer.ts`); nothing is read or said while the switch is off. `asks=ai`: this is an app that asks. */
+  const ai = await readAiStanding(getDb(), session.account.id, c.req.query("asks") === "ai" && theirOwn(session));
   if (!identity) {
     // The profile was erased between the session lookup and this read.
     return c.json({ error: "Authentication required" }, 401);
@@ -154,8 +157,30 @@ export async function meHandler(c: Context<AuthEnv>): Promise<Response> {
        rest already and makes no read that knows about chats; with nothing
        saved it draws the round Chat only when this is true (2026-12-26). */
     hasChat,
+    ...(ai ? { ai } : {}),
     mcp: { version: 2, memoryAccess: c.get("session").keeperAccess ?? (c.get("session").keyScoped ? "read_capture" : "session") },
   });
+}
+
+/** The person, not an agent and not a key: an answer about their words is theirs to give. A first visit is a person too. */
+const theirOwn = (session: AuthEnv["Variables"]["session"]) => session.profile.type === "human" && !session.keyScoped;
+
+/**
+ * PUT /api/auth/me/ai-answer — whether what is theirs may go to an AI company.
+ *
+ * The person's own answer, kept on the account with its time (`lib/ai-answer.ts`). It
+ * stops or starts what the server sends at once. 404 while the switch is off.
+ */
+const aiAnswerSchema = z.object({ answer: z.enum(["yes", "no"]) }).strict();
+export async function aiAnswerHandler(c: Context<AuthEnv>): Promise<Response> {
+  const session = c.get("session");
+  if (aiSwitch() === "off") return c.json({ error: "Not found" }, 404);
+  if (!theirOwn(session)) return c.json({ error: "This is the account holder's decision and cannot be made by an agent session" }, 403);
+  const parsed = aiAnswerSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: "Invalid answer", details: validationDetails(parsed.error) }, 400);
+  const { standing, letGo } = await answerAboutAi(getDb(), session.account.id, parsed.data.answer);
+  if (letGo) await wakeCommittedBackgroundJobs();
+  return c.json({ ai: standing });
 }
 
 /**

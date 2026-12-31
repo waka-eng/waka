@@ -221,6 +221,7 @@ import { bakePalette, FILM_CSS_PX, type Palette } from "../canvas/palette";
 import { inspectAttachmentFile, FileRefused } from "../lib/api/file-accept";
 import { deleteAccount } from "../lib/api/auth";
 import { canKeep, KEEP_FILE_LIMIT, KEEP_WORDS_LIMIT, whyNotKept, type KeepReadiness } from "../lib/keep-ready";
+import { useNeedsAiYes } from "../lib/ai-yes";
 import { dictationAvailable, dictationErrorKey, useDictation } from "../lib/use-dictation";
 import { isMobileBuild } from "../lib/platform";
 import { useImageWords } from "../lib/use-image-words";
@@ -1725,7 +1726,8 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   /* Nothing in the reading can be stated: said plainly, and with no page. */
   /* And while WAKA rests it is not reading, so it does not say it is. Only where nothing else is said. */
   const restsNow = useResting(atWall.kind === 'self' ? storageScope?.profileId ?? null : null) && !stillDays;
-  const lead = useMemo(() => heldFirst?.from === 'nothing' ? { ...heldFirst, body: t(locale, restsNow ? 'wakaRests' : 'topOfMindNotYet') } : heldFirst, [heldFirst, locale, restsNow]);
+  const unread = useNeedsAiYes(); // nothing is being read before their yes
+  const lead = useMemo(() => heldFirst?.from === 'nothing' ? { ...heldFirst, body: t(locale, restsNow ? 'wakaRests' : unread ? 'worldPersonalResting' : 'topOfMindNotYet') } : heldFirst, [heldFirst, locale, restsNow, unread]);
   /** The first line when it is something they can open, be asked about and remember. */
   const leadSaid = lead?.from === 'nothing' ? null : lead;
 
@@ -4843,7 +4845,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const waitedFor = useRef<string | null>(null);
   if (savedInAll) waitedFor.current = null; else if (outbox.waiting) waitedFor.current = storageScope?.profileId ?? null;
   const firstOnItsWay = !savedInAll && waitedFor.current !== null && waitedFor.current === (storageScope?.profileId ?? null);
-  const personalResting = !savedInAll ? firstOnItsWay ? 'worldPersonalResting' : 'worldEmptyAsk' : restsNow ? 'wakaRests' : savedInAll > 1 && beingRead ? 'worldPersonalReadingNotReady' : 'worldPersonalResting';
+  const personalResting = !savedInAll ? firstOnItsWay ? 'worldPersonalResting' : 'worldEmptyAsk' : restsNow ? 'wakaRests' : savedInAll > 1 && beingRead && !unread ? 'worldPersonalReadingNotReady' : 'worldPersonalResting';
   const restingWord = standingAsAgent
     ? agentIsEmpty ? say("worldAgentNoMemories") : wallChromeNow.get(spaceKey(atWall))?.formingAlt ?? say("worldFormingNothingAdopted")
     : say(personalResting);

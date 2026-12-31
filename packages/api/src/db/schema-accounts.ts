@@ -20,7 +20,7 @@
  */
 
 import { relations, sql } from "drizzle-orm";
-import { index, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { check, index, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 import { profiles } from "./schema-profiles";
 
@@ -76,6 +76,17 @@ export const accounts = pgTable(
      */
     guestExpiresAt: timestamp("guest_expires_at", { withTimezone: true }),
 
+    /**
+     * WHETHER WHAT IS THEIRS MAY GO TO AN AI COMPANY (2026-12-31, `lib/ai-answer.ts`).
+     * The person's, not a phone's: `ai_answer` is null until they say, then 'yes' or
+     * 'no', and `ai_answered_at` is when they last said it. `ai_asked_since` is when
+     * they were first in an app that asks: from then on, no answer counts as a no.
+     * Null in all three for everyone who only ever used the web.
+     */
+    aiAnswer: text("ai_answer"),
+    aiAnsweredAt: timestamp("ai_answered_at", { withTimezone: true }),
+    aiAskedSince: timestamp("ai_asked_since", { withTimezone: true }),
+
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -88,6 +99,7 @@ export const accounts = pgTable(
     appleSubUnique: uniqueIndex("accounts_apple_sub_unique_idx").on(table.appleSub),
     /* The daily sweep reads only unkept first visits, oldest first. */
     guestExpiryIdx: index("accounts_guest_expiry_idx").on(table.guestExpiresAt).where(sql`${table.guestExpiresAt} IS NOT NULL`),
+    aiAnswerShape: check("accounts_ai_answer_check", sql`("accounts"."ai_answer" IS NULL) = ("accounts"."ai_answered_at" IS NULL) AND ("accounts"."ai_answer" IS NULL OR "accounts"."ai_answer" IN ('yes', 'no'))`),
   }),
 );
 

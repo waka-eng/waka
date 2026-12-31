@@ -21,6 +21,7 @@
  * which is how the gap survived a reading of that file.
  */
 import { textLang } from "../lib/text-lang";
+import { useNeedsAiYes } from '../lib/ai-yes';
 import { linkWords } from '../lib/link-words';
 import { useEffect, useRef, useState } from 'react';
 import { attachmentPreviewImageUrl, fetchAttachmentDetails, retryAttachmentAnalysis, type ApiAttachmentDetails, type ApiAttachmentSummary } from '../lib/api';
@@ -100,6 +101,7 @@ function Preview({ item,locale,readOnly,quiet }: { item: ApiAttachmentSummary;lo
      block. A flag says WHICH STATE this is and lets the render decide what
      that state says, which is also how every other surface in this product is
      written (`say(...)` at the point of render, never in the callback). */
+  const unread = useNeedsAiYes(); // no picture is looked at before their yes
   const row = data?.attachment, link = row?.enrichment.link;
   const original = httpUrl(row?.url ?? item.url ?? (item.type === 'link' ? item.label : null));
   /* A LINK IS ITS TITLE AND WHERE IT IS (audit NOTE-06, 2026-12-27). With no
@@ -122,7 +124,7 @@ function Preview({ item,locale,readOnly,quiet }: { item: ApiAttachmentSummary;lo
   return <section className="jar-attachment-preview" aria-label={label}>
     {card}
     {!data && !loadError ? <p role="status">{say('worldAttachmentPreviewLoading')}</p> : null}
-    {status === 'pending' ? <p role="status">{say(item.type === 'link' ? 'worldAttachmentReadingLink' : 'worldAttachmentReadingPhoto')}</p> : null}
+    {status === 'pending' && !(unread && item.type === 'image') ? <p role="status">{say(item.type === 'link' ? 'worldAttachmentReadingLink' : 'worldAttachmentReadingPhoto')}</p> : null}
     {status === 'failed' ? <p>{say('worldAttachmentPreviewFailed')}</p> : null}
     {status === 'unavailable' ? <p>{unavailable}</p> : null}
     {status === 'ready' && row?.enrichment.text ? <details><summary>{say(item.type === 'link' ? 'worldAttachmentPageText' : 'worldAttachmentImageDescription')}</summary><p className="jar-attachment-excerpt">{item.type === 'image' ? readOffPicture(row.enrichment.text) : row.enrichment.text}</p></details> : null}

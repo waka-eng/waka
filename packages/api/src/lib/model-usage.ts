@@ -1,5 +1,6 @@
 import {emitOperationalMetric} from './operational-metrics.js';
 import {recordOperationalFault} from './operational-fault.js';
+import {refusedForWantOfAYes} from './ai-answer.js';
 import {noteModelCost,refusedAtModelCeiling} from './model-spend-meter.js';
 import {estimatedCostUsd} from './model-prices.js';
 import anthropicProfile from '../../../../infra/anthropic-model.json';
@@ -31,7 +32,7 @@ function directCost(provider:string,model:string|undefined,usage:Record<string,u
 export function recordModelUsage(provider:'openrouter'|'gemini'|'openai'|'anthropic',label:string,body:unknown,durationMs:number,outcome:'received'|'http_error'|'unknown',details?:{model:string;reasoning:'none'|'low'|'medium';result:string}){
   /* Refused at the account's or cohort's ceiling before it left: no provider
      was asked, so there is no failure of theirs and no usage to report. */
-  if (refusedAtModelCeiling()) return;
+  if (refusedAtModelCeiling() || refusedForWantOfAYes()) return;
   if (outcome !== 'received') recordOperationalFault('provider_failure');
   const stage=['development','dev','production','local','test'].includes(process.env.WAKA_STAGE??'')?process.env.WAKA_STAGE!:'other';
   const data=body&&typeof body==='object'?body as Record<string,unknown>:{};
