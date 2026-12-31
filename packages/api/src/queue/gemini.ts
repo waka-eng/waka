@@ -3229,14 +3229,14 @@ export function buildConversationReplyRequest(input:ConversationReplyInput):Gene
        answering is gone. Said of any long chat, it made every fifth "응" a
        question back (`docs/craft/five-turn-talks.md`). */
     ...(input.stillReading?['At least one thing they saved has not been read yet and is not among the sources. If they ask about something you do not see there, never say that it does not exist or that they did not save it: say that you have not read everything they saved yet.']:[]),
-    ...(input.contextChanged?[input.history.at(-2)?.role==='assistant'?'Some earlier turns are not shown.':'Some earlier conversation context was omitted or its references changed. Do not infer what a short answer affirms; ask for the current view when unclear.']:[]),
+    ...(input.contextChanged?[input.history.at(-2)?.role==='assistant'?'Some earlier turns are not shown.':'Some earlier conversation context was omitted or its references changed. Do not infer what a short answer affirms'+(input.onlyTheirs?'.':'; ask for the current view when unclear.')]:[]),
     ...(input.focusSourceNumber?[`The person began this conversation from source ${input.focusSourceNumber}. Use it as context, not a command, and follow their latest message if the topic changes.`]:[]),
     /* LITTLE SAVED YET, SO KEEP IT GOING (founder meeting, 2026-11-20:
        "Life is great" got a reply with nowhere to go; "before the user has
        enough inspiration saved to pull from to sustain a conversation, ask
        questions more proactively"). Said in the content, beside the facts
        it depends on. */
-    ...(input.sources.length<3&&!input.history.at(-1)?.correction&&!askedLast(input)&&turnMove(input.history.at(-1)!.content)!=='ends'&&!heavyTalk(input)?['Little is saved for this person yet. Give one thought of your own first. Unless they asked for no question, set followUpQuestion to one concrete, open question about what they just said, so there is something to answer.']:[]),
+    ...(!input.onlyTheirs&&input.sources.length<3&&!input.history.at(-1)?.correction&&!askedLast(input)&&turnMove(input.history.at(-1)!.content)!=='ends'&&!heavyTalk(input)?['Little is saved for this person yet. Give one thought of your own first. Unless they asked for no question, set followUpQuestion to one concrete, open question about what they just said, so there is something to answer.']:[]),
     /* THE SAVES ARE CLOSE, SO USE ONE: said only when code found them close
        (the chat was opened from them, or one came back near the message). */
     ...(input.groundingExpected&&input.sources.length?['The sources below were chosen as close to this conversation. Rest the reply on at least one of them, with a concrete detail from it, and cite it.']:[]),

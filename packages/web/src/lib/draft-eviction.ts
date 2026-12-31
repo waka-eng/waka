@@ -130,6 +130,8 @@ export const ON_THIS_DEVICE: Readonly<Record<string, 'goes' | 'unsent stays' | '
   sharedIn: 'goes',
   /* That home may ask (`still-days`): asked anew by whoever signs in. */
   'still:no': 'goes',
+  /* When WAKA was last pressed for its lines, for twelve hours (`calm-passed`): a time, and nothing of what for. */
+  'lines:pressed': 'goes',
   /* Saved already: only its place on a talk's page is still asked for (`talk-owed`). */
   talksOwed: 'goes',
   weekOutbox: 'stays', cohortPresses: 'stays', cohortPlacements: 'stays', cohortChoices: 'stays',

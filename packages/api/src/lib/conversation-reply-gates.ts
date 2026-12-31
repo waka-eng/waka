@@ -158,6 +158,8 @@ export function emptySentence(sentence: string, input: ConversationReplyInput): 
   const bare = sentence.replace(QUOTED, ' ').replace(/\s+/gu, ' ').trim(), latest = input.history.at(-1), move = turnMove(latest?.content ?? '');
   /* A goodbye is answered with one: nothing in it has to be new. */
   if (move === 'ends' || heavyTalk(input)) return null;
+  /* After danger a plain "알겠어요. 여기 있어요." is the answer, and saying it again is no fault (`only-theirs.ts`). */
+  if (input.onlyTheirs === 'plain') return HANDS_BACK.test(bare) ? 'hands_back' : PRESCRIBES.test(bare) ? 'prescribes' : null;
   if (PRAISE.test(bare)) return latest?.correction ? null : 'praise';
   if (NODS.test(bare) && !latest?.correction && move !== 'asks') return 'praise';
   if (HANDS_BACK.test(bare)) return 'hands_back';
@@ -195,7 +197,7 @@ function acrossTurns(reply: ConversationReplyResult, input: ConversationReplyInp
   return problems;
 }
 /** The question out, where they were asked last turn or are leaving; never when nothing else was said. */
-function withoutAsking(reply: Pick<ConversationReplyResult, 'answer' | 'followUpQuestion'>, ending = false): Pick<ConversationReplyResult, 'answer' | 'followUpQuestion'> {
+export function withoutAsking(reply: Pick<ConversationReplyResult, 'answer' | 'followUpQuestion'>, ending = false): Pick<ConversationReplyResult, 'answer' | 'followUpQuestion'> {
   const said = replySentences(reply.answer).filter((sentence, index) => !isQuestion(sentence) && !(ending && index && TASK.test(sentence))).slice(0, ending ? REPLY_LIMITS.endSentences : undefined);
   return said.length ? { answer: said.join(' '), followUpQuestion: null } : reply;
 }
@@ -283,6 +285,9 @@ export function replyRepairLines(problems: readonly ReplyProblem[], input: Conve
     will_not_end: 'They are ending the talk. One short warm sentence, no question, nothing new.',
     same_opening: 'It began the way one of your last turns did. Begin another way.',
   };
+  /* These told it to bring a thought, or a small thing to try (`only-theirs.ts`). */
+  if (input.onlyTheirs) Object.assign(says, { hands_back: 'It asked them to say more. Leave that out, and ask nothing.', prescribes: 'It told them what they must do. Leave that out, and give no task in its place.',
+    only_asks: 'It only asked. Answer in a plain sentence, and ask nothing.', asks_again: 'It asked them something. Ask nothing.', said_before: 'You already said that in this conversation. Say less, not something new from what they saved.', echo: 'It said back what they just wrote. Answer it plainly instead.' });
   return problems.map(problem => says[problem]);
 }
 
@@ -344,6 +349,8 @@ export function mendAtOnce(result: ConversationReplyResult, problems: readonly R
    and, while it is not known which they meant, the one question, before the number.
    Null: this is a talk like any other. */
 const inKorean = (input: Pick<ConversationReplyInput, 'history'>) => { for (const row of [...input.history].reverse()) if (row.role === 'user') { if (/[가-힣ㄱ-ㅎ]/u.test(row.content)) return 'ko' as const; if (/[a-z]/iu.test(row.content)) return 'en' as const; } return 'en' as const; };
+/** What home says in the two days after danger (`stillHere`, the web's words), where a plain reply was only a question. */
+export const hereLine = (input: Pick<ConversationReplyInput, 'history'>): string => inKorean(input) === 'ko' ? '여기 있을게요.' : 'I’m here.';
 export function setAside(reply: ConversationReplyResult | null, input: ConversationReplyInput): ConversationReplyResult | null {
   const worn = wearyTalk(input.history, input.opened), latest = input.history.filter(row => row.role === 'user').at(-1)?.content ?? '', hurtNow = saysBeingHurt(latest);
   /* Being hurt, and words that may mean everything, in one talk: in doubt it is plain. Asking which it is has no place there. */

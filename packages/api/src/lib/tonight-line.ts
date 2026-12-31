@@ -15,6 +15,10 @@
  * counts or dates), and it may not say one save over again or name something
  * no save holds. A line that fails is asked for once more. Then silence,
  * which is a valid evening.
+ *
+ * AFTER DANGER OR SOMETHING HARD, NONE (2026-12-31). While home holds its thoughts back
+ * (`still-days.ts`) no line is written, and nothing is kept of why: the evening leaves what a
+ * day with no saves leaves, which is no row, so no count can tell the two apart.
  */
 import { borrowsFeeling, onlyAlike, pointsAtText } from './borrowed-feeling.js';
 import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, sql } from 'drizzle-orm';
@@ -30,6 +34,7 @@ import { hasSaveMaterial, renderSaveMaterial, type SaveMaterial } from './save-m
 import { BackgroundJobHeldError } from './background-job-hold.js';
 import { beingRead, loadLiftableRead, noneTender, notTender } from './tender.js';
 import { saveTalks } from './save-talks.js';
+import { homeIsStill, newestIsHard } from './still-days.js';
 import { allOrNone, heldBack } from './outcomes-report.js';
 import { saidNo, saysItAgain } from './said-no.js';
 import { eachOnce } from './shared-words.js';
@@ -116,6 +121,8 @@ export async function writeTonightLine(db: Db, provider: Pick<ModelProvider, 'na
   const materials = await loadLiftableRead(db, input.profileId, rows.map((row) => row.id));
   const saves = eachOnce(rows.flatMap((row) => { const save = materials.get(row.id); return save && hasSaveMaterial(save) ? [save] : []; }),
     (save) => save.attachments.length ? null : save.text);
+  /* Before the wait: a held evening looks for nothing again. */
+  if (await holdsBack(db, input.profileId, now)) return 'skipped';
   if (!saves.length) {
     /* Nothing was asked and nothing written down, so a wait costs nothing and nobody is told of it. */
     const again = LOOKS_AGAIN_MS.map((after) => input.due.getTime() + after).find((time) => time > now.getTime());
@@ -142,6 +149,8 @@ export async function writeTonightLine(db: Db, provider: Pick<ModelProvider, 'na
     else if (saysItAgain(judged.line, no)) trace.refused.push('said_no');
     else said = judged;
   }
+  /* Said while the writer ran: the same, and still no row. */
+  if (await holdsBack(db, input.profileId, now)) return 'skipped';
   return db.transaction(async (tx) => {
     /* what it quotes must still be theirs to be quoted: a save deleted while
        the writer ran takes the line with it */
@@ -151,6 +160,9 @@ export async function writeTonightLine(db: Db, provider: Pick<ModelProvider, 'na
     return !written.length ? 'skipped' : said ? 'written' : 'silent';
   });
 }
+
+/** No thought of WAKA's comes by itself just now: danger was said, or the newest they saved is hard. */
+const holdsBack = async (db: Db, profileId: string, now: Date): Promise<boolean> => await homeIsStill(db, profileId, now) || newestIsHard(db, profileId, now);
 
 /** Whether every one of these saves is still this person's, in memory, not left alone and not being read anew (`tender.ts`),
     held until the transaction ends so none can go in between. */

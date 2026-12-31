@@ -6402,6 +6402,49 @@ long as it is said, and then back (`lib/gives-place`); a sentence with an act of
 words, so it stands clear and hides nothing. With larger text on a short window the sentence lay on the dots, and nobody
 could turn the thought. **Held by** `gives-place`. **Look next** at anything new said over the bar on a page that is not home.
 
+### Law 1, for the worst days: home stood on a guess about songs (2026-12-30)
+
+No founder words; found on the live site. After a save that says they do not want to live, or that somebody hurts them, home
+kept WAKA's old guess in its bubble, with "여기 있을게요." small below it. After "할머니가 지난밤에 돌아가셨다" WAKA said only
+that it was saved, and home, opened again that day and the next, stood on the same guess with its faces.
+
+**The class: what WAKA said before is still said first, after they told it something that makes it beside the point.**
+REPLACES "a thought may stand, with nothing under it" of the quiet days: none stands there, theirs or WAKA's.
+
+- **Danger was said** (`still`): the bubble says "여기 있을게요." and nothing else, with the way to somebody right under it. Once
+  on the screen, not twice. No name over it, no faces, no dots to older thoughts. A press of WAKA changes nothing.
+- **Hard, and no danger said** (`calm`): while the newest thing they saved is so, two days at most, home opens the same way
+  without a phone number, and never says why. A reader's judgement counts, and our own lists. **What a list says yes to is
+  not read again by a reader today**, and the lists are wide: of 40 ordinary sentences near the subject 27 were taken for
+  hard (a painting of a death, bread bought on a low day). So being wrong is made cheap: one press of WAKA brings their
+  thoughts, with everything, for twelve hours on that device, however often home is opened (`lib/calm-passed`). A newer
+  hard save begins it anew, and the next ordinary one ends it at once. What they bring in does neither.
+- **Help never waits, and goes before "nothing moves while they read".** Danger heard late leaves the sentence where it is,
+  and the way to somebody stands under WAKA at once, where the faces were. The next press, or opening, brings the rest. A
+  first question nobody answered is asked again by itself; until it is answered nothing is shown of it.
+- **A device that does not know yet** shows no thought for up to two seconds, rather than one that is taken away.
+- "저장했어요" stands until a press, as before. Heard while they read, `calm` waits until they look away. And the end of
+  the two days changes nothing under somebody who has home open: it is over as home is opened next. Danger is not ended
+  by what is saved after it, hard or ordinary, and counts the same said in a chat and never saved. Nothing is deleted: the
+  older thoughts are in 그동안 든 생각 all along, and first again after.
+
+**The other doors** (2026-12-31), read one by one. No letter and no notice of WAKA's thoughts is sent by anything today.
+- *The evening line* is not written while either holds, and leaves no row, as a day with no saves: nobody who counts can
+  tell. In the danger days the program's week row has no light. The page is theirs to open.
+- *What they save in the danger days* is answered with "저장했어요" alone. WAKA's thought of it stands on that save's own
+  page, and does not come by itself once the days are over.
+- *Home as a picture* cannot be sent while home says none of its thoughts: it showed a friend how things are.
+- *A reply in a chat*, in the danger days only: "응" was answered from their newest saves, their principles and 요즘 드는
+  생각, with "the next thought is yours". Now a short message, or one about nothing they saved, gets a plain answer from
+  none of it. What they ask about is found, and what the chat was opened on stays. It asks nothing, offers no next question,
+  opens no chat with one, and never says that anything is held back (`lib/only-theirs`). "생각" in a worried sentence
+  asks for no line of WAKA's, and one found save brings no principle or line but the one about the same thing. The turns that ask about being hurt or not wanting to
+  live come first, and are as they were. After something hard with no danger said, a chat is as on any day.
+- *Finding people* is left as it is, and so is the light for a meeting. Decide this before finding people is turned on:
+  whether somebody is looked for in those days, without the other person being able to tell.
+
+**Held by** `calm-home`, `line-reactions-home`, `week-page`, `tonight-line.db`, `save-reactions.db`, `still-days.db`, `inspirations-pair.db`, `only-theirs`.
+
 ### A mark without its word, everywhere (2026-12-31)
 
 Founder, before: "이모콘만 있으니깐 뭐가 뭔지 모르겠음". Mended then on a line's page only. It was true of the notepad, notes,

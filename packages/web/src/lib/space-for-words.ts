@@ -22,7 +22,7 @@ export function spaceForWords(slot: HTMLElement): number | null {
     rows as they take (`styles/under-waka.css`). Where they are laid, and never where they are on their way to. */
 export function underWaka(within: ParentNode): number {
   let end = 0;
-  for (const one of within.querySelectorAll<HTMLElement>('.waka-feel-one, .waka-under-acts > .jar-char-bubble-acts')) if (getComputedStyle(one).visibility !== 'hidden') end = Math.max(end, one.offsetTop + one.offsetHeight);
+  for (const one of within.querySelectorAll<HTMLElement>('.waka-feel-one, .waka-under-acts > .jar-char-bubble-acts, .waka-here-way')) if (getComputedStyle(one).visibility !== 'hidden') end = Math.max(end, one.offsetTop + one.offsetHeight);
   return end;
 }
 /** A bubble's foot stands over WAKA's middle by half of it and 12px, and 8px of night over the bar. */

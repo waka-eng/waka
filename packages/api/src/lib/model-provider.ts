@@ -831,6 +831,8 @@ export interface ConversationReplyInput {
   opened?:'plain'|'unsure';
   /** Something they saved is still being read and is not among the sources. That fact, and none of its words. */
   stillReading?:true;
+  /** The two days after danger was said (`only-theirs.ts`): the sources are only what they brought up ('asked'), or there is nothing they brought up ('plain'). Never told to the writer as such. */
+  onlyTheirs?:'asked'|'plain';
   history:Array<{role:'user'|'assistant';content:string;correction?:boolean}>;
   /** `savedAgo` ("months ago"): an inspiration saved three weeks or more
       before the latest message, so the reply can bring it back as an echo. */

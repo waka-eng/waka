@@ -211,6 +211,10 @@ it('reads a bounded tail while preserving the exact latest complete messages and
   const reads:Array<{query:string;params:unknown[]}>=[];
   options.debug=(_c:unknown,query:string,params:unknown[])=>{if(/from "conversation_messages"/.test(query))reads.push({query,params});};
   try{await processConversationReply(t.db as never,job,f.id,state.requestId,async()=>{},{embeddingClient:null});}finally{options.debug=previous;}
+  /* The writer's own reads are the two with a limit. Beside them, whether danger was said in these two days is
+     asked of the whole talk (`still-days.ts`, 2026-12-31): taken back or said again far above, it still counts. */
+  const whole=reads.splice(0).filter(read=>{const tail=/ limit /.test(read.query);if(tail)reads.push(read);return !tail;});
+  expect(whole).toHaveLength(4);for(const read of whole){expect(read.query).toMatch(/^select distinct "conversation_messages"\."conversation_id"|order by "conversation_messages"\."conversation_id" asc/);expect(read.params.map(String)).toContain(f.profileId);}
   expect(reads).toHaveLength(2);
   // postgres-js debug observes wire-serialized parameters, including LIMIT.
   /* REPLACES 9 (goal item 4, 2026-12-28): ten messages and one to see that

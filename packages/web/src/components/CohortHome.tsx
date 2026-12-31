@@ -22,6 +22,7 @@ import {
   type ApiCohortMoment,
 } from "../lib/api/cohorts";
 import type { ApiReaderBroadcastListSummary } from "../lib/api/lists";
+import { fetchStill } from "../lib/api/still";
 import type { CohortSeat } from "../lib/cohort-membership";
 import { holdTheKeyboard } from "../lib/desk-focus";
 import { t, type SupportedLocale } from "../lib/i18n";
@@ -86,15 +87,17 @@ export function CohortHome({
       readWeekReading(seat.id, controller.signal).catch(() => null),
       readWeekOffer(seat.id, controller.signal).catch(() => false),
       readMyMeetings(seat.id, controller.signal).catch(() => []),
-    ]).then(([tonight, reading, offer, meetings]) => {
+      /* After danger was said nothing of WAKA's calls them to it: no light, and the row still opens. Not known, none either. */
+      fetchStill(scope.profileId).catch(() => true as const),
+    ]).then(([tonight, reading, offer, meetings, still]) => {
       if (controller.signal.aborted) return;
       setShowYourWeek(Boolean(tonight || reading || offer));
-      setYourWeekUnread(Boolean((tonight && !tonight.verdict) || (reading && !reading.verdict)));
+      setYourWeekUnread(still !== true && Boolean((tonight && !tonight.verdict) || (reading && !reading.verdict)));
       setPeopleUnread(meetings.some((m) => !m.both && m.mine === null));
     });
 
     return () => controller.abort();
-  }, [seat.id]);
+  }, [seat.id, scope.profileId]);
 
   useEffect(() => {
     const onEscape = (event: KeyboardEvent) => {

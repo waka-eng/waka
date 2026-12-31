@@ -116,12 +116,12 @@ it('🔥, and they chose: the row says what, and opens that talk and no other (2
 const HERE = 'I’m here.', asks = () => all('.jar-char-bubble-act, .waka-feel-one, .waka-feel-open, .jar-char-line-go').filter(one => one.textContent !== WAY);
 /** The one thing to press in those days (2026-12-30): somebody who answers. Under the bubble, not in it. */
 const WAY = 'See who you can call', way = () => all('.waka-under .jar-char-bubble-act').map(one => one.textContent);
-it('that day and the next: the thought may stand, and WAKA says that it is here; not one of the five, no row, not what they chose for today', async () => {
+it('that day and the next: WAKA says that it is here, and no thought of theirs stands; not one of the five, no row, not what they chose for today', async () => {
   world = await mountWorld(FACTS); STATE.reaction = { kind: 'try', at: new Date(Date.now()).toISOString(), days: [], tried: { id: 'talk-2', said: 'Phone off at nine' } }; world.unmount();
   world = await mountWorld(FACTS); await settle(); expect(world.container.textContent).toContain('Today: Phone off at nine'); world.unmount();
   STATE.second = 'You keep a door open and call it rest.';
   API.still.mockResolvedValue(true); world = await mountWorld(FACTS, { still: true }); await settle();
-  expect(line()).toBe(LINE); expect(says()).toBe(HERE); expect(asks()).toHaveLength(0); expect(world.container.textContent).not.toContain('Phone off');
+  expect(all('.jar-char-bubble').map(one => one.textContent)).toEqual([HERE]); expect(says(), 'said twice').toBeFalsy(); expect(asks()).toHaveLength(0); for (const gone of [LINE, STATE.second, 'Phone off']) expect(all('.jar-char, .waka-under, .jar-char-bubble').map(one => one.textContent).join()).not.toContain(gone);
 });
 it('🔥 of another phone is the same row; the next day the row is gone and the 🔥 is not', async () => {
   world = await mountWorld(FACTS); const now = Date.now(); world.unmount();
@@ -190,18 +190,18 @@ describe('that day and the next', () => {
     expect(way()).toEqual([WAY]); await press(all('.waka-under .jar-char-bubble-act')[0]!); await settle(2);
     expect(document.querySelector('.waka-there'), 'the press went nowhere').not.toBeNull();
   });
-  it('a line that gives them something to do stands aside: for a plain one of the same reading, or for none', async () => {
+  it('no line stands, whether it gives them something to do or not', async () => {
     STATE.lead = 'Set one alarm for eight tonight.'; STATE.second = 'You keep a door open and call it rest.';
     world = await mountWorld(FACTS); await settle(); expect(line(), 'on any other day it is first').toBe(STATE.lead); world.unmount();
     API.still.mockResolvedValue(true); world = await mountWorld(FACTS, { still: true }); await settle();
-    expect(line()).toBe(STATE.second); expect(says()).toBe(HERE); expect(all('.jar-char-bubble')).toHaveLength(1); world.unmount();
+    expect(all('.jar-char-bubble').map(one => one.textContent)).toEqual([HERE]); expect(asks()).toHaveLength(0); world.unmount();
     STATE.second = null; STATE.hunch = { id: 'h', body: 'Pick one evening and keep it free.', inspirationIds: ['six'], status: 'pending' };
     world = await mountWorld(FACTS, { still: true }); await settle(); expect(all('.jar-char-bubble').map(one => one.textContent)).toEqual([HERE]);
   });
-  it('an early thought is not to be pressed either', async () => {
+  it('nor an early thought', async () => {
     STATE.reading = false; STATE.hunch = { id: 'h', body: 'You trust whoever gives up an evening.', inspirationIds: ['six'], status: 'pending' }; API.still.mockResolvedValue(true);
     world = await mountWorld(FACTS, { still: true }); await settle();
-    expect(line()).toBe(STATE.hunch.body); expect(asks()).toHaveLength(0); expect(way(), 'none under a thought that stands').toEqual([WAY]);
+    expect(all('.jar-char-bubble').map(one => one.textContent)).toEqual([HERE]); expect(asks()).toHaveLength(0); expect(way()).toEqual([WAY]);
   });
   it('a new chat opens empty, and nothing is said of why; on any other day it brings the thought', async () => {
     world = await mountWorld(FACTS); await settle(); await newChat(); expect(STATE.opener).toMatchObject({ ask: LINE }); world.unmount(); await act(async () => { history.replaceState(null, '', '/'); });
@@ -211,17 +211,17 @@ describe('that day and the next', () => {
   it('home asks again when a chat is left, and when words are changed or deleted: it begins, and it lets go', async () => {
     world = await mountWorld(FACTS); await settle(); expect(asks()).not.toHaveLength(0);
     await newChat(); API.still.mockResolvedValue(true); await back();
-    expect(says()).toBe(HERE); expect(asks()).toHaveLength(0);
+    expect(line()).toBe(HERE); expect(asks()).toHaveLength(0);
     API.still.mockResolvedValue(false); await act(async () => { wordsChanged(); }); await settle(2);
-    expect(says()).not.toBe(HERE); expect(five()).toHaveLength(3);
+    expect(line()).toBe(LINE); expect(five()).toHaveLength(3);
     expect(way(), 'it stayed after').not.toContain(WAY);
   });
-  it('not heard yet on this device: the thought stands at once and what asks waits, for two seconds and no longer', async () => {
+  it('not heard yet on this device: no thought stands that may have to go, for two seconds and no longer', async () => {
     let answer = (_: boolean): void => undefined; API.still.mockImplementation(() => new Promise(done => { answer = done; }));
-    world = await mountWorld(FACTS, { still: null }); await settle(3); expect(line()).toBe(LINE); expect(asks()).toHaveLength(0); expect(says()).not.toBe(HERE);
+    world = await mountWorld(FACTS, { still: null }); await settle(3); expect(line()).toBeUndefined(); expect(asks()).toHaveLength(0); expect(says()).not.toBe(HERE);
     await settle(12); expect(five()).toHaveLength(3);
-    await act(async () => { answer(true); }); await settle(2); expect(five(), 'taken from under them').toHaveLength(3);
-    await newChat(); expect(STATE.opener).toMatchObject({ empty: true }); await back(); expect(says()).toBe(HERE);
+    await act(async () => { answer(true); }); await settle(2); expect(line(), 'taken from under them').toBe(LINE); expect(way(), 'help waited').toEqual([WAY]); expect(five()).toHaveLength(0);
+    await newChat(); expect(STATE.opener).toMatchObject({ empty: true }); await back(); expect(line()).toBe(HERE);
   });
   it('a no is remembered on the device, and nobody waits again; a yes is not', async () => {
     world = await mountWorld(FACTS, { still: null }); await settle(); world.unmount(); forgetStill();
@@ -231,7 +231,7 @@ describe('that day and the next', () => {
   });
   it('a question that failed is asked once more by itself', async () => {
     API.still.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(true);
-    world = await mountWorld(FACTS, { still: null }); await act(async () => { await vi.advanceTimersByTimeAsync(800); }); await settle(3); expect(API.still).toHaveBeenCalledTimes(2); expect(says()).toBe(HERE);
+    world = await mountWorld(FACTS, { still: null }); await act(async () => { await vi.advanceTimersByTimeAsync(800); }); await settle(3); expect(API.still).toHaveBeenCalledTimes(2); expect(line()).toBe(HERE);
   });
 });
 it('🙅: the line stays under their eyes until they leave, and is not said when they come back; taken back first, it is', async () => {

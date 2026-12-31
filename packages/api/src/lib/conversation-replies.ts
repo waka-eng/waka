@@ -11,13 +11,15 @@ import type {getDb} from './db.js';
 import {CONVERSATION_LIMITS,conversationHash,conversationMemory,conversationRepliesEnabled,currentConversationReferences,currentConversationReferenceGroups,memoryProfiles,readPerspectiveContext,conversationPromptSources,type ConversationMemory} from './conversation-context.js';
 import {getDefaultModelProvider,type ConversationReplyInput} from './model-provider.js';
 import {conversationInputForReply,parseConversationReply,parseConversationOpener} from '../queue/gemini.js';
-import {REPLY_LIMITS,gateConversationOpener,hardProblems,type ReplyProblem,judgeConversationReply,mendAtOnce,openerRepairLines,replyRepairLines,setAside,settleConversationReply} from './conversation-reply-gates.js';
+import {REPLY_LIMITS,gateConversationOpener,hardProblems,type ReplyProblem,judgeConversationReply,mendAtOnce,openerRepairLines,replyRepairLines,setAside,settleConversationReply,withoutAsking,hereLine} from './conversation-reply-gates.js';
 import {weary} from './weary-words.js';
 import {cohortSpendHold} from './cohort-spend.js';
 import {CARE_WAIT_MS,careInTransaction,careNow,careWords} from './care-now.js';
 import {heavyTalk,leansOnEarlier,turnMove} from './conversation-turn.js';
 import {citedLine} from './cited-line.js';
 import {onlyAnAnswer} from './only-an-answer.js';
+import {onlyTheirs,theirWords} from './only-theirs.js';
+import {homeIsStill,wasStillAt} from './still-days.js';
 import {gateNextAsks} from './chat-opening-gates.js';
 import {readStandingOpenings,readyAnswerFor} from './chat-openings.js';
 import {ECHO_MIN_AGE_DAYS,agoWords,echoCutoff} from './save-echoes.js';
@@ -175,10 +177,12 @@ async function inputFor(db:Reader,profileId:string,id:string,userMessageId:strin
   const unread=unreadThen??(useSavedSources?await readNow(db,memoryProfiles(memory)):[]);
   // New chats belong to their selected profile. `mine` means that profile's
   // memory; when it is an agent, its work must not become the human's biography.
-  const [context,opening,behind]=await together(
+  const [found,opening,behind,still]=await together(
     ()=>useSavedSources?readPerspectiveContext(db,memory,searchQuery,conversation.initialPrincipleId,conversation.initialInspirationId,queryVector,trace=>{retrievalTrace=trace;},echoCutoff(anchor.createdAt),held,unread):{close:false,principles:[],reading:[],inspirations:[]},
     ()=>memory.perspective==='mine'&&(useSavedSources||conversation.opening?.kind==='prompt')?once(held,'opening',()=>resolveConversationOpening(db,profileId,conversation.opening,{display:false})):null,
-    ()=>owner.profileType==='agent'?null:once(held,'behind',()=>wearyBehind(db,profileId,{opening:conversation.opening,principleId:conversation.initialPrincipleId,inspirationId:conversation.initialInspirationId})));
+    ()=>owner.profileType==='agent'?null:once(held,'behind',()=>wearyBehind(db,profileId,{opening:conversation.opening,principleId:conversation.initialPrincipleId,inspirationId:conversation.initialInspirationId})),
+    /* AFTER DANGER (`only-theirs.ts`), as it stood when they wrote this: the same however long the reply takes. */
+    async()=>owner.profileType!=='agent'&&memory.perspective!=='agent'&&(await once(held,'still',()=>wasStillAt(db as Db,profileId,[anchor.createdAt])))(anchor.createdAt));
   /* What they opened the chat on is their choice. What stands UNDER a line, or a guess, is not: one a reader has again,
      after an answer or an edit, is not in this reply. */
   const chosen=opening?.available&&opening.binding.kind==='source'&&!opening.binding.hunch?opening.binding.source.id:null;
@@ -191,8 +195,15 @@ async function inputFor(db:Reader,profileId:string,id:string,userMessageId:strin
      newest. Bounded by the message's own time, so the check before a reply is
      shown reads the same ones. */
   const move=turnMove(history.at(-1)?.content??''),used=new Set(projected.flatMap(row=>row.citations.map(citation=>citation.kind+':'+citation.id)));
+  /* THOSE TWO DAYS, WHAT THEY DID NOT BRING UP DOES NOT COME (2026-12-31). Never on the turns that ask
+     about being hurt or not wanting to live: those are as they were, sources and all. */
+  const latest=history.at(-1)?.content??'',quiet=still&&!heavyTalk({history,...(behind?{opened:behind}:{})}),theirs=quiet?theirWords(latest,searchQuery):null;
+  const openedOn=(row:ConversationSource)=>row.id===conversation.initialPrincipleId||row.id===conversation.initialInspirationId||openingSources.some(source=>source.kind===row.kind&&source.id===row.id);
+  const context=theirs?onlyTheirs({...found,close:found.close===true,inspirations:found.inspirations.filter(row=>openedOn(row)||!weary(row.text))},theirs,latest,openedOn,row=>used.has(row.kind+':'+row.id)):{...found,brought:true};
+  /* "내가 뭐 저장했지?" is asked for, and nothing is searched for by it: the newest are the answer. */
+  const fills=!theirs||theirs.named('inspiration')&&!context.brought;
   const alone=opening?.available&&opening.binding.kind==='source'&&opening.binding.why&&!opening.binding.supports.length?opening.binding.source.id:null;
-  if(useSavedSources&&memory.perspective==='mine'&&move!=='ends'&&(move==='short'||move==='no'||!context.inspirations.length||alone)){
+  if(fills&&useSavedSources&&memory.perspective==='mine'&&move!=='ends'&&(theirs||move==='short'||move==='no'||!context.inspirations.length||alone)){
     const here=new Set([...openingSources,...context.inspirations].filter(row=>row.kind==='inspiration').map(row=>row.id)),known=(id:string)=>here.has(id)||used.has('inspiration:'+id);
     let places=Math.min(UNSAID_SAVES-[...here].filter(id=>!used.has('inspiration:'+id)).length,6-here.size),characters=4000-context.inspirations.reduce((sum,row)=>sum+row.text.length,0);
     const add=(rows:ConversationSource[])=>{for(const row of rows){if(places<=0||characters<=0||known(row.id))continue;const text=row.text.slice(0,Math.min(600,characters));
@@ -200,6 +211,7 @@ async function inputFor(db:Reader,profileId:string,id:string,userMessageId:strin
     if(places>0&&alone)add(await lineWitnesses(db,profileId,alone,unread));
     if(places>0)add(await readUnsaidInspirations(db,profileId,{before:anchor.createdAt,not:[...new Set([...unread,...here,...projected.flatMap(row=>row.citations.map(citation=>citation.id))])],limit:places}));
   }
+  const filled=Boolean(theirs)&&fills&&context.inspirations.some(row=>!openedOn(row));
   /* A BARE NO CHANGES THE DIRECTION: the saves the refused turn stood on step
      back for this one turn, while another is there to go to. What the chat was
      opened on stays. */
@@ -245,13 +257,15 @@ async function inputFor(db:Reader,profileId:string,id:string,userMessageId:strin
     sources.findIndex(source=>source.kind==='inspiration'&&source.id===conversation.initialInspirationId),
   ].find(index=>index>=0)??-1;
   const applicationOpening=opening?{provenance:'application' as const,available:opening.available,...(opening.available?opening.binding.kind==='source'?{why:opening.binding.why,...((opening.binding.question||opening.binding.reaction||opening.binding.hunch)&&opening.ask?{text:opening.ask}:{}),sourceNumbers:openingSources.map(row=>sources.findIndex(source=>source.kind===row.kind&&source.id===row.id)+1).filter(number=>number>0)}:{text:opening.ask,...(opening.binding.kind==='activity'?{observedAt:opening.binding.asOf}:{})}:{})}:undefined;
+  const mode=!theirs?null:context.brought||filled||theirs.asks&&(openingSources.length||focusIndex>=0)?'asked' as const:'plain' as const;
   const input:ConversationReplyInput={...(applicationOpening?{applicationOpening}:{}),...(perspective!=='mine'?{perspective}:{}),preferredLocale:owner.locale==='ko-KR'?'ko-KR':'en-US',messageDate:anchor.createdAt.toISOString().slice(0,10),contextChanged:contextChanged||Boolean(opening&&!opening.available),...(focusIndex>=0?{focusSourceNumber:focusIndex+1}:{}),...(opened?{opened}:{}),...(unread.some(id=>!sources.some(source=>source.id===id))?{stillReading:true as const}:{}),history,sources:conversationPromptSources(sources,anchor.createdAt).map((source,index)=>used.has(sources[index]!.kind+':'+sources[index]!.id)?{...source,used:true as const}:source),
     /* HELD TO ITS SAVES when code knows they are close: the chat was opened
        from a line, a principle or a save, or the search found a save near
        the message. Otherwise a reply may stand on the message alone. Once
        they are past their first message and the search ran and found nothing
        near a full one, they have moved on, and the opening no longer holds it. */
-    ...(sources.length&&move!=='ends'&&!heavyTalk({history,...(opened?{opened}:{})})&&((openingSources.length||focusIndex>=0)&&!(queryVector&&!context.close&&move==='says'&&history.filter(row=>row.role==='user').length>1)||context.close===true)?{groundingExpected:true}:{})};
+    ...(mode?{onlyTheirs:mode}:{}),
+    ...(sources.length&&mode!=='plain'&&move!=='ends'&&!heavyTalk({history,...(opened?{opened}:{})})&&((openingSources.length||focusIndex>=0)&&!(queryVector&&!context.close&&move==='says'&&history.filter(row=>row.role==='user').length>1)||context.close===true)?{groundingExpected:true}:{})};
   return {input,searchQuery,memoryHash,unread,sources,memory,retrievalTrace,revision:conversation.revision,hash:conversationHash({input,...(policies?{embeddingPolicies:policies}:{}),identities:sources.map(({kind,id,hash})=>({kind,id,hash})),revision:conversation.revision})};
 }
 /** A reply the queue put off for longer than any retry of its own waits. */
@@ -360,7 +374,7 @@ export async function requestConversationReplyInTransaction(tx:Tx,profileId:stri
       const assistantId=randomUUID();
       const written=await together(supersede,()=>tx.insert(conversationMessages).values({id:assistantId,profileId,conversationId:id,position:conversation.revision+1,role:'assistant',content:ready.answer}),
         ()=>tx.insert(conversationReplyRequests).values({id:requestId,profileId,conversationId:id,userMessageId:input.messageId,conversationRevision:work.revision,contextHash:work.hash,contextSources:work.sources.map(({kind,id,hash})=>({kind,id,hash})),
-          status:'ready',assistantMessageId:assistantId,references:ready.references,nextAsks:ready.nextAsks.length?ready.nextAsks:null,finishedAt:new Date()}),
+          status:'ready',assistantMessageId:assistantId,references:ready.references,nextAsks:ready.nextAsks.length&&!work.input.onlyTheirs?ready.nextAsks:null,finishedAt:new Date()}),
         ()=>tx.update(conversations).set({revision:conversation.revision+1,updatedAt:new Date()}).where(eq(conversations.id,id)),
         ()=>quotaAccountId?chargeChatRequest(tx,quotaAccountId):undefined,()=>replyState(tx,profileId,id));
       return observed(written[5],'new');
@@ -546,6 +560,10 @@ async function writeGatedReply(input:ConversationReplyInput,repairAllowed:boolea
   const said=input.history.filter(row=>row.role==='user').map(row=>row.content);
   /* They said goodbye: nothing is put in front of them. */
   if(turnMove(said.at(-1)??'')==='ends')return {...reply,nextAsks:[]};
+  /* Nothing asks them anything, and nothing is offered, in those two days (`only-theirs.ts`). */
+  if(input.onlyTheirs){const told=withoutAsking(reply);
+    /* Asked twice and nothing else said: what home says in those days. */
+    return {...reply,...told,...(told===reply&&input.onlyTheirs==='plain'?{answer:hereLine(input),citations:[]}:{}),followUpQuestion:null,nextAsks:[]};}
   /* A QUESTION IS NOT HANDED BACK: they asked, so the way on is theirs too. */
   const theirs=turnMove(said.at(-1)??'')==='asks'&&reply.followUpQuestion?gateNextAsks(offered,{...reply,followUpQuestion:null},said):[];
   if(theirs.length)return {...reply,followUpQuestion:null,nextAsks:theirs};
@@ -621,7 +639,9 @@ export async function openerSavesFor(db:Reader,profileId:string,pinned:Conversat
 }
 async function openerInputFor(db:Reader,profileId:string,conversation:typeof conversations.$inferSelect,unreadThen?:readonly string[]){
   if(conversation.perspective!=='mine')return null;
-  const [owner]=await db.select({locale:profiles.preferredLocale}).from(profiles).where(eq(profiles.id,profileId));
+  /* In the two days after danger nothing asks them anything (`only-theirs.ts`): what they opened stands, and WAKA waits. */
+  const [[owner],still]=await together(()=>db.select({locale:profiles.preferredLocale}).from(profiles).where(eq(profiles.id,profileId)),()=>homeIsStill(db as Db,profileId));
+  if(still)return null;
   const opening=conversation.opening?await resolveConversationOpening(db,profileId,conversation.opening,{display:false}):null;
   if(conversation.opening&&(!opening?.available||opening.binding.kind!=='source'))return null;
   const bound=opening?.available?opening.context:[];

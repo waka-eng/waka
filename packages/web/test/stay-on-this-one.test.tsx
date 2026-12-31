@@ -174,7 +174,9 @@ describe('held never beats', () => {
     expect(says().words, 'the server had not been heard, so this proves nothing').toContain(B);
     await act(async () => heardStill(VIEWER_ID, true)); await settle(4);
     expect(world.container.textContent).not.toContain(B); expect(world.container.textContent).not.toContain(A);
-    expect(says().words).toContain(NEW); expect(dots()).toHaveLength(0);
+    expect(says().words, 'no thought stands in those days').not.toContain(NEW); expect(says().words).toContain('I’m here.'); expect(dots()).toHaveLength(0);
+    await act(async () => heardStill(VIEWER_ID, false, null, Date.now())); await settle(4);
+    expect(says().words, 'over, and the newest is first').toContain(NEW); expect(world.container.textContent, 'what was gone came back').not.toContain(B); expect(world.container.textContent).not.toContain(A);
     forgetStill();
   });
   it('their no: 아니야 stays to be taken back while they look at it, and is gone after a page, with the reading unchanged', async () => {
