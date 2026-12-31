@@ -17,6 +17,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { forgetChatSubjects } from '../src/lib/chat-subjects';
 import { noteTried } from '../src/lib/note-tried';
 import { forgetStill, wordsChanged } from '../src/lib/still-days';
+import { onWakaFeels } from '../src/lib/waka-feels';
 import { heardResting } from '../src/lib/resting';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { mountWorld, dataMockFrom, apiMockFrom, VIEWER_ID, type MountedWorld } from './helpers/render-home';
@@ -116,6 +117,16 @@ it('🔥, and they chose: the row says what, and opens that talk and no other (2
 const HERE = 'I’m here.', asks = () => all('.jar-char-bubble-act, .waka-feel-one, .waka-feel-open, .jar-char-line-go').filter(one => one.textContent !== WAY);
 /** The one thing to press in those days (2026-12-30): somebody who answers. Under the bubble, not in it. */
 const WAY = 'See who you can call', way = () => all('.waka-under .jar-char-bubble-act').map(one => one.textContent);
+it('WAKA becomes what they pressed, at the press; taken back it does nothing, least of all a yes (2026-12-31)', async () => {
+  world = await mountWorld(FACTS); await settle();
+  const told: string[] = [], away = onWakaFeels(feeling => told.push(feeling));
+  try {
+    await feel('moved'); expect(told).toEqual(['oh']);
+    await press(mark()!); expect(told).toEqual(['oh']);
+    await feel('no'); expect(told).toEqual(['oh', 'no']);
+  } finally { away(); }
+});
+
 it('that day and the next: WAKA says that it is here, and no thought of theirs stands; not one of the five, no row, not what they chose for today', async () => {
   world = await mountWorld(FACTS); STATE.reaction = { kind: 'try', at: new Date(Date.now()).toISOString(), days: [], tried: { id: 'talk-2', said: 'Phone off at nine' } }; world.unmount();
   world = await mountWorld(FACTS); await settle(); expect(world.container.textContent).toContain('Today: Phone off at nine'); world.unmount();

@@ -1,26 +1,48 @@
 /**
- * ═══ WAKA, TURNED INTO WHAT THEY FELT (founder, 2026-12-30: "I think the emojis are kind of
- * ugly, so maybe let's create our own more simple emojis") ═══
+ * ═══ WAKA, AS IT ANSWERS WHAT THEY FELT (founder, 2026-12-31: "make prettier, and also depending
+ * on the reaction user selects, the character should react similarily") ═══
  *
- * One family, drawn once: a feeling has WAKA's eyes, a thing to do has none. The colour is the
- * one it stands in; the eyes are the night behind it (`--face-ink`). Each moves once when it is
- * pressed (`data-play`, `styles/faces.css`) and never by itself.
+ * Seven little WAKAs: its own body, its light from the upper left and its two hands, each a still of
+ * the move WAKA makes when that one is pressed (`character/answers.ts`). Where the pose alone is not
+ * told apart at this size it has one small light beside it, and so has WAKA. All stand on one line
+ * and weigh the same. The words are always under them.
+ *
+ * REPLACED: a blob, a cloud, an X, a flame and a moon with eyes, flat, of which none was WAKA.
  */
 import type { Shape } from '../lib/line-answers';
 
+/** The body's own outline (`bodyPath` at the owner's shape), about its middle, one across. */
+const BODY = 'M-.43 .105C-.43-.464 .378-.494 .43 .06C.447 .269 .258 .404 .017 .404C-.275 .404-.447 .284-.43 .105Z';
+const LIT = 'url(#waka-lit)', LIGHT = '#fbf4e6', INK = '#2b2822';
+type Eyes = 'open' | 'wide' | 'glad' | 'shut';
+/** Where it stands and how it is bent, its eyes with it. `e`: where they look. */
+const waka = (eyes: Eyes, [x, y, turn = 0, lean = 0, wide = 1, tall = 1]: number[], [ex, ey, gap = 5.6]: number[]) =>
+  <g transform={`translate(${x} ${y! + 13.3 * (1 - tall)}) rotate(${turn}) skewX(${-lean})`}><path d={BODY} transform={`scale(${33 * wide} ${33 * tall})`} fill={LIT}/>
+    {[ex! - gap, ex! + gap].map(at => eyes === 'open' || eyes === 'wide' ? <ellipse key={at} cx={at} cy={ey} rx={eyes === 'wide' ? 3.2 : 2.25} ry={eyes === 'wide' ? 3.3 : 2.65} fill={INK}/>
+      : <path key={at} d={eyes === 'glad' ? `M${at - 2.6} ${ey! + 1.2}q2.6-3.8 5.2 0` : `M${at - 2.6} ${ey! - 0.6}q2.6 3.2 5.2 0`} stroke={INK} strokeWidth="1.8"/>)}</g>;
+/** A hand, and in front of the body the soft edge that keeps it from being lost there. */
+const hand = (x: number, y: number, front = false) => <>{front ? <circle cx={x} cy={y + 0.6} r="4.5" fill={INK} opacity=".2"/> : null}<circle cx={x} cy={y} r={front ? 4.1 : 3.8} fill={LIT}/></>;
+const light = (d: string) => <path d={d} stroke={LIGHT} strokeWidth="2.1"/>;
+
 const SHAPES: Record<Shape, JSX.Element> = {
-  moved: <><g className="wf-body"><path d="M20 35.5C10 28.5 4 23 4 15.8A8.8 8.8 0 0 1 20 11A8.8 8.8 0 0 1 36 15.8C36 23 30 28.5 20 35.5Z" fill="currentColor"/><g className="wf-eyes"><path d="M10.7 20Q13.5 15.3 16.3 20M23.7 20Q26.5 15.3 29.3 20" fill="none" stroke="var(--face-ink)" strokeWidth="2.3"/></g></g></>,
-  me: <><g className="wf-hand"><path d="M28.5 21L33.4 9.4" fill="none" stroke="currentColor" strokeWidth="7.4" strokeLinecap="round"/></g><g className="wf-body"><path d="M3 25C3 16 8.5 11.5 17.7 11.5S32.5 16 32.5 25C32.5 33 27.2 36 17.7 36S3 33 3 25Z" fill="currentColor"/><g className="wf-eyes"><ellipse cx="12.4" cy="22" rx="3.5" ry="4.1" fill="var(--face-ink)"/><ellipse cx="23" cy="22" rx="3.5" ry="4.1" fill="var(--face-ink)"/><circle cx="13.8" cy="20.3" r="1.35" fill="currentColor"/><circle cx="24.4" cy="20.3" r="1.35" fill="currentColor"/></g></g></>,
-  try: <><g className="wf-body"><path d="M22.5 3C23 10 34.5 14.5 34.5 25C34.5 32.8 28.5 36 20 36S5.5 32.8 5.5 25C5.5 19 9 16.5 10.5 11.5C13 13 14.3 14.6 15.5 16.5C19.5 13.5 22 8.5 22.5 3Z" fill="currentColor"/><g className="wf-eyes"><ellipse cx="14" cy="24.5" rx="2.5" ry="3.5" fill="var(--face-ink)"/><ellipse cx="26" cy="24.5" rx="2.5" ry="3.5" fill="var(--face-ink)"/><circle cx="14.9" cy="22.9" r="1" fill="currentColor"/><circle cx="26.9" cy="22.9" r="1" fill="currentColor"/></g></g></>,
-  think: <><g className="wf-body"><path d="M11 28.5A7.7 7.7 0 0 1 8 13.7A8 8 0 0 1 17 7.3A8.7 8.7 0 0 1 31.6 11.2A8.8 8.8 0 0 1 30 28.5Z" fill="currentColor"/><g className="wf-eyes"><ellipse cx="17.5" cy="15.8" rx="2" ry="2.8" fill="var(--face-ink)"/><ellipse cx="27" cy="15.8" rx="2" ry="2.8" fill="var(--face-ink)"/></g></g><g><circle cx="12.5" cy="32.6" r="2.5" fill="currentColor"/><circle cx="6.7" cy="36" r="1.6" fill="currentColor"/></g></>,
-  /* It sees it: eyes wide, mouth round, and three short rays off its head. */
-  oh: <><g className="wf-rays"><path d="M9.2 9.6L6.4 6.2M20 6.6V2.4M30.8 9.6L33.6 6.2" fill="none" stroke="currentColor" strokeWidth="3"/></g><g className="wf-body"><path d="M4.5 24.5C4.5 15.5 10 11.5 20 11.5S35.5 15.5 35.5 24.5C35.5 33 30 36.5 20 36.5S4.5 33 4.5 24.5Z" fill="currentColor"/><g className="wf-eyes"><circle cx="13.4" cy="21.6" r="4" fill="var(--face-ink)"/><circle cx="26.6" cy="21.6" r="4" fill="var(--face-ink)"/><circle cx="14.8" cy="20" r="1.4" fill="currentColor"/><circle cx="28" cy="20" r="1.4" fill="currentColor"/></g><ellipse cx="20" cy="30" rx="2.2" ry="2.6" fill="var(--face-ink)"/></g></>,
-  /* A moon, asleep: another day. */
-  later: <><g className="wf-body"><path d="M24.5 3.5A17 17 0 1 0 36.5 26.5A14.2 14.2 0 0 1 24.5 3.5Z" fill="currentColor"/><g className="wf-eyes"><path d="M9 21.5Q11.3 24.4 13.6 21.5M17.6 25.5Q19.9 28.4 22.2 25.5" fill="none" stroke="var(--face-ink)" strokeWidth="2.2"/></g></g></>,
-  no: <><g className="wf-body"><path d="M10.5 10.5L29.5 29.5M29.5 10.5L10.5 29.5" fill="none" stroke="currentColor" strokeWidth="13.5" strokeLinecap="round"/><g className="wf-eyes"><path d="M12.8 18.3Q15.3 21.2 17.8 18.3M22.2 18.3Q24.7 21.2 27.2 18.3" fill="none" stroke="var(--face-ink)" strokeWidth="2.2"/></g></g></>,
+  /* It raises a hand, and beams. */
+  me: <>{hand(4.6, 29.6)}{/* one soft arm that swells to its hand, and no ball on a stick */}<path d="M29.8 23.4L38 11.8A3.9 3.9 0 0 0 31.4 7.6L25.6 19.6Z" fill="#e6decf"/>{waka('glad', [18.8, 22, -5], [0, -2])}</>,
+  /* It holds it to itself. */
+  moved: <>{waka('glad', [20, 22, 0, 0, 1.03, 0.98], [0, -4.4])}<path d="M20 34.4C15.4 31.3 13 28.9 13 25.8A3.7 3.7 0 0 1 20 24A3.7 3.7 0 0 1 27 25.8C27 28.9 24.6 31.3 20 34.4Z" fill={LIGHT} stroke={INK} strokeWidth=".8" strokeOpacity=".2"/>{hand(11.8, 29.8, true)}{hand(28.2, 29.8, true)}</>,
+  /* Up in the air, with its eyes wide. */
+  oh: <>{hand(3.6, 24)}{hand(36.4, 24)}{waka('wide', [20, 20.8, 0, 0, 0.94, 1.04], [0, -3])}{light('M20 2.8V-.8M9.6 5.8L7.4 2.8M30.4 5.8L32.6 2.8')}</>,
+  /* Leaning in, off already. */
+  try: <>{hand(8.6, 27)}{waka('open', [22.4, 21.6, 6, 13, 1.04, 1.03], [2.6, -2.8, 5.6])}{hand(38, 29.6, true)}{light('M2 11.6H8.4M-1.2 18.4H5M-2 33H3.4')}</>,
+  /* A hand to its chin, looking up at what it thinks. */
+  think: <>{hand(4, 31.2)}{waka('open', [19, 22, -8, 0, 1.06], [3, -5.4])}{hand(24.4, 30, true)}<circle cx="33.6" cy="7.6" r="2" fill={LIGHT}/><circle cx="37.4" cy="1.4" r="3" fill={LIGHT}/></>,
+  /* Down, and asleep under a moon. */
+  later: <>{hand(3, 31.6)}{hand(37, 31.6)}{waka('shut', [20, 22, 0, 0, 1.12, 0.86], [0, 0])}<path d="M33.6-2.4A6.4 6.4 0 1 0 38 6.4A5.5 5.5 0 0 1 33.6-2.4Z" fill={LIGHT}/></>,
+  /* It shakes its head, its eyes shut and a hand held out: no, and no harm done. */
+  no: <>{hand(3.8, 30)}{waka('shut', [18.8, 22], [-2, -2.6])}{hand(32, 27.4, true)}{light('M1.6 11.6Q-1 16.8 .6 22M36.4 10.8Q39.4 15 38.8 20')}</>,
 };
 
-/** `label`: said aloud when nothing beside it says what it is. `play`: another number, and it moves once. */
-export const Face = ({ of, label, play = 0 }: { of: Shape; label?: string; play?: number }) =>
-  <svg key={play} className="waka-face" data-face={of} data-play={play ? '' : undefined} viewBox="0 0 40 40" focusable="false"
-    role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true}>{SHAPES[of]}</svg>;
+/** `label`: said aloud when nothing beside it says what it is. */
+export const Face = ({ of, label }: { of: Shape; label?: string }) =>
+  <svg className="waka-face" data-face={of} viewBox="0 0 40 40" focusable="false"
+    role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
+    <linearGradient id="waka-lit" x1=".12" y1="0" x2=".8" y2="1"><stop stopColor="#fffaf0"/><stop offset=".5" stopColor="#ece4d5"/><stop offset="1" stopColor="#b8b0a1"/></linearGradient>{SHAPES[of]}</svg>;

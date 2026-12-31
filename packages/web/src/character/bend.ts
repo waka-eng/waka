@@ -58,6 +58,3 @@ export function paintBody(g: Pen, body: HTMLCanvasElement, bw: number, bh: numbe
   g.drawImage(body, -bw * grow / 2 + side, -bh * grow / 2, bw * grow, bh * grow);
   g.restore();
 }
-
-/** How much rounder a hand is in front than at its side. */
-export const HAND_NEAR = 1.12;

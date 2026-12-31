@@ -245,15 +245,6 @@
 .jar-char-bubble:not(:has(.jar-char-bubble-body))::after { content: none; }
 .jar--breath-a .jar-char-bubble:has(.jar-char-bubble-body)::after { animation: jar-bubble-bridge var(--dur-bridge) var(--ease-settle) backwards; }
 .jar--breath-b .jar-char-bubble:has(.jar-char-bubble-body)::after { animation: jar-bubble-bridge-b var(--dur-bridge) var(--ease-settle) backwards; }
-/* WAKA's two hands on the top edge of the bubble it looks over (`lib/waka-feels`). */
-.waka-grip {
-  position: absolute; top: 0; z-index: 1; aspect-ratio: 1; translate: -50% -58%; border-radius: 50%; pointer-events: none;
-  background: radial-gradient(circle at 38% 34%, #f0eadc 0 12%, #dcd6c9 62%, #c6c0b2 100%);
-  box-shadow: 0 2px 6px rgb(52 42 28 / 0.5);
-  animation: waka-grip-up 140ms var(--ease-settle) backwards;
-}
-@keyframes waka-grip-up { from { opacity: 0; transform: translateY(40%); } }
-.jar[data-behind][data-behind][data-behind] .jar-char-bubble > .jar-char-bubble-body { animation-duration: 1ms; }
 /* What was just saved, on its way to WAKA's hands (`lib/give-to-waka`). What
    WAKA says of it waits, unseen, at its first frame: the motion first, then
    the bubble. No press can reach the copy. */

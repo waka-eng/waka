@@ -23,6 +23,14 @@ const chewing: Move["at"] = (t) => {
   return { cheek: side * 0.11, skew: side * 0.03, bulge: 0.03, bulgeY: 0.12, sx: 1 + beat * 0.02, sy: 1 - beat * 0.035, lid: 0.42 };
 };
 
+/** Down a little first, there past its place and back to it, and home at the end of `ms`. */
+const comes = (t: number, ms: number) => along(t, [0, 0], [70, -0.05], [340, 1, back], [ms - 330, 1], [ms, 0]);
+/** On in a tenth of a second and off in two. */
+const during = (t: number, from: number, to: number) => clamp01((t - from) / 110) * clamp01((to - t) / 200);
+/** Shut by `lid`, and bent as they close. */
+const eyes = (smile: number, lid: number): Partial<BodyPose> => ({ lid, smile: smile * clamp01(lid * 2) });
+const HOLDS = (c: number): Partial<BodyPose> => ({ lx: 0.2 * c, rx: -0.2 * c, ly: 0.03 * c, ry: 0.03 * c, front: clamp01(c * 3) });
+
 learn({
   roll: for_(1500, 600, (t, { x }) => {
     const way = x > 0 ? -1 : 1, over = along(t, [0, 0], [300, 1, back], [1080, 1], [1420, 0, back]);
@@ -61,35 +69,54 @@ learn({
     const u = smoothstep(t / 300);
     return { held: u, heldY: 0.24, lx: 0.2 * u, rx: -0.2 * u, ly: 0.02 * u, ry: 0.02 * u, front: u };
   } },
-  shy: for_(2300, 700, (t) => {
-    const c = along(t, [0, 0], [270, 1, back], [1960, 1], [2300, 0]), rock = wave(t - 230, 1.35) * clamp01((t - 230) / 200) * clamp01((1420 - t) / 300);
-    const pat = wave(t - 230, 2.7) * 0.02 * clamp01((1420 - t) / 300), away = along(t, [1330, 0], [1500, 1], [1820, 1], [2060, 0]);
-    /* The hands come down as the eyes open: a hand over an open eye hid its face at a heart (2026-12-30). */
-    const up = 0.115 - 0.13 * along(t, [1180, 0], [1400, 1]);
-    return { lx: 0.165 * c, rx: -0.165 * c, ly: (pat - up) * c, ry: (pat - up) * c, front: clamp01(c * 3), rot: rock * 0.13, skew: rock * 0.05, dx: rock * 0.04, lift: -Math.abs(rock) * 0.02,
-      sx: 1 + c * 0.05, sy: 1 - c * 0.05, lid: t > 190 && t < 1310 ? 1 : 0, lookX: away * 0.7, lookY: away * 0.25 };
+  /* ═══ THE SEVEN ANSWERS (founder, 2026-12-31: "depending on the reaction user selects, the character should react
+     similarily"). Each comes to the pose of the face they pressed (`components/Face`) in a third of a second, is alive in it,
+     and goes home by itself. A no is as welcome as a yes: it shakes its head with its eyes shut, and is not hurt. */
+  me: for_(1450, 700, (t) => {
+    const c = comes(t, 1450), hello = wave(t - 330, 2.3) * during(t, 330, 1130);
+    return { rot: -0.1 * c + hello * 0.02, lift: -0.05 * arc((t - 60) / 300), rx: (0.05 + hello * 0.045) * c, ry: -0.59 * c, arm: smoothstep(c * 2), ...eyes(1, during(t, 90, 1330)) };
   }),
-  hide: for_(2700, 1000, (t) => ({
-    behind: along(t, [40, 0], [470, 0.72, back], [760, 0.72], [1000, 1, back], [1960, 1], [2130, 0.72], [2330, 0.72], [2620, 0, drop]),
-    sx: 1 + along(t, [0, 0], [50, 0.08], [200, -0.06], [440, 0], [2540, 0], [2610, 0.1], [2700, 0]), sy: 1 - along(t, [0, 0], [50, 0.08], [200, -0.08], [440, 0], [2540, 0], [2610, 0.1], [2700, 0]),
-    lookX: along(t, [1040, 0], [1180, -0.5], [1440, -0.5], [1620, 0.5], [1840, 0.5], [1960, 0]), lookY: along(t, [980, 0], [1120, 0.35], [1950, 0.35], [2130, 0]), lid: t > 1500 && t < 1590 ? 1 : 0,
-  })),
-  cower: for_(2100, 500, (t) => {
-    const c = along(t, [0, 0], [260, 1, back], [1700, 1], [2100, 0]), peek = along(t, [900, 0], [1080, 1], [1560, 1], [1720, 0]);
-    return { lx: 0.18 * c, rx: -0.18 * c, ly: (-0.27 + peek * 0.2) * c, ry: (-0.27 + peek * 0.13) * c, front: clamp01(c * 3), sx: 1 + c * 0.09, sy: 1 - c * 0.12, lookX: peek * 0.3 };
+  moved: for_(1600, 700, (t) => {
+    const c = comes(t, 1600), rock = wave(t - 300, 1.25) * during(t, 300, 1350);
+    return { ...HOLDS(c), heart: smoothstep(c * 1.6), rot: rock * 0.08, dx: rock * 0.02, sx: 1 + 0.04 * c, sy: 1 - 0.03 * c, ...eyes(1, during(t, 90, 1470)) };
   }),
-  nod: for_(420, 0, (t) => ({ lift: arc(t / 400) * 0.02, sx: 1 + arc(t / 400) * 0.02, sy: 1 - arc(t / 400) * 0.05, lid: arc((t - 60) / 260), lookY: arc(t / 400) * 0.5 })),
+  oh: for_(1300, 420, (t) => {
+    const c = comes(t, 1300), crouch = along(t, [0, 0], [90, 0.13], [200, -0.1], [420, -0.08], [500, 0.12], [640, -0.03], [760, 0]);
+    return { lift: -0.2 * arc((t - 90) / 410), sx: 1 + crouch, sy: 1 - crouch, wide: 0.75 * c, lookY: -0.12 * c, lx: -0.06 * c, rx: 0.06 * c, ly: -0.15 * c, ry: -0.15 * c, rays: during(t, 130, 980) };
+  }),
+  try: for_(1400, 640, (t) => {
+    const c = comes(t, 1400), run = wave(t - 260, 2.6) * during(t, 260, 1150);
+    return { rot: 0.07 * c, skew: 0.2 * c, dx: 0.03 * c, lift: -0.035 * Math.abs(run), lookX: 0.22 * c, wide: 0.2 * c, lx: 0.02 * c, ly: (-0.06 + run * 0.07) * c, rx: 0.05 * c, ry: (-0.02 - run * 0.07) * c, dash: during(t, 180, 1180) };
+  }),
+  think: for_(1700, 900, (t) => {
+    const c = comes(t, 1700), sway = wave(t - 300, 0.7) * during(t, 300, 1450);
+    return { rot: -0.13 * c + sway * 0.03, sx: 1 + 0.09 * c, sy: 1 + 0.03 * c, wide: 0.3 * c, lookX: 0.4 * c, lookY: -0.85 * c, rx: -0.3 * c, ry: 0.03 * c, front: clamp01(c * 3), dots: during(t, 260, 1450) };
+  }),
+  later: for_(1800, 1000, (t) => {
+    const down = along(t, [0, 0], [330, 0.55], [560, 0.45], [900, 1], [1460, 1], [1800, 0]);
+    return { sx: 1 + 0.1 * down, sy: 1 - 0.14 * down, lx: -0.04 * down, rx: 0.04 * down, lookY: 0.4 * down, ...eyes(-1, along(t, [0, 0], [200, 0.55], [400, 0.4], [640, 1], [1520, 1], [1700, 0])), moon: during(t, 300, 1560) };
+  }),
+  no: for_(1450, 420, (t) => {
+    const c = comes(t, 1450), shake = wave(t - 200, 1.9) * during(t, 200, 1180);
+    return { lookX: (shake * 0.62 - 0.1) * c, rot: shake * 0.04, rx: (-0.05 - shake * 0.05) * c, ry: -0.09 * c, front: clamp01(c * 3), ...eyes(-1, during(t, 60, 1330)), sways: during(t, 200, 1180) };
+  }),
   lean: { ms: () => Infinity, stays: 600, still: () => 600, at: (t) => {
     const u = along(t, [0, 0], [520, 1, back]);
     return { rot: 0.17 * u, skew: 0.06 * u, dx: -0.06 * u, lookX: -0.62 * u, lookY: 0.2 * u, rx: 0.01 * u, ry: -0.36 * u };
   } },
-});
+}, { smile: 0, wide: 0, arm: 0, rays: 0, dots: 0, moon: 0, dash: 0, sways: 0, heart: 0 });
 
 /** A hand in front of the body: rounder than a nub at its edge, with a soft
     shadow, or it is lost on a body of its own colour. One picture for all. */
 let hand: HTMLCanvasElement | null = null;
+/** A hand in front: `raster`'s at full light, a little rounder. In its own numbers, because naming that file here would cut
+    it out of the one the first screen loads whole (`HELLO_BUDGET`); `waka-becomes-it.test.tsx` holds the two together. */
+export const NEAR = { r: 0.112, lit: [214, 209, 197] as Ink, dim: [166, 163, 156] as Ink };
 const HAND_PX = 96, HAND_R = 34;
-function paintHand(g: Pen, x: number, y: number, r: number, seen: number, lit: Ink, dim: Ink): void {
+function paintHand(g: Pen, x: number, y: number, rests: number, size: number, p: BodyPose): void {
+  if (p.arm) paintArm(g, x, y, size, p.arm);
+  if (!p.front) return;
+  const seen = p.front, r = rests + (NEAR.r * size - rests) * seen, { lit, dim } = NEAR;
   if (!hand) {
     hand = document.createElement("canvas");
     hand.width = hand.height = HAND_PX;
@@ -112,9 +139,59 @@ function paintHand(g: Pen, x: number, y: number, r: number, seen: number, lit: I
   g.drawImage(hand, x - box / 2, y - box / 2, box, box);
   g.globalAlpha = was;
 }
-/** What it holds, where the pose says, `size` being the body's. */
-function paintHeld(g: Pen, thing: HTMLCanvasElement, size: number, p: BodyPose): void {
-  if (p.held <= 0.01) return;
+const LIGHT = "#fbf4e6", SOFT = "rgba(52, 42, 28, 0.55)", INK = "#2b2822";
+/** Round-ended lines, in units of the body. */
+function strokes(g: Pen, size: number, wide: number, ...lines: number[][]): void {
+  g.lineCap = "round"; g.lineWidth = wide * size;
+  g.beginPath();
+  for (const [ax, ay, bx, by] of lines) { g.moveTo(ax! * size, ay! * size); g.lineTo(bx! * size, by! * size); }
+  g.stroke();
+}
+/** The heart, about its middle, in units of its own half width. */
+function heartPath(g: Pen): void {
+  g.beginPath(); g.moveTo(0, 0.82);
+  g.bezierCurveTo(-0.65, 0.38, -1, 0.03, -1, -0.4); g.bezierCurveTo(-1, -0.98, -0.27, -1.1, 0, -0.65);
+  g.bezierCurveTo(0.27, -1.1, 1, -0.98, 1, -0.4); g.bezierCurveTo(1, 0.03, 0.65, 0.38, 0, 0.82);
+  g.closePath();
+}
+/** The small light beside each answer, where it is beside its face. */
+function paintSigns(g: Pen, size: number, p: BodyPose): void {
+  const { rays = 0, dash = 0, sways = 0, dots = 0, moon = 0, heart = 0 } = p;
+  if (!(rays || dash || sways || dots || moon || heart)) return;
+  const was = g.globalAlpha;
+  g.save(); g.fillStyle = g.strokeStyle = LIGHT;
+  if (rays > 0.01) { g.globalAlpha = was * rays; const from = 0.5 + 0.03 * rays, to = from + 0.1 * rays; strokes(g, size, 0.05, ...[-0.62, 0, 0.62].map(a => [Math.sin(a) * from, -Math.cos(a) * from, Math.sin(a) * to, -Math.cos(a) * to])); }
+  if (dash > 0.01) { g.globalAlpha = was * dash; strokes(g, size, 0.05, ...[[-0.6, -0.24], [-0.68, -0.05], [-0.7, 0.36]].map(([x, y]) => [x! - 0.17 * dash, y!, x!, y!])); }
+  if (sways > 0.01) { g.globalAlpha = was * sways; g.lineCap = "round"; g.lineWidth = 0.05 * size; for (const side of [-1, 1]) { g.beginPath(); g.arc(0, -0.06 * size, 0.56 * size, side < 0 ? Math.PI - 0.1 : -0.42, side < 0 ? Math.PI + 0.42 : 0.1); g.stroke(); } }
+  if (dots > 0.01) for (const [x, y, r, late] of [[0.44, -0.44, 0.052, 0], [0.58, -0.62, 0.08, 0.4]] as const) { const u = smoothstep(clamp01((dots - late) / (1 - late))); g.globalAlpha = was * u; g.beginPath(); g.arc(x * size, y * size, r * size * u, 0, Math.PI * 2); g.fill(); }
+  if (moon > 0.01) { const r = 0.17 * size; g.globalAlpha = was * moon; g.translate(0.4 * size, (-0.4 - 0.05 * moon) * size); g.beginPath(); g.arc(0, 0, r, 0.3, 4.63); g.arc(r * 0.62, -r * 0.5, r * 0.86, -2.53, 1.17, true); g.closePath(); g.fill(); }
+  if (heart > 0.01) { g.globalAlpha = was * heart; g.translate(0, 0.2 * size); g.scale(0.17 * size * heart, 0.17 * size * heart); g.shadowColor = SOFT; g.shadowBlur = 7; heartPath(g); g.fill(); }
+  g.restore();
+}
+/** An arm to a raised hand, behind the body. It swells from the body to the hand, which is its end: one soft
+    thing, and no ball on a stick. */
+function paintArm(g: Pen, x: number, y: number, size: number, seen: number): void {
+  const ax = Math.sign(x) * 0.25 * size, ay = 0.02 * size;
+  if (y > ay) return;
+  const thin = 0.075 * size, round = NEAR.r * size, at = Math.atan2(y - ay, x - ax), u = Math.sin(at), v = -Math.cos(at), end = at + Math.PI / 2, was = g.globalAlpha, as = g.fillStyle;
+  const ink = g.createLinearGradient(ax, ay, x, y);
+  ink.addColorStop(0, "#c9c1b1"); ink.addColorStop(1, "#e4dccd");
+  g.globalAlpha = was * seen; g.fillStyle = ink;
+  g.beginPath(); g.moveTo(ax + u * thin, ay + v * thin); g.lineTo(x + u * round, y + v * round);
+  g.arc(x, y, round, end - Math.PI, end); g.lineTo(ax - u * thin, ay - v * thin); g.closePath(); g.fill();
+  g.globalAlpha = was; g.fillStyle = as;
+}
+function paintLid(g: Pen, x: number, y: number, size: number, facing: number, p: BodyPose): boolean {
+  if (!p.smile || p.lid <= 0.6 || facing < 0.3) return false;
+  const wide = 0.125 * size * Math.max(facing, 0.4), rise = p.smile * wide * 0.62;
+  g.strokeStyle = INK; g.lineCap = "round"; g.lineWidth = wide * 0.27;
+  g.beginPath(); g.moveTo(x - wide / 2, y + rise * 0.42); g.quadraticCurveTo(x, y - rise * 0.78, x + wide / 2, y + rise * 0.42); g.stroke();
+  return true;
+}
+/** What it holds, where the pose says, `size` being the body's; and what is beside it. */
+function paintHeld(g: Pen, thing: HTMLCanvasElement | null, size: number, p: BodyPose): void {
+  paintSigns(g, size, p);
+  if (!thing || p.held <= 0.01) return;
   const w = Number(thing.dataset.wide) * size * p.heldS, h = w * thing.height / thing.width;
   g.save();
   g.globalAlpha = Math.min(1, p.held);
@@ -125,3 +202,4 @@ function paintHeld(g: Pen, thing: HTMLCanvasElement, size: number, p: BodyPose):
 }
 brush.hand = paintHand;
 brush.held = paintHeld;
+brush.lid = paintLid;
