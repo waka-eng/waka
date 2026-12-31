@@ -83,6 +83,7 @@ import { renewShares } from './shares-waiting';
 import { forgetAllBytes } from './staged-bytes';
 import { clearSentTalks } from './talk-notes';
 import { profileStorageKey, writeProfileText, type ProfileStorageScope } from './profile-storage';
+import { leftUnread } from './unread-save';
 
 /**
  * Long enough that a working store always finishes inside it (these are a
@@ -172,6 +173,8 @@ export function clearUnsentDrafts(scope: ProfileStorageScope | null): Promise<vo
   forgetSearches(scope);
   forgetUnkept();
   forgetAllBytes();
+  /* and what a save still on its way would mark as it lands */
+  leftUnread(scope);
   for (const [kind, does] of Object.entries(ON_THIS_DEVICE)) if (does === 'goes') {
     try { clearKind(scope, kind); } catch { /* best effort */ }
   }
