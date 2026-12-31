@@ -351,7 +351,7 @@ async function loadEntries(
      nothing to ask. Two reads for the whole reading. */
   const common = felts ? await sharedLines(db, profileId, [...visible.filter((row) => !theirs.has(row.body)), ...earliers.map((row) => ({ ...row, id: `also:${row.id}` }))], (id) => groundSaves.get(id) ?? []) : new Map<string, string>();
   const inCommon = (id: string | undefined) => felts ? { inCommon: (id && common.get(id)) || null } : {};
-  const openingFor = (row: { id: string; body: string }) => { const found = openings.find((opening) => opening.subjectHash === openingSubjectHash("top_of_mind_entry", row.id, row.body)); return found ? { id: found.id, asks: found.asks } : null; };
+  const openingFor = (row: { id: string; body: string }) => { const found = openings.find((opening) => opening.subjectHash === openingSubjectHash("top_of_mind_entry", row.id, row.body)); return found?.asks.length ? { id: found.id, asks: found.asks } : null; };
 
   /* And the chat on what stands in their place, or it would be brought as new every day. Never on
      words they put there themselves: no chat begins from what they crossed out. */

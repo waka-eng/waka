@@ -8,7 +8,7 @@
  * `weary-words.ts` imports nothing. Both its answers count here. Words that only
  * may mean it are not lit up over somebody either.
  *
- * `HARD_DAY`, `TENDER` AND `SOUNDS_ALIKE` HAVE A TWIN in `packages/api/src/lib/asked-before-gates.ts`,
+ * `HARD_DAY`, `TENDER` AND `SOUNDS_ALIKE` HAVE A TWIN in `packages/api/src/lib/too-tender.ts`,
  * which cannot be read from here, and are its very text. Held so by `own-words.test.ts`.
  * `SORE` is home's own, and wide on purpose: a line not repeated costs one
  * plain sentence, and a line repeated to someone who is crying costs them.

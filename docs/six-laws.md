@@ -6685,4 +6685,7 @@ know that it had been asked for: a screen reader was told nothing of a number to
 has the address, after it was said. About one time in four that page had also come up empty for a
 moment, with three lights: home, drawn once more before it was shown, had let go of the new chat (`committed-talk`). And with less motion asked for, the page goes to the end of a long answer in one step
 once it is written, where the next question had been left behind the bar. **Held by** `answer-typed` and `answer-comes`.
-**Look next** at the questions themselves: the server offers one with such a word in it under a line that has none.
+The questions themselves
+were next: the server offered one about a funeral under a line about doors. One of loss or illness is left out now, by
+`usableAsk` for all it offers, and at the read for those written before; the others and the line stand, and the writer is
+not asked again (`too-tender`, `chat-opening-gates`, `chat-openings.db`).
