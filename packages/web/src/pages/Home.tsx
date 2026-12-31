@@ -8384,6 +8384,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const pickGoes = useRef<{ made: Promise<ApiInspiration | null>; since: SincePress; at: number } | null>(null);
   /* Why not is asked on a page over home: once danger is said nothing is over the way to somebody. What they had typed is on the device (`HarvestReasons`). */
   useEffect(() => { if (harvestWhy && (saysHere || saysLate)) leaveReview(); }, [saysHere, saysLate, harvestWhy, leaveReview]);
+  /** On their way: with the page closed meanwhile, the bar does not say yet that they did not go, nor open them to be sent twice. */
+  const [whyGoing, setWhyGoing] = useState<readonly string[]>([]), whyGoes = (id: string, goes: boolean) => setWhyGoing(was => goes ? [...was, id] : was.filter(one => one !== id));
   /** The page they are still on says it did not go; closed, the bar does. */
   const whyNotHad = (id: string) => setHarvestWhy(open => open?.candidate.id === id ? { ...open, busy: false, failed: true } : open), whyAnswered = (id: string) => setHarvestWhy(open => open?.candidate.id === id ? null : open);
 
@@ -8391,9 +8393,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
       on the server in the same write. On failure the question stays open
       with the reason it did not land beside it. */
   const letCandidateGo = async (candidate: ApiHarvestCandidate, reason?: HarvestReason, note?: string) => {
-    setHarvestWhy({ candidate, busy: true, failed: false });
+    setHarvestWhy({ candidate, busy: true, failed: false }); whyGoes(candidate.id, true);
     try { await declineHarvest(candidate.id, reason, note); whyAnswered(candidate.id); return true; }
     catch { whyNotHad(candidate.id); return false; }
+    finally { whyGoes(candidate.id, false); }
   };
 
   /** The verdict's receipt, shown briefly under the answered statement. */
@@ -10251,7 +10254,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const unsentOf = (kind: string) => offline ? undefined : unsentWords.find(about => about.startsWith(kind))?.split(':')[1];
   const unsentHeard = unsentOf('heard:'), unsentTalk = intro.people ? unsentOf('people:') : undefined, unsentLine = intro.people ? unsentOf('peopleLine:') : undefined;
   /* What they typed on the page that asks why not: never offered over the way to somebody. */
-  const unsentWhy = stillDays || saysLate || harvestWhy ? undefined : offline ? undefined : unsentWords.find(about => /^why(Fixed)?:/.test(about));
+  const unsentWhy = stillDays || saysLate || harvestWhy ? undefined : offline ? undefined : unsentWords.find(about => /^why(Fixed)?:/.test(about) && !whyGoing.includes(about.split(':')[1]!));
   /* A message to somebody is one; the rest is words they put right, or wrote where nothing stood. */
   const wordsBack: { said: 'worldFixedNotSaved' | 'worldWrittenNotSaved' | 'worldConversationNotSent'; about: string; open: () => void } | undefined
     = unsentRow ? { said: 'worldFixedNotSaved', about: `reword:${lineKey(unsentRow.body)}`, open: () => { writesLine.current = unsentRow.id; openLine(entryLine(unsentRow)); } }
@@ -10260,7 +10263,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     : unsentLine ? { said: unsentLine === lineKey('') ? 'worldWrittenNotSaved' : 'worldFixedNotSaved', about: 'peopleLine:', open: () => setMenuRound(was => ({ n: was.n + 1, startsAt: 'people' })) }
     : unsentWhy ? { said: unsentWhy[3] === 'F' ? 'worldFixedNotSaved' : 'worldWrittenNotSaved', about: unsentWhy, open: () => { setReviewing(true);
       setHarvestWhy({ candidate: { id: unsentWhy.split(':')[1]!, text: readTyped(storageScope, unsentWhy)?.over ?? '' } as ApiHarvestCandidate, busy: false, failed: false }); } } : undefined;
-  /* Put away, they still wait in their field. What a press leads to can be gone (a save deleted since), and the bar would say this for a week, over everything after it. */
+  /* Put away, they still wait in their field; those of the page that asks why not have none to wait in, and go, with the sentence. What a press leads to can be gone (a save deleted since), and the bar would say this for a week, over everything after it. */
   const wordsAt = wordsBack && unsentWords.find(about => about.startsWith(wordsBack.about));
   const linePage = ((): LineContent | null => {
     if (!lineAsked) return null;
@@ -13192,8 +13195,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
                 onReason={(reason, note) => letCandidateGo(harvestWhy.candidate, reason, note)}
                 onKeepFixed={async (words) => {
                   const candidate = harvestWhy.candidate, since = sinceNow(), at = Date.now();
-                  setHarvestWhy({ candidate, busy: true, failed: false }); setPicksGoing(n => n + 1);
-                  const kept = await keepCandidate(candidate, words, false); setPicksGoing(n => n - 1);
+                  setHarvestWhy({ candidate, busy: true, failed: false }); setPicksGoing(n => n + 1); whyGoes(candidate.id, true);
+                  const kept = await keepCandidate(candidate, words, false); setPicksGoing(n => n - 1); whyGoes(candidate.id, false);
                   /* Not kept: it stays open with the corrected words and says so — the swipe already declined it,
                      so putting the original back in the queue would only lose the edit. */
                   if (kept) { whyAnswered(candidate.id); pickKept(kept, since, at); } else whyNotHad(candidate.id);
@@ -14576,7 +14579,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
           notice={auth?.signOutFailed ? { text: say('profileSignOutError'), onDismiss: auth.signOutHeard }
             : notQuite?.unsent || hunchStep?.unsent ? { text: say('worldFixedNotSavedHere') /* the field stands open: nothing to press */ }
             : bringBack && !standingAsAgent ? { text: say(notGone?.asked.unsent === undefined ? 'worldAnswerKept' : 'worldFixedNotSaved'), onOpen: bringBack }
-            : wordsBack && !notQuite && !hunchStep && !standingAsAgent ? { text: say(wordsBack.said), onOpen: wordsBack.open, onDismiss: () => { if (wordsAt) wordsSeen(storageScope, wordsAt); } }
+            : wordsBack && !notQuite && !hunchStep && !standingAsAgent ? { text: say(wordsBack.said), onOpen: wordsBack.open, onDismiss: () => { if (wordsAt === unsentWhy && unsentWhy) keepTyped(storageScope, unsentWhy, null); else if (wordsAt) wordsSeen(storageScope, wordsAt); } }
             : barSays ? { text: barSays.words, onDismiss: () => setBarSays(null) }
             : feltLeft && !standingAsAgent ? { text: say('feelFailedBehind'), onOpen: feltLeft.again, onDismiss: () => setFeltGone(null) }
             : importNotice ? { text: importNotice.map(key => say(key)).join(' '), onDismiss: importNotice[0] === IMPORT_ALL_IN ? undefined : () => setImportNotice(null) }

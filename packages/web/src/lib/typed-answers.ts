@@ -3,7 +3,8 @@
  * A phone closes an app whenever it likes, and what was half typed under
  * "Not quite" went with it. It is kept as a chat's unsent words are
  * (`conversation-drafts.ts`): on this device, under this person, with the id of
- * what it answers and never that sentence's words. It goes when it is sent,
+ * what it answers and never that sentence's words, but for `why:` and `whyFixed:`,
+ * whose sentence is nowhere else by then. It goes when it is sent,
  * when they put it away, on signing out (`draft-eviction.ts`), and after a week.
  *
  * WORDS OUTLIVE THE PRESS (2026-12-31). Their own words put over WAKA's were let go of
@@ -41,7 +42,7 @@ export function lineKey(words: string): string {
 
 /** `about` is what it answers: `principle:<id>`, `line:<id>`, `guess:<id>`;
     and what WAKA said of an inspiration: `save:<id>` on its own page, `pair:<id>` on the page of it and the one it joins.
-    Put over what stands: `reword:<lineKey>`, `heard:<inspiration>:<recording>:<lineKey>`, `name:<lineKey>`, `peopleLine:<lineKey>`.
+    Put over what stands: `reword:<lineKey>`, `heard:<inspiration>:<recording>:<lineKey>`, `why:<candidate>`, `whyFixed:<candidate>`, `name:<lineKey>`, `peopleLine:<lineKey>`.
     To somebody: `people:<talk>`, `peopleStart`. */
 export function keepTyped(scope: ProfileStorageScope | null, about: string, typed: TypedAnswer | null): void {
   keepRow(scope, about, typed); tell();
