@@ -6434,11 +6434,15 @@ REPLACES "a thought may stand, with nothing under it" of the quiet days: none st
 - *What they save in the danger days* is answered with "저장했어요" alone. WAKA's thought of it stands on that save's own
   page, and does not come by itself once the days are over.
 - *Home as a picture* cannot be sent while home says none of its thoughts: it showed a friend how things are.
-- *A new chat's first answers* may still bring up what they never mentioned. Known, and next.
+- *A reply in a chat*, in the danger days only: "응" was answered from their newest saves, their principles and 요즘 드는
+  생각, with "the next thought is yours". Now a short message, or one about nothing they saved, gets a plain answer from
+  none of it. What they ask about is found, and what the chat was opened on stays. It asks nothing, offers no next question,
+  and never says that anything is held back (`lib/only-theirs`). The turns that ask about being hurt or not wanting to
+  live come first, and are as they were. After something hard with no danger said, a chat is as on any day.
 - *Finding people* is left as it is, and so is the light for a meeting. Decide this before finding people is turned on:
   whether somebody is looked for in those days, without the other person being able to tell.
 
-**Held by** `calm-home`, `line-reactions-home`, `week-page`, `tonight-line.db`, `save-reactions.db`, `still-days.db`, `inspirations-pair.db`.
+**Held by** `calm-home`, `line-reactions-home`, `week-page`, `tonight-line.db`, `save-reactions.db`, `still-days.db`, `inspirations-pair.db`, `only-theirs`.
 
 ### A mark without its word, everywhere (2026-12-31)
 
