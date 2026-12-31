@@ -1,0 +1,131 @@
+/**
+ * Client for `/api/admin/push` — Admin Push Notification Studio and history.
+ */
+import { getJson, postJson } from './http';
+
+export type ApiAdminPushAudience = 'cohorts' | 'all';
+
+export interface ApiAdminPushDeliveryStatus {
+  ios: {
+    configured: boolean;
+    sandbox: boolean;
+    bundleId: string;
+  };
+  android: {
+    configured: boolean;
+  };
+}
+
+export interface ApiAdminPushCohort {
+  id: string;
+  name: string;
+  timezone: string;
+  people: number;
+  reachablePeople: number;
+  iosDevices: number;
+  androidDevices: number;
+  talks: Array<{
+    id: string;
+    title: string;
+    speaker: string | null;
+    startsAt: string;
+    endsAt: string;
+  }>;
+}
+
+export interface ApiAdminPushSendRecord {
+  id: string;
+  requestId: string;
+  audience: ApiAdminPushAudience;
+  groupIds: string[];
+  cohortNames: string[];
+  groupMomentId: string | null;
+  momentTitle: string | null;
+  title: string;
+  body: string;
+  deepLinkPath: string;
+  targetedProfiles: number;
+  targetedDevices: number;
+  deliveredDevices: number;
+  failedDevices: number;
+  prunedDevices: number;
+  skippedQuiet: number;
+  createdAt: string;
+}
+
+export interface ApiAdminPushOverview {
+  delivery: ApiAdminPushDeliveryStatus;
+  cohortsOn: boolean;
+  totals: {
+    totalDevices: number;
+    iosDevices: number;
+    androidDevices: number;
+    reachablePeople: number;
+  };
+  myDevices: {
+    total: number;
+    ios: number;
+    android: number;
+  };
+  cohorts: ApiAdminPushCohort[];
+  recent: ApiAdminPushSendRecord[];
+}
+
+export interface ApiAdminPushPreview {
+  targetedProfiles: number;
+  targetedDevices: number;
+  iosDevices: number;
+  androidDevices: number;
+  quietDevices: number;
+  deliverableDevices: number;
+}
+
+export interface SendAdminPushPayload {
+  requestId: string;
+  audience: ApiAdminPushAudience;
+  groupIds?: string[];
+  groupMomentId?: string | null;
+  title: string;
+  body: string;
+  deepLinkPath?: string;
+  respectQuietHours?: boolean;
+}
+
+export interface ApiAdminPushSendResult {
+  duplicate: boolean;
+  send: ApiAdminPushSendRecord;
+}
+
+export interface ApiAdminPushSelfTestResult {
+  targetedDevices: number;
+  deliveredDevices: number;
+  failedDevices: number;
+  prunedDevices: number;
+}
+
+export async function fetchAdminPushOverview(signal?: AbortSignal): Promise<ApiAdminPushOverview> {
+  return getJson<ApiAdminPushOverview>('/admin/push', 'Push status was not loaded', signal);
+}
+
+export async function previewAdminPushAudience(
+  payload: { audience: ApiAdminPushAudience; groupIds?: string[]; respectQuietHours?: boolean },
+  signal?: AbortSignal,
+): Promise<ApiAdminPushPreview> {
+  return postJson<ApiAdminPushPreview>('/admin/push/preview', payload, 'Reach preview was not loaded', signal);
+}
+
+export async function sendAdminPush(payload: SendAdminPushPayload): Promise<ApiAdminPushSendResult> {
+  return postJson<ApiAdminPushSendResult>('/admin/push/send', payload, 'Push notification was not sent');
+}
+
+export async function sendAdminSelfTestPush(payload: {
+  title?: string;
+  body?: string;
+  deepLinkPath?: string;
+}): Promise<ApiAdminPushSelfTestResult> {
+  return postJson<ApiAdminPushSelfTestResult>(
+    '/admin/push/test-self',
+    payload,
+    'Test notification was not sent',
+  );
+}
