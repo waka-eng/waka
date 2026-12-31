@@ -183,6 +183,28 @@ it('is worked out from what is stored alone: a thought follows the nearest earli
   expect(said.map(one => [one.thought.id, one.follows, one.movedBy])).toEqual([['d', false, []], ['c', true, ['s3']], ['b', true, ['s2']], ['a', false, []]]);
 });
 
+/* A picture made to be shown to others (`web/ThenNowShare`): as strict as a line held out to people. */
+describe('what may be on a picture', () => {
+  const may = async (id: string) => (await read(id)).thoughts.filter(one => one.mayShare).map(one => one.text), LAST = 'Closed on Tuesdays, she went up the hill.';
+  it('each one all of whose saves were judged a no', async () => { expect(await may((await shop()).profileId)).toEqual([C, B, A]); });
+  it.each([
+    ['is not judged yet', (id: string) => t.sql`UPDATE inspirations SET tender=NULL, tender_revision=NULL WHERE id=${id}`],
+    ['was judged for other words', (id: string) => t.sql`UPDATE inspirations SET tender_revision=tender_revision-1 WHERE id=${id}`],
+  ])('not one where one of them %s; the page still has it', async (_, change) => {
+    const who = await shop(); await t.sql`UPDATE top_of_mind_entries SET ground_save_ids=${JSON.stringify([who.saved['A small bakery.'], who.saved[LAST]])}::text::jsonb WHERE id=${who.line[C]!}`; await change(who.saved[LAST]!);
+    expect((await read(who.profileId)).thoughts.map(one => one.text)).toContain(C); expect(await may(who.profileId)).toEqual([B, A]);
+  });
+  it('nor where our own lists call one painful, whatever the reader said', async () => {
+    const HARD = 'my dog died this morning', who = await person({ 'A small bakery.': 2, 'Regulars get theirs set aside.': 8, [HARD]: 18 }, [{ on: 3, body: A, from: ['A small bakery.'] }, { on: 9, body: B, from: ['Regulars get theirs set aside.'] }, { on: 19, body: C, from: [HARD, 'A small bakery.'] }]);
+    expect((await read(who.profileId)).thoughts.map(one => one.text)).toContain(C); expect(await may(who.profileId)).toEqual([B, A]);
+  });
+  it('one with none named goes by what is under what it cites, and where that is nothing it is not offered', async () => {
+    const who = await shop(), none = () => t.sql`UPDATE top_of_mind_entries SET ground_save_ids='[]'::jsonb WHERE id=${who.line[C]!}`; await none();
+    expect(await may(who.profileId)).toContain(C);
+    await t.sql`UPDATE inspirations SET tender=NULL, tender_revision=NULL WHERE id=${who.saved['A small bakery.']!}`; expect(await may(who.profileId)).toEqual([]);
+  });
+});
+
 /* What the saves under a thought share is one line about all of them (2026-12-30). */
 describe('what they share', () => {
   const SHARED = '둘 다 아는 사람이 오는 가게예요.';
@@ -202,7 +224,7 @@ describe('what they share', () => {
     const who = await with2();
     for (const more of [{ keyScoped: true }, { guest: true }]) {
       expect(await home(who, more)).not.toHaveProperty('inCommon');
-      expect(await (await app(who, more).request('/past')).text()).not.toContain('inCommon');
+      expect(await (await app(who, more).request('/past')).text()).not.toMatch(/inCommon|mayShare/);
     }
   });
   it.each([['tender', 'tender = true'], ['put away', 'memory_excluded_at = now()']])('not once one of them is %s', async (_, change) => {

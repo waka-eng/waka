@@ -11,7 +11,8 @@
  * reading), `lib/api` (the verbs a mounted home asks for on boot), `lib/api/top-of-mind`
  * (`fetchPastThoughts`, the page's one read, and `reportLineMet`), `lib/api/principles`,
  * `lib/auth-context` (a signed-in owner), `lib/platform`, `@capacitor/core` and
- * `@capacitor/app`, the canvas (`helpers/canvas-stub`), and `components/ConversationPanel`, a stand-in that records
+ * `@capacitor/app`, the canvas (`helpers/canvas-stub`), `lib/then-now-card`'s
+ * `renderThenNow` (a picture jsdom cannot draw: what it is handed is what is held), and `components/ConversationPanel`, a stand-in that records
  * what home hands the chat. The page, the line's page and the navigation are the shipped ones.
  * `helpers/under-waka` replaces nothing: it finds what can be pressed under WAKA.
  */
@@ -27,6 +28,8 @@ import en from '../src/lib/i18n/messages/en-US.json';
 import { createFeedback } from '../src/lib/api';
 import { fetchPastThoughts, type ApiPastThought } from '../src/lib/api/top-of-mind';
 import { usePastThoughts, type Past } from '../src/lib/past-thoughts';
+import { renderThenNow } from '../src/lib/then-now-card';
+import { forgetStill, heardStill } from '../src/lib/still-days';
 import { forgetChatSubjects } from '../src/lib/chat-subjects';
 
 const FACTS = vi.hoisted(() => ({ inspirations: [
@@ -61,6 +64,8 @@ vi.mock('@capacitor/app', () => ({ App: { addListener: vi.fn(async (_name: strin
   return { remove: async () => { if (STATE.device.back === callback) STATE.device.back = null; } }; }) } }));
 vi.mock('../src/components/ConversationPanel', () => ({ ConversationPanel: (props: { opener?: unknown }) => { STATE.opener = props.opener ?? null; return <main className="chat-page" />; } }));
 
+vi.mock('../src/lib/then-now-card', async original => ({ ...await original<typeof import('../src/lib/then-now-card')>(), renderThenNow: vi.fn(async () => ({ blob: new Blob(['card']), width: 1080, height: 1920, fields: {} })) }));
+
 let world: MountedWorld | undefined, location: ReturnType<typeof useLocation>, navigate: NavigateFunction;
 function Where() { location = useLocation(); navigate = useNavigate(); return null; }
 const hadAnimate = 'animate' in Element.prototype;
@@ -69,7 +74,7 @@ beforeAll(() => { installCanvasStub(); setViewport(390, 844); (globalThis as { I
 afterAll(() => { if (!hadAnimate) delete (Element.prototype as unknown as { animate?: unknown }).animate; });
 const FIRST = { id: 'a1', body: 'You guard your evenings.', asks: ['Who gets the mornings?'] };
 const SECOND = { id: 'a2', body: 'What would one more free evening change?' };
-const one = (id: string, text: string, at: string, more: Partial<ApiPastThought> = {}): ApiPastThought => ({ id, text, at, live: false, follows: false, movedBy: [], groundSaves: [SAVE('other', 'Something unrelated.')] as never, ...more });
+const one = (id: string, text: string, at: string, more: Partial<ApiPastThought> = {}): ApiPastThought => ({ id, text, at, live: false, follows: false, mayShare: true, movedBy: [], groundSaves: [SAVE('other', 'Something unrelated.')] as never, ...more });
 const NOW = one('a1', 'You guard your evenings.', '2026-12-20T10:00:00.000Z', { live: true, follows: true, movedBy: [{ ...SAVE('six', 'I want evenings where nobody needs me after six'), talk: 'Staying small' }] as never });
 const THEN = one('old', 'You say yes before you look at the week.', '2026-10-04T10:00:00.000Z');
 const APART = one('apart', 'Walking first makes you want company.', '2026-11-02T10:00:00.000Z');
@@ -314,4 +319,48 @@ it('something of theirs gone while it is being read: that answer is not heard, a
   function Reads() { held = usePastThoughts('p', 'r', 'now'); return null; }
   const own = createRoot(document.createElement('div')); await act(async () => own.render(<Reads />)); await act(async () => held.again()); await act(async () => comes[0]!());
   expect(held.thoughts).toEqual([]); expect(comes, 'it waited for good').toHaveLength(2); await act(async () => comes[1]!()); expect(held.thoughts).toEqual(PAST); await act(async () => own.unmount());
+});
+
+it('heard again quietly: what is gone elsewhere goes, a line said again keeps its place, and no new one comes', async () => {
+  type Read = Awaited<ReturnType<typeof fetchPastThoughts>>;
+  let held = {} as Past, reads = 0; const asks: Array<string | undefined> = [], answers = new Map<string | undefined, Read>();
+  vi.mocked(fetchPastThoughts).mockImplementation(async options => { asks.push(options?.before); return answers.get(options?.before)!; });
+  function Reads() { held = usePastThoughts('p', 'r', 'now'); reads += 1; return null; }
+  const day = (n: number) => `2026-11-0${n}T10:00:00Z`, [x, y, z] = [one('x', 'The third.', day(3)), one('y', 'The second.', day(2)), one('z', 'The first.', day(1))];
+  answers.set(undefined, { thoughts: [x!, y!], next: 'y' });
+  const own = createRoot(document.createElement('div')); await act(async () => own.render(<Reads />)); expect([held.thoughts.length, held.more]).toEqual([2, true]);
+  /* In a newer reading: a new line first, the third under another id, and the second said no to. */
+  answers.set(undefined, { thoughts: [one('n', 'A new one.', day(4)), { ...x!, id: 'x2', mayShare: undefined }], next: 'x2' }).set('x2', { thoughts: [z!], next: null });
+  asks.length = 0; await act(async () => held.check());
+  expect(held.thoughts.map(each => [each.id, each.mayShare ?? false])).toEqual([['x', false]]); expect([held.state, held.more]).toEqual(['read', true]);
+  answers.set('x2', { thoughts: [z!], next: null }); await act(async () => held.older()); expect(asks.at(-1)).toBe('x2'); expect(held.thoughts.map(each => each.id)).toEqual(['x', 'z']); expect(held.more).toBe(false);
+  vi.mocked(fetchPastThoughts).mockRejectedValue(new Error('no network')); await act(async () => held.check()); expect([held.thoughts.length, held.state], 'it took them away unheard').toEqual([2, 'read']);
+  await act(async () => own.unmount());
+});
+
+const shareWord = () => past()!.querySelector<HTMLButtonElement>('.waka-line-share');
+it('makes a picture of this one and the first from the foot, and has nothing to press for that on the first', async () => {
+  await mount(); await go('/?open=past');
+  expect(shareWord()!.textContent).toBe(en.worldShare);
+  await click(shareWord());
+  await vi.waitFor(() => expect(document.querySelector('.waka-then-now')).not.toBeNull());
+  await settle(3);
+  expect(vi.mocked(renderThenNow).mock.lastCall![0]).toMatchObject({ then: { text: THEN.text }, now: { label: en.thenNowNow, text: NOW.text }, save: null });
+  await click(document.querySelector('.waka-then-now .waka-surface-back'));
+  expect(document.querySelector('.waka-then-now')).toBeNull();
+  expect(said().dataset.thought, 'it is not where it was left').toBe('a1');
+  /* The one the list ends with is not the earliest of them: there is one from before it, and none before that. */
+  await back(); expect(said().dataset.thought).toBe('old'); expect(shareWord()).toBeNull();
+  await back(); expect(said().dataset.thought).toBe('apart'); expect(shareWord()).not.toBeNull();
+});
+it('puts the picture away when it hears that they do not want to live', async () => {
+  await mount(); await go('/?open=past'); await click(shareWord()); await settle(3);
+  expect(document.querySelector('.waka-then-now')).not.toBeNull();
+  await act(async () => heardStill(VIEWER_ID, true)); await settle(3);
+  expect(document.querySelector('.waka-then-now')).toBeNull();
+});
+it('has nothing to press for it on the days WAKA only says that it is here', async () => {
+  await mount(); await go('/?open=past'); expect(shareWord()).not.toBeNull();
+  await act(async () => heardStill(VIEWER_ID, 'calm')); await settle(3);
+  expect(past()).not.toBeNull(); expect(shareWord()).toBeNull();
 });

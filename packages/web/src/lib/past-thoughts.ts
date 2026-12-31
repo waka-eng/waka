@@ -20,7 +20,13 @@ export interface Past {
   said: { current: string | null };
   /** Something of theirs is gone: what is held may speak of it, and is read anew. */
   again: () => void;
+  /** Heard anew with nothing leaving the page meanwhile: one said no to, deleted or found painful elsewhere is gone, and no new one comes. */
+  check: () => void;
 }
+
+/** Those a picture may hold beside this one, the first first: said on an earlier moment. The list goes by what came of what, not by day. */
+export const saidBefore = (thoughts: readonly ApiPastThought[], one: ApiPastThought): ApiPastThought[] =>
+  thoughts.filter(held => held.mayShare && Date.parse(held.at) < Date.parse(one.at)).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 
 /** Home's line stands this long first: past its first paint, and before anyone has read it and pressed. */
 const SOON_MS = 400;
@@ -56,7 +62,23 @@ export function usePastThoughts(profile: string | null, readingId: string | null
   const next = mine?.next ?? null;
   const older = useCallback(() => { if (!asking.current) ask(next); }, [next, ask]);
   const again = useCallback(() => { asking.current = null; setAsked(null); setHeld(null); setTurns(turn => turn + 1); }, []);
+  const holds = useRef(mine), checks = useRef<object | null>(null); holds.current = mine;
+  const check = useCallback(() => {
+    const was = holds.current, turn = {};
+    if (!profile || !was || asking.current || checks.current) return;
+    checks.current = turn;
+    void (async () => {
+      const now: ApiPastThought[] = []; let next: string | null = null;
+      /* A line said again in a newer reading has another id, and is the same one. */
+      const of = (one: ApiPastThought) => now.findIndex(held => held.id === one.id) >= 0 ? now.findIndex(held => held.id === one.id) : now.findIndex(held => held.text === one.text);
+      do { const got = await fetchPastThoughts({ profile, ...(next ? { before: next } : {}) }); now.push(...got.thoughts); next = got.next; } while (next && was.thoughts.some(one => of(one) < 0));
+      /* More of them came, or another reading, while this was asked: that is newer than what this would put in its place. */
+      if (holds.current !== was || asking.current) return;
+      const last = Math.max(-1, ...was.thoughts.map(of));
+      setHeld({ ...was, thoughts: was.thoughts.flatMap(one => of(one) < 0 ? [] : [{ ...now[of(one)]!, id: one.id }]), next: was.next !== null && last >= 0 && (next !== null || last < now.length - 1) ? now[last]!.id : null, heard: Date.now() });
+    })().catch(() => { /* not known: what is here stands, and it is asked again */ }).finally(() => { if (checks.current === turn) checks.current = null; });
+  }, [profile]);
   const heard = useRef<number | null>(null); heard.current = mine?.heard ?? null;
   useLayoutEffect(() => { if (when === 'now' && profile && heard.current !== null && Date.now() - heard.current > GOOD_FOR_MS) again(); }, [when === 'now']);
-  return { thoughts: mine?.thoughts ?? [], state: asked ?? (mine ? 'read' : 'none'), more: next !== null, older, said, again };
+  return { thoughts: mine?.thoughts ?? [], state: asked ?? (mine ? 'read' : 'none'), more: next !== null, older, said, again, check };
 }

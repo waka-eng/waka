@@ -41,7 +41,7 @@ import type { Answered } from '../../../web/src/lib/line-does.js';
 import type { LineReactionKind } from '../../../web/src/lib/line-reactions.js';
 import { isTheSameSentence } from './person-answers.js';
 import { personalEntrySupportCurrent } from './personal-output.js';
-import { clearOfTender } from './tender.js';
+import { clearOfTender, loadLiftable } from './tender.js';
 import { together } from './together.js';
 
 type Db = Pick<ReturnType<typeof getDb>, 'select' | 'selectDistinctOn' | 'execute'>;
@@ -84,6 +84,9 @@ export function howTheyChanged(lines: readonly Thought[], savedAt: ReadonlyMap<s
 export interface PastThought { id: string; text: string; at: string; live: boolean; follows: boolean;
   /** Their words over a line they put right: no chat begins from what they crossed out. */
   theirs?: true;
+  /** It may be on a picture made to be shown (`web/ThenNowShare`): every save under it was judged a no for the words it has
+      now, and our own lists say nothing of any. Not so where nothing is known of what it stands on. */
+  mayShare?: true;
   /** What they felt at it (`line-reactions.ts`), as it stands now. */
   reaction?: LineReactionKind;
   /** What the line did when they felt it (`line-answers.ts`). */
@@ -96,6 +99,21 @@ export interface PastThought { id: string; text: string; at: string; live: boole
 
 const ids = (value: unknown): string[] => Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : [];
 const sameSet = (a: readonly string[], b: readonly string[]) => a.length > 0 && a.length === b.length && a.every(id => b.includes(id));
+
+/** Of these, the ones held out to be shown to others: as strict as a line held out to people (`people-found.ts`). */
+async function mayBeShown(db: Db, profileId: string, thoughts: readonly Thought[]): Promise<ReadonlySet<string>> {
+  if (!thoughts.length) return new Set();
+  const rows = await db.select({ id: topOfMindEntries.id, under: sql<string[]>`ARRAY(SELECT i.id::text FROM inspirations i WHERE i.profile_id = ${profileId}::uuid
+      AND CASE WHEN jsonb_typeof("top_of_mind_entries"."ground_save_ids") = 'array' AND jsonb_array_length("top_of_mind_entries"."ground_save_ids") > 0 THEN "top_of_mind_entries"."ground_save_ids" ? i.id::text
+        ELSE EXISTS (SELECT 1 FROM top_of_mind_entry_signals c JOIN signal_evidence ev ON ev.signal_id = c.signal_id WHERE c.entry_id = "top_of_mind_entries"."id" AND ev.inspiration_id = i.id) END)` })
+    .from(topOfMindEntries).where(inArray(topOfMindEntries.id, thoughts.map(one => one.id)));
+  /* What it was first written from too: said again it is the same thought. */
+  const under = new Map(rows.map(row => [row.id, [...new Set([...row.under, ...thoughts.find(one => one.id === row.id)!.saveIds])]])), ids = [...new Set([...under.values()].flat())];
+  if (!ids.length) return new Set();
+  const liftable = await loadLiftable(db as never, profileId, ids);
+  const clear = new Set((await db.select({ id: inspirations.id }).from(inspirations).where(and(eq(inspirations.profileId, profileId), inArray(inspirations.id, ids), clearOfTender()))).map(row => row.id));
+  return new Set([...under].filter(([, of]) => of.length > 0 && of.every(id => clear.has(id) && liftable.has(id))).map(([id]) => id));
+}
 
 /** A page of them, newest first, after the thought `before`; none at all when there is only one. */
 export async function pastThoughts(db: Db, profileId: string, before?: string, now = new Date()): Promise<{ thoughts: PastThought[]; next: string | null }> {
@@ -140,8 +158,9 @@ export async function pastThoughts(db: Db, profileId: string, before?: string, n
     .where(and(eq(inspirationNoteOrigins.profileId, profileId), inArray(inspirationNoteOrigins.inspirationId, moved))) : [],
   () => readLineReactions(db, profileId));
   const common = await sharedLines(db, profileId, said.filter(row => !row.right && page.some(one => one.thought.id === row.id)), id => grounds.get(id) ?? []);
+  const shown = await mayBeShown(db, profileId, page.map(one => one.thought));
   const talkOf = new Map(talks.map(row => [row.id, row.title]));
-  return { next: from + PAST_PAGE < all.length ? page.at(-1)!.thought.id : null, thoughts: page.map(({ thought, follows }) => ({ id: thought.id, text: thought.text, at: thought.at.toISOString(), live: thought.live, follows, ...(said.find(row => row.id === thought.id)!.right ? { theirs: true as const } : felt.has(thought.text) ? { reaction: felt.get(thought.text)!.kind, ...(felt.get(thought.text)!.to ? { reactionTo: felt.get(thought.text)!.to } : {}) } : {}),
+  return { next: from + PAST_PAGE < all.length ? page.at(-1)!.thought.id : null, thoughts: page.map(({ thought, follows }) => ({ id: thought.id, text: thought.text, at: thought.at.toISOString(), live: thought.live, follows, ...(shown.has(thought.id) ? { mayShare: true as const } : {}), ...(said.find(row => row.id === thought.id)!.right ? { theirs: true as const } : felt.has(thought.text) ? { reaction: felt.get(thought.text)!.kind, ...(felt.get(thought.text)!.to ? { reactionTo: felt.get(thought.text)!.to } : {}) } : {}),
     movedBy: (grounds.get(`moved:${thought.id}`) ?? []).sort((a, b) => Date.parse(a.savedAt) - Date.parse(b.savedAt)).map(save => ({ ...save, ...(talkOf.has(save.inspirationId) ? { talk: talkOf.get(save.inspirationId)! } : {}) })),
     inCommon: common.get(thought.id) ?? null, groundSaves: grounds.get(thought.id) ?? [] })) };
 }

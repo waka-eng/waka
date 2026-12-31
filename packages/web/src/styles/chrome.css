@@ -1913,6 +1913,46 @@ body:has(.jar-seek:is(.jar-thing-share, .jar-principle-share)) .waka-surface-foo
 @media (hover:hover) { .jar-share-look:hover:not(:disabled) { color:var(--w-ink); } }
 .jar-principle-share .jar-share-look[aria-pressed="true"] { color:var(--w-ink); font-weight:500; }
 @media (prefers-reduced-motion: reduce) { .jar-share-look { transition:none; } }
+/* ═══ ME THEN, ME NOW (`ThenNowShare`, 2026-12-31) ═══ the same sheet: a story keeps its own shape, as tall as there is height for. */
+.waka-then-frame { --wide:max(11rem, 100dvh - 15rem); position:relative; margin-inline:auto; width:min(100%, var(--wide)); }
+.waka-then-frame[data-format="portrait"] { --wide:max(11rem, (100dvh - 15rem) * .5625); }
+.waka-then-frame > .jar-share-card[data-format="portrait"] { aspect-ratio:9 / 16; }
+/* One row under it and then the acts, so all of the picture and all there is to choose are in one sight. */
+.jar-seek.waka-then-now > .jar-share-body { padding-bottom:var(--sp-10); mask-image:linear-gradient(to bottom, var(--w-ink) calc(100% - var(--sp-10)), transparent); }
+.waka-then-ways { display:grid; justify-items:center; padding-top:var(--sp-8); text-align:center; }
+.waka-then-row { display:flex; flex-wrap:wrap; justify-content:center; gap:var(--sp-6); }
+.waka-then-shapes { display:flex; gap:var(--sp-6); }
+/* On or off as every choice on the dark is (`.waka-pick-button`): an outline, and lit from inside when it is on. */
+.waka-then-now .waka-pick-button { min-width:0; padding:0 var(--sp-12); border:0; border-radius:var(--r-pill); color:var(--w-muted); font-size:var(--t-ui); white-space:nowrap; }
+.waka-then-now .waka-pick-button[aria-pressed="true"] { background:color-mix(in srgb, var(--moon-warm) 22%, transparent); color:var(--w-ink); }
+/* MEASURED at 320x568: the four went on to a second row. */
+@media (max-width:340px) { .waka-then-row, .waka-then-shapes { gap:var(--sp-4); } .waka-then-now .waka-pick-button { padding-inline:var(--sp-8); } }
+/* Beside each line, over the picture and never in it: a small mark in a full press. */
+.waka-then-now .waka-then-mark { position:absolute; z-index:1; display:grid; place-items:center; width:var(--sp-44); height:var(--sp-44); min-height:0; padding:0; border:0; background:none; translate:-50% -50%; }
+.waka-then-now .waka-then-mark[data-mark="back"] { margin-left:calc(-1 * var(--sp-16)); }
+.waka-then-now .waka-then-mark[data-mark="on"] { margin-left:var(--sp-16); }
+.waka-then-now .waka-then-mark[aria-disabled="true"] { opacity:.3; cursor:default; }
+.waka-then-mark > svg { box-sizing:border-box; width:var(--sp-20); height:var(--sp-20); padding:var(--sp-2); border-radius:50%; background:var(--w-ground); color:var(--w-ink); box-shadow:0 0 0 1px var(--w-edge); }
+.waka-then-mark:is([data-mark="back"], [data-mark="on"]) > svg { width:var(--sp-24); height:var(--sp-24); }
+.waka-then-mark:focus-visible > svg { box-shadow:0 0 0 2px var(--w-ink); }
+/* A word at the corner of its bubble, and never past the edge of a phone. */
+.waka-then-now .waka-then-mark[data-mark="undo"] { left:max(var(--left), 2.75rem - max(0px, (100dvw - var(--wide)) / 2 - var(--sp-16))); width:auto; min-width:var(--sp-44); }
+.waka-then-mark > span { display:flex; align-items:center; min-height:var(--sp-24); padding:0 var(--sp-8); border-radius:var(--r-pill); background:var(--w-ground); box-shadow:0 0 0 1px var(--w-edge); color:var(--w-ink); font-size:var(--t-meta); white-space:nowrap; }
+.waka-then-mark:focus-visible > span { box-shadow:0 0 0 2px var(--w-ink); }
+/* What could not be drawn, on the picture where it is about: nothing under the picture moves for it. */
+.waka-then-now .waka-then-wrong { position:absolute; z-index:1; left:50%; width:max-content; max-width:max(100%, min(100dvw - var(--sp-32), 18rem)); margin:0; translate:-50% 0; color:var(--w-ink); font-size:var(--t-ui); line-height:1.35; text-align:center; text-wrap:balance; }
+.waka-then-wrong[data-low] { bottom:var(--sp-8); }
+.waka-then-wrong[data-low="now"] { bottom:var(--sp-56); }
+/* Where the line was that is left out. */
+.waka-then-now .waka-then-again { position:absolute; z-index:1; left:50%; top:0; translate:-50% 0; color:var(--w-ink); }
+.waka-then-now .waka-then-again[data-of="now"] { top:auto; bottom:0; }
+.waka-then-saves { list-style:none; display:flex; flex-wrap:wrap; justify-content:center; gap:var(--sp-8); margin:var(--sp-8) 0 0; padding:0; }
+.waka-then-now .waka-then-saves button { width:7.5rem; height:5.5rem; padding:var(--sp-10); overflow:hidden; border:0; border-radius:var(--sp-12); background:var(--jar-panel); font-size:var(--t-meta); line-height:1.4; text-align:start; }
+.waka-then-now .waka-then-saves button[data-photo] { padding:0; }
+.waka-then-said { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden; overflow-wrap:anywhere; }
+.waka-then-now .waka-then-saves .waka-saved-photo { display:block; width:100%; height:100%; margin:0; border-radius:0; }
+.waka-then-saves img { display:block; width:100%; height:100%; object-fit:cover; }
+.waka-then-now .waka-then-saves button[aria-pressed="true"] { box-shadow:0 0 0 2px var(--w-ink); }
 /* (The phone's 42dvh cap on the card, audit 2026-12-06, went 2026-12-27:
    the column itself is never taller than 56dvh now, and what is under the
    card scrolls with a fade above the bar's line.) */

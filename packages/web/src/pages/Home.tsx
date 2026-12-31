@@ -52,7 +52,7 @@ import { useSpaceUnder } from '../lib/space-under';
 import { usePastThoughts } from '../lib/past-thoughts';
 import { REACTION_WAIT_MS } from '../lib/kept-bubble';
 import { readUnread, savedUnread, useUnreadSave } from '../lib/unread-save';
-import { homePlace, readsThere, stillUnheard, turnedLine, useStillDays } from '../lib/still-days';
+import { homePlace, mayBeStill, readsThere, stillUnheard, turnedLine, useStillDays } from '../lib/still-days';
 import { beginAnew, calmIsPassed, passCalm } from '../lib/calm-passed';
 import { useResting } from '../lib/resting';
 import { talkedWhen, useLastTalk } from '../lib/last-talk';
@@ -162,7 +162,7 @@ import { useSettingsWrites } from '../lib/use-settings-writes';
 import { DraftProblem, draftProblem, forkDraftAndClear } from '../lib/draft-problem';
 import { supportedRecordingType, useAudioRecording } from '../lib/use-audio-recording';
 import { ArchiveRecorderFallback, useArchiveClips } from '../lib/archive-recorder';
-import { useVisits, PeopleList, PeopleTalk, ConversationPanel, ConversationsOverlay, HomePicture, InspirationAttachments, InspirationComposer, LinePage, PairShare, PastThoughts, PrincipleShare, PrinciplesOverlay, SavesOverlay, ShareSheet, SomebodyThere, fetchLatePieces, fetchLatePiecesWhenQuiet, bringHands, wakaHands } from '../components/home-pieces';
+import { useVisits, PeopleList, PeopleTalk, ConversationPanel, ConversationsOverlay, HomePicture, InspirationAttachments, InspirationComposer, LinePage, PairShare, PastThoughts, PrincipleShare, PrinciplesOverlay, SavesOverlay, ThenNowShare, ShareSheet, SomebodyThere, fetchLatePieces, fetchLatePiecesWhenQuiet, bringHands, wakaHands } from '../components/home-pieces';
 import { SecretAsk } from '../components/SecretAsk';
 import { SECRET_ON, useSecret } from '../lib/waka-secret';
 import { attachmentLabel } from '../lib/attachment-label';
@@ -1474,7 +1474,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
    */
   /** Home has put its controls away and is a picture (`HomePicture`). */
   const [picturing, setPicturing] = useState(false);
-  const [thingShare, setThingShare] = useState<ShareTarget | { kind: 'pair'; saves: [CloseSave, CloseSave] } | null>(null);
+  const [thingShare, setThingShare] = useState<ShareTarget | { kind: 'pair'; saves: [CloseSave, CloseSave] } | { kind: 'then'; of: string } | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
   /* The sky's two discrete facts, pushed up from the loop: is the camera
      standing in it (the dial has no meaning among candidates), and which
@@ -1643,7 +1643,10 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   const pressedFace = useRef<{ at: number } | null>(null);
   /* A picture is of home as it stands: heard while one is made, it is put away. */
   /* Nor does WAKA go on acting out what they pressed a moment before. */
-  useEffect(() => { if (stillDays || saysLate) { setPicturing(false); pressedFace.current = null; simApiRef.current?.feel(null); } }, [stillDays, saysLate]);
+  useEffect(() => { if (stillDays || saysLate) { setPicturing(false); setThingShare(open => open?.kind === 'then' ? null : open); pressedFace.current = null; simApiRef.current?.feel(null); } }, [stillDays, saysLate]);
+  /* It stands over their past thoughts, and goes with that page: a browser's Back had left it over home. */
+  const overPast = viewNavigation.view?.open === 'past';
+  useEffect(() => { if (!overPast) setThingShare(open => open?.kind === 'then' ? null : open); }, [overPast]);
   /* A question or a suggestion is never the first thing it says (`lib/home-lines`). */
   /* WHAT WAS TAKEN BACK ON ANOTHER DEVICE GOES FROM THIS ONE (2026-12-30). A newer reading that merely lacks a
      line says nothing of it. The line's own reading does: read again, it leaves out what they said no to, what
@@ -14609,7 +14612,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
         key={`${conversationScope?.accountId}:${conversationScope?.profileId}:${viewNavigation.view.principleId}`} scope={conversationScope ?? storageScope}
         id={viewNavigation.view.principleId} name={conversationProfile?.name??''} locale={locale} onClose={viewNavigation.closeShare}
         onChoose={id=>viewNavigation.write({...EMPTY_VIEW,wallId:viewNavigation.view?.wallId??null,principleId:id,sharePrinciple:true},{replace:true})}/>:null}
-      {thingShare?.kind === 'pair' ? <PairShare saves={thingShare.saves} locale={locale} onClose={() => setThingShare(null)} /> : thingShare ? (
+      {thingShare?.kind === 'pair' ? <PairShare saves={thingShare.saves} locale={locale} onClose={() => setThingShare(null)} />
+        : thingShare?.kind === 'then' ? !overPast || stillDays || saysLate ? null : <ThenNowShare past={{ ...past, check: () => { past.check(); if (storageScope) mayBeStill(storageScope.profileId); } }} of={thingShare.of} now={lead && lead.from !== 'nothing' ? lead.body : null} cards={pageSaves} locale={locale} onClose={() => setThingShare(null)} /> : thingShare ? (
         <ShareSheet target={thingShare} locale={locale} onClose={() => setThingShare(null)} />
       ) : null}
 
@@ -14732,7 +14736,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         onOpen={id => { lineArrives.current = false; openGroundSave(id); }} gesture={viewNavigation.href} onBack={pDraft ? leavePDraft : backPage} /> : null}
       {storageScope && viewNavigation.view?.open === 'past' ? <PastThoughts key={storageScope.profileId} past={pageWaits ? { ...past, thoughts: [], more: false, state: 'reading' } : past} now={lead && lead.from !== 'nothing' ? lead.body : null} cards={pageSaves} locale={locale} gesture={viewNavigation.href} feltAt={feltAt} onBack={backPage}
         onOpen={one => { openedEntry.current = null; openedLine.current = pastLine(one); lineArrives.current = true; cameFrom.current = null; viewNavigation.write({ ...EMPTY_VIEW, open: 'line', line: one.id }); }}
-        onSave={id => openGroundSave(id)} /> : null}
+        onSave={id => openGroundSave(id)} onShare={stillDays || saysLate ? undefined : one => setThingShare({ kind: 'then', of: one.id })} /> : null}
       {viewNavigation.view?.open === 'there' ? <SomebodyThere now={justDone} locale={locale} gesture={viewNavigation.href} onBack={backPage} /> : null}
       {openPrinciple && !principlesCrossing ? <LinePage key={openPrinciple.id} content={openPrinciple} arrives={lineArrives.current} locale={locale} asking={talking}
         onOpen={id => { lineArrives.current = false; openPrincipleSave(id); }} gesture={viewNavigation.href} onBack={leavePrinciple} /> : null}
