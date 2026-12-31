@@ -6585,7 +6585,7 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
   .waka-home-bar .waka-home-bar-field { padding-inline: var(--sp-14) 0; }
   .waka-home-bar .waka-home-bar-row > .waka-home-bar-round { width: var(--sp-56); height: var(--sp-56); }
   /* and MEASURED at 320, Korean, 2026-12-30: "내 영감" lay on the round's ends as well: 4 more at each.
-     2026-12-31: a picture and a microphone of 44, not 36. The words are a size smaller, 57px of 60, and the pill's ends give the rest. */
+     2026-12-31: a picture and a microphone of 44, not 36. The words are a little smaller, and the pill's ends and the gaps give the rest. */
   .waka-home-bar { --bar-word: min(var(--t-body), 4.9vw); --bar-word-round: var(--sp-56); --bar-word-pad: var(--sp-6); }
   /* MEASURED at 320, English: 69px for a word of 67. It is a size smaller, and has 6 at each end. */
   .waka-home-bar:lang(en) { --bar-word: min(var(--t-meta), 5.2vw); }

@@ -1538,9 +1538,10 @@
 /* FROM THE SECOND LINE ON (`lib/long-words`) the words have the pill's whole width, and what is pressed stands in a row
    under them, each where it stood: the pill grows upward. Six whole lines at the most, and an edge with more past it fades. */
 .chat-page .chat-bar.chat-bar.chat-bar > .waka-note-bar.chat-pill.chat-pill[data-note-bar][data-long] { justify-content: flex-end; padding-inline-start: var(--sp-20); }
-@media (min-width: 900px) { /* MEASURED at 1728: its "<" is not in the pill there, and the words begin where the one line did. */ .chat-page .chat-bar.chat-bar.chat-bar > .waka-note-bar.chat-pill.chat-pill[data-note-bar][data-long] { padding-inline-start: var(--sp-16); } }
+/* MEASURED at 1728: its "<" is not in the pill there, and the words begin where the one line did. */
+@media (min-width: 900px) { .chat-page .chat-bar.chat-bar.chat-bar > .waka-note-bar.chat-pill.chat-pill[data-note-bar][data-long] { padding-inline-start: var(--sp-16); } }
 .chat-bar > .chat-pill[data-note-bar][data-long] > .waka-note-bar-field { flex-basis: 100%; padding-inline-end: var(--sp-12); }
-.chat-page .chat-pill[data-note-bar] textarea { max-height: calc(6lh + var(--sp-6)); mask-image: linear-gradient(180deg, transparent, #000 var(--fade-over, 0px), #000 calc(100% - var(--fade-under, 0px)), transparent); }
+.chat-page .chat-pill[data-note-bar] textarea { max-height: calc(6lh + var(--sp-6)); mask-image: linear-gradient(180deg, transparent, black var(--fade-over, 0px), black calc(100% - var(--fade-under, 0px)), transparent); }
 .chat-pill[data-note-bar] textarea[data-over] { --fade-over: var(--sp-24); }
 .chat-pill[data-note-bar] textarea[data-under] { --fade-under: var(--sp-24); }
 .chat-pill[data-note-bar] textarea::placeholder { color: var(--ink-soft); }
