@@ -6696,6 +6696,6 @@ In 3 chats of 16 the page went to "화면을 일부 불러오지 못했어요" i
 their words to its own; a frame carries the time it began, which can be before the turn was asked for, and with a hair left
 to go the look shot far past its end. An eye with a radius below zero makes a canvas throw, and the throw came out of an
 effect. **The class: a small thing beside the words that can end the words.** An ease is held between its two ends, no
-round is drawn with less than nothing, and a frame that cannot be drawn is skipped: WAKA stands as it stood. **Held by**
+eye is drawn with less than nothing, and a frame that cannot be drawn is skipped: WAKA stands as it stood. **Held by**
 `waka-keeps-drawing`, whose canvas refuses what a browser refuses; the usual stub takes any number and saw nothing.
 **Look next** at the crossing between two pages, which draws in frames of its own: a throw there ends the walk early.
