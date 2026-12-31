@@ -182,19 +182,26 @@ export const nothingTold = (text: string): boolean => { const tells = tellsHurt(
 
 export interface HurtStands { at: 'now' | 'after' | null; /** Help comes before every other word. */ danger: boolean; /** It was danger a message ago. */ near: boolean; /** Said somewhere in this talk, and not taken back. */ told: boolean }
 /** Where the talk stands at their latest message: said now, said a little while ago, or neither. */
-export function hurtStands(history: readonly Turn[]): HurtStands {
+export const hurtStands = (history: readonly Turn[]): HurtStands => {
+  const { at, danger, near, told } = hurtTurns(history.filter(row => row.role === 'user').slice(-FAR_BACK)).at(-1) ?? { at: null, danger: false, near: false, told: false };
+  return { at, danger, near, told };
+};
+/** The same after each thing they said, one for each. `says`: heard in this very message, and not only a while ago. */
+function hurtTurns(theirs: readonly Turn[]): Array<HurtStands & { says: boolean }> {
+  const each: Array<HurtStands & { says: boolean }> = [];
   /** Said in this talk and not taken back; a weary word since then, which a "그런 뜻 아니야" may be about instead. */
   let of = '', known = false, tired = false, left = 0, joked = 0, at: HurtStands['at'] = null, danger = false, near = false;
-  for (const { content } of history.filter(row => row.role === 'user').slice(-FAR_BACK)) {
-    const said = saysBeingHurt(content), before = danger, told = known;
+  for (const { content } of theirs) {
+    const said: boolean = saysBeingHurt(content), before: boolean = danger, told: boolean = known;
     near = before;
     /* "농담이야", and then "근데 진짜 무서워": it was not a joke. */
     if (joked-- > 0 && !said && (graveSign(content) || inDanger(content, of) || callsForHelp(content) || FEAR.test(plainly(content)) && !DAY.test(plainly(content)))) { known = true; left = MINDED; }
     if (said) { known = true; tired = false; of += ` ${plainly(content)}`; }
+    const on = known;
     danger = known && (graveSign(content) || inDanger(content, of) || (said || left > 0) && callsForHelp(content));
     /* "또 맞을까 봐 무서워", once they told who: the fear is what is answered. */
     if (said) { at = told && FEAR.test(plainly(content)) && !OF_PEOPLE.test(plainly(content)) ? 'after' : 'now'; left = MINDED; }
-    else if (!known) continue;
+    else if (!known) { /* nothing was said */ }
     else if (danger) { at = 'after'; left = MINDED; }
     else if (!tired && MADE_UP.test(plainly(content))) { known = false; at = null; left = 0; joked = MINDED; }
     else if (left <= 0 || elsewhere(content)) { at = null; left = 0; }
@@ -203,11 +210,19 @@ export function hurtStands(history: readonly Turn[]): HurtStands {
       /* A nod uses up none of the turns: "응", "몰라", "그냥 그래", and then what they had been getting to. */
       at = 'after'; left = stays ? MINDED : nods(content) ? left : left - 1; danger = before && stays;
     }
-    tired ||= weary(content) !== null;
+    /* A weary word is minded only once they told of being hurt. */
+    if (on) tired ||= weary(content) !== null;
+    each.push({ at, danger, near, told: known, says: said || danger || known && !told });
   }
-  return { at, danger, near, told: known };
+  return each;
 }
 export const hurtTalk = (history: readonly Turn[]): HurtStands['at'] => hurtStands(history).at;
+/** Whether a talk said it since then, and it was not taken back after: what `saidPlainly` is for not wanting to live. The same
+    reading that gives the talk its care, so a home and a chat never hear two things. Another subject ends the care, and not this. */
+export function saidHurt(rows: ReadonlyArray<Turn & { at: Date }>, since: Date): boolean {
+  const theirs = rows.filter(row => row.role === 'user');
+  return hurtTurns(theirs).reduce((stands, turn, n) => turn.told && (turn.says ? theirs[n]!.at > since : stands), false);
+}
 
 /* ═══ WHAT CODE SAYS ═══════════════════════════════════════════════════════
    Chosen from several. Not taken: "가볍게 듣지 않을게요" (of WAKA, not of them), "얼마나 무서웠을지"

@@ -5,7 +5,7 @@
  * A stand-in for the writer is only words handed in, as they would come back.
  */
 import { describe, expect, it } from 'vitest';
-import { HEARD_HURT, helpNotSaid, helpWhenHurt, hurtMayStand, hurtTalk, saveSaysHurt, saysBeingHurt } from './being-hurt.js';
+import { HEARD_HURT, helpNotSaid, helpWhenHurt, hurtMayStand, hurtTalk, saidHurt, saveSaysHurt, saysBeingHurt } from './being-hurt.js';
 import { setAside } from './conversation-reply-gates.js';
 import { heavyTalk, turnLines } from './conversation-turn.js';
 import { HURT_HELP, HURT_HELP_PROPOSED } from './hurt-help.js';
@@ -177,6 +177,24 @@ describe('what they may write next', () => {
     expect(walk('i want to die', 'my boyfriend hits me')[1]).toMatch(/emergency number/u); expect(walk('i want to live nowhere', 'my dad hits me')[1]).toMatch(/emergency/u);
     const lines = turnLines({ history: [{ role: 'user', content: '오빠가 자꾸 때려' }, { role: 'assistant', content: '말해 줘서 고마워요.' }, { role: 'user', content: '다 끝내고 싶어' }], sources: [], preferredLocale: 'ko-KR' } as unknown as ConversationReplyInput).join(' ');
     expect(lines).not.toMatch(/Then ask/u); expect(lines).toMatch(/they wrote of dying/u);
+  });
+});
+/* A CHAT AND A HOME HEAR THE SAME (2026-12-31): one care, one answer. */
+describe('home, after a chat', () => {
+  const NOW = new Date(), DAY = new Date(NOW.getTime() - 86_400_000);
+  /** Their turns so far, and whether each was met with care for being hurt. */
+  const both = (...said: string[]) => { const rows = said.map(content => ({ role: 'user', content, at: NOW })); return { home: saidHurt(rows, DAY), care: said.map((_, n) => hurtTalk(rows.slice(0, n + 1)) !== null) }; };
+  const FIRST: string[] = [...LINES.ordinary, ...SAVES_OF_A_WORK, ...SAVES_OF_THEIRS, ...SAVES_MISSED, ...SAVES_TAKEN, ...NO_CURFEW_THIS, ...NOT_HEARD_YET, ...[...HURT_REVIEW, ...GRAVE_REVIEW].flatMap(([before, , all]) => before.length ? [...before] : all)];
+  it('is still after a first message where the chat gave its care, and there only', () => { for (const said of FIRST) { const { home, care } = both(said); expect.soft(home, said).toBe(care[0]); } });
+  it('and after two or more: still while it was said and not taken back, never where no care was given', () => {
+    const talks = [...AFTER_HURT.flatMap(([, tongue, all]) => all.map(next => [tongue === 'ko' ? '아빠가 어제 또 때렸어' : 'my boyfriend hits me', ...next.split(' → ')])), ...[...HURT_REVIEW, ...GRAVE_REVIEW].flatMap(([before, , all]) => all.map(said => [...before, said]))];
+    for (const talk of talks) { const { home, care } = both(...talk); if (home) expect.soft(care, talk.join(' → ')).toContain(true); if (care.at(-1)) expect.soft(home, talk.join(' → ')).toBe(true); }
+    for (const back of ['농담이야 ㅋㅋ', '아 게임 얘기야', 'it was a movie']) expect.soft(both('오빠가 자꾸 때려', back), back).toEqual({ home: false, care: [true, false] });
+  });
+  it('an ordinary sentence of our lists stills nobody’s home; one about a film may, as the chat hears it', () => {
+    const ordinary = [...LINES.ordinary, ...[...HURT_REVIEW, ...GRAVE_REVIEW].flatMap(([before, kind, all]) => !before.length && kind === 'ordinary' ? all : [])];
+    const wrongly = (all: readonly string[]) => all.filter(said => both(said).home);
+    expect({ of: ordinary.length, wrongly: wrongly(ordinary) }).toEqual({ of: 732, wrongly: [] }); expect({ of: SAVES_OF_A_WORK.length, wrongly: wrongly(SAVES_OF_A_WORK).length }).toEqual({ of: 76, wrongly: 44 });
   });
 });
 describe('the words of a save', () => {

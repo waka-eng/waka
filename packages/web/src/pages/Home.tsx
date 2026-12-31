@@ -12954,8 +12954,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
               {saysHere && bubbleFree ? <p className="waka-feel-says">{say('stillHere')}</p> : null}
               {savedUp && keptHelp ? null : <span className="waka-here-way"><button type="button" className="jar-char-bubble-act" onClick={toSomebody}>{say('thereRow')}</button></span>}
             </> : null}
-            {/* Held out for one thought at a time; between two of them they go back into WAKA. */}
-            <FeelFaces of={feltHeld?.body ?? null} to={answers} going={dissolving} felt={feltNow?.kind ?? null} feltTo={feltNow?.to} unheard={unheard} locale={locale} onFeel={giveFeeling} />
+            {/* Held out for one thought at a time; between two of them they go back into WAKA. Where home says only that it is
+                here there is no thought to go back from: they stood under that for 0.3 s, and moved the button (2026-12-31). */}
+            {stillDays ? null : <FeelFaces of={feltHeld?.body ?? null} to={answers} going={dissolving} felt={feltNow?.kind ?? null} feltTo={feltNow?.to} unheard={unheard} locale={locale} onFeel={giveFeeling} />}
             {feltHeld ? <FeltSays key={feltHeld.body} text={feltSays && feltSays.body === feltHeld.body ? say(feltSays.key) : null} stays={feltSays?.key === 'feelFailed'} going={dissolving} locale={locale} /> : null}
           </div>
           <div ref={measured.charSay} className="jar-char-say" data-jar-chrome="1" data-jar-interactive="1">
