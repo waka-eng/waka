@@ -164,6 +164,12 @@ export function MomentNote({ scope, momentId, groupId, locale, focus = false, in
   const place = () => { const area = field.current; if (!area) return; const next = linesAt(area.value, area.selectionStart, area.selectionEnd);
     setAt((was) => (was.lineStart === next.lineStart && was.lineEnd === next.lineEnd ? was : next)); };
   useEffect(place, [text, read]);
+  /* Moved with no key and no tap (the caret dragged, the space bar held): the field says so to the page alone. */
+  useEffect(() => {
+    const moved = () => { if (document.activeElement === field.current) place(); };
+    document.addEventListener("selectionchange", moved);
+    return () => document.removeEventListener("selectionchange", moved);
+  }, []);
 
   /** Lines that are a save, or are on their way to be one. */
   const saved = (words: string) => {
@@ -183,8 +189,8 @@ export function MomentNote({ scope, momentId, groupId, locale, focus = false, in
     /* A thumb that lands twice saves once: the second would be a moment nobody meant. */
     if (performance.now() - pressed.current.at < NOTE_ONE_PRESS_MS && pressed.current.words === words) return;
     pressed.current = { at: performance.now(), words };
-    const { words: _, ...lines } = linesToSave(words, linesAt(words, area?.selectionStart ?? 0, area?.selectionEnd ?? 0), saved(words));
-    const expected = words.split("\n").slice(lines.lineStart, lines.lineEnd + 1).join("\n").trim();
+    const { words: written, ...lines } = linesToSave(words, linesAt(words, area?.selectionStart ?? 0, area?.selectionEnd ?? 0), saved(words));
+    const expected = written ? words.split("\n").slice(lines.lineStart, lines.lineEnd + 1).join("\n").trim() : "";
     setKept(false); setNotKept(false);
     /* On the phone first: a mark made with no network is sent when it returns. */
     keepTalkMark(scope, momentId, { clientMarkId: newId(), ...lines, expected, inCohort: inCohort && Boolean(expected), at: new Date().toISOString(), ...(groupId ? { groupId } : {}) });
@@ -217,7 +223,8 @@ export function MomentNote({ scope, momentId, groupId, locale, focus = false, in
   const showMarkAction = touched || Boolean(text.trim()) || Boolean(note?.text);
 
   /* Said once: what is lit here is not repeated under the note. */
-  const litIds = note ? note.marks.filter((one) => lines.some((line, at) => lit.has(at) && line === note.text.split("\n")[one.lineStart])).map((one) => one.inspirationId).join(" ") : "";
+  const held = note ? note.text.split("\n") : [], litWords = new Set([...lit].map((at) => lines[at]));
+  const litIds = note ? note.marks.filter((one) => litWords.has(held[one.lineStart])).map((one) => one.inspirationId).join(" ") : "";
   useEffect(() => { onLit?.(litIds ? litIds.split(" ") : []); }, [litIds]); // eslint-disable-line react-hooks/exhaustive-deps -- when the lit lines change
 
   /* Once there are words the field stays, even if they are all deleted again. */

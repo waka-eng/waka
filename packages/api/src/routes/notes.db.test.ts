@@ -25,6 +25,7 @@ import type { AuthEnv } from '../lib/middleware.js';
 import type { AuthenticatedSession } from '../lib/session.js';
 import { createInspirationsRoutes } from './inspirations.js';
 import { createNoteRoutes } from './notes.js';
+import { placeNow } from '../lib/moment-notes.js';
 
 let t: TestDatabase;
 let seq = 0;
@@ -298,4 +299,32 @@ it('a moment with no words is named in their list: its talk and when it was pres
   await t.sql`DELETE FROM group_members WHERE profile_id = ${me.profileId}`;
   expect((await list(me)).get(bare.inspirationId)).toBeUndefined();
   vi.unstubAllEnvs();
+});
+
+/* 2026-12-31: a mark kept its line's number while the note was written again: what stood there now was called saved. */
+it('a saved line is its words: it moves with them, and words written since on its line are not saved', async () => {
+  const me = await seedPerson(), moment = await seedCohort([me]);
+  let id = '';
+  const write = async (text: string) => { const { note } = await (await call(me, 'PUT', `/moment/${moment}`, { text })).json() as { note: { id: string; text: string; marks: Array<{ lineStart: number; lineEnd: number }> } }; id = note.id;
+    return note.marks.map((mark) => note.text.split('\n').slice(mark.lineStart, mark.lineEnd + 1).join('|')); };
+  const mark = async (line: number, more = {}) => ((await (await call(me, 'POST', `/${id}/marks`, { lineStart: line, lineEnd: line, clientMarkId: crypto.randomUUID(), ...more })).json()) as { inspirationId: string; inCohort: boolean });
+  await write(''); await mark(0);
+  expect(await write('첫차 first train\n'), 'written after the moment was saved').toEqual(['']);
+  const saved = await mark(0);
+  expect(await write('제목 heading\n첫차 first train\n둘째\n'), 'a line above it').toEqual(['', '첫차 first train']);
+  expect(await write('둘째\n첫차 first train\n'), 'carried under another').toEqual(['', '첫차 first train']);
+  expect(await write('둘째\n첫차 first train, 늘\n'), 'more written into it').toEqual(['', '']);
+  /* Put back, or pressed on another device that had not heard: the save there is. */
+  await write('둘째\n첫차 first train\n');
+  expect((await mark(1)).inspirationId).toBe(saved.inspirationId);
+  expect(await mark(1, { inCohort: true })).toMatchObject({ inspirationId: saved.inspirationId, inCohort: true });
+  expect((await mark(0)).inspirationId).not.toBe(saved.inspirationId);
+  const [n] = await t.sql`SELECT count(*)::int AS n FROM inspirations WHERE profile_id = ${me.profileId}`; expect(n!.n).toBe(3);
+});
+it('of several lines saved at once, the ones not touched stay saved', () => {
+  const at = (now: string, lineStart = 0, lineEnd = 2) => { const next = placeNow('하나\n둘\n셋\n넷', now, { lineStart, lineEnd }); return now.split('\n').slice(next.lineStart, next.lineEnd + 1); };
+  expect(at('위\n하나\n둘\n셋\n넷')).toEqual(['하나', '둘', '셋']);
+  expect(at('하나\n둘\n셋!\n넷')).toEqual(['하나', '둘']);
+  expect(at('하나!\n둘\n셋\n넷')).toEqual(['둘', '셋']);
+  expect(at('')).toEqual([]);
 });
