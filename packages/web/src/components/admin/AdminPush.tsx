@@ -25,7 +25,7 @@ import {
 import { ApiError } from "../../lib/api/http";
 import { formatMessage, t, type SupportedLocale } from "../../lib/i18n";
 import { textLang } from "../../lib/text-lang";
-import { dateWords, timeOf } from "../../lib/words";
+import { dateStamp, timeOf } from "../../lib/words";
 import { AdminShell } from "./AdminShell";
 
 const MAX_TITLE = 120;
@@ -43,8 +43,10 @@ function makeRequestId(): string {
 }
 
 function formatShortTime(iso: string, locale: SupportedLocale): string {
-  const day = dateWords(iso, locale);
-  const clock = timeOf(iso, locale);
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return iso;
+  const day = dateStamp(ms, locale);
+  const clock = timeOf(ms, locale);
   return day && clock ? `${day} · ${clock}` : day || clock || iso;
 }
 
