@@ -6,7 +6,7 @@
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): the server, as one that hears a No at once: whatever has one is in none of its
  * answers until it is taken back. So `lib/data` (the reading), `lib/api` (guesses, principles, what is said of a
- * save), `lib/api/top-of-mind` (the press), `lib/last-night`'s hook (it needs a program), `lib/auth-context` (a
+ * save), `lib/api/top-of-mind` (the press), `lib/last-night`'s hook (it needs a program), `components/ConversationPanel` (no chat is opened), `lib/auth-context` (a
  * signed-in owner) and the canvas (`helpers/canvas-stub`); the rest is home through `helpers/render-home`.
  */
 import { act } from 'react';
