@@ -33,7 +33,7 @@ export type KeptSave = { owner: string; id: string; text: string; /** The person
   attachments: InspirationDetail['attachments']; /** Its "Saved" says that what waited is saved. */ came?: true };
 export type KeptLine = KeptSave & { /** Which saying of it this is: the same save may be said twice. */ beat: number;
   moment: SavedMoment | null; done: boolean; /** It landed while they were away: the next dot, never what home opens on, and nothing is looked for. */ late?: true; /** The server asks for quiet over it: "Saved", and none of their words back. */ quiet?: true;
-  /** It came by itself, or too late: behind the lines that were there. */ after?: true; /** The day it was first in front of them. */ seenOn?: string; /** No longer said by the server: it goes when they press on. */ over?: true; /** It stood when they saved again: it goes once that save has a line. */ before?: true };
+  /** It came by itself, or too late: behind the lines that were there. */ after?: true; /** The day it was first in front of them. */ seenOn?: string; /** No longer said by the server: it goes when they press on. */ over?: true; /** Not answered yet when they saved again: it is still looked for, behind the newer one. */ owed?: true; /** It stood when they saved again: it goes once that save has a line. */ before?: true };
 export type KeptKey = `kept:${string}`;
 export const keptKey = (line: { id: string }): KeptKey => `kept:${line.id}`;
 
@@ -60,7 +60,9 @@ export function useKeptLines(state: { visit?: HomeVisit; owner: string | null; p
 
   const put = useCallback((line: KeptSave & Partial<KeptLine>) => change(lines => {
     const last = lines.filter(row => stands(row) && row.id !== line.id && row.owner === line.owner && !row.late).at(-1), now = fresh(line);
-    return last && !stands(now) ? [now, { ...last, after: true, before: true }] : [now];
+    /* One they saved just before, not answered yet: what it is has still to be heard. */
+    const owed = lines.filter(row => waits(row) && (!row.after || row.owed) && row.id !== line.id && row.owner === line.owner).map(row => ({ ...row, after: true as const, owed: true as const }));
+    return [now, ...(last && !stands(now) ? [{ ...last, after: true as const, before: true as const }] : []), ...owed];
   }), [change]);
   const join = useCallback((line: KeptSave) => change(lines => [...lines.filter(row => row.id !== line.id && (stands(row) || waits(row))), fresh({ ...line, after: true })]), [change]);
   /** Whether a line is being read or awaited: nothing that comes by itself is said over it. */
@@ -87,6 +89,8 @@ export function useKeptLines(state: { visit?: HomeVisit; owner: string | null; p
   const lines = useMemo(() => all.filter(row => row.owner === state.owner), [all, state.owner]);
   /** One at a time, in order. */
   const looking = state.online ? lines.find(waits) ?? null : null;
+  /** The newest saving of their own just now that has no answer yet. */
+  const unanswered = state.online ? Math.max(0, ...lines.filter(row => waits(row) && (!row.after || row.owed)).map(row => row.beat)) : 0;
   const beat = looking?.beat ?? null;
   useEffect(() => {
     const line = now.current.find(row => row.beat === beat);
@@ -124,5 +128,5 @@ export function useKeptLines(state: { visit?: HomeVisit; owner: string | null; p
 
   /** What stands, each thing said once. */
   const standing = useMemo(() => lines.filter(stands).filter((row, at, rows) => rows.findIndex(other => other === row || sameWords(momentSays(other.moment!), momentSays(row.moment!))) === at), [lines]);
-  return { lines, standing, looking, /** The one "Saved" is about. */ newest: lines.find(row => !row.after) ?? null, put, join, holds, seen, passDay, changed, look, pressedOn };
+  return { lines, standing, looking, unanswered, /** The one "Saved" is about. */ newest: lines.find(row => !row.after) ?? null, put, join, holds, seen, passDay, changed, look, pressedOn };
 }
