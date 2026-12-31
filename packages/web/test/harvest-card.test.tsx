@@ -274,7 +274,8 @@ it("corrects the same save after a failed link, and says what it was first saved
     /* The save's request id is a digest, so each keep is waited for until
        it has actually been tried, and its failure has settled on screen. */
     await act(async () => { await vi.waitFor(() => expect(vi.mocked(keepHarvest).mock.calls.length).toBe(tries + 1)); });
-    if (fails) await act(async () => { await vi.waitFor(() => expect(world.container.querySelector(".jar-harvest-fix textarea")).not.toBeNull()); });
+    /* Outside the act: inside it the drawing waited for is held back until it ends. */
+    if (fails) await vi.waitFor(async () => { await act(async () => {}); expect(world.container.querySelector(".jar-harvest-fix textarea")).not.toBeNull(); });
   };
   await act(async () => button("Not this").click());
   await leaves();
