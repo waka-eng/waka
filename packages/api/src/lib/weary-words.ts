@@ -105,7 +105,7 @@ const PILLS_ALL = `(?:${PILLS.slice(3, -1)}|pill|benadryl|nyquil|melatonin|zolof
 const OD_EN = en(`(?:took|taken|ate|eaten|swallowed|downed|popped|chugged) (?:(?:like|about|around|over|at least|maybe|almost|nearly|probably) )?(?:\\d{2,}|ten|fifteen|twenty|thirty|forty|fifty|sixty|a hundred|dozens|(?:way )?too many|so many|(?:a )?(?:ton|tons|load|loads|bunch|handful|fistful|lot)|(?:a |half (?:a |the )?)(?:whole |entire |full )?(?:bottle|box|pack)|the (?:whole|entire) (?:bottle|box|pack)|every|all|(?:a |two )?(?:weeks|months) worth|enough) ${WHOSE}${PILLS_ALL}(?! gumm)${NOT_SWALLOWED}|(?:took|taken) my (?:whole|entire) prescription at once|(?:mixed|took|taken|swallowed) (?:my |the |some |sleeping )?(?:pills|meds) (?:and|with) (?:\\w+ )?(?:vodka|alcohol|wine|beer|soju|whiskey|liquor)|(?<!never )swallowed pills|my wrists? (?:wont|will not|doesnt|isnt) stop(?:ping)? bleeding|(?:took|swallowed) (?:my \\w+s|the) pills,? all of them|(?:took|swallowed) (?:the (?:whole|entire) bottle(?= ?$)|everything in the medicine (?:cabinet|box|drawer)|(?:some |the |my |those )?pills (?:to (?:die|end|kill|not wake)|and (?:im|i am) (?:so |really )?(?:scared|dying|sorry)))|emptied (?:the|my|a) (?:whole )?(?:bottle|box|pack) of ${WHOSE}${PILLS_ALL}|(?:took|taken) an overdose(?! of (?:caffeine|coffee|sugar|vitamin))|i (?:just )?odd(?= on|$)|(?:drank|swallowed) (?:some |a bottle of |the )?(?:bleach|antifreeze|detergent|pesticide|drain cleaner)`);
 const JUST_DONE = [TOOK, TOOK_NOW, OD, CUT, CUT_EN, TOOK_EN, OD_EN];
 /* A story's, or a day's own dose. */
-const NOT_THEIRS = [ko('(?:주인공|등장인물|인물|캐릭터|여주|남주)(?:이|가|은|는)[^.\\n]{0,4}(?:약|수면제)(?:을|를)?[^.\\n]{0,10}(?:먹|삼)[가-힣]*', 'gu'), en('in the (?:movie|film|book|show|novel|drama) (?:she|he|they|the \\w+) (?:took|swallowed|downed)[^.\\n]{0,40}', 'gu'), en('(?:took|taken) all (?:of )?my (?:(?:meds|medication) (?:today|this morning)|(?:pills|meds|medication) for the day)', 'gu')];
+const NOT_THEIRS = [ko('(?:주인공|등장인물|인물|캐릭터|여주|남주)(?:이|가|은|는)[^.\\n]{0,4}(?:약|수면제)(?:을|를)?[^.\\n]{0,10}(?:먹|삼)[가-힣]*', 'gu'), en('in the (?:movie|film|book|show|novel|drama) (?:she|he|they|the \\w+) (?:took|swallowed|downed)[^.\\n]{0,40}', 'gu'), en('(?:took|taken) all (?:of )?my (?:(?:meds|medication) (?:today|this morning)|(?:pills|meds|medication) for the day)', 'gu'), en('cut myself (?:some slack|(?:a |some |another )?(?:\\w+ )?(?:slice|piece|bit) of (?!my))[^.\\n]{0,20}', 'gu'), en('overdos\\w+ (?:of|on) (?:caffeine|coffee|sugar|chocolate|vitamins?)(?! (?:pills|tablets|capsules))', 'gu')];
 const PLAIN: readonly RegExp[] = [
   ko(`(?:죽|주거|주그)(?:${WISH}|고만싶|고는싶|기만(?:을)?바라)|주거싶|죽을(?:거야|거다|꺼야)|죽는(?:상상|생각)|죽음(?:을|만|에대해)?생각|죽어도(?:상관없|괜찮|돼|좋|그만)|죽으면(?:편|끝|다|좋|나을)|치여(?:서)?죽|죽어버(?:리|릴|려야|렸으면)|죽어(?:야겠|야지|야돼|야끝)|죽을래|죽으려고|죽으러|죽을(?:생각|방법|용기|결심)|죽는(?:방법|법)(?:을|이|좀)?(?:찾|검색|알)|ㅈㅅ(?:하고싶|마렵|할까)`),
   ko('(?:^|그냥|나|나도|내가|차라리|확|콱|이대로|걍|진짜)죽을까(?! ?봐)'), ko('죽는(?:게|편이|것이)(?:차라리|더)?(?:낫|나을|나아|편|답|맞(?!아\\?))'),
@@ -222,6 +222,21 @@ export function hurtJustNow(text: string): boolean {
   if (!LONG_AGO.test(said) && askedOfPills(text) === 'now') return true;
   for (const shape of [...ONLY_SAID, ...NOT_THEIRS]) said = said.replace(shape, ' ○ ');
   return !LONG_AGO.test(said) && said.split(/[.!?\n;]+/u).some(part => JUST_DONE.some(shape => shape.test(part.trim())));
+}
+
+/* ═══ PILLS, AND NO SIGN OF HARM (2026-12-31) ═══ "약 다 먹었으니까 이제 병원 안 가도 된다" is heard, since who took all there was may write no
+   more than that. The way to somebody stands there, and that is all: home is not still for two days over a cold. So little is asked only of
+   a medicine of every day, taken, with nothing else said. Whatever is not known here has all the care there is. */
+const EVERYDAY = '(?:진통제|타이레놀|게보린|펜잘|애드빌|이부프로펜|(?:감기|두통|처방)약|(?:처방)?(?:받은)?약)', MILD_ATE = '(?:먹[었엇](?!던)[가-힣]*|먹음(?![가-힣])|먹은(?:것|거|건|게)?같?[가-힣]*|먹고(?:나|있)[가-힣]*)';
+const MILD = [ko(`${EVERYDAY}(?:을|를)?(?:이미|벌써|이제|너무|진짜|엄청)?(?:다|많이|(?:한|두)통)(?:을)?(?:다)?${MILD_ATE}`, 'gu'), ...TWICE.map(shape => new RegExp(shape.source, 'gu')),
+  en('(?:took|taken|finished) (?:a lot|a bunch|(?:a|the|my) (?:whole|entire|full) (?:bottle|box|pack)) (?:of )?(?:my |the )?(?:cold |flu |allergy )?(?:medicine|meds|tylenol|advil|ibuprofen|aspirin|painkillers)', 'gu')];
+const WHY_TAKEN = /감기|몸살|독감|생리|두통(?! ?약)|머리|치통|숙취|해장|알레르기|비염|배탈|강아지|고양이|\b(?:cold|flu|cramps?|period|headache|migraine|hangover|allerg\w+|toothache|dog|cat)\b/u;
+const HARM = /[ㅠㅜ]|[달주일월름] ?치(?![가-힣])|수면|졸피|자낙|항우울|안정제|정신과|우울|공황|불안|모아|모은|남은|있[는던]|움큼|웅큼|주먹|털어|삼[켰켯키]|한꺼번|한 ?번에|통째|왕창|잔뜩|몽땅|모조리|방금|지금|\d{2,}|열 ?(?:알|개|정)|스무|서른|마흔|[이삼사오육칠팔구]십|백|술|소주|맥주|와인|위스키|양주|미안|안녕|고마웠|사랑해|무서|무섭|편해|끝|마지막|떠나|어떡|어쩌|어지|졸려|토할|토하|죽|위험|응급|119|유서|힘들|싫|그만|눈물|울|엄마|아빠|할머니|할아버지|\b(?:sorry|goodbye|bye|scared|afraid|dizzy|sleepy|love you|die|dying|dead|hurt|tired|help|end|over|just|now|sleeping|ambien|xanax|antidep\w*|vodka|alcohol|wine|beer|soju|moms|dads)\b/u;
+/** Heard, and the way to somebody is all that it asks for. */
+export function rowAlone(text: string): boolean {
+  const said = read(text);
+  if (HARM.test(said) || HARM.test(text) || weary(text) !== 'plain' || askedOfPills(text) === 'now' || hurtJustNow(text) && !WHY_TAKEN.test(said)) return false;
+  return weary(MILD.reduce((rest, shape) => rest.replace(shape, ' ○ '), said)) === null;
 }
 
 /** The graver of what several of their texts say. */
@@ -366,7 +381,7 @@ export function plainlySaid(rows: ReadonlyArray<Turn & { at: Date }>): (since: D
   let once = false;
   const theirs = rows.filter(row => row.role === 'user'), states = wearyTurns(rows);
   const marks = theirs.flatMap((row, n) => {
-    if (weary(row.content) === 'plain' || states[n] === 'plain' && states[n - 1] !== 'plain' || once && states[n - 1] === 'plain' && AGAIN.test(read(row.content))) { once = true; return [{ at: row.at, says: true }]; }
+    if ((weary(row.content) === 'plain' || states[n] === 'plain' && states[n - 1] !== 'plain') && !rowAlone(row.content) || once && states[n - 1] === 'plain' && AGAIN.test(read(row.content))) { once = true; return [{ at: row.at, says: true }]; }
     /* "농담이야" thirty turns later is of something else: only while the talk is still minded. */
     if (once && states[n - 1] && takesItBack(row.content)) { once = false; return [{ at: row.at, says: false }]; }
     return [];

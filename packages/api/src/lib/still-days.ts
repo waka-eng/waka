@@ -7,6 +7,8 @@
  *
  * The same after they said that somebody hurts them, saved or in a chat.
  *
+ * NOT OVER PILLS WITH NO SIGN OF HARM (`onlyPills`): "약 다 먹었으니까 이제 병원 안 가도 된다" has the way to somebody where it is saved, and home goes on.
+ *
  * ONLY WHERE IT WAS SAID PLAINLY. "왜 사는지 묻는 소설을 읽었다" and "그만두고 싶다 알바" are a novel
  * and a job: WAKA may ask in the talk, and home stays as it is. A talk counts once their
  * words say it, or they answer the question so, and stops counting when they take it back.
@@ -23,8 +25,9 @@ import { conversationMessages, conversations, inspirations, saveReactions } from
 import { hurtSaid, hurtTalk, saveSaysHurt } from "./being-hurt.js";
 import type { getDb } from "./db.js";
 import { tookCare } from "./last-talk.js";
-import { loadSaveMaterials, MINDED_HOURS, ownWordsDated, ownWordsSince, wornAmong } from "./save-material.js";
+import { loadSaveMaterials, MINDED_HOURS, ownWordsDated, ownWordsIn, ownWordsSince, wornAmong } from "./save-material.js";
 import { isTender } from "./tender.js";
+import { onlyPills, saysTender } from "./tender-words.js";
 import { together } from "./together.js";
 import { plainlySaid, weary, wearyTalk } from "./weary-words.js";
 
@@ -35,7 +38,7 @@ export const talkIsWeary = (rows: ReadonlyArray<{ role: string; content: string 
   wearyTalk(rows) !== null || hurtTalk(rows) !== null || tookCare([...rows].reverse().find(row => row.role === "assistant")?.content ?? "");
 
 /** A save that says plainly they do not want to live, or that somebody hurts them: the same as its own page asks before it shows the way to somebody. */
-const saysHelp = (text: string): boolean => weary(text) === "plain" || saveSaysHurt(text);
+const saysHelp = (text: string): boolean => weary(text) === "plain" && !onlyPills(text) || saveSaysHurt(text);
 
 /** The same of a talk, since then: "아빠가 어제 또 때렸어" said in a chat had been answered with care, and home went on as on any day
     (2026-12-31). Each is ended by the words that end its care in the chat, said while it has it. Read once for all the times asked. */
@@ -123,7 +126,10 @@ export async function newestHardAt(db: Db, profileId: string, now = new Date()):
   const [newest] = await db.select({ id: inspirations.id, tender: inspirations.tender, at: inspirations.createdAt }).from(inspirations)
     .where(and(eq(inspirations.profileId, profileId), eq(inspirations.source, "app"), sql`${inspirations.arrivedVia} IS DISTINCT FROM 'import'`)).orderBy(desc(inspirations.createdAt), desc(inspirations.id)).limit(1);
   if (!newest || newest.at <= new Date(now.getTime() - MINDED_HOURS * 3_600_000)) return null;
-  return newest.tender ?? await allHard(db, profileId, [newest.id]) ? newest.at : null;
+  if (!(newest.tender ?? await allHard(db, profileId, [newest.id]))) return null;
+  /* Marked by the lists for pills, and nothing in it says harm: no quiet days over a cold (2026-12-31). */
+  const own = await ownWordsIn(db as Parameters<typeof ownWordsIn>[0], profileId, newest.id);
+  return own.some(onlyPills) && own.every(said => onlyPills(said) || weary(said) === null && !saysTender(said)) ? null : newest.at;
 }
 /** By our own lists, for saves with no yes. One that says they cannot go on is handed to nobody who reads saves (`save-material.ts`), so it is asked for by itself. */
 async function allHard(db: Db, profileId: string, ids: readonly string[]): Promise<boolean> {

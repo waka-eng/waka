@@ -6742,6 +6742,8 @@ no of the server's takes it away at their next press and not before. Words like 
 share window that closed by itself with the button in it; words beside a photo that still waits. **Held by** `bring-in-help`,
 `chat-thinking-with-saves`, `week-outbox`. **And pills:** "약 다 먹었는데 병원 가야 돼?" and "약 50알 먹었어" were heard as nothing. The list
 had been tried with sentences by whoever wrote it; somebody who had not seen it wrote 204, and about half of the first 124 were missed.
+**And being wrong is kept cheap:** a course that is done, a cold, a period, a pet's pills have the button and nothing more. Home is not still for
+two days over them (`rowAlone`); one sign of harm, or anything the list does not know, and it is.
 **Look next** at any new page with a Save on it, and at many notes brought in at once, which say nothing of any one of them.
 **Seen beside it, and not by any test:** after about one save in three a second WAKA stood behind the first for three
 seconds. The one that stands in until home's own is drawn waited to be told of it, and home's own had never gone (`until-drawn`).
