@@ -77,8 +77,15 @@ function engine(): RecognitionClass | null {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 }
 
-/** Whether the runtime can capture audio for server-side Gemini 3.5 Transcribe. */
+/* OFF FOR NOW (2026-12-31): a request that fails, is refused or is left behind
+   on this road takes the sound with it, and what a person said is gone. Until
+   it is kept, the microphone is what it was: the browser's own engine, and the
+   recorder where there is none. The server's route stays. */
+export const liveRoad = { on: false };
+
+/** Whether what is said can be written out by the server. */
 function canRecordSpeech(): boolean {
+  if (!liveRoad.on) return false;
   if (serverUnavailable) return false;
   if (typeof navigator !== "undefined" && navigator.onLine === false) return false;
   return (

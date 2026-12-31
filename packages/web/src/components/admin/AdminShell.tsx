@@ -13,7 +13,7 @@ import type { ApiAdminCohort } from "../../lib/api/lists";
 import { t, type SupportedLocale } from "../../lib/i18n";
 import { textLang } from "../../lib/text-lang";
 
-export type AdminShellNav = "overview" | "people" | "send" | "programs" | "reports";
+export type AdminShellNav = "overview" | "people" | "send" | "push" | "programs" | "reports";
 
 function RailCohortItem({
   cohort,
@@ -142,6 +142,13 @@ export function AdminShell({
               data-door="analytics"
             >
               <span className="waka-adm-nav-name">{say("adminNavAnalytics")}</span>
+            </Link>
+            <Link
+              to="/admin/push"
+              className={`waka-adm-nav-link${activeNav === "push" ? " waka-adm-nav-link--active" : ""}`}
+              data-door="push"
+            >
+              <span className="waka-adm-nav-name">{say("adminNavPush")}</span>
             </Link>
             {reports ? (
               <Link

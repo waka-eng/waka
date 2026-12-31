@@ -39,7 +39,7 @@ it('gates EVERY production mutation under successful reusable CI and the same SH
   const guard=job.steps.findIndex((s:any)=>s.run==='node scripts/verify-release-commit.mjs');expect(guard).toBeGreaterThan(0);
   expect(job.steps[guard].env.RELEASE_CHECK_RESULT).toBe('${{ needs.check.result }}');
   const mutations=job.steps.map((s:any,i:number)=>({s,i})).filter(({s}:any)=>/secret set|set-(?:openai|generation)-secret\.mjs|db:migrate|sst deploy|update-distribution|change-resource-record-sets/.test(s.run??''));
-  expect(mutations).toHaveLength(8);
+  expect(mutations).toHaveLength(10);
   for(const {s,i} of mutations){expect(i).toBeGreaterThan(guard);expect(s.if??'').not.toMatch(/always|failure|cancelled/);expect(s.if).toContain('!inputs.preview_only');}
   for(const j of Object.values(ci.jobs) as any[])for(const step of j.steps??[])if(step.uses?.startsWith('actions/checkout@'))expect(step.with.ref).toBe('${{ inputs.checkout_sha || github.sha }}');
 });
@@ -95,8 +95,10 @@ it('rejects invalid privacy/destination settings without manufacturing missing c
   /* empty is unset: the reconciled default; valid WAKA_TIRO=on requires id.secret shape */
   expect(()=>validateStageOptions({WAKA_TRUSTED_PROXY_HOPS:'',WAKA_TIRO:''})).not.toThrow();
   expect(()=>validateStageOptions({WAKA_TIRO:'on',TIRO_API_KEY:'ws_1.secret_token_123456'})).not.toThrow();
-  const {setTiroSecret}=await load('set-openai-secret.mjs');
+  const {setTiroSecret,setApnsSecret,setFcmSecret}=await load('set-openai-secret.mjs');
   expect(await setTiroSecret({key:'',stage:'development'})).toMatchObject({secret:'TiroApiKey',skipped:true});
+  expect(await setApnsSecret({key:'',stage:'development'})).toMatchObject({secret:'ApnsKeyP8',skipped:true});
+  expect(await setFcmSecret({key:'',stage:'development'})).toMatchObject({secret:'FcmServiceAccountJson',skipped:true});
   await expect(setTiroSecret({key:'badformat',stage:'development'})).rejects.toThrow('Tiro key');
 });
 

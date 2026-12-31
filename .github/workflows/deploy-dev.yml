@@ -180,6 +180,13 @@ jobs:
           WAKA_COHORT_ORGANIZERS: ${{ secrets.WAKA_COHORT_ORGANIZERS_DEVELOPMENT }}
           WAKA_TIRO: ${{ secrets.TIRO_API_KEY_DEVELOPMENT != '' && 'on' || '' }}
           TIRO_API_KEY: ${{ secrets.TIRO_API_KEY_DEVELOPMENT }}
+          WAKA_APNS: ${{ secrets.APNS_KEY_P8_DEVELOPMENT != '' && 'on' || '' }}
+          APNS_KEY_P8: ${{ secrets.APNS_KEY_P8_DEVELOPMENT }}
+          WAKA_APNS_KEY_ID: ${{ vars.WAKA_APNS_KEY_ID_DEVELOPMENT }}
+          WAKA_APNS_TEAM_ID: ${{ vars.WAKA_APNS_TEAM_ID_DEVELOPMENT }}
+          WAKA_APNS_SANDBOX: ${{ vars.WAKA_APNS_SANDBOX_DEVELOPMENT }}
+          WAKA_FCM: ${{ secrets.FCM_SERVICE_ACCOUNT_JSON_DEVELOPMENT != '' && 'on' || '' }}
+          FCM_SERVICE_ACCOUNT_JSON: ${{ secrets.FCM_SERVICE_ACCOUNT_JSON_DEVELOPMENT }}
         run: node scripts/validate-stage-options.mjs
 
       - name: Verify separate configured database targets
@@ -250,6 +257,20 @@ jobs:
           TIRO_API_KEY: ${{ secrets.TIRO_API_KEY_DEVELOPMENT }}
         run: node scripts/set-openai-secret.mjs --tiro
 
+      - name: Set development APNs secret through stdin
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID_APP }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY_APP }}
+          APNS_KEY_P8: ${{ secrets.APNS_KEY_P8_DEVELOPMENT }}
+        run: node scripts/set-openai-secret.mjs --apns
+
+      - name: Set development FCM secret through stdin
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID_APP }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY_APP }}
+          FCM_SERVICE_ACCOUNT_JSON: ${{ secrets.FCM_SERVICE_ACCOUNT_JSON_DEVELOPMENT }}
+        run: node scripts/set-openai-secret.mjs --fcm
+
       # The migration runner and deployed functions must use the same target.
       - name: Set development database secret
         env:
@@ -278,6 +299,11 @@ jobs:
           WAKA_ADMIN_EMAILS: ${{ secrets.WAKA_ADMIN_EMAILS_DEVELOPMENT }}
           WAKA_COHORT_ORGANIZERS: ${{ secrets.WAKA_COHORT_ORGANIZERS_DEVELOPMENT }}
           WAKA_TIRO: ${{ secrets.TIRO_API_KEY_DEVELOPMENT != '' && 'on' || '' }}
+          WAKA_APNS: ${{ secrets.APNS_KEY_P8_DEVELOPMENT != '' && 'on' || '' }}
+          WAKA_APNS_KEY_ID: ${{ vars.WAKA_APNS_KEY_ID_DEVELOPMENT }}
+          WAKA_APNS_TEAM_ID: ${{ vars.WAKA_APNS_TEAM_ID_DEVELOPMENT }}
+          WAKA_APNS_SANDBOX: ${{ vars.WAKA_APNS_SANDBOX_DEVELOPMENT }}
+          WAKA_FCM: ${{ secrets.FCM_SERVICE_ACCOUNT_JSON_DEVELOPMENT != '' && 'on' || '' }}
         run: pnpm sst deploy --stage "$SST_STAGE"
 
       - name: Verify idle queue polling is absent

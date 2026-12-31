@@ -32,7 +32,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "../src/lib/api";
-import { dictationAvailable, useDictation } from "../src/lib/use-dictation";
+import { dictationAvailable, liveRoad, useDictation } from "../src/lib/use-dictation";
 
 const mockTranscribe = vi.hoisted(() => vi.fn<(audio: Blob, contentType: string, signal?: AbortSignal) => Promise<string>>());
 vi.mock("../src/lib/api", async (original) => ({
@@ -343,7 +343,26 @@ describe("a refused engine", () => {
    getUserMedia exist, dictation records compact audio and sends it to
    /api/audio/transcribe so Korean, English, and mixed speech work automatically
    regardless of UI locale. */
+/* ═══ WHAT WAKA.IM DOES (2026-12-31) ═══ A browser that writes words writes them
+   itself, though it could record; one that cannot leaves the press to the recorder. */
+it("leaves the microphone to the browser's own engine, and sends no sound to be written out", async () => {
+  const getUserMedia = vi.fn();
+  vi.stubGlobal("MediaRecorder", class { static isTypeSupported = () => true; });
+  Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia } });
+  const d = dictate("Before.");
+  await act(async () => { d.now.start(); });
+  expect(FakeEngine.live?.started, "the browser's engine was not asked").toBe(true);
+  act(() => FakeEngine.live!.say([{ text: "bacon at five", final: true }]));
+  expect(d.read()).toBe("Before. bacon at five");
+  await act(async () => { d.now.stop(); });
+  expect(getUserMedia).not.toHaveBeenCalled(); expect(mockTranscribe).not.toHaveBeenCalled();
+  delete (window as unknown as { SpeechRecognition?: unknown }).SpeechRecognition;
+  expect(dictationAvailable(), "the recorder would never be offered").toBe(false);
+});
+
 describe("Gemini 3.5 Transcribe microphone capture", () => {
+  beforeEach(() => { liveRoad.on = true; });
+  afterEach(() => { liveRoad.on = false; });
   class FakeRecorder {
     static isTypeSupported = (type: string) => type === "audio/webm;codecs=opus";
     static last: FakeRecorder | null = null;
