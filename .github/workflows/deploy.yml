@@ -163,6 +163,13 @@ jobs:
           WAKA_COHORT_ORGANIZERS: ${{ secrets.WAKA_COHORT_ORGANIZERS_PRODUCTION }}
           WAKA_TIRO: ${{ secrets.TIRO_API_KEY_PRODUCTION != '' && 'on' || '' }}
           TIRO_API_KEY: ${{ secrets.TIRO_API_KEY_PRODUCTION }}
+          WAKA_APNS: ${{ secrets.APNS_KEY_P8_PRODUCTION != '' && 'on' || '' }}
+          APNS_KEY_P8: ${{ secrets.APNS_KEY_P8_PRODUCTION }}
+          WAKA_APNS_KEY_ID: ${{ vars.WAKA_APNS_KEY_ID_PRODUCTION }}
+          WAKA_APNS_TEAM_ID: ${{ vars.WAKA_APNS_TEAM_ID_PRODUCTION }}
+          WAKA_APNS_SANDBOX: ${{ vars.WAKA_APNS_SANDBOX_PRODUCTION }}
+          WAKA_FCM: ${{ secrets.FCM_SERVICE_ACCOUNT_JSON_PRODUCTION != '' && 'on' || '' }}
+          FCM_SERVICE_ACCOUNT_JSON: ${{ secrets.FCM_SERVICE_ACCOUNT_JSON_PRODUCTION }}
         run: node scripts/validate-stage-options.mjs
 
       - name: Verify separate configured database targets
@@ -189,6 +196,13 @@ jobs:
           SST_SECRET_TurnstileSecret: ${{ vars.WAKA_SIGNUP_ADMISSION_PRODUCTION == 'turnstile' && secrets.TURNSTILE_SECRET_PRODUCTION || '' }}
           SST_SECRET_TiroApiKey: ${{ secrets.TIRO_API_KEY_PRODUCTION }}
           WAKA_TIRO: ${{ secrets.TIRO_API_KEY_PRODUCTION != '' && 'on' || '' }}
+          SST_SECRET_ApnsKeyP8: ${{ secrets.APNS_KEY_P8_PRODUCTION }}
+          WAKA_APNS: ${{ secrets.APNS_KEY_P8_PRODUCTION != '' && 'on' || '' }}
+          WAKA_APNS_KEY_ID: ${{ vars.WAKA_APNS_KEY_ID_PRODUCTION }}
+          WAKA_APNS_TEAM_ID: ${{ vars.WAKA_APNS_TEAM_ID_PRODUCTION }}
+          WAKA_APNS_SANDBOX: ${{ vars.WAKA_APNS_SANDBOX_PRODUCTION }}
+          SST_SECRET_FcmServiceAccountJson: ${{ secrets.FCM_SERVICE_ACCOUNT_JSON_PRODUCTION }}
+          WAKA_FCM: ${{ secrets.FCM_SERVICE_ACCOUNT_JSON_PRODUCTION != '' && 'on' || '' }}
           WAKA_ADMIN_EMAILS: ${{ secrets.WAKA_ADMIN_EMAILS_PRODUCTION }}
           WAKA_COHORT_ORGANIZERS: ${{ secrets.WAKA_COHORT_ORGANIZERS_PRODUCTION }}
         run: node scripts/preview-production.mjs
@@ -289,6 +303,22 @@ jobs:
           TIRO_API_KEY: ${{ secrets.TIRO_API_KEY_PRODUCTION }}
         run: node scripts/set-openai-secret.mjs --tiro
 
+      - name: Set production APNs secret through stdin
+        if: ${{ !inputs.preview_only }}
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID_APP }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY_APP }}
+          APNS_KEY_P8: ${{ secrets.APNS_KEY_P8_PRODUCTION }}
+        run: node scripts/set-openai-secret.mjs --apns
+
+      - name: Set production FCM secret through stdin
+        if: ${{ !inputs.preview_only }}
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID_APP }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY_APP }}
+          FCM_SERVICE_ACCOUNT_JSON: ${{ secrets.FCM_SERVICE_ACCOUNT_JSON_PRODUCTION }}
+        run: node scripts/set-openai-secret.mjs --fcm
+
       - name: Apply production database migrations
         if: ${{ !inputs.preview_only }}
         env:
@@ -315,6 +345,11 @@ jobs:
           WAKA_ADMIN_EMAILS: ${{ secrets.WAKA_ADMIN_EMAILS_PRODUCTION }}
           WAKA_COHORT_ORGANIZERS: ${{ secrets.WAKA_COHORT_ORGANIZERS_PRODUCTION }}
           WAKA_TIRO: ${{ secrets.TIRO_API_KEY_PRODUCTION != '' && 'on' || '' }}
+          WAKA_APNS: ${{ secrets.APNS_KEY_P8_PRODUCTION != '' && 'on' || '' }}
+          WAKA_APNS_KEY_ID: ${{ vars.WAKA_APNS_KEY_ID_PRODUCTION }}
+          WAKA_APNS_TEAM_ID: ${{ vars.WAKA_APNS_TEAM_ID_PRODUCTION }}
+          WAKA_APNS_SANDBOX: ${{ vars.WAKA_APNS_SANDBOX_PRODUCTION }}
+          WAKA_FCM: ${{ secrets.FCM_SERVICE_ACCOUNT_JSON_PRODUCTION != '' && 'on' || '' }}
         run: pnpm sst deploy --stage "$SST_STAGE"
 
       - name: Connect Route53 production domain

@@ -143,6 +143,8 @@ export default $config({
       : (requestedSignupMode || "off");
     const turnstileSecret = isModelProfileStage && signupAdmissionMode === "turnstile" ? new sst.Secret("TurnstileSecret") : undefined;
     const tiroApiKey = isModelProfileStage && process.env.WAKA_TIRO === "on" ? new sst.Secret("TiroApiKey") : undefined;
+    const apnsKeyP8 = isModelProfileStage && process.env.WAKA_APNS === "on" ? new sst.Secret("ApnsKeyP8") : undefined;
+    const fcmServiceAccountJson = isModelProfileStage && process.env.WAKA_FCM === "on" ? new sst.Secret("FcmServiceAccountJson") : undefined;
 
 
     // -----------------------------------------------------------------------
@@ -501,6 +503,14 @@ export default $config({
           WAKA_TURNSTILE_SECRET: turnstileSecret.value,
         } : {}),
         ...(tiroApiKey ? { TIRO_API_KEY: tiroApiKey.value } : {}),
+        ...(apnsKeyP8 ? {
+          APNS_KEY_P8: apnsKeyP8.value,
+          WAKA_APNS_KEY_ID: process.env.WAKA_APNS_KEY_ID || "",
+          WAKA_APNS_TEAM_ID: process.env.WAKA_APNS_TEAM_ID || "",
+          WAKA_APNS_BUNDLE_ID: process.env.WAKA_APNS_BUNDLE_ID || (isDevelopmentDomain ? "im.waka.app.dev" : "im.waka.app"),
+          ...(process.env.WAKA_APNS_SANDBOX ? { WAKA_APNS_SANDBOX: process.env.WAKA_APNS_SANDBOX } : {}),
+        } : {}),
+        ...(fcmServiceAccountJson ? { FCM_SERVICE_ACCOUNT_JSON: fcmServiceAccountJson.value } : {}),
         // Which function to wake when work is enqueued. Absent (local, tests)
         // means the in-process drain owns it instead.
         WAKA_BACKGROUND_WORKER_FUNCTION: backgroundWorker.name,

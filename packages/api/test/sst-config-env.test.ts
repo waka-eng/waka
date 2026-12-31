@@ -30,6 +30,26 @@ it('binds optional TiroApiKey to the API Lambda only, never to shared runtime en
   expect(principleFn).not.toContain('TIRO_API_KEY');
 });
 
+it('binds optional APNs and FCM push secrets to the API Lambda only, never to shared runtime env or workers', () => {
+  expect(sstConfig).toContain('process.env.WAKA_APNS === "on" ? new sst.Secret("ApnsKeyP8") : undefined');
+  expect(sstConfig).toContain('process.env.WAKA_FCM === "on" ? new sst.Secret("FcmServiceAccountJson") : undefined');
+  const sharedEnv = sstConfig.match(/const runtimeEnvironment = \{([\s\S]*?)\n    \};/)?.[1] ?? '';
+  const sharedLinks = sstConfig.match(/const runtimeLinks = \[([\s\S]*?)\];/)?.[1] ?? '';
+  const apiFn = sstConfig.match(/new sst\.aws\.Function\("Api", \{([\s\S]*?)\n    \}\);/)?.[1] ?? '';
+  const workerFn = sstConfig.match(/new sst\.aws\.Function\("BackgroundWorker", \{([\s\S]*?)\n    \}\);/)?.[1] ?? '';
+  const principleFn = sstConfig.match(/new sst\.aws\.Cron\("PrincipleRefresh", \{([\s\S]*?)\n    \}\);/)?.[1] ?? '';
+  expect(apiFn).toContain('APNS_KEY_P8: apnsKeyP8.value');
+  expect(apiFn).toContain('FCM_SERVICE_ACCOUNT_JSON: fcmServiceAccountJson.value');
+  expect(sharedEnv).not.toContain('APNS_KEY_P8');
+  expect(sharedEnv).not.toContain('FCM_SERVICE_ACCOUNT_JSON');
+  expect(sharedLinks).not.toContain('apnsKeyP8');
+  expect(sharedLinks).not.toContain('fcmServiceAccountJson');
+  expect(workerFn).not.toContain('APNS_KEY_P8');
+  expect(workerFn).not.toContain('FCM_SERVICE_ACCOUNT_JSON');
+  expect(principleFn).not.toContain('APNS_KEY_P8');
+  expect(principleFn).not.toContain('FCM_SERVICE_ACCOUNT_JSON');
+});
+
 describe("SST API admin route environment flags", () => {
   /*
     The two flags asserted here are the two the API actually reads
