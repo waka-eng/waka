@@ -21,8 +21,6 @@
  */
 import { FACE } from "./face";
 import { CAUGHT_AT, KEPT, catchTimes } from "../character/answers";
-import type { SimApi } from "../canvas/simulation";
-import type { Feeling } from "../character/gesture";
 import { prefersStillness } from "./motion";
 
 /** Never more of a long note than this share of the screen, nor a taller picture. */
@@ -229,42 +227,4 @@ export function layHeap(files: File[], letGo: { x: number; y: number }, waka: Ta
       home?.removeAttribute("data-heap"); heap.setAttribute("data-left", ""); timers.push(window.setTimeout(end, GOES_OUT_MS));
     },
   };
-}
-
-/** When it looks over the top of its bubble, in ms from the no (`gesture.ts`, "hide"). */
-const PEEKS = 880, DOWN = 2060;
-/** ITS HANDS, ON THE EDGE OF THE BUBBLE IT LOOKS OVER. The bubble is the
-    page's and stands in front of the world, so the two hands on it are the
-    page's too. Any press takes them away, as it ends the look. */
-function holdOn(bubble: () => HTMLElement | null, middle: () => number | null, size: () => number): void {
-  const hands = [-1, 1].map(() => { const hand = document.createElement("span"); hand.className = "waka-grip"; hand.setAttribute("aria-hidden", "true"); return hand; });
-  let timer = 0;
-  /* the answer that comes up in the bubble comes whole, or WAKA shows through it */
-  const home = document.querySelector(".jar");
-  home?.setAttribute("data-behind", "");
-  const done = () => { home?.removeAttribute("data-behind"); window.clearTimeout(timer); hands.forEach(hand => hand.remove()); window.removeEventListener("pointerdown", done, true); window.removeEventListener("keydown", done, true); };
-  window.addEventListener("pointerdown", done, true); window.addEventListener("keydown", done, true);
-  timer = window.setTimeout(() => {
-    const on = bubble(), at = middle(), wide = size();
-    if (!on || at === null || !wide) { done(); return; }
-    const left = on.getBoundingClientRect().left;
-    hands.forEach((hand, i) => { hand.style.left = `${at - left + (i ? 0.44 : -0.44) * wide}px`; hand.style.width = `${wide * 0.24}px`; on.append(hand); });
-    timer = window.setTimeout(done, DOWN - PEEKS);
-  }, PEEKS);
-}
-
-/** Home's WAKA answers a feeling. A no sends it behind its bubble, which is read
-    as it goes: the answer that comes up in it may be shorter than the question
-    was, and the body goes with its edge, never in a jump. */
-export function answer(sim: SimApi, feeling: Feeling): void {
-  const bubble = () => document.querySelector<HTMLElement>(".jar .jar-char-bubble .jar-char-bubble-body");
-  let edge: { top: number; bottom: number } | null = null, at = 0, gone = false;
-  const move = sim.feel(feeling, () => {
-    const box = bubble()?.getBoundingClientRect(), now = performance.now();
-    if (!box?.height) { if (edge && !gone) { gone = true; queueMicrotask(() => sim.settleMoves()); } return edge; }
-    const near = edge ? 1 - Math.exp(-(now - at) / 90) : 1, was = edge ?? box;
-    at = now;
-    return edge = { top: was.top + (box.top - was.top) * near, bottom: was.bottom + (box.bottom - was.bottom) * near };
-  });
-  if (move === "hide") holdOn(bubble, () => sim.creatureAt()?.x ?? null, () => sim.creatureAt({ resting: true })?.size ?? 0);
 }

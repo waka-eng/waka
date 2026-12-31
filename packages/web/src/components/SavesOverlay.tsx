@@ -102,7 +102,7 @@ import { forgetFilmPick, useFilmIsThere } from '../lib/season-film';
 import { forgetCardLine } from '../lib/waka-card';
 import { useArchiveSearch } from '../lib/use-archive-search';
 import { BESIDE, SaveBecame, type Has } from "./SaveBecame";
-import { leavePair, standPair, standTheirs, standWord } from "../lib/theirs-in-place";
+import { leavePair, standPair, standStill, standTheirs, standWord } from "../lib/theirs-in-place";
 
 type Phase = "loading" | "ready" | "failed";
 /** How long a note's full-text read may take before it is a failed read. */
@@ -1299,24 +1299,27 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
     if (stand && article.current && page.current) standTheirs(article.current, page.current, page.current.value, spaceIs !== "none");
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once: see `lib/theirs-in-place`
   }, [stand, across, openIs]);
-  const pairs = dayWithin && Boolean(spaceIs), stoodFor = useRef<string | null>(null);
+  const pairs = dayWithin && Boolean(spaceIs), stoodFor = useRef<string | null>(null), writes = useRef(false);
+  writes.current = Boolean(openIs) && writing === openIs;
   useLayoutEffect(() => {
     const at = article.current;
     if (!at) { stoodFor.current = null; return; }
     if (!pairs) { if (openIs !== stoodFor.current && spaceIs) stoodFor.current = openIs; return; }
-    standPair(at);
+    standPair(at, writes.current);
     /* In a window made wide WAKA's side is drawn a moment after this one: measured without it, the day stood on WAKA. */
-    const again = stoodFor.current === openIs ? requestAnimationFrame(() => standPair(at)) : 0;
+    const again = stoodFor.current === openIs ? requestAnimationFrame(() => standPair(at, writes.current)) : 0;
     stoodFor.current = openIs;
     /* A picture whose shape nobody kept is known when it is there. */
     const box = at.querySelector<HTMLElement>(".waka-note-seen"), high = () => box?.offsetHeight ?? 0;
     let was = high();
-    const watch = typeof ResizeObserver === "undefined" || !box ? null : new ResizeObserver(() => { if (Math.abs(high() - was) > 1) { was = high(); standPair(at); } });
+    const watch = typeof ResizeObserver === "undefined" || !box ? null : new ResizeObserver(() => { if (Math.abs(high() - was) > 1) { was = high(); standPair(at, writes.current); } });
     if (box) watch?.observe(box);
     return () => { cancelAnimationFrame(again); watch?.disconnect(); leavePair(at); };
   }, [pairs, across, openIs]);
   const pageWords = !open ? "" : resting ? besideAddress(draft) : loaded ? draft : shownPreview(locale, open.preview, open.attachments);
   useFieldGrows(page, pageWords, `${open?.id} ${loaded} ${stored?.failed} ${dictation.active}`);
+  /* After the field has its height: what they write, and what WAKA says of it meanwhile, leave WAKA where it stands. */
+  useLayoutEffect(() => { if (pairs && article.current) standStill(article.current); }, [pairs, pageWords, writing, wakaSays, across]);
   const keepState: KeepReadiness = {
     /* `hasWords` MEANS "THERE IS SOMETHING TO KEEP", and on a note that is
        already stored that means the words have CHANGED. An unchanged note has
@@ -1909,7 +1912,7 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
                      read-only, so the page does not open blank — and nothing
                      typed can land in it, because there is no draft yet. */
                   value={pageWords}
-                  onFocus={() => setWriting(open.id)}
+                  onFocus={() => { if (pairs && article.current) standWord(article.current); setWriting(open.id); }}
                   readOnly={saving || !loaded}
                   {...(onlyLinks(loaded ? draft : open.preview, open.attachments) ? { "data-only-link": "" } : {})}
                   /* THE EMPTY INSPIRATION SAYS WHAT IT NEEDS: with nothing

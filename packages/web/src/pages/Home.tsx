@@ -7963,7 +7963,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     setFeltSays(kind ? { body: feelable.body, key: saysOf(kind, feelable.of) ?? saidAs(kind, answers).says } : null);
     feel('light');
     if (kind) {
-      pressFlareRef.current?.(); bodyAnswers(kind);
+      pressFlareRef.current?.(); bodyAnswers(kind, answers);
     }
   };
   /** What it is doing, in the one sentence that says it is saved. */
@@ -10257,7 +10257,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const answeredAt = useRef<SincePress | null>(null);
   const answerTentative = async (claim: ApiClaim, value: 'true' | 'not_true') => {
     if (answering) return;
-    wakaFeels(value === 'true' ? 'yes' : 'no');
+    wakaFeels(value === 'true' ? 'me' : 'no');
     setAnswering(true); setAnswerFailed(false);
     const since = sinceNow();
     try {
@@ -10422,7 +10422,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const feltHeld = feelable && !(importRun && !lead && !hunch) && !backgroundHidden && homeChromeShown && !firstLineHeld && !(unheard && !feltNow) ? feelable : null;
   /* ═══ WAKA ANSWERS A YES AND A NO WITH ITS BODY (2026-12-30) ═══ (`lib/waka-feels`).
      A no sends it behind its bubble. */
-  useEffect(() => onWakaFeels(feeling => { if (simApiRef.current) wakaHands.current?.answer(simApiRef.current, feeling); }), []);
+  useEffect(() => onWakaFeels(feeling => simApiRef.current?.feel(feeling)), []);
   useFocusComesBack(backgroundHidden);
   useSpaceForWords(measured.mouth, phase === 'ready' && !backgroundHidden, makeWay);
   const behind = backgroundHidden || settingsUp || picturing ? { inert: '', 'aria-hidden': true } : {};
@@ -12253,7 +12253,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
               onOpen={pageFrom(claimLine(claimQueue[0]))}
               onAnswer={(answer) => {
                 const claim = claimQueue[0]!;
-                wakaFeels(answer === 'keep' ? 'yes' : 'no'); answeredAt.current = sinceNow();
+                wakaFeels(answer === 'keep' ? 'me' : 'no'); answeredAt.current = sinceNow();
                 /* Keep is `true`, not is `not_true`, filed now — a judgement
                    about yourself should not wait on a slip finishing its
                    trip. `partly` is not reachable from here; see the note

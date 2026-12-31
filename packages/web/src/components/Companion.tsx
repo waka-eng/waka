@@ -44,7 +44,7 @@ import { formatMessage, normalizeSupportedLocale, readStoredLocale } from "../li
 import { onViewportSettle, renderScale } from "../canvas/scale";
 import { MACHINE_CELLS, pixelate, rampFromCss, rasterGrain } from "../canvas/palette";
 import { onStillnessChange, prefersStillness } from "../lib/motion";
-import { BodyPlayer, poseTransform, redraws, type BodyPose } from "../character/gesture";
+import { BodyPlayer, GLAD, poseTransform, redraws, type BodyPose } from "../character/gesture";
 import { onWakaFeels } from "../lib/waka-feels";
 
 /**
@@ -76,6 +76,9 @@ export interface CompanionHandle {
   /** Its body, for a move only its page knows of (`character/shapes.ts`). */
   body: (move: (moves: BodyPlayer, box: DOMRect | undefined, size: number) => void) => void;
 }
+
+/** How far an answer reaches past the body: a raised hand, and the light over its head. */
+const ANSWER_BLEED = 0.4;
 
 /** A ref whose first value is made once, on the first render, not built
     again (and thrown away) on every render after. */
@@ -324,8 +327,8 @@ export function Companion({ size = 72, being = OWNER_BEING, cool = false, lavend
     const answers = onWakaFeels((feeling) => {
       if (live.current.settled.length || typeof requestAnimationFrame !== "function") return;
       live.current.moves.hold(still.current, performance.now());
-      live.current.moves.play(feeling === "yes" ? "shy" : feeling === "later" ? "nod" : "cower", performance.now());
-      if (feeling === "yes") shine(); else run();
+      live.current.moves.play(feeling, performance.now());
+      if (GLAD.has(feeling)) shine(); else run();
     });
     /* the next press ends it, whatever it is */
     const end = () => { const { moves } = live.current; if (moves.kind) { moves.settle(performance.now()); run(); } };
@@ -363,7 +366,7 @@ export function Companion({ size = 72, being = OWNER_BEING, cool = false, lavend
        the anatomy rather than restating it — so the canvas is that much
        larger on every side and the drawing is moved into the middle of it.
        Rounded up to a whole pixel so the translate never lands on a half. */
-    const pad = Math.ceil(size * REST_BLEED);
+    const pad = Math.ceil(size * (feels ? ANSWER_BLEED : REST_BLEED));
     const box = size + pad * 2;
     const dpr = renderScale(box, box) * fine;
     node.width = Math.ceil(box * dpr);
@@ -406,12 +409,14 @@ export function Companion({ size = 72, being = OWNER_BEING, cool = false, lavend
     restPose(sg, size, ramp, being, 1, dpr, grain, eyes, wear, ponder, { x: lookX, y: lookY });
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.drawImage(pixelate(sharp, MACHINE_CELLS * (box / size)), 0, 0);
-  }, [size, being, cool, lavender, pixel, eyes, wear, ponder, lookX, lookY, zoomed, fine]);
+  }, [size, being, cool, lavender, pixel, eyes, wear, ponder, lookX, lookY, zoomed, fine, feels]);
 
   /* The element is the padded box too, so the drawing is not squashed back
      into `size` by CSS — which would reintroduce the crop as a scale. */
   const pad = Math.ceil(size * REST_BLEED);
   const box = size + pad * 2;
+  /* One that answers draws a raised hand and a small light past its box; the box, and what is pressed, stay the body's. */
+  const drawn = size + 2 * Math.ceil(size * (feels ? ANSWER_BLEED : REST_BLEED));
   const lightStyle = {
     ["--waka-companion-size" as string]: `${box}px`,
     ["--waka-companion-reach" as string]: String(1 + flare * FLARE_REACH),
@@ -421,7 +426,7 @@ export function Companion({ size = 72, being = OWNER_BEING, cool = false, lavend
     <canvas
       ref={canvas}
       className="waka-companion-body"
-      style={{ width: box, height: box }}
+      style={{ width: drawn, height: drawn, margin: (box - drawn) / 2 }}
       /* The world's canvas is unlabelled by a standing founder decision
          because it is a whole scene. This is one fixed illustration of one
          thing, so it can say what it is in a word, and does — unless it is

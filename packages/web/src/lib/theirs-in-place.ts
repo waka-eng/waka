@@ -6,7 +6,7 @@
  * bubble, or of WAKA itself when it has nothing to say. Measured once, before they are seen, and again only for a window
  * of another size: nothing moves for a letter typed, for a bubble that comes late, or for the close ones opened.
  */
-const LEAST = 300, UNDER_TOP = 24;
+const LEAST = 300, UNDER_TOP = 24, LEAST_OVER = 16;
 const px = (value: string) => parseFloat(value) || 0;
 
 export function standTheirs(page: HTMLElement, field: HTMLElement, words: string, /** WAKA has, or may still have, something to say. */ speaks: boolean): void {
@@ -34,7 +34,7 @@ export function standTheirs(page: HTMLElement, field: HTMLElement, words: string
 
 /** Beside a picture: the two stand in the middle of the window, and stay where they stood. The close ones opened under
     WAKA go down from there and push nothing up. */
-export function standPair(page: HTMLElement): void {
+export function standPair(page: HTMLElement, /** They are writing: WAKA is held again in the window as it is now. */ writes = false): void {
   leavePair(page);
   const [pair, seen, says] = theTwo(page), became = page.querySelector<HTMLElement>('.waka-became');
   if (!pair || !seen) return;
@@ -43,14 +43,39 @@ export function standPair(page: HTMLElement): void {
   const top = pair.getBoundingClientRect().top;
   hold(page, { '--pair-top': top - page.getBoundingClientRect().top, '--seen-top': seen.getBoundingClientRect().top - top - px(getComputedStyle(pair).paddingTop), '--says-high': says?.offsetHeight ?? 0 });
   shown?.();
+  if (writes) standWord(page);
 }
-/** At the press to write: the field opens over WAKA, and the picture and WAKA stay as high as they are. */
+/**
+ * WHILE THEY WRITE WAKA IS HELD WHERE IT STANDS, and not by how high its own box was. That box shares its column with their
+ * words and with the close ones: with those open it gave them its room and WAKA went up 98 to 180, and under a long thought
+ * the field pushed it down by up to 65 (MEASURED at 900x700 and 1280x800, 2026-12-31). So what is over WAKA is at least as
+ * high as it was at the press, and the close ones as far under it (`opened.css`).
+ */
 export function standWord(page: HTMLElement): void {
-  const [pair, seen, says] = theTwo(page), waka = says?.querySelector<HTMLElement>('.waka-became-waka');
-  if (!pair || !seen || !says || !waka) return;
-  hold(page, { '--pair-left': seen.getBoundingClientRect().left - pair.getBoundingClientRect().left, '--seen-wide': seen.offsetWidth, '--under-waka': says.getBoundingClientRect().bottom - waka.getBoundingClientRect().bottom });
+  const [pair, seen, says] = theTwo(page), said = page.querySelector<HTMLElement>('.waka-note-said'), waka = says?.querySelector<HTMLElement>('.waka-became-waka'), list = page.querySelector<HTMLElement>('.waka-became-part');
+  if (!pair || !seen || !said || !waka || page.style.getPropertyValue('--over-waka')) return;
+  const at = waka.getBoundingClientRect().top, over = px(getComputedStyle(waka).marginTop);
+  hold(page, { '--pair-left': seen.getBoundingClientRect().left - pair.getBoundingClientRect().left, '--seen-wide': seen.getBoundingClientRect().width, '--over-waka': at - said.getBoundingClientRect().top - over, '--to-list': list ? list.getBoundingClientRect().top - at + over : 0 });
 }
-export function leavePair(page: HTMLElement): void { for (const name of ['--pair-top', '--seen-top', '--says-high', '--under-waka', '--pair-left', '--seen-wide']) page.style.removeProperty(name); }
+/** Their words need more than was over it: they go up into what is free over them, line by line, and what WAKA says and
+    WAKA stand still. With no more free the day goes, and only then WAKA goes down. */
+export function standStill(page: HTMLElement): void {
+  const [, , says] = theTwo(page), said = page.querySelector<HTMLElement>('.waka-note-said'), waka = says?.querySelector<HTMLElement>('.waka-became-waka');
+  if (!said || !waka || !page.style.getPropertyValue('--over-waka')) return;
+  const scrolled = page.closest<HTMLElement>('.waka-over--note')?.scrollTop ?? 0;
+  for (let once = 0; once < 2; once += 1) {
+    const top = said.getBoundingClientRect().top, up = px(page.style.getPropertyValue('--lift'));
+    const down = waka.getBoundingClientRect().top - top - px(getComputedStyle(waka).marginTop) - px(page.style.getPropertyValue('--over-waka')) - up;
+    if (down < 1) return;
+    /* Out of sight under a long text there is nothing to hold, and the line they are on stays where it is. */
+    if (waka.getBoundingClientRect().top >= window.innerHeight) { hold(page, { '--over-waka': px(page.style.getPropertyValue('--over-waka')) + down }); return; }
+    const free = Math.max(0, top + scrolled - LEAST_OVER);
+    if (free) hold(page, { '--lift': up + Math.min(free, down) });
+    if (free >= down) return;
+    page.style.setProperty('--no-day', '1');
+  }
+}
+export function leavePair(page: HTMLElement): void { for (const name of ['--pair-top', '--seen-top', '--says-high', '--over-waka', '--to-list', '--lift', '--no-day', '--pair-left', '--seen-wide']) page.style.removeProperty(name); }
 /** At the press for the close ones, on every opened page: what is free over WAKA, and over a picture beside it, is held as
     it is while they are open, so they go down from under WAKA and nothing over them moves. */
 export function holdOver(became: HTMLElement, held: boolean): void {
@@ -75,4 +100,4 @@ function shut(became: HTMLElement): () => void {
   return () => { holdOver(became, true); list.style.display = ''; };
 }
 const theTwo = (page: HTMLElement) => ['.waka-note-two', '.waka-note-seen', '.waka-became-says'].map(name => page.querySelector<HTMLElement>(name));
-const hold = (page: HTMLElement, held: Record<string, number>) => { for (const [name, value] of Object.entries(held)) page.style.setProperty(name, `${Math.max(0, Math.round(value))}px`); };
+const hold = (page: HTMLElement, held: Record<string, number>) => { for (const [name, value] of Object.entries(held)) page.style.setProperty(name, `${Math.max(0, Math.round(value * 100) / 100)}px`); };
