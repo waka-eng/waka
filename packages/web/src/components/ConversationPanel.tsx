@@ -558,6 +558,8 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
     return()=>{window.clearTimeout(timer);window.clearTimeout(heard);};
   },[coming]);
   useEffect(()=>{if(coming)setWereSaid(said=>new Map(said).set(coming.id,coming));},[coming]);
+  /* Heard while it is written that this is a hard time: all of it stands at once. */
+  useEffect(()=>{if(conversation?.still&&coming){stands.current?.touched();setComing(null);askedHere.over(conversation.id);}},[conversation?.still,coming]);
   useEffect(()=>{const away=()=>{if(document.hidden&&comingRef.current){stands.current?.touched();setComing(null);if(chatHere.current)askedHere.over(chatHere.current);}};document.addEventListener('visibilitychange',away);return()=>document.removeEventListener('visibilitychange',away);},[]);
   /* THE LATEST STAYS IN VIEW WHILE THE TRANSCRIPT SETTLES (2026-11-30, Law
      6): a picture that loads after the jump to the bottom grew the page under
