@@ -115,7 +115,7 @@ import {
 } from "../space/inspiration/orb";
 import type { Provenance } from "../space/top-of-mind/board";
 import { homeActivityLayout } from "../lib/home-activity-layout";
-import { clamp, clamp01, easeOut, hashStr, kd, lerp, mix32, TAU } from "../lib/num";
+import { clamp, clamp01, easeOut, hashStr, kd, lerp, mix32, TAU, radius } from "../lib/num";
 import { isEditableTarget, isNativeSurface } from "../lib/surface-input";
 import { savingLight } from "../lib/aliveness";
 import type { AgentBundle } from "../lib/agent-contract";
@@ -4699,7 +4699,7 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
             return;
           }
           pen.beginPath();
-          pen.arc(nx, ny, nr, 0, TAU);
+          pen.arc(nx, ny, radius(nr), 0, TAU);
           pen.fill();
           /* at its sides, under the body's edge, until one of its moves brings them round in front of it */
           if (move) brush.hand(pen, nx, ny, nr, companion.size, move);
@@ -4859,8 +4859,8 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
           pen.ellipse(
             ex,
             eyY,
-            er * mag * Math.max(ca * cosLat, 0.2),
-            er * mag * eh * Math.max(cosLat, 0.35),
+            radius(er * mag * Math.max(ca * cosLat, 0.2)),
+            radius(er * mag * eh * Math.max(cosLat, 0.35)),
             0,
             0,
             TAU,
