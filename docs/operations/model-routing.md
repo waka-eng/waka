@@ -114,9 +114,12 @@ without recounting the approved monitoring cost envelope.
   inference and retains the original file. A transport failure does not
   trigger a second paid provider request.
 - Audio transcription uses OpenRouter Gemini 3.5 Transcribe with Google AI
-  Studio pinned. It retains validated original audio, preserves the original
-  language, and bounds accepted transcript length. Each account has an hour of
-  recordings written out per 24 hours; more waits. That bounds length, about
+  Studio pinned — both for saved recordings/talk passages and for live
+  microphone dictation (`POST /api/audio/transcribe`, 4 MiB raw body cap,
+  ephemeral in-memory without writing audio to storage). It preserves the
+  original language(s), including Korean and mixed Korean/English, and bounds
+  accepted transcript length. Each account has an hour of
+  audio written out per 24 hours across both paths; more waits. That bounds length, about
   US$0.36 an account a day at the measured price, and is not a dollar cap.
 - Active Embedding2 uses OpenRouter with pinned Google AI Studio
   `google/gemini-embedding-2`. It preserves the exact input format and 768

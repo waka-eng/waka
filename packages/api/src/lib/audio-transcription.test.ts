@@ -69,6 +69,10 @@ describe('bounded transcription', () => {
     ]) await expect(run(fetchFn, extra)).rejects.toMatchObject({ transient: false });
     expect(fetchFn).not.toHaveBeenCalled();
     expect((await inspectTranscriptionAudio(wave(), 'audio/x-wav')).durationSeconds).toBe(1);
+    const ftypStub = Buffer.from('\x00\x00\x00\x18ftypM4A \x00\x00\x00\x00M4A ', 'latin1');
+    await expect(inspectTranscriptionAudio(ftypStub, 'audio/x-m4a')).rejects.toMatchObject({ code: 'audio_unreadable', transient: false });
+    await expect(inspectTranscriptionAudio(ftypStub, 'audio/m4a')).rejects.toMatchObject({ code: 'audio_unreadable', transient: false });
+    await expect(inspectTranscriptionAudio(ftypStub, 'audio/webm')).rejects.toMatchObject({ code: 'audio_format_mismatch', transient: false });
   });
   it.each([[429, true], [503, true], [408, true], [400, false], [403, false]])('classifies HTTP %s without copying provider data', async (status, transient) => {
     const fetchFn = vi.fn<typeof fetch>().mockResolvedValue(new Response('private audio words and test-key', { status: status as number }));

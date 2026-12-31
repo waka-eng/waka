@@ -20,7 +20,9 @@
  * shared builders in `helpers/render-home`, with the attachment calls
  * recorded (and the finalize made to fail when a case says). `fetchProfiles`
  * answers with one agent, so a wall switch has somewhere to go.
- * `lib/auth-context` states the signed-in viewer. `MediaRecorder` and
+ * `lib/auth-context` states the signed-in viewer. `lib/use-dictation` turns
+ * dictation off so these cases exercise the raw audio-clip recorder fallback
+ * (`lib/archive-recorder.ts`) rather than live Gemini dictation. `MediaRecorder` and
  * `navigator.mediaDevices` are pieces of browser jsdom lacks; the stub holds
  * `stop`'s delivery until the case releases it. `indexedDB` is
  * `fake-indexeddb`, the notepad's draft store, without which its Record is
@@ -109,6 +111,10 @@ vi.mock("../src/lib/use-inspiration-draft", async (original) => {
   const actual = await original<typeof import("../src/lib/use-inspiration-draft")>();
   return { ...actual, useInspirationDraft: (...args: Parameters<typeof actual.useInspirationDraft>) => { renders.home += 1; return actual.useInspirationDraft(...args); } };
 });
+vi.mock("../src/lib/use-dictation", async (original) => ({
+  ...(await original<typeof import("../src/lib/use-dictation")>()),
+  dictationAvailable: () => false,
+}));
 vi.mock("../src/lib/auth-context", async (original) => {
   const session = { status: "authenticated", account: { id: "account-1", email: "you@example.test" },
     profile: { id: VIEWER_ID, name: "You", type: "human" }, profiles: [], refresh: async () => undefined, signOut: async () => undefined };

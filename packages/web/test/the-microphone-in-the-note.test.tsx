@@ -55,7 +55,8 @@ import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { mountWorld, dataMockFrom, apiMockFrom, openWritingPage, VIEWER_ID, type MountedWorld } from './helpers/render-home';
-import { fetchInspirationSaveRequest } from '../src/lib/api';
+import { fetchInspirationSaveRequest, transcribeSpokenAudio } from '../src/lib/api';
+import { liveRoad } from '../src/lib/use-dictation';
 
 const FACTS = vi.hoisted(() => ({
   inspirations: [{ id: 'kept', text: 'an older thought', daysAgo: 3 }],
@@ -72,6 +73,7 @@ vi.mock('../src/lib/api', async original => ({
   ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS),
   fetchPrinciples: vi.fn(async () => []),
   fetchInspirationSaveRequest: vi.fn(),
+  transcribeSpokenAudio: vi.fn(async () => '오늘 스누티 세션에서 들은 product intuition 얘기가 너무 좋았어.'),
 }));
 vi.mock('../src/lib/inspiration-media-upload', () => ({ uploadInspirationMedia: async ({ media }: { media: Array<Record<string, unknown> & { id: string }> }) => media.map(item => ({ ...item, uploaded: { key: `k/${item.id}`, contentType: 'audio/webm', size: 3 } })) }));
 vi.mock('../src/lib/auth-context', async original => {
@@ -117,9 +119,12 @@ beforeEach(() => {
   (window as unknown as { SpeechRecognition?: unknown }).SpeechRecognition = FakeEngine;
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   vi.mocked(fetchInspirationSaveRequest).mockReset();
+  vi.mocked(transcribeSpokenAudio).mockReset().mockResolvedValue('오늘 스누티 세션에서 들은 product intuition 얘기가 너무 좋았어.');
 });
 afterEach(() => {
+  liveRoad.on = false;
   world?.unmount(); vi.useRealTimers(); vi.unstubAllGlobals();
+  Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: undefined });
   delete (window as unknown as { SpeechRecognition?: unknown }).SpeechRecognition;
 });
 
@@ -349,8 +354,10 @@ it.each(['listening', 'paused'])('pressing the words while %s opens the note on 
   await settle(); expect(engine().started).toBe(false); expect(savesStarted()).toBe(0);
 });
 
-/* WHERE THE PHONE CANNOT WRITE WORDS DOWN IT RECORDS, and Save means the same
-   there: it ends the recording and saves it, in one press (2026-12-30). */
+/* THE SERVER'S ROAD, OFF FOR NOW (`liveRoad`, 2026-12-31): turned on, where MediaRecorder
+   and getUserMedia exist (even without browser SpeechRecognition), the mic opens
+   ListeningView, records compact audio, transcribes Korean and mixed Korean/English
+   automatically, and Save ends, transcribes, and saves in one press. */
 class Recorder {
   static isTypeSupported = () => true;
   static heard = 'three words said';
@@ -360,6 +367,8 @@ class Recorder {
   start() { this.state = 'recording'; }
   stop() { this.state = 'inactive'; this.ondataavailable?.({ data: new Blob(Recorder.heard ? [Recorder.heard] : [], { type: this.mimeType }) }); this.onstop?.(); }
 }
+/* WHERE THE PHONE CANNOT WRITE WORDS DOWN IT RECORDS, and Save means the same
+   there: it ends the recording and saves it, in one press (2026-12-30). */
 async function openRecording() {
   delete (window as unknown as { SpeechRecognition?: unknown }).SpeechRecognition;
   vi.stubGlobal('MediaRecorder', Recorder);
@@ -383,6 +392,34 @@ it('saves nothing when nothing was recorded, and says so', async () => {
   Recorder.heard = '';
   try { await openRecording(); await act(async () => keep()!.click()); await settle(); } finally { Recorder.heard = 'three words said'; }
   expect(savesStarted()).toBe(0); expect(bar(), 'it did not say why').toContain('Nothing was recorded. Try again.');
+});
+
+async function openGeminiMic() {
+  liveRoad.on = true;
+  delete (window as unknown as { SpeechRecognition?: unknown }).SpeechRecognition;
+  vi.stubGlobal('MediaRecorder', Recorder);
+  Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: async () => ({ getTracks: () => [Object.assign(new EventTarget(), { stop: () => undefined })] }) } });
+  await openNotepad();
+  await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-note-bar [data-listen-mic]')!.click()); await settle();
+  expect(listening(), 'it did not open ListeningView for Gemini mic capture').toBeTruthy();
+}
+it('transcribes Korean and mixed speech via Gemini 3.5 Transcribe: Escape puts words in the note, Save keeps them in one press', async () => {
+  await openGeminiMic();
+  expect(done().textContent).toBe('Save'); expect(done().disabled).toBe(false);
+  await backToNote();
+  expect(savesStarted(), 'Escape saved it').toBe(0);
+  expect(field().value).toBe('오늘 스누티 세션에서 들은 product intuition 얘기가 너무 좋았어.');
+  world.unmount(); localStorage.clear(); sessionStorage.clear(); (globalThis as { indexedDB?: IDBFactory }).indexedDB = new IDBFactory();
+  await openGeminiMic();
+  await act(async () => done().click()); await settle();
+  expect(savesStarted(), 'it was not saved by the press that ended it').toBe(1);
+});
+it('saves nothing when Gemini hears no speech, and says so', async () => {
+  vi.mocked(transcribeSpokenAudio).mockResolvedValue('');
+  await openGeminiMic();
+  await act(async () => done().click()); await settle();
+  expect(savesStarted()).toBe(0);
+  expect(bar(), 'it did not say why').toContain('No clear speech was heard. Try again.');
 });
 
 it('does not splice a finished session\'s last words into the next one', async () => {

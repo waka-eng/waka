@@ -42,9 +42,12 @@ import { recordOperationalFault } from './lib/operational-fault.js';
 import { adminBackgroundJobsRoutes } from "./routes/admin-background-jobs.js";
 import { createAdminAnalyticsRoutes } from "./routes/admin-analytics.js";
 import { createAdminCohortRoutes } from "./routes/admin-cohorts.js";
+import { createAdminPushRoutes } from "./routes/admin-push.js";
 import { createAdminUsersRoutes } from "./routes/admin-users.js";
 import { createListRoutes } from "./routes/lists.js";
 import { attachmentsRoutes } from "./routes/attachments.js";
+import { createAudioTranscribeRoutes } from "./routes/audio-transcribe.js";
+import { createPushDeviceRoutes } from "./routes/push-devices.js";
 import { authRoutes } from "./routes/auth.js";
 import { feedbackRoutes } from "./routes/feedback.js";
 import { healthRoutes } from "./routes/health.js";
@@ -169,6 +172,7 @@ app.route("/api/public/profiles", publicProfileRoutes);
 app.route("/api/admin/background-jobs", adminBackgroundJobsRoutes);
 app.route("/api/admin/analytics", createAdminAnalyticsRoutes());
 app.route("/api/admin/cohorts", createAdminCohortRoutes());
+app.route("/api/admin/push", createAdminPushRoutes());
 app.route("/api/admin/users", createAdminUsersRoutes());
 // What was reported between people, for the two who read it. Nobody else finds an address here.
 app.route("/api/admin/people-reports", createPeopleReportRoutes());
@@ -192,6 +196,10 @@ app.route('/api/conversations',createConversationRoutes());
 // Presigned uploads. The router applies requireAuth at the mount point, so
 // no anonymous caller can mint an S3 upload URL.
 app.route("/api/attachments", attachmentsRoutes);
+// Live voice-to-text via pinned Gemini 3.5 Transcribe (bounded by daily account allowance).
+app.route("/api/audio", createAudioTranscribeRoutes());
+// Mobile push-notification device registration (independent of WAKA_PEOPLE).
+app.route("/api/devices", createPushDeviceRoutes());
 
 // Layer 2 — the evidence-backed patterns WAKA derives, and their shares.
 app.route("/api/signals", signalsRoutes);

@@ -10,6 +10,11 @@ export const AUDIO_TRANSCRIPTION_MODEL = 'google/gemini-3.5-transcribe';
 // Base64 plus JSON stays below the provider's 20 MB inline request limit.
 // Oversized originals remain playable; this limit is not an upload limit.
 export const MAX_TRANSCRIPTION_BYTES = 12 * 1024 * 1024;
+/** Live dictation sends raw audio bytes directly to the API Lambda Function URL,
+ * which base64-encodes binary events under AWS's 6 MiB synchronous invocation
+ * ceiling. 4 MiB raw (~5.33 MiB framed) stays safely beneath it and covers the
+ * full five-minute 64 kbps recording cap with headroom. */
+export const MAX_LIVE_TRANSCRIPTION_BYTES = 4 * 1024 * 1024;
 export const MAX_TRANSCRIPTION_SECONDS = 300;
 export const MAX_TRANSCRIPT_CHARS = 16_000;
 
@@ -35,7 +40,12 @@ export async function inspectTranscriptionAudio(bytes: Uint8Array, declaredType:
   if (!bytes.length) throw new AudioTranscriptionError('audio_empty', false);
   if (bytes.length > MAX_TRANSCRIPTION_BYTES) throw new AudioTranscriptionError('audio_too_large_to_transcribe', false);
   const mimeType = audioMime(bytes);
-  const declared = declaredType.split(';')[0]!.trim().toLowerCase().replace(/^audio\/x-wav$/, 'audio/wav');
+  const declared = declaredType
+    .split(';')[0]!
+    .trim()
+    .toLowerCase()
+    .replace(/^audio\/x-wav$/, 'audio/wav')
+    .replace(/^audio\/(?:x-)?m4a$/, 'audio/mp4');
   if (!mimeType || mimeType !== declared) throw new AudioTranscriptionError('audio_format_mismatch', false);
   let metadata;
   try { metadata = await parseBuffer(bytes, { mimeType, size: bytes.length }, { duration: true, skipCovers: true }); }

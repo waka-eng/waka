@@ -104,7 +104,7 @@ import {SavedPhoto} from './SavedPhoto';
 import {shownPreview} from '../lib/inspiration-preview';
 import {timeOf} from '../lib/words';
 import {citedOnce} from '../lib/same-words';
-import {dictationAvailable,useDictation} from '../lib/use-dictation';
+import {dictationAvailable,dictationErrorKey,useDictation} from '../lib/use-dictation';
 import {useFieldGrows} from '../lib/use-field-grows';
 import {useLongWords} from '../lib/long-words';
 import {ApiError,fetchPrinciples,type ApiPrinciple} from '../lib/api';
@@ -1626,6 +1626,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
             a photo that is not one, a file over the cap or off the list, a
             seventh. Cleared by the next pick. */}
         {attachNote?<p className="chat-reply-status" role="status">{say(attachNote)}</p>:null}
+        {dictationErrorKey(dictation.error,{engineRefused:dictation.engineRefused})?<p className="chat-reply-status" role="alert">{say(dictationErrorKey(dictation.error,{engineRefused:dictation.engineRefused})!)}</p>:null}
         </>:null}
         {/* ═══ THE NOTEPAD'S BAR, NOT A LOOKALIKE (founder, 2026-11-08) ══════
             "make this bottom for chatting feel EXACTLY like [the notepad's

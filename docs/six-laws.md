@@ -6674,3 +6674,13 @@ rest is at its dots, or home is still, with nothing between. It is one place now
 thing that waits. A save that waits for the network, and pictures coming in, can be pressed past. **Held by**
 `save-answers-first` (everything that waits against every way a save comes in, and every frame looked at).
 **Look next** at a page loaded again while a save is being read: home does not know then that it was saved just now.
+
+### Nothing of ours takes their page: WAKA's own eye did (walked, 2026-12-31)
+
+In 3 chats of 16 the page went to "화면을 일부 불러오지 못했어요" in the middle of an answer. WAKA was turning its eyes from
+their words to its own; a frame carries the time it began, which can be before the turn was asked for, and with a hair left
+to go the look shot far past its end. An eye with a radius below zero makes a canvas throw, and the throw came out of an
+effect. **The class: a small thing beside the words that can end the words.** An ease is held between its two ends, no
+eye is drawn with less than nothing, and a frame that cannot be drawn is skipped: WAKA stands as it stood. **Held by**
+`waka-keeps-drawing`, whose canvas refuses what a browser refuses; the usual stub takes any number and saw nothing.
+**Look next** at the crossing between two pages, which draws in frames of its own: a throw there ends the walk early.

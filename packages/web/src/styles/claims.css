@@ -7273,7 +7273,7 @@ body .jar-seek.jar-inspiration-composer, body .jar-seek.jar-inspiration-composer
   color: var(--ink); text-align: left;
 }
 .waka-listening-head {
-  display: flex; align-items: center; justify-content: center; gap: var(--sp-4);
+  display: flex; align-items: center; justify-content: center; gap: var(--sp-8);
   padding: var(--sp-12) var(--sp-16) var(--sp-4);
 }
 /* WAKA under the words, leaning up to them: room for its hand and its lean,
@@ -7281,6 +7281,8 @@ body .jar-seek.jar-inspiration-composer, body .jar-seek.jar-inspiration-composer
 .waka-listening-being { position: relative; z-index: -1; height: calc(var(--being) + var(--sp-24)); pointer-events: none; }
 .waka-listening-being > .waka-companion { position: absolute; left: 50%; top: 50%; translate: -50% -50%; }
 .waka-listening-label { margin: 0; color: var(--muted); font-size: var(--t-ui); letter-spacing: 0.02em; }
+.waka-listening-clock { margin: 0; color: var(--muted); font-size: var(--t-ui); font-variant-numeric: tabular-nums; opacity: 0.78; }
+.waka-listening-working { display: flex; justify-content: center; margin: var(--sp-32) auto 0; }
 /* THE PAGE. The product's reading measure (640px) centred on a desktop, the
    16px gutter on a phone; 20px at 1.5 on a phone, a touch larger on a wide
    screen. The top edge softens so words leave upwards instead of being cut. */
@@ -7327,6 +7329,17 @@ body .jar-seek.jar-inspiration-composer, body .jar-seek.jar-inspiration-composer
 .waka-listening-act, .jar-inspiration-composer .waka-listening-act, .chat-page .waka-listening-act {
   min-height: var(--waka-corner); padding: 0 var(--sp-16); border: 0; border-radius: var(--r-pill); background: none; box-shadow: none;
   color: var(--ink); font-family: var(--waka-face); font-size: var(--t-body); font-weight: 400; cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 140ms var(--ease-settle), color 160ms var(--ease-settle), opacity 160ms var(--ease-settle);
+}
+.waka-listening-done:active:not(:disabled), .waka-listening-act:active:not(:disabled) { transform: scale(0.97); }
+.waka-listening-done:disabled, .waka-listening-act:disabled { opacity: 0.4; cursor: default; }
+@media (prefers-reduced-motion: reduce) {
+  .waka-listening-done, .jar-inspiration-composer .waka-listening-done, .chat-page .waka-listening-done,
+  .waka-listening-act, .jar-inspiration-composer .waka-listening-act, .chat-page .waka-listening-act {
+    transition: color 160ms var(--ease-settle), opacity 160ms var(--ease-settle);
+  }
+  .waka-listening-done:active:not(:disabled), .waka-listening-act:active:not(:disabled) { transform: none; }
 }
 /* Discard and Pause beside Done: one row, Done the full-ink word. */
 .waka-listening-foot--row { flex-direction: row; justify-content: center; gap: var(--sp-8); }
@@ -12053,6 +12066,205 @@ button.waka-bring-note[aria-pressed="false"]::before { background: none; box-sha
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Admin Push Notification Studio (`/admin/push`) */
+.waka-adm-push-status-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-8);
+}
+.waka-adm-push-pill--ready {
+  border-color: color-mix(in srgb, var(--adm-emerald) 32%, transparent);
+  background: color-mix(in srgb, var(--adm-emerald) 8%, var(--adm-card));
+  color: var(--adm-emerald);
+}
+.waka-adm-push-pill--setup {
+  border-color: color-mix(in srgb, var(--adm-amber) 36%, transparent);
+  background: color-mix(in srgb, var(--adm-amber) 9%, var(--adm-card));
+  color: var(--adm-amber);
+}
+.waka-adm-push-cohort-body {
+  display: grid;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+.waka-adm-push-cohort-name {
+  font-weight: 500;
+  color: var(--adm-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.waka-adm-push-label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-8);
+}
+.waka-adm-push-counter {
+  font-size: var(--t-meta);
+  font-variant-numeric: tabular-nums;
+  color: var(--adm-muted);
+}
+.waka-adm-push-textarea {
+  resize: vertical;
+  min-height: 84px;
+  line-height: 1.5;
+}
+.waka-adm-push-quiet-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-10);
+  padding: var(--sp-10) var(--sp-12);
+  border-radius: var(--sp-12);
+  border: 1px solid var(--adm-border);
+  background: var(--adm-card-elev);
+  font-size: var(--t-ui);
+  color: var(--adm-ink);
+  cursor: pointer;
+}
+.waka-adm-push-quiet-row > input[type="checkbox"] {
+  flex: none;
+  width: var(--sp-18);
+  height: var(--sp-18);
+  margin-top: var(--sp-2);
+  accent-color: var(--adm-blue);
+}
+.waka-adm-push-confirm {
+  display: grid;
+  gap: var(--sp-10);
+  padding: var(--sp-14) var(--sp-16);
+  border-radius: var(--sp-12);
+  border: 1px solid color-mix(in srgb, var(--adm-blue) 42%, transparent);
+  background: color-mix(in srgb, var(--adm-blue) 10%, var(--adm-card-elev));
+  scroll-margin-top: var(--sp-24);
+}
+.waka-adm-push-quiet-row:has(input:focus-visible) {
+  outline: 2px solid var(--adm-blue);
+  outline-offset: 2px;
+}
+.waka-adm-push-test-ok {
+  margin: 0;
+  font-size: var(--t-ui);
+  color: var(--adm-emerald);
+  font-weight: 500;
+}
+.waka-adm-push-lockscreen {
+  padding: var(--sp-16);
+  border-radius: var(--sp-16);
+  border: 1px solid var(--adm-border);
+  background:
+    radial-gradient(240px 140px at 85% 0%, color-mix(in srgb, var(--adm-blue) 18%, transparent), transparent 72%),
+    var(--adm-bg);
+}
+.waka-adm-push-banner {
+  display: grid;
+  gap: var(--sp-6);
+  padding: var(--sp-14);
+  border-radius: var(--sp-14);
+  border: 1px solid var(--adm-border-strong);
+  background: color-mix(in srgb, var(--adm-card-elev) 92%, var(--adm-bg));
+  box-shadow: 0 10px 28px color-mix(in srgb, var(--adm-bg) 68%, transparent);
+}
+.waka-adm-push-banner-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+}
+.waka-adm-push-app-icon {
+  width: var(--sp-18);
+  height: var(--sp-18);
+  border-radius: var(--sp-6);
+  background: radial-gradient(circle at 38% 32%, var(--adm-blue-light) 0%, var(--adm-blue) 52%, var(--adm-indigo) 100%);
+  flex: none;
+}
+.waka-adm-push-app-name {
+  font-size: var(--t-meta);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  color: var(--adm-ink-soft);
+}
+.waka-adm-push-banner-time {
+  margin-inline-start: auto;
+  font-size: var(--t-meta);
+  color: var(--adm-muted);
+}
+.waka-adm-push-banner-title {
+  margin: 0;
+  font-size: var(--t-ui);
+  font-weight: 500;
+  color: var(--adm-ink);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.waka-adm-push-banner-body {
+  margin: 0;
+  font-size: var(--t-meta);
+  color: var(--adm-ink-soft);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.waka-adm-push-history-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: var(--sp-10);
+  max-height: 360px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.waka-adm-push-history-item {
+  display: grid;
+  gap: var(--sp-6);
+  padding: var(--sp-12);
+  border-radius: var(--sp-12);
+  border: 1px solid var(--adm-border);
+  background: var(--adm-card-elev);
+}
+.waka-adm-push-history-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-8);
+}
+.waka-adm-push-history-title {
+  font-size: var(--t-ui);
+  font-weight: 500;
+  color: var(--adm-ink);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.waka-adm-push-history-body {
+  margin: 0;
+  font-size: var(--t-meta);
+  color: var(--adm-ink-soft);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.waka-adm-push-history-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-6);
+}
+.waka-adm-btn:not(:disabled):active {
+  transform: scale(0.97);
+}
+.waka-adm-btn,
+.waka-adm-chip,
+.waka-adm-send-cohort,
+.waka-adm-push-quiet-row {
+  touch-action: manipulation;
+}
+@media (prefers-reduced-motion: reduce) {
+  .waka-adm-btn:not(:disabled):active {
+    transform: none;
+  }
 }
 @media (hover: hover) {
   .waka-adm-nav-link:hover { background: color-mix(in srgb, var(--adm-slate) 8%, transparent); color: var(--adm-ink); }

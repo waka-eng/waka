@@ -238,6 +238,7 @@ const SECTIONS = {
   /** That they may not use people and chats any more, and since when. */
   peopleStopped: quiet(some(t.peopleStopped, { fields: { stoppedAt: t.peopleStopped.createdAt }, where: mine(t.peopleStopped.profileId), by: [t.peopleStopped.createdAt, t.peopleStopped.profileId] })),
   peopleDevices: quiet(some(t.peopleDevices, { fields: { platform: t.peopleDevices.platform, lastSeenAt: t.peopleDevices.lastSeenAt }, where: mine(t.peopleDevices.profileId), by: [t.peopleDevices.lastSeenAt, t.peopleDevices.installationId] })),
+  pushDevices: quiet(some(t.pushDevices, { fields: { platform: t.pushDevices.platform, locale: t.pushDevices.locale, lastSeenAt: t.pushDevices.lastSeenAt }, where: mine(t.pushDevices.profileId), by: [t.pushDevices.lastSeenAt, t.pushDevices.installationId] })),
   /* The ledger of reads by someone else ("what has to be true", 4): every day a
      cohort door answered other people with this one in the answer: the cohort,
      the door, the day, the seat of whoever read (the organizer or a member) and
@@ -293,6 +294,7 @@ export const LEFT_OUT: Record<string, string> = {
   podSteps: "written from several people's inspirations", podProposals: "an organizer's, about several people", podProposalMembers: "an organizer's, about several people", podLasting: "about a pod, no person in it", groupTallies: "a count, no person in it",
   broadcastItems: "authored list items belong to a shared list, not a profile", accountActivityDays: "daily aggregate activity date, no words",
   adminAnalyticsSnapshots: "daily suppressed aggregate counts, no person in it", adminDirectoryReads: "admin audit log of directory reads, no private memory",
+  adminPushSends: "admin notification send ledger, aggregate counts only and no recipient identity",
 };
 
 const PROFILE_FIELDS = { id: t.profiles.id, name: t.profiles.name, type: t.profiles.type, createdAt: t.profiles.createdAt, avatarUrl: t.profiles.avatarUrl, preferredLocale: t.profiles.preferredLocale, seasonZone: t.profiles.seasonZone,

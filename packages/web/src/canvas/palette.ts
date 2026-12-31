@@ -411,7 +411,7 @@ export const MACHINE_CELLS = 20;
  * comes out is the same size as every other body sprite, so the draw pass
  * cannot tell the difference and the frame loop does no extra work at all.
  */
-export function pixelate(src: HTMLCanvasElement, cells: number): HTMLCanvasElement {
+function pixelate(src: HTMLCanvasElement, cells: number): HTMLCanvasElement {
   const small = Math.max(4, Math.round(cells));
   const [lo, lg] = makeSprite(small);
   if (!lg) return src;
