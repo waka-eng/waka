@@ -18,71 +18,37 @@
  *   IT IS ALSO WHAT THE PERSON READS. The archive's rows are first lines.
  *   A recording's row says "Recording.webm".
  *
- * SO RECORDING DOES NOT GO AWAY, AND IS NOT THE DEFAULT EITHER. Dictation
- * is what the microphone does where the browser can do it; recording is
- * what it does where the browser cannot, and is also what you want when the
- * SOUND is the point — a voice memo of a melody, somebody else talking.
- * Both are kept; which one the button is wired to is `Home`'s decision, and
- * it prefers this one.
+ * ── WHY GEMINI 3.5 TRANSCRIBE IS NOW THE PRIMARY ENGINE (2026-12-31) ──────
  *
- * ── WHAT THIS IS BUILT ON, AND WHAT THAT COSTS ───────────────────────────
+ * Browser `SpeechRecognition` locks strictly to one language (`live.lang =
+ * locale`). Anyone using WAKA in English (`en-US`, the default) who spoke
+ * Korean or mixed Korean/English into the microphone received garbled English.
+ * Worse, iOS WebKit refuses `webkitSpeechRecognition` whenever Siri & Dictation
+ * is off, and Firefox has no `SpeechRecognition` at all.
  *
- * `SpeechRecognition` / `webkitSpeechRecognition`. No key, no account, no
- * dependency, interim results as you speak. Chrome and Safari have it;
- * Firefox does not, which is why `dictationAvailable()` exists and why the
- * caller must fall back rather than disable.
+ * Where `MediaRecorder` and `getUserMedia` exist (Chrome, Safari, iOS, Android,
+ * Firefox), the microphone now records compact audio (64 kbps) and sends it to
+ * `/api/audio/transcribe` (pinned Google AI Studio `google/gemini-3.5-transcribe`)
+ * on Pause, Done, or Save. Korean, English, and mixed Korean/English are heard
+ * automatically with no language switch, and words arrive in ~1s.
  *
- * IT IS NOT LOCAL IN CHROME: Chrome streams audio to Google's servers to
- * transcribe it. The line that said so on the listening view went at the
- * founder's word (2026-11-10, "remove"), and with it this hook's
- * `firstTime`, which only that line read.
+ * Browser `SpeechRecognition` stays only as a fallback when `MediaRecorder` or
+ * `getUserMedia` is absent from the runtime.
  *
- * ── THE TWO HARD PARTS, BOTH ABOUT NOT LOSING WORDS ──────────────────────
+ * ── EVERY EVENT STILL BELONGS TO THE SESSION THAT PRODUCED IT ──────────────
  *
- * INTERIM RESULTS ARE REPLACED, NOT APPENDED. The engine emits a growing
- * guess ("I think" → "I think we" → "I think we should") and then a final
- * for that utterance. Appending every event produces the famous stutter.
- * This tracks where the final text ends and rewrites only the tail.
- *
- * AND IT WRITES INTO WORDS THAT ALREADY EXIST. Somebody may have typed half
- * a sentence before pressing the microphone, and may type while speaking.
- * The anchor is captured at `start()` and the caller is handed `anchor +
- * spoken`, so typing during dictation is not clobbered by the next interim
- * event — the caller re-anchors on any change it did not cause.
- *
- * ── AND EVERY EVENT BELONGS TO THE SESSION THAT PRODUCED IT ──────────────
- *
- * `base` and `settled` are two refs that `start()` resets, and for a while
- * nothing tied an arriving event to the session whose words it carries. That
- * is a bug with the shape of every other late-answer bug in this product:
- * a browser does not promise to be finished with a session when `stop()`
- * returns — it promises the opposite, and this file says so two paragraphs
- * up, because asking for that one last final result is the whole reason
- * `stop` is used here rather than `abort`.
- *
- * So: speak, stop, press again, and the previous session's trailing final
- * arrives into the NEW session's accumulator and is written against the NEW
- * session's anchor. The anchor already contains those words — it was read off
- * a note they had just landed in — so they appear TWICE, after the words they
- * duplicate, in a note somebody is still dictating into. Worse, `settled` is
- * corrupted for the rest of that session, so every later interim carries them
- * too.
- *
- * `onerror` HAD THE SAME HOLE AND A WORSE CONSEQUENCE: it cleared `listening`
- * and dropped `session.current` without asking whose error it was, so a
- * `network` failure belonging to a session that had ENDED took the live one's
- * Stop control off the screen while its engine kept running. That is the
- * microphone-that-will-not-switch-off again, arriving from the one direction
- * `onend`'s identity check was already written to refuse.
- *
- * `run` IS A COUNTER AND NOT AN OBJECT IDENTITY, and the difference matters:
- * `stop()` deliberately clears `session.current` so the next `start()` is
- * allowed, which means the identity check `onend` uses cannot be reused for
- * `onresult` — it would throw away the very last result that `stop` asked
- * for. A counter that only `start()` bumps keeps that final (nothing has
- * superseded it) and drops it the moment a newer session exists.
+ * `run` is a monotonic counter bumped on every `start()`, `abort()`, and
+ * `discard()`. Any late `getUserMedia` resolution, late `MediaRecorder` stop,
+ * late HTTP transcription response, or late `SpeechRecognition` final checks
+ * `run.current === mine` and drops itself if a newer session or cancellation
+ * superseded it.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
+
+import { ApiError, transcribeSpokenAudio } from "./api";
+import type { MessageKey } from "./i18n";
+import { isMobileBuild } from "./platform";
+import { MAX_RECORDING_SECONDS, supportedRecordingType } from "./use-audio-recording";
 
 /* The two spellings. Safari has only the prefixed one; the unprefixed name
    is the standard and is what Chrome ships. */
@@ -111,44 +77,97 @@ function engine(): RecognitionClass | null {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 }
 
-/* A REFUSED ENGINE IS NOT AN ENGINE (founder, 2026-12-18, on an iPhone:
-   "마이크 안 눌림"). Safari has `webkitSpeechRecognition` and refuses it with
-   `service-not-allowed` whenever Siri & Dictation is off, so the press
-   ended in "The microphone is blocked…", cut to "The mi…" by the bar — a
-   microphone that does nothing. Once refused, this page stops offering
-   dictation and every microphone falls through to its recorder, which needs
-   only the microphone itself. Kept for the page's life, not stored: turning
-   dictation on in Settings and reloading brings it back. */
-let refused = false;
+/** Whether the runtime can capture audio for server-side Gemini 3.5 Transcribe. */
+function canRecordSpeech(): boolean {
+  if (serverUnavailable) return false;
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return false;
+  return (
+    typeof window !== "undefined" &&
+    typeof navigator !== "undefined" &&
+    Boolean(navigator.mediaDevices?.getUserMedia) &&
+    supportedRecordingType() !== null
+  );
+}
 
-/** How long a save waits for the last words of a listening that was ended. */
+/* A REFUSED SPEECH ENGINE IS NOT AN ENGINE (founder, 2026-12-18, on an iPhone:
+   "마이크 안 눌림"). Applies only to the legacy SpeechRecognition fallback when
+   MediaRecorder is absent. */
+let refused = false;
+/** Set for the page's life if /api/audio/transcribe answers 503 unconfigured. */
+let serverUnavailable = false;
+
+/** How long a legacy SpeechRecognition save waits for its last final result. */
 const LAST_WORDS_MS = 1200;
+
+/** Leave a small margin below the server's 4 MiB live-transcription cap. */
+const MAX_LIVE_AUDIO_BYTES = 4 * 1024 * 1024 - 128 * 1024;
 
 /** Whether this browser can turn speech into text at all. */
 export function dictationAvailable(): boolean {
+  if (canRecordSpeech()) return true;
   return !refused && typeof window !== "undefined" && engine() !== null;
+}
+
+export type DictationErrorCode =
+  | ""
+  | "dictation-denied"
+  | "dictation-failed"
+  | "dictation-limit"
+  | "dictation-empty";
+
+/** Map a dictation error code to its localized message key (empty when none). */
+export function dictationErrorKey(
+  error: string,
+  options: { engineRefused?: boolean } = {},
+): MessageKey | null {
+  if (!error) return null;
+  if (error === "dictation-limit") return "worldComposerDictateLimit";
+  if (error === "dictation-empty") return "worldComposerDictateNoSpeech";
+  if (error === "dictation-denied") {
+    if (options.engineRefused) return "worldComposerDictateDenied";
+    return isMobileBuild ? "worldRecordingDeniedNative" : "worldRecordingDenied";
+  }
+  return "worldComposerDictateFailed";
 }
 
 export interface Dictation {
   listening: boolean;
   /** Paused by the person: the microphone is off, the listening view stays. */
   held: boolean;
-  /** Listening or paused: the listening view is up. */
+  /** Sending captured speech to Gemini 3.5 Transcribe and waiting for text. */
+  transcribing: boolean;
+  /** Listening, paused, or transcribing: the listening view is up. */
   active: boolean;
-  error: string;
+  /** Elapsed seconds of the current audio recording, or null in legacy live-engine mode. */
+  seconds: number | null;
+  /** True once audio recording is underway (or has captured audio), so Save/Done can end & transcribe. */
+  hasAudio: boolean;
+  /** Gently increments as voice activity is detected so WAKA can lean in while listening. */
+  activity: number;
+  error: DictationErrorCode;
+  /** True only when the legacy browser SpeechRecognition engine refused (e.g. Siri off). */
+  engineRefused: boolean;
   start: () => void;
   stop: () => void;
-  /** Stops, and answers once the last words it was still working out are in the
-      note (or it has had `LAST_WORDS_MS`); nothing it sends after that counts. */
-  finish: () => Promise<void>;
-  /** Ends the session and drops whatever it still sends (a note closing). */
+  /** Stops, transcribes any recorded audio (or waits for the last final), writes
+      into the note, and resolves to true iff the note ended with words and no error. */
+  finish: () => Promise<boolean>;
+  /** Ends the session and drops whatever it still records or transcribes. */
   abort: () => void;
-  /** Turns the microphone off and keeps the view, for `resume`. */
+  /** Turns the microphone off, transcribes what was said so far, and keeps the view for `resume`. */
   pause: () => void;
   resume: () => void;
   /** Ends the session and puts the note back as it was before the
       microphone opened, through every pause since. */
   discard: () => void;
+}
+
+/** Join newly spoken words onto existing text with at most one space, never mid-word. */
+function joinSpoken(existing: string, spoken: string): string {
+  const clean = spoken.trim();
+  if (!clean) return existing;
+  const joiner = !existing || /\s$/.test(existing) ? "" : " ";
+  return `${existing}${joiner}${clean}`.trimStart();
 }
 
 /** Their note `now`, changed since the engine had written `wrote`, with what it
@@ -170,6 +189,46 @@ function withTheRest(now: string, wrote: string, whole: string): string {
   return rest ? `${now}${/\s$/.test(now) ? "" : " "}${rest}` : now;
 }
 
+/** Optional lightweight RMS detector so WAKA gently reacts as speech arrives. */
+function startVoiceMeter(stream: MediaStream, onVoice: () => void): (() => void) | null {
+  try {
+    const AudioCtx =
+      window.AudioContext ??
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (typeof AudioCtx !== "function") return null;
+    const ctx = new AudioCtx();
+    const source = ctx.createMediaStreamSource(stream);
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 256;
+    source.connect(analyser);
+    const samples = new Uint8Array(analyser.fftSize);
+    const timer = window.setInterval(() => {
+      analyser.getByteTimeDomainData(samples);
+      let sum = 0;
+      for (let i = 0; i < samples.length; i += 1) {
+        const centered = (samples[i]! - 128) / 128;
+        sum += centered * centered;
+      }
+      const rms = Math.sqrt(sum / samples.length);
+      if (rms > 0.025) onVoice();
+    }, 350);
+    return () => {
+      window.clearInterval(timer);
+      try { source.disconnect(); } catch { /* ignore */ }
+      void ctx.close().catch(() => undefined);
+    };
+  } catch {
+    return null;
+  }
+}
+
+interface ActiveRecording {
+  recorder: MediaRecorder;
+  mimeType: string;
+  mine: number;
+  stopAndRead: () => Promise<Blob | null>;
+}
+
 /**
  * @param anchor reads the words in the note NOW, what `onText` was last given included
  * @param onText receives the whole note's new text on every result
@@ -181,85 +240,480 @@ export function useDictation(
 ): Dictation {
   const [listening, setListening] = useState(false);
   const [held, setHeld] = useState(false);
+  const [transcribing, setTranscribing] = useState(false);
+  const [seconds, setSeconds] = useState<number | null>(null);
+  const [hasAudio, setHasAudio] = useState(false);
+  const [activity, setActivity] = useState(0);
+  const [error, setError] = useState<DictationErrorCode>("");
+  const [engineRefused, setEngineRefused] = useState(false);
+
   const heldRef = useRef(false);
-  const [error, setError] = useState("");
+  const transcribingRef = useRef(false);
+  const startingAudioRef = useRef(false);
+  const modeRef = useRef<"none" | "audio" | "speech">("none");
+
   /** The note's words before this listening began, kept through pauses:
       what Discard puts back. */
   const before = useRef("");
   const session = useRef<Recognition | null>(null);
-  /** The words that were in the note when the microphone opened. */
+  const recordingRef = useRef<ActiveRecording | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const clearTrackRef = useRef<(() => void) | null>(null);
+  const clockRef = useRef<number>(0);
+  const meterStopRef = useRef<(() => void) | null>(null);
+  const transcribeAbortRef = useRef<AbortController | null>(null);
+  const inFlightTranscribeRef = useRef<Promise<"ok" | "empty" | "error" | "stale"> | null>(null);
+
+  /** The words that were in the note when the microphone opened (updated after each Pause segment). */
   const base = useRef("");
-  /** Everything the engine has marked final this session. */
+  /** Everything the legacy engine has marked final this session. */
   const settled = useRef("");
-  /** Which session is the current one. `start()` and `abort()` bump it;
-      see the header for why `stop()` deliberately does not. */
+  /** Monotonic session counter. Bumped on start(), abort(), and discard(). */
   const run = useRef(0);
   const write = useRef(onText);
   write.current = onText;
   const read = useRef(anchor);
   read.current = anchor;
+  const mounted = useRef(true);
 
-  /* THE MICROPHONE IS RELEASED ON UNMOUNT, ALWAYS. `abort` rather than
-     `stop`: stopping asks for one more final result, which would arrive
-     after the component is gone and write into nothing. */
-  useEffect(() => () => { session.current?.abort(); session.current = null; }, []);
+  const releaseAudioHardware = useCallback(() => {
+    window.clearInterval(clockRef.current);
+    clockRef.current = 0;
+    meterStopRef.current?.();
+    meterStopRef.current = null;
+    clearTrackRef.current?.();
+    clearTrackRef.current = null;
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+    streamRef.current = null;
+  }, []);
+
+  const resetUi = useCallback(() => {
+    if (!mounted.current) return;
+    setListening(false);
+    heldRef.current = false;
+    setHeld(false);
+    transcribingRef.current = false;
+    setTranscribing(false);
+    setSeconds(null);
+    setHasAudio(false);
+    setActivity(0);
+  }, []);
+
+  const transcribeRecordedBlob = useCallback(
+    async (
+      blob: Blob,
+      mimeType: string,
+      mine: number,
+      stayPaused: boolean,
+    ): Promise<"ok" | "empty" | "error" | "stale"> => {
+      let work!: Promise<"ok" | "empty" | "error" | "stale">;
+      work = (async (): Promise<"ok" | "empty" | "error" | "stale"> => {
+        if (run.current !== mine) return "stale";
+        transcribingRef.current = true;
+        if (mounted.current) {
+          setTranscribing(true);
+          setListening(false);
+        }
+        const controller = new AbortController();
+        transcribeAbortRef.current = controller;
+        try {
+          const transcript = await transcribeSpokenAudio(
+            blob,
+            blob.type || mimeType,
+            controller.signal,
+          );
+          if (run.current !== mine) return "stale";
+          const clean = transcript.trim();
+          if (clean) {
+            const next = joinSpoken(base.current, clean);
+            base.current = next;
+            write.current(next);
+          }
+          if (mounted.current) {
+            transcribingRef.current = false;
+            setTranscribing(false);
+            setHasAudio(false);
+            if (stayPaused) {
+              heldRef.current = true;
+              setHeld(true);
+            } else {
+              heldRef.current = false;
+              setHeld(false);
+              setSeconds(null);
+              setActivity(0);
+              modeRef.current = "none";
+            }
+          }
+          return clean ? "ok" : "empty";
+        } catch (reason) {
+          if (run.current !== mine || (reason instanceof DOMException && reason.name === "AbortError")) {
+            return "stale";
+          }
+          if (mounted.current) {
+            if (reason instanceof ApiError && reason.code === "transcription_unconfigured") {
+              serverUnavailable = true;
+            }
+            const isLimit = reason instanceof ApiError && reason.code === "audio_daily_limit";
+            setError(isLimit ? "dictation-limit" : "dictation-failed");
+            setEngineRefused(false);
+            resetUi();
+            modeRef.current = "none";
+          }
+          return "error";
+        } finally {
+          if (transcribeAbortRef.current === controller) {
+            transcribeAbortRef.current = null;
+          }
+          if (inFlightTranscribeRef.current === work) {
+            inFlightTranscribeRef.current = null;
+          }
+        }
+      })();
+      inFlightTranscribeRef.current = work;
+      return work;
+    },
+    [resetUi],
+  );
+
+  const settleAudioRecording = useCallback(
+    async (stayPaused: boolean, reportEmptyWhenBlank: boolean): Promise<"ok" | "empty" | "error" | "stale"> => {
+      const active = recordingRef.current;
+      recordingRef.current = null;
+      startingAudioRef.current = false;
+      if (!active) {
+        if (inFlightTranscribeRef.current) {
+          const outcome = await inFlightTranscribeRef.current;
+          if (!stayPaused && outcome !== "stale" && mounted.current) {
+            heldRef.current = false;
+            setHeld(false);
+            setSeconds(null);
+            setHasAudio(false);
+            setActivity(0);
+            modeRef.current = "none";
+          }
+          return outcome;
+        }
+        releaseAudioHardware();
+        if (!stayPaused) {
+          resetUi();
+          modeRef.current = "none";
+        } else if (mounted.current) {
+          setListening(false);
+          heldRef.current = true;
+          setHeld(true);
+        }
+        return read.current().trim() ? "ok" : "empty";
+      }
+
+      const mine = active.mine;
+      if (mounted.current) {
+        setListening(false);
+        if (stayPaused) {
+          heldRef.current = true;
+          setHeld(true);
+        }
+      }
+
+      const blob = await active.stopAndRead();
+      if (run.current !== mine) return "stale";
+
+      if (!blob || blob.size === 0) {
+        if (stayPaused) {
+          if (mounted.current) {
+            setHasAudio(false);
+            heldRef.current = true;
+            setHeld(true);
+          }
+          return "empty";
+        }
+        if (mounted.current) {
+          if (reportEmptyWhenBlank && !read.current().trim()) {
+            setError("dictation-empty");
+          }
+          resetUi();
+          modeRef.current = "none";
+        }
+        return "empty";
+      }
+
+      const outcome = await transcribeRecordedBlob(blob, active.mimeType, mine, stayPaused);
+      if (
+        !stayPaused &&
+        outcome === "empty" &&
+        reportEmptyWhenBlank &&
+        mounted.current &&
+        read.current().trim() === before.current.trim()
+      ) {
+        setError("dictation-empty");
+      }
+      return outcome;
+    },
+    [releaseAudioHardware, resetUi, transcribeRecordedBlob],
+  );
+
+  /* THE MICROPHONE AND ANY IN-FLIGHT REQUEST ARE ALWAYS RELEASED ON UNMOUNT. */
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      run.current += 1;
+      startingAudioRef.current = false;
+      transcribeAbortRef.current?.abort();
+      transcribeAbortRef.current = null;
+      const active = recordingRef.current;
+      recordingRef.current = null;
+      if (active && active.recorder.state !== "inactive") {
+        try { active.recorder.stop(); } catch { /* ignore */ }
+      }
+      releaseAudioHardware();
+      session.current?.abort();
+      session.current = null;
+    };
+  }, [releaseAudioHardware]);
+
+  const abort = useCallback(() => {
+    run.current += 1;
+    startingAudioRef.current = false;
+    transcribeAbortRef.current?.abort();
+    transcribeAbortRef.current = null;
+    inFlightTranscribeRef.current = null;
+    const active = recordingRef.current;
+    recordingRef.current = null;
+    if (active && active.recorder.state !== "inactive") {
+      try { active.recorder.stop(); } catch { /* ignore */ }
+    }
+    releaseAudioHardware();
+    session.current?.abort();
+    session.current = null;
+    modeRef.current = "none";
+    resetUi();
+  }, [releaseAudioHardware, resetUi]);
 
   const stop = useCallback(() => {
+    if (modeRef.current === "audio" || recordingRef.current || startingAudioRef.current || transcribingRef.current) {
+      /* If the user presses Escape while transcribing is already in flight, cancel cleanly
+         so they are never stuck waiting on a slow network request. */
+      if (transcribingRef.current && !recordingRef.current) {
+        abort();
+        return;
+      }
+      if (startingAudioRef.current && !recordingRef.current) {
+        abort();
+        return;
+      }
+      void settleAudioRecording(false, true);
+      return;
+    }
     session.current?.stop();
     session.current = null;
     setListening(false);
-    heldRef.current = false; setHeld(false);
-  }, []);
+    heldRef.current = false;
+    setHeld(false);
+    modeRef.current = "none";
+  }, [abort, settleAudioRecording]);
 
   /* SAVED AS IT IS SAID (2026-12-30): the note is saved by the press that ends
-     the listening, so that press waits for the engine's last final. A paused
-     one has nothing more to come. */
-  const finish = useCallback(async () => {
+     the listening. In Gemini mode, awaits stopping the recorder and receiving
+     the transcript so the words are in the note before saving. */
+  const finish = useCallback(async (): Promise<boolean> => {
+    if (modeRef.current === "audio" || recordingRef.current || startingAudioRef.current || transcribingRef.current) {
+      if (startingAudioRef.current && !recordingRef.current) {
+        abort();
+        return false;
+      }
+      const outcome = await settleAudioRecording(false, true);
+      run.current += 1;
+      if (outcome === "error" || outcome === "stale") return false;
+      return read.current().trim().length > 0;
+    }
     const live = session.current;
     if (live) {
-      const ended = new Promise<void>(done => { live.onend = () => done(); });
+      const ended = new Promise<void>((done) => { live.onend = () => done(); });
       stop();
-      await Promise.race([ended, new Promise<void>(done => setTimeout(done, LAST_WORDS_MS))]);
-    } else stop();
+      await Promise.race([ended, new Promise<void>((done) => setTimeout(done, LAST_WORDS_MS))]);
+    } else {
+      stop();
+    }
     run.current += 1;
-  }, [stop]);
+    return read.current().trim().length > 0;
+  }, [abort, settleAudioRecording, stop]);
 
-  /* A NOTE THAT CLOSES ABORTS (review, 2026-11-09). `stop` asks for one
-     more final, which would land in the next note opened. Bumping `run`
-     makes this session stale, so anything it still sends is dropped; the
-     words it already wrote are in the note and stay there. */
-  const abort = useCallback(() => {
-    run.current += 1;
-    session.current?.abort();
-    session.current = null;
-    setListening(false);
-    heldRef.current = false; setHeld(false);
-  }, []);
+  const startAudioRecording = useCallback(() => {
+    const mimeType = supportedRecordingType();
+    if (!mimeType || !navigator.mediaDevices?.getUserMedia) return;
+    if (recordingRef.current || startingAudioRef.current || transcribingRef.current) return;
 
-  const start = useCallback(() => {
+    const mine = ++run.current;
+    const current = () => run.current === mine && mounted.current;
+    base.current = read.current();
+    if (!heldRef.current) before.current = base.current;
+    modeRef.current = "audio";
+    startingAudioRef.current = true;
+    setError("");
+    setEngineRefused(false);
+    heldRef.current = false;
+    setHeld(false);
+    setTranscribing(false);
+    transcribingRef.current = false;
+    setSeconds(0);
+    setHasAudio(false);
+    setActivity(0);
+    setListening(true);
+
+    void navigator.mediaDevices.getUserMedia({ audio: true }).then(
+      (stream) => {
+        startingAudioRef.current = false;
+        if (!current()) {
+          stream.getTracks().forEach((track) => track.stop());
+          return;
+        }
+        try {
+          streamRef.current = stream;
+          const recorder = new MediaRecorder(stream, { mimeType, audioBitsPerSecond: 64000 });
+          const chunks: Blob[] = [];
+          let bytes = 0;
+          let failed = false;
+          let limitHit = false;
+          let resolveStop!: (blob: Blob | null) => void;
+          const stopped = new Promise<Blob | null>((resolve) => {
+            resolveStop = resolve;
+          });
+
+          const onTrackEnded = () => {
+            if (recordingRef.current?.recorder === recorder) {
+              void settleAudioRecording(false, true);
+            }
+          };
+          stream.getTracks().forEach((track) => track.addEventListener?.("ended", onTrackEnded));
+          clearTrackRef.current = () =>
+            stream.getTracks().forEach((track) => track.removeEventListener?.("ended", onTrackEnded));
+
+          recorder.ondataavailable = (event) => {
+            if (!event.data.size || failed) return;
+            if (bytes + event.data.size > MAX_LIVE_AUDIO_BYTES) {
+              if (!limitHit) {
+                limitHit = true;
+                if (recordingRef.current?.recorder === recorder) {
+                  void settleAudioRecording(true, false);
+                }
+              }
+              return;
+            }
+            bytes += event.data.size;
+            chunks.push(event.data);
+          };
+
+          recorder.onerror = () => {
+            failed = true;
+            releaseAudioHardware();
+            if (recorder.state !== "inactive") {
+              try { recorder.stop(); } catch { /* ignore */ }
+            }
+            if (current()) {
+              recordingRef.current = null;
+              setError("dictation-failed");
+              resetUi();
+              modeRef.current = "none";
+            }
+            resolveStop(null);
+          };
+
+          recorder.onstop = () => {
+            releaseAudioHardware();
+            if (failed || !chunks.length) {
+              resolveStop(null);
+              return;
+            }
+            const blob = new Blob(chunks, { type: recorder.mimeType || mimeType });
+            resolveStop(blob.size > 0 ? blob : null);
+          };
+
+          const activeRecording: ActiveRecording = {
+            recorder,
+            mimeType,
+            mine,
+            stopAndRead: () => {
+              if (recorder.state === "recording") {
+                try { recorder.stop(); } catch { resolveStop(null); }
+              } else {
+                releaseAudioHardware();
+                if (recorder.state === "inactive") {
+                  resolveStop(
+                    !failed && chunks.length
+                      ? new Blob(chunks, { type: recorder.mimeType || mimeType })
+                      : null,
+                  );
+                }
+              }
+              return stopped;
+            },
+          };
+
+          recordingRef.current = activeRecording;
+          recorder.start(1000);
+          setHasAudio(true);
+
+          meterStopRef.current = startVoiceMeter(stream, () => {
+            if (current()) setActivity((count) => count + 1);
+          });
+
+          const startedAt = performance.now();
+          clockRef.current = window.setInterval(() => {
+            if (!current()) {
+              window.clearInterval(clockRef.current);
+              return;
+            }
+            const elapsed = Math.floor((performance.now() - startedAt) / 1000);
+            setSeconds(Math.min(elapsed, MAX_RECORDING_SECONDS));
+            if (elapsed >= MAX_RECORDING_SECONDS && recordingRef.current?.recorder === recorder) {
+              void settleAudioRecording(true, false);
+            }
+          }, 250);
+        } catch {
+          releaseAudioHardware();
+          recordingRef.current = null;
+          if (current()) {
+            setError("dictation-failed");
+            resetUi();
+            modeRef.current = "none";
+          }
+        }
+      },
+      (reason: unknown) => {
+        startingAudioRef.current = false;
+        releaseAudioHardware();
+        if (!current()) return;
+        const denied =
+          reason instanceof DOMException &&
+          (reason.name === "NotAllowedError" || reason.name === "PermissionDeniedError");
+        setError(denied ? "dictation-denied" : "dictation-failed");
+        setEngineRefused(false);
+        resetUi();
+        modeRef.current = "none";
+      },
+    );
+  }, [releaseAudioHardware, resetUi, settleAudioRecording]);
+
+  const startSpeechFallback = useCallback(() => {
     const Engine = engine();
     if (!Engine || session.current) return;
     const live = new Engine();
     const mine = ++run.current;
     const current = () => run.current === mine;
+    modeRef.current = "speech";
     live.lang = locale;
-    /* CONTINUOUS, because a thought is longer than a sentence and the
-       default stops at the first pause. INTERIM, because watching the words
-       appear is the whole difference between dictating and waiting. */
     live.continuous = true;
     live.interimResults = true;
     base.current = read.current();
     if (!heldRef.current) before.current = base.current;
     settled.current = "";
     setError("");
+    setEngineRefused(false);
+    setSeconds(null);
+    setHasAudio(false);
 
-    /** What this session last put in the note. */
     let wrote = base.current;
     live.onresult = (event) => {
-      /* A LATE FINAL FROM A SUPERSEDED SESSION IS NOT THIS SESSION'S WORDS.
-         Dropped rather than appended: it would otherwise be added to this
-         session's `settled` and written against this session's anchor, which
-         already contains it. See the header. */
       if (!current()) return;
       let interim = "";
       for (let at = event.resultIndex; at < event.results.length; at += 1) {
@@ -268,16 +722,9 @@ export function useDictation(
         if (result.isFinal) settled.current += said;
         else interim += said;
       }
-      /* ONE SPACE BETWEEN WHAT WAS THERE AND WHAT IS SAID, and none if the
-         note was empty or already ends in whitespace. Dictating into the
-         middle of a word is the one outcome nobody wants. */
       const existing = base.current;
       const joiner = !existing || /\s$/.test(existing) ? "" : " ";
       const whole = `${existing}${joiner}${settled.current}${interim}`.trimStart();
-      /* ENDED, THE NOTE IS THEIRS (2026-12-30): the last final comes up to a
-         second after, when they may be putting a misheard word right. Words
-         they have changed are never written over, and what it heard after them
-         is still added (`withTheRest`). */
       if (session.current !== live) {
         const now = read.current();
         if (now !== wrote) {
@@ -292,30 +739,23 @@ export function useDictation(
     };
 
     live.onerror = (event) => {
-      /* AND NEITHER IS A SUPERSEDED SESSION'S FAILURE. Without this, an
-         error belonging to a finished session cleared `listening` and
-         dropped the handle on the running one — the Stop control gone, the
-         engine still on. */
       if (!current()) return;
       const kind = event.error ?? "";
-      /* `no-speech` AND `aborted` ARE NOT FAILURES. The first fires when
-         somebody opens the microphone and thinks for a moment, the second
-         when they stop it themselves. Reporting either as an error would
-         put a red line under a note for doing nothing wrong. */
       if (kind === "no-speech" || kind === "aborted") return;
       const denied = kind === "not-allowed" || kind === "service-not-allowed";
       if (denied) refused = true;
       setError(denied ? "dictation-denied" : "dictation-failed");
+      setEngineRefused(denied);
       setListening(false);
       session.current = null;
+      modeRef.current = "none";
     };
 
     live.onend = () => {
-      /* THE ENGINE ENDS ON ITS OWN after a long silence, even in continuous
-         mode. The note keeps every word; the button simply goes back to
-         offering. Restarting automatically would be a microphone that will
-         not switch off, which is worse than one that needs a second press. */
-      if (session.current === live) { session.current = null; setListening(false); }
+      if (session.current === live) {
+        session.current = null;
+        setListening(false);
+      }
     };
 
     try {
@@ -323,34 +763,72 @@ export function useDictation(
       session.current = live;
       setListening(true);
     } catch {
-      /* `start()` throws if one is already running in another component —
-         rare, but it throws synchronously and would otherwise take the
-         whole render down. */
       setError("dictation-failed");
+      modeRef.current = "none";
     }
   }, [locale]);
 
-  /* PAUSE, RESUME AND DISCARD (founder meeting, 2026-11-20: after a
-     recording "there's no way to delete it. So make the option to delete or
-     cancel or discard. And also pause."). A pause is a stop that keeps the
-     view up; resuming starts a new session anchored on the note as it now
-     stands. Discard is an abort that writes back what was there before the
-     first start, so a pause in between does not split what it removes. */
+  const start = useCallback(() => {
+    if (canRecordSpeech()) {
+      startAudioRecording();
+    } else {
+      startSpeechFallback();
+    }
+  }, [startAudioRecording, startSpeechFallback]);
+
+  /* PAUSE, RESUME AND DISCARD. In Gemini audio mode, Pause stops the mic and
+     transcribes what was said so far into the view so the user can read or mend
+     it right away, then tap Resume to add more or Save/Done to keep it. */
   const pause = useCallback(() => {
+    if (modeRef.current === "audio" || recordingRef.current || startingAudioRef.current) {
+      if (startingAudioRef.current && !recordingRef.current) {
+        run.current += 1;
+        startingAudioRef.current = false;
+        releaseAudioHardware();
+        setListening(false);
+        heldRef.current = true;
+        setHeld(true);
+        return;
+      }
+      void settleAudioRecording(true, false);
+      return;
+    }
     session.current?.stop();
     session.current = null;
     setListening(false);
-    heldRef.current = true; setHeld(true);
-  }, []);
+    heldRef.current = true;
+    setHeld(true);
+  }, [releaseAudioHardware, settleAudioRecording]);
+
   const resume = useCallback(() => {
+    if (transcribingRef.current) return;
     start();
-    heldRef.current = false; setHeld(false);
+    heldRef.current = false;
+    setHeld(false);
   }, [start]);
+
   const discard = useCallback(() => {
     const was = before.current;
     abort();
     write.current(was);
   }, [abort]);
 
-  return { listening, held, active: listening || held, error, start, stop, finish, abort, pause, resume, discard };
+  return {
+    listening,
+    held,
+    transcribing,
+    active: listening || held || transcribing,
+    seconds,
+    hasAudio,
+    activity,
+    error,
+    engineRefused,
+    start,
+    stop,
+    finish,
+    abort,
+    pause,
+    resume,
+    discard,
+  };
 }

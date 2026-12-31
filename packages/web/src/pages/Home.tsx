@@ -217,7 +217,7 @@ import { bakePalette, FILM_CSS_PX, type Palette } from "../canvas/palette";
 import { inspectAttachmentFile, FileRefused } from "../lib/api/file-accept";
 import { deleteAccount } from "../lib/api/auth";
 import { canKeep, KEEP_FILE_LIMIT, KEEP_WORDS_LIMIT, whyNotKept, type KeepReadiness } from "../lib/keep-ready";
-import { dictationAvailable, useDictation } from "../lib/use-dictation";
+import { dictationAvailable, dictationErrorKey, useDictation } from "../lib/use-dictation";
 import { useImageWords } from "../lib/use-image-words";
 import { type SavedMoment, KEPT_STAY_MS, LINE_STAY_MS, readFor, comesToMind, momentSays, momentShown, savedMoment, wroteThen } from "../lib/kept-bubble";
 import { keptKey, useKeptLines, type KeptKey } from "../lib/kept-lines";
@@ -6881,13 +6881,13 @@ const RETRY_READ_LIMIT_MS = 20_000;
     mouthWasOpen.current = mouthOpen;
     if (!mouthOpen && composerDraft.ready && !freshUnderway.current) void composerDraft.resumeLatest(() => !freshUnderway.current);
   }, [mouthOpen, composerDraft.ready, composerDraft.draft.id, composerDraft.resumeLatest]);
-  /* DICTATION REFUSED, SO THE SAME PRESS RECORDS (see `refused` in
-     `lib/use-dictation`). The person pressed a microphone; the recorder is a
-     microphone. */
+  /* LEGACY SPEECH-ENGINE REFUSAL FALLS THROUGH TO THE RECORDER (see `refused` in
+     `lib/use-dictation`). When `getUserMedia` itself was denied, `engineRefused`
+     is false so we show the permission message instead of failing twice. */
   useEffect(() => {
-    if (dictation.error === 'dictation-denied' && supportedRecordingType()) startNotepadRecording();
+    if (dictation.engineRefused && supportedRecordingType()) startNotepadRecording();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dictation.error]);
+  }, [dictation.engineRefused]);
   const sayIntoNewNote = () => {
     setMouthNote('');
     freshNoteFromHome();
@@ -6969,10 +6969,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
     saving: Boolean(inspirationSave.pending) || inspirationSave.busy || preparingInspiration,
     uploading: checkingFiles || Boolean(uploadingMediaId),
     /* DICTATING COUNTS AS RECORDING for the purpose of keeping: a sentence
-       half-spoken is the same unfinished state as a clip half-recorded, and
-       saving mid-utterance would drop whatever the engine had not yet
-       marked final. */
-    recording: recording.phase !== 'idle' || dictation.listening,
+       half-spoken or being transcribed is the same unfinished state as a clip
+       half-recorded. */
+    recording: recording.phase !== 'idle' || dictation.listening || dictation.transcribing,
     undecidedRecording: Boolean(composerDraft.draft.recordingCandidate),
     invalidFiles: inputMedia.filter(item => item.validationError).length,
     files: inputMedia.length,
@@ -7005,9 +7004,10 @@ const RETRY_READ_LIMIT_MS = 20_000;
        first after `mouthNote`; it went at the founder's word (2026-11-10). */
     /* both are catalogue keys, said here in the reader's language */
     || (composerDraft.error ? say(composerDraft.error) : '') || (recording.error ? say(recording.error) : '')
-    /* A refusal is not said here: the press goes on to the recorder (below),
-       whose own error speaks if the microphone itself is blocked too. */
-    || (dictation.error === 'dictation-failed' ? say('worldComposerDictateFailed') : '')
+    /* A legacy SpeechRecognition refusal falls through to the recorder above;
+       any other dictation error (mic denied, daily limit, no speech, failure)
+       speaks here in the reader's language. */
+    || (!dictation.engineRefused && dictationErrorKey(dictation.error) ? say(dictationErrorKey(dictation.error)!) : '')
     || (!composerDraft.ready ? say('worldComposerOpening') : '')
     || (uploadingMediaId ? say('worldComposerUploading') : '')
     || (recording.phase === 'idle' && recording.notice ? say(recording.notice) : '')
@@ -7212,7 +7212,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
      thing. The last words are waited for, then it is the note's own save, once
      home has heard that the microphone is off (`keepReadiness.recording`). */
   const [spokenDone, setSpokenDone] = useState(false);
-  const saveSpoken = () => { void dictation.finish().then(() => setSpokenDone(true)); };
+  const saveSpoken = () => { void dictation.finish().then((ok) => { if (ok) setSpokenDone(true); }); };
   useEffect(() => {
     if (!spokenDone || dictation.active || recording.phase !== 'idle') return;
     setSpokenDone(false);
@@ -13221,9 +13221,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
              called this since. The lesson lives where it still applies:
              `openOverHome` writes ONE destination, which is why pressing a
              place from inside the notepad does not need a close first. */
-          discardDisabled={dictation.listening}
+          discardDisabled={dictation.listening || dictation.transcribing}
           onDiscard={async () => {
-            if (preparingInspirationRef.current || checkingFilesCount.current || inspirationSave.pending || inspirationSave.busy || recording.phase !== 'idle' || dictation.listening) return false;
+            if (preparingInspirationRef.current || checkingFilesCount.current || inspirationSave.pending || inspirationSave.busy || recording.phase !== 'idle' || dictation.listening || dictation.transcribing) return false;
             const epoch = composerEpoch.current;
             preparingInspirationRef.current = true; setPreparingInspiration(true);
             try {

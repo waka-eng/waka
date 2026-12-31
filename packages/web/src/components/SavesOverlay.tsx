@@ -84,7 +84,7 @@ import { inspirationShareTarget, type ShareTarget } from "../lib/share-target";
    with its own pagination and its own idea of what the archive holds. */
 import { loadInspiration, loadInspirations, type Inspiration } from "../lib/data";
 import { formatMessage, t, type SupportedLocale } from "../lib/locales";
-import { dictationAvailable, useDictation } from "../lib/use-dictation";
+import { dictationAvailable, dictationErrorKey, useDictation } from "../lib/use-dictation";
 import { useFieldGrows } from "../lib/use-field-grows";
 import { ListeningView } from "./ListeningView";
 import { inspectInspirationPhoto } from "../lib/inspiration-photo";
@@ -1925,7 +1925,7 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
             /* the notepad's recorder is running under this page: one
                microphone at a time */
             recordDisabled={recorder.blocked}
-            failed={cohortFailed?.id === open.id && cohortFailed.said ? cohortFailed.said : attachFailed ? say("worldComposerUploadFailed") : whyNotKept(keepState) === "worldComposerTooLong" ? say("worldComposerTooLong") : saveFailed ? say(saveWaits ? "worldSendsItself" : "worldClaimCorrectFailed") : recording.error ? say(recording.error) : dictation.error === 'dictation-denied' ? say("worldComposerDictateDenied") : dictation.error === 'dictation-failed' ? say("worldComposerDictateFailed") : editUnavailable ? say("worldNoteDraftUnavailable") : editConflict ? say("worldNoteDraftConflict") : downloadFailed ? say("worldPictureDownloadFailed") : ""}
+            failed={cohortFailed?.id === open.id && cohortFailed.said ? cohortFailed.said : attachFailed ? say("worldComposerUploadFailed") : whyNotKept(keepState) === "worldComposerTooLong" ? say("worldComposerTooLong") : saveFailed ? say(saveWaits ? "worldSendsItself" : "worldClaimCorrectFailed") : recording.error ? say(recording.error) : dictationErrorKey(dictation.error, { engineRefused: dictation.engineRefused }) ? say(dictationErrorKey(dictation.error, { engineRefused: dictation.engineRefused })!) : editUnavailable ? say("worldNoteDraftUnavailable") : editConflict ? say("worldNoteDraftConflict") : downloadFailed ? say("worldPictureDownloadFailed") : ""}
             /* STRIPPED: the idle "Saved" status. Founder, 2026-11-12: "strip all unnecessary descriptive text across the experience".
                AND "UNSAVED CHANGES" (2026-12-28): Save in full ink says it.
                It went from the notepad's bar for that on 2026-11-08 and was

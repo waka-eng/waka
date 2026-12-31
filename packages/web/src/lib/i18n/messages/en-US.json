@@ -240,6 +240,8 @@
   "worldComposerDictate": "Your voice",
   "worldComposerDictateDenied": "The microphone is blocked. Allow it in your browser to speak.",
   "worldComposerDictateFailed": "Listening stopped. What you said is still here.",
+  "worldComposerDictateLimit": "That’s all the speech WAKA can write out for today. You can still type.",
+  "worldComposerDictateNoSpeech": "No clear speech was heard. Try again.",
   "worldComposerDictateStop": "Done",
   "worldComposerFinishRecording": "Tap Done first.",
   "worldComposerFixFiles": "Take it off to save.",

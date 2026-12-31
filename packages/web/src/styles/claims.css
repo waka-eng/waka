@@ -7275,7 +7275,7 @@ body .jar-seek.jar-inspiration-composer, body .jar-seek.jar-inspiration-composer
   color: var(--ink); text-align: left;
 }
 .waka-listening-head {
-  display: flex; align-items: center; justify-content: center; gap: var(--sp-4);
+  display: flex; align-items: center; justify-content: center; gap: var(--sp-8);
   padding: var(--sp-12) var(--sp-16) var(--sp-4);
 }
 /* WAKA under the words, leaning up to them: room for its hand and its lean,
@@ -7283,6 +7283,8 @@ body .jar-seek.jar-inspiration-composer, body .jar-seek.jar-inspiration-composer
 .waka-listening-being { position: relative; z-index: -1; height: calc(var(--being) + var(--sp-24)); pointer-events: none; }
 .waka-listening-being > .waka-companion { position: absolute; left: 50%; top: 50%; translate: -50% -50%; }
 .waka-listening-label { margin: 0; color: var(--muted); font-size: var(--t-ui); letter-spacing: 0.02em; }
+.waka-listening-clock { margin: 0; color: var(--muted); font-size: var(--t-ui); font-variant-numeric: tabular-nums; opacity: 0.78; }
+.waka-listening-working { display: flex; justify-content: center; margin: var(--sp-32) auto 0; }
 /* THE PAGE. The product's reading measure (640px) centred on a desktop, the
    16px gutter on a phone; 20px at 1.5 on a phone, a touch larger on a wide
    screen. The top edge softens so words leave upwards instead of being cut. */
@@ -7329,6 +7331,17 @@ body .jar-seek.jar-inspiration-composer, body .jar-seek.jar-inspiration-composer
 .waka-listening-act, .jar-inspiration-composer .waka-listening-act, .chat-page .waka-listening-act {
   min-height: var(--waka-corner); padding: 0 var(--sp-16); border: 0; border-radius: var(--r-pill); background: none; box-shadow: none;
   color: var(--ink); font-family: var(--waka-face); font-size: var(--t-body); font-weight: 400; cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 140ms var(--ease-settle), color 160ms var(--ease-settle), opacity 160ms var(--ease-settle);
+}
+.waka-listening-done:active:not(:disabled), .waka-listening-act:active:not(:disabled) { transform: scale(0.97); }
+.waka-listening-done:disabled, .waka-listening-act:disabled { opacity: 0.4; cursor: default; }
+@media (prefers-reduced-motion: reduce) {
+  .waka-listening-done, .jar-inspiration-composer .waka-listening-done, .chat-page .waka-listening-done,
+  .waka-listening-act, .jar-inspiration-composer .waka-listening-act, .chat-page .waka-listening-act {
+    transition: color 160ms var(--ease-settle), opacity 160ms var(--ease-settle);
+  }
+  .waka-listening-done:active:not(:disabled), .waka-listening-act:active:not(:disabled) { transform: none; }
 }
 /* Discard and Pause beside Done: one row, Done the full-ink word. */
 .waka-listening-foot--row { flex-direction: row; justify-content: center; gap: var(--sp-8); }

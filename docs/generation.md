@@ -3337,8 +3337,11 @@ given back when the provider did not answer. A talk's passages are the
 program's and are not counted against a student. Gemini media requests pin
 Google AI Studio, require request-parameter support, and preserve OpenRouter
 privacy settings. Retryable failures remain owned by the durable queue. Numeric usage
-telemetry records the actual transport. Browser dictation still uses the
-browser or OS speech recognition service.
+telemetry records the actual transport. Live microphone dictation also routes
+through Gemini 3.5 Transcribe (`POST /api/audio/transcribe`, bounded at 4 MiB
+raw and sharing the per-account daily transcription allowance) whenever audio
+capture is available so Korean, English, and mixed speech work without a
+language toggle; browser speech recognition remains only as a fallback.
 
 | Use | Configured model | Routing override |
 |---|---|---|

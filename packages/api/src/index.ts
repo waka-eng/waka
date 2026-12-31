@@ -45,6 +45,7 @@ import { createAdminCohortRoutes } from "./routes/admin-cohorts.js";
 import { createAdminUsersRoutes } from "./routes/admin-users.js";
 import { createListRoutes } from "./routes/lists.js";
 import { attachmentsRoutes } from "./routes/attachments.js";
+import { createAudioTranscribeRoutes } from "./routes/audio-transcribe.js";
 import { authRoutes } from "./routes/auth.js";
 import { feedbackRoutes } from "./routes/feedback.js";
 import { healthRoutes } from "./routes/health.js";
@@ -192,6 +193,8 @@ app.route('/api/conversations',createConversationRoutes());
 // Presigned uploads. The router applies requireAuth at the mount point, so
 // no anonymous caller can mint an S3 upload URL.
 app.route("/api/attachments", attachmentsRoutes);
+// Live voice-to-text via pinned Gemini 3.5 Transcribe (bounded by daily account allowance).
+app.route("/api/audio", createAudioTranscribeRoutes());
 
 // Layer 2 — the evidence-backed patterns WAKA derives, and their shares.
 app.route("/api/signals", signalsRoutes);
