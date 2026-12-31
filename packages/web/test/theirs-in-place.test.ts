@@ -119,3 +119,10 @@ it('the page is laid out by what was held, and a field that grows by itself is c
   expect(css).toMatch(/\[style\*="--over-waka"\] [^\n]*::before \{ content: ""; grid-area: 1 \/ 1 \/ 9 \/ 2; min-height: calc\(var\(--over-waka\) \+ var\(--lift, 0px\)\); \}/);
   expect(css).toMatch(/\[style\*="--over-waka"\] [^\n]*> \.waka-note-page \{ height: max-content; \}/);
 });
+
+it('on a phone on its side the talk is under no button, and the name of the close ones is not on their words', () => {
+  const css = readFileSync(resolve(import.meta.dirname, '../src/styles/opened.css'), 'utf8'), at = css.indexOf('@media (min-width: 640px) and (max-height: 559px)'), side = css.slice(at, css.indexOf('\n}\n', at));
+  expect(side).toMatch(/:not\(\[data-beside\]\)[^\n]*\[data-listed\] > \.waka-became-part \{ margin-top: var\(--sp-16\); \}/);
+  expect(side).toMatch(/waka-note-bar--looking\) \.waka-became-says:not\(\.waka-became-helps\) > \.jar-char-bubble-acts \{ position: fixed; left: 50%;/);
+  expect(side).toMatch(/\.waka-became-waka \+ \.jar-char-bubble-acts \{ position: absolute; left: calc\(50% \+ var\(--sp-44\)\);/);
+});

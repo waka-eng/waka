@@ -290,5 +290,18 @@
   .waka-over--note .waka-over-one[data-note]:not([data-beside]):has(.waka-became-says) .waka-note-said > * { grid-column: 1; width: 100%; margin-top: 0; }
   .waka-over-one[data-note]:not([data-beside]) .waka-note-said > .waka-became > .waka-became-says { grid-column: 2; grid-row: 1 / span 4; margin: 0; position: sticky; top: var(--sp-20); }
   .waka-over-one[data-note]:not([data-beside]) .waka-note-said > .waka-became > :not(.waka-became-says) { grid-column: 1; }
+  /* MEASURED at 844x390: the close ones come up beside WAKA's feet, and here their own words are over them: the name of
+     the list was written on those. */
+  .waka-over--note .waka-over-one[data-note]:not([data-beside]):has(.waka-became-says) .waka-became[data-listed] > .waka-became-part { margin-top: var(--sp-16); }
+  /* MEASURED at 844x390: the talk stood in the middle of its column, 20px under "More", or 9px over the bar they write in.
+     Beside a picture it is between the two round ones, as on a phone held upright; beside words it is at WAKA's side. */
+  .waka-over-one[data-beside]:has(> .waka-note-row > .waka-note-bar--looking) .waka-became > .jar-char-bubble-acts,
+  .waka-over-one[data-beside]:has(> .waka-note-row > .waka-note-bar--looking) .waka-became-says:not(.waka-became-helps) > .jar-char-bubble-acts { position: fixed; left: 50%; right: auto; width: max-content; margin: 0; translate: -50% 0; }
+  .waka-over-one[data-note]:not([data-beside]) .waka-became-says:not(.waka-became-helps) > .waka-became-waka + .jar-char-bubble-acts { position: absolute; left: calc(50% + var(--sp-44)); bottom: var(--sp-6); width: max-content; margin: 0; }
+}
+/* MEASURED at 932x430: from 900 on the round ones are in the corners at the top, 60px down, and the first line of theirs
+   began at 45, under them. */
+@media (min-width: 900px) and (max-height: 559px) {
+  .waka-over--note .waka-over-one[data-note] > .waka-note-day:not(.waka-compose-top) { margin-bottom: var(--sp-28); }
 }
 }

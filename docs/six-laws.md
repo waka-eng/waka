@@ -6682,3 +6682,11 @@ corner. A no is given as kindly as a yes, and is not sad. **Held by** `waka-beco
 **What fooled us:** every pressed button springs back by itself, and that spring took the place of the pressed face's own
 way in, so for a while the two they did *not* press went into WAKA. It passed every test, and only a film of it, frame by
 frame, showed it. **Look next** at "해 봤어요?", whose answers have WAKA's moves and are words alone.
+
+### Law 6, again: a phone on its side, where nobody had looked (2026-12-31)
+
+At 844x390 the name of the close ones was written on their own words, and "더 들어보기" stood half under "더 보기"; at 932x430 the
+two round buttons stood on the first line of theirs. No test had failed, and a list of boxes that touch was read as harmless
+until there was a picture. **The class: a place chosen for one column, kept when there are two.** What stood beside WAKA's
+feet, or in the middle of the foot, was measured in a column that is the whole window. **Held by** `theirs-in-place`.
+**Look next** at 667x375 with a long thought, where WAKA's feet and what is under them are behind the bar until they scroll.
