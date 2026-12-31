@@ -15,8 +15,6 @@ export function catchTimes(picture: boolean, short: boolean) {
 }
 /** Where a caught thing is, above the middle, the moment it is caught. */
 export const CAUGHT_AT = -0.88;
-/** Words of pain are not jumped for: when they reach its hands, and where. */
-export const KEPT = { caught: 760, says: 1000, at: 0.2 };
 
 const chewing: Move["at"] = (t) => {
   const side = wave(t, 1.3), beat = wave(t, 2.6);
@@ -56,10 +54,6 @@ learn({
         held: t < c ? 0 : 1 - drop(eat), heldY, heldS: 1 - 0.75 * smoothstep(eat), heldR: picture && !short ? wave(t - c - 330, 1.2) * -0.06 * look : 0 };
     },
   },
-  keep: for_(3000, 1500, (t) => {
-    const near = smoothstep((t - 1500) / 800), hold = along(t, [380, 0], [KEPT.caught, 1], [2300, 1], [2900, 0]), down = along(t, [500, 0], [1000, 1], [2400, 1], [3000, 0]);
-    return { held: t < KEPT.caught ? 0 : 1 - near, heldY: KEPT.at, heldS: 1 - 0.12 * near, lx: 0.2 * hold, rx: -0.2 * hold, ly: 0.02 * hold, ry: 0.02 * hold, front: hold, lid: 0.45 * down, lookY: 0.5 * down, sy: 1 - 0.02 * down };
-  }),
   chew: { ms: () => Infinity, still: () => 190, at: chewing },
   gulp: for_(380, 190, (t) => {
     const u = clamp01(t / 360), g = arc(u);

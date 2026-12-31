@@ -11,6 +11,7 @@
  * One that waits for the network waits as a light over the bar and goes to
  * WAKA from there (`.waka-import-light`). One that was not saved is never
  * eaten: WAKA holds it out, back to them (`smallPaper`, `SimApi.offer`).
+ * And words of pain or danger never come here at all (2026-12-31): nobody writes them small on a paper.
  *
  * HALF PAGE, HALF WORLD. On the way it is one copy moved by the compositor
  * (transform and opacity), which no press can reach. Caught, it is a picture
@@ -20,7 +21,7 @@
  * REPLACED: the copy that dissolved into the body, and the hop after it.
  */
 import { FACE } from "./face";
-import { CAUGHT_AT, KEPT, catchTimes } from "../character/answers";
+import { CAUGHT_AT, catchTimes } from "../character/answers";
 import { prefersStillness } from "./motion";
 
 /** Never more of a long note than this share of the screen, nor a taller picture. */
@@ -86,25 +87,25 @@ function given(note: Element): { from: HTMLElement; copy: HTMLElement; thing: HT
 export interface Taker {
   /** Where the body will stand, its middle and its size. */
   at: () => { x: number; y: number; size: number } | null;
-  take: (thing: HTMLCanvasElement, way: { picture: boolean; short: boolean; quiet: boolean }) => void;
-  /** Words of pain (`isHard`): it goes slowly into WAKA's hands, and is held. */
-  quiet?: boolean;
+  take: (thing: HTMLCanvasElement, way: { picture: boolean; short: boolean }) => void;
 }
 /**
  * Hands what `note` holds to WAKA; `says` runs once, when WAKA may speak of it
- * (at once when there is nothing to hand over, or a press ended it). `home`
+ * (at once when there is nothing to hand over, or a press ended it). What it returns
+ * ends it, for words that turn out to be of pain. `home`
  * keeps its words until then (`data-given`, `material.css`).
  *
  * THE BODY IS ASKED FOR AGAIN EVERY FRAME, never once: the phone's keyboard is
  * still going down, and the world stands WAKA somewhere else as it does.
  */
-export function giveToWaka(note: Element | null, waka: Taker, home: HTMLElement | null, says: () => void): void {
+export function giveToWaka(note: Element | null, waka: Taker, home: HTMLElement | null, says: () => void): () => void {
+  const none = () => undefined;
   const it = note && document.visibilityState !== "hidden" && typeof Element.prototype.animate === "function" ? given(note) : null;
-  if (!it) { says(); return; }
-  const { from, copy, thing, picture } = it, quiet = Boolean(waka.quiet);
+  if (!it) { says(); return none; }
+  const { from, copy, thing, picture } = it;
   /* less motion: it simply has it in its hands, one still picture */
-  if (prefersStillness()) { waka.take(thing, { picture, short: false, quiet }); says(); return; }
-  const short = !quiet && shortNow(), times = quiet ? KEPT : catchTimes(picture, short);
+  if (prefersStillness()) { waka.take(thing, { picture, short: false }); says(); return none; }
+  const short = shortNow(), times = catchTimes(picture, short);
   document.body.append(copy);
   home?.setAttribute("data-given", "");
   /* one of it, never two: the page it leaves is still going */
@@ -125,7 +126,7 @@ export function giveToWaka(note: Element | null, waka: Taker, home: HTMLElement 
     const at = waka.at(), there = at && at.y > 0 && at.y < window.innerHeight ? at : null;
     if (there) {
       const wide = Number(thing.dataset.wide) * there.size;
-      const to = `translate(${Math.round(there.x - start.x)}px, ${Math.round(there.y + (quiet ? KEPT.at : CAUGHT_AT) * there.size - start.y)}px) scale(${(wide / box.width).toFixed(3)})`;
+      const to = `translate(${Math.round(there.x - start.x)}px, ${Math.round(there.y + CAUGHT_AT * there.size - start.y)}px) scale(${(wide / box.width).toFixed(3)})`;
       if (to !== aim) {
         aim = to;
         const path = [{ transform: "none" }, { transform: to }];
@@ -139,8 +140,8 @@ export function giveToWaka(note: Element | null, waka: Taker, home: HTMLElement 
             : [{ opacity: 0, transform: `scale(${small})` }, { opacity: 0, transform: `scale(${small})`, offset: 0.34 }, { opacity: 1, transform: `scale(${small * 1.2})`, offset: 0.55 }, { opacity: 1, transform: "none" }], fade);
           copy.firstElementChild!.animate(picture ? [{ opacity: 1 }, { opacity: 1, offset: 0.3 }, { opacity: 0, offset: 0.6 }, { opacity: 0 }]
             : [{ opacity: 1 }, { opacity: 0, offset: 0.36 }, { opacity: 0 }], fade);
-          way = copy.animate(path, { duration: times.caught, easing: quiet ? "cubic-bezier(0.4, 0, 0.3, 1)" : "cubic-bezier(0.5, 0, 0.75, 0.4)", fill: "forwards" });
-          waka.take(thing, { picture, short, quiet });
+          way = copy.animate(path, { duration: times.caught, easing: "cubic-bezier(0.5, 0, 0.75, 0.4)", fill: "forwards" });
+          waka.take(thing, { picture, short });
           way.finished.then(land, land);
           timer = window.setTimeout(end, times.says);
         }
@@ -149,6 +150,7 @@ export function giveToWaka(note: Element | null, waka: Taker, home: HTMLElement 
     requestAnimationFrame(follow);
   };
   requestAnimationFrame(follow);
+  return end;
 }
 
 /* ═══ A HEAP, PIECE BY PIECE (2026-12-30) ═══ More than one note holds, let go
@@ -206,7 +208,7 @@ export function layHeap(files: File[], letGo: { x: number; y: number }, waka: Ta
     const { card, thing } = piece, picture = file.type.startsWith("image/"), times = catchTimes(picture, true);
     const from = heap.getBoundingClientRect(), small = Number(thing.dataset.wide) * at.size / (card.offsetWidth || 1);
     card.style.zIndex = "1";
-    waka.take(thing, { picture, short: true, quiet: false });
+    waka.take(thing, { picture, short: true });
     card.animate([{ transform: `translate(${Math.round(at.x - from.left)}px, ${Math.round(at.y + CAUGHT_AT * at.size - from.top)}px) scale(${small.toFixed(3)})` }],
       { duration: times.caught, easing: "cubic-bezier(0.5, 0, 0.75, 0.4)", fill: "forwards" }).finished.then(() => card.remove(), () => card.remove());
     timers.push(window.setTimeout(eaten, times.taken));
