@@ -6485,5 +6485,13 @@ Every page was photographed at 390x664 and 1728x993 and looked at, one by one. N
 - **Law 6, measured with their setting.** With the browser's text at 200%, "오늘 할 것 하나 고르기" stood behind the bar, since
   room was made only for what is there before the press. It stands where the faces stood.
 
-**Held by** `timeless-sky-refits`, `principles-ground`, `hunch-bubble`, `bubble-spec`, `became-beside-words`, `phone-breakpoints`.
+- **Law 5, whose page it is.** Side by side was not enough: on their own memo their words were the smallest thing, and a
+  column of 480 round 277px of words left a hole of 300 before WAKA. A few words of theirs are now one step larger than
+  WAKA's, the column is as wide as their lines, and the middle of the words is level with the bubble. The older memo is
+  quieter. A photo and WAKA are one group too, with the day under WAKA. A long text keeps the size it is read at.
+- **Law 6, one place from the first.** Where the two stand is measured once, before they are seen. A bubble that comes
+  late, a letter typed, the close ones opened and a press to write move neither the photo nor how high WAKA stands.
+
+**Held by** `timeless-sky-refits`, `principles-ground`, `hunch-bubble`, `bubble-spec`, `became-beside-words`, `theirs-in-place`,
+`phone-breakpoints`.
 **Look next** at any other bubble that replaces a bubble, and at every place that makes room for what is not there yet.
