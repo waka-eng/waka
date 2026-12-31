@@ -149,3 +149,8 @@ it('a no that is refused costs nobody their save', async () => {
   arrived = []; const one = send('/inspirations'); await settle(); expect([one.end(), arrived]).toEqual(['gone', [expect.stringMatching(/^PUT .auth.me.ai-answer/), 'POST /inspirations']]);
   arrived = []; await send('/inspirations').sent; expect(arrived).toEqual(['POST /inspirations']);
 });
+it('a no over a yes stays a no where this device’s clock is behind the server’s', async () => {
+  server = { asks: true, answer: 'yes', at: '2099-01-01T00:00:00.000Z' };
+  let { ai, opens } = await app('1'); await opens(); down = true; await ai.sayAi('no').catch(() => undefined); expect(ai.answerWaits()).toBe('no');
+  down = false; ({ ai, opens } = await app('1')); await opens(); await settle(); expect([server.answer, ai.answerWaits()]).toEqual(['no', null]);
+});

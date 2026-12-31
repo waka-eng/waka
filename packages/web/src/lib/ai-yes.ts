@@ -41,8 +41,9 @@ export function noteAi(next: AiStanding | null): void {
   if (next && standing?.at && (next.at ?? '') < standing.at) return;
   known = true; learning = null;
   const waits = owed();
-  /* A newer answer, given on another device, is the one that stands. A no gives way only to one given after it. */
-  if (waits && next?.at && (waits.answer === 'no' ? next.at > waits.said : next.at !== waits.over)) settled();
+  /* A newer answer, given on another device, is the one that stands. A no gives way only to one given after it,
+     and never to the one it was said over, whatever this device's clock says. */
+  if (waits && next?.at && next.at !== waits.over && (waits.answer !== 'no' || next.at > waits.said)) settled();
   else if (waits && next) void tell().catch(() => undefined);
   if (next || standing) change(next);
 }
