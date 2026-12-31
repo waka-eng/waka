@@ -14,7 +14,9 @@
  * context jsdom lacks (the walk's test has one that writes down when it is drawn on); `ResizeObserver`, which jsdom lacks, is a stand-in
  * the test fires by hand, as a browser does on a resize; the element's
  * box is set through `clientWidth`/`clientHeight`, which jsdom lays out as
- * zero; the clock and the frames are the test's, so a walk is over at once.
+ * zero; the clock and the frames
+ * (`requestAnimationFrame`, `cancelAnimationFrame`) are the test's, so a walk is
+ * over at once.
  * The real `TimelessSky` runs.
  */
 import { act } from "react";
