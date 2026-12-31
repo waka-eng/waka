@@ -6733,5 +6733,9 @@ network, and on the list when changed words are left by "<". No reason is said a
 **What fooled us:** with no network, "<" on that page put the opened inspiration under it down too, since home does so at
 any step back; every test passed, and only the browser showed it (`lib/over-here`).
 **Held by** `help-heard`, `moment-note`, `opened-again`, `leaving-a-note`, `program-days`,
-`broadcast-lists`. **Look next** at home itself with no network,
-which still asks the server, and at any new page with a Save on it.
+`broadcast-lists`. **And home too** (the same day): with no network it said "인터넷 연결을 기다리는 중이에요" over "나 진짜 죽고 싶어", and nothing
+else, for home alone still asked the server. It hears the words itself now, in what is saved and in what still waits as home
+is opened again. The one button stands under the words that it waits and is the same one, where it was, once it is saved; a
+no of the server's takes it away at their next press and not before. Words like these stand on their page for no more than
+0.6 s where the server is slow, then home has them. An ordinary save waits as it did. **Held by** `save-answers-first`.
+**Look next** at any new page with a Save on it, and at many notes brought in at once, which say nothing of any one of them.

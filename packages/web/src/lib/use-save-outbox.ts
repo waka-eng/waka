@@ -4,9 +4,10 @@ import { useCallback, useSyncExternalStore } from "react";
 
 import { editToLookAt, watchEdits } from "./note-edit-drafts";
 import { profileStorageKey, type ProfileStorageScope } from "./profile-storage";
-import { outboxFailing, refusedSave, watchOutbox, weekOutboxWaiting } from "./week-outbox";
+import type { Help } from "./help-heard";
+import { outboxFailing, outboxHelp, refusedSave, watchOutbox, weekOutboxWaiting } from "./week-outbox";
 
-export function useSaveOutbox(scope: ProfileStorageScope | null): { waiting: boolean; /** All that waits was brought in just now. */ bringing: boolean; /** A try with a network did not get through. */ failed: boolean; refused: string | null } {
+export function useSaveOutbox(scope: ProfileStorageScope | null): { waiting: boolean; /** All that waits was brought in just now. */ bringing: boolean; /** A try with a network did not get through. */ failed: boolean; refused: string | null; /** Some of what waits says that they need somebody. */ help: Help | null } {
   const accountId = scope?.accountId, profileId = scope?.profileId;
   const subscribe = useCallback((again: () => void) => {
     const name = accountId && profileId ? profileStorageKey({ accountId, profileId }, "weekOutbox") : null;
@@ -18,10 +19,10 @@ export function useSaveOutbox(scope: ProfileStorageScope | null): { waiting: boo
   const now = useSyncExternalStore(subscribe, () => {
     if (!accountId || !profileId) return ":";
     const owner = { accountId, profileId };
-    return `${weekOutboxWaiting(owner, true) ? "waiting" : weekOutboxWaiting(owner) ? "bringing" : ""}${outboxFailing(owner) ? "!" : ""}:${refusedSave(owner) ?? ""}`;
+    return `${weekOutboxWaiting(owner, true) ? "waiting" : weekOutboxWaiting(owner) ? "bringing" : ""}${outboxHelp(owner) ?? ""}${outboxFailing(owner) ? "!" : ""}:${refusedSave(owner) ?? ""}`;
   });
   const at = now.indexOf(":");
-  return { waiting: now.startsWith("waiting") || now.startsWith("bringing"), failed: at > 0 && now[at - 1] === "!", bringing: now.startsWith("bringing"), refused: now.slice(at + 1) || null };
+  return { waiting: now.startsWith("waiting") || now.startsWith("bringing"), failed: at > 0 && now[at - 1] === "!", bringing: now.startsWith("bringing"), refused: now.slice(at + 1) || null, help: /^\w+now!?:/u.test(now) ? "now" : /^\w+any!?:/u.test(now) ? "any" : null };
 }
 
 /** An edit they saved that needs a look before it can be, and whose memory it

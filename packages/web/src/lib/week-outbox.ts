@@ -38,6 +38,7 @@ import { forgetCohortPlacements, placeSaveInCohort } from "./cohort-placement";
 import { DraftProblem } from "./draft-problem";
 import { uploadInspirationMedia } from "./inspiration-media-upload";
 import { forgetStoresOf } from "./device-stores";
+import { helpIn, orHeard, type Help } from "./help-heard";
 import { loadInspirationDraft, newInspirationDraft, settleInspirationMediaDraft, writeInspirationDraft,
   type InspirationDraftMedia } from "./inspiration-draft-store";
 import { inspirationInputMedia } from "./inspiration-input";
@@ -132,6 +133,17 @@ export function outboxTryFailed(scope: ProfileStorageScope): void {
 /** How many saves are still waiting to be sent (never shown as a number). `own`: leaving out many brought in at once. */
 export function weekOutboxWaiting(scope: ProfileStorageScope, own = false): number {
   return read(scope).filter((row) => !row.refused && !(own && row.among)).length;
+}
+/** Whether what waits, of their own just now, says that they need somebody (`help-heard`): heard here, before anything is sent. */
+const heardIn = new Map<string, Help | null>();
+export function outboxHelp(scope: ProfileStorageScope): Help | null {
+  let help: Help | null = null;
+  for (const row of read(scope)) for (const text of row.refused || row.among ? [] : [row.input?.text, row.thought?.answer]) {
+    if (!text) continue;
+    if (!heardIn.has(text)) { if (heardIn.size > 50) heardIn.clear(); heardIn.set(text, helpIn(text)); }
+    help = orHeard(help, heardIn.get(text)!);
+  }
+  return help;
 }
 /** Broadcasted item ids whose save is currently queued in the outbox (excluding refused). */
 export function listItemsWaiting(scope: ProfileStorageScope): Set<string> {
