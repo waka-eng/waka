@@ -11,9 +11,9 @@
  *      completely independent.
  *   4. Dropping the response AFTER the server commits locks the form and
  *      pressing "Try again" replays the same requestId with one list per program.
- *   5. /admin/analytics renders small (<5) vs larger (6+) programs with
- *      "Held back" / "비공개" suppression and zero PII, saving screenshots for
- *      human inspection when `--shots <dir>` is passed.
+ *   5. /admin shows the overview with exact counts and zero PII, the same page
+ *      at /admin/analytics, and every chart and tile opens its details; it
+ *      saves screenshots for a person to look at when `--shots <dir>` is passed.
  *   6. /admin/c/:groupId/people adds existing accounts manually and in bulk
  *      without user confirmation, reports added / already in / unmatched, lets
  *      newly added accounts immediately read broadcasts, and removes non-owners
@@ -185,16 +185,24 @@ async function main() {
         await assertNoHorizontalOverflow(page, "/admin 1440 EN");
         await snap(page, "02-admin-overview-1440-en");
 
-        // Walk through Analytics via left rail
+        // The overview, and what opens behind each chart
         await page.locator('[data-door="analytics"]').click();
-        await page.locator('[data-admin-analytics] [data-number-group="programs"]').waitFor({ state: "visible", timeout: 8_000 });
-        await assertNoHorizontalOverflow(page, "/admin/analytics 1440 EN");
-        const analyticsText = await page.locator("[data-admin-analytics]").innerText();
+        await page.locator('[data-admin-home] [data-number-group="programs"]').waitFor({ state: "visible", timeout: 8_000 });
+        await assertNoHorizontalOverflow(page, "/admin overview 1440 EN");
+        const analyticsText = await page.locator("[data-admin-home]").innerText();
         assert.ok(analyticsText.includes("E2E Alpha"), "Analytics should show E2E Alpha");
         assert.ok(analyticsText.includes("E2E Beta"), "Analytics should show E2E Beta");
         assert.ok(!analyticsText.includes("Held back"), "Admin dashboard should show exact counts without under-5 hiding");
         assert.ok(!analyticsText.includes("Alpha Student 1"), "Analytics must never leak student names");
         await snap(page, "03-admin-analytics-1440-en");
+        for (const one of await page.locator("[data-details], [data-work]").all()) {
+          await one.click();
+          const details = page.locator("[data-admin-details]");
+          await details.waitFor({ state: "visible", timeout: 5_000 });
+          assert.ok(!(await details.innerText()).includes("Student"), "Details must never leak student names");
+          await page.keyboard.press("Escape");
+          await details.waitFor({ state: "detached", timeout: 5_000 });
+        }
 
         // Walk through Programs via left rail
         await page.locator('[data-door="programs"]').click();
@@ -599,7 +607,7 @@ async function main() {
         await page.goto(`${baseUrl}/admin/analytics`, { waitUntil: "networkidle" });
         await page.locator('[data-number-group="running"]').waitFor({ state: "visible", timeout: 8_000 });
         await assertNoHorizontalOverflow(page, "/admin/analytics 1280 KO");
-        const koAnalytics = await page.locator("[data-admin-analytics]").innerText();
+        const koAnalytics = await page.locator("[data-admin-home]").innerText();
         assert.ok(!koAnalytics.includes("비공개"), "KO admin analytics should show exact counts without under-5 hiding");
         assert.ok(!koAnalytics.includes("Alpha Student 1"), "KO analytics must never leak student names");
         await snap(page, "09-admin-analytics-1280-ko");
@@ -609,7 +617,7 @@ async function main() {
         await assertNoHorizontalOverflow(page, "/admin/people 1280 KO");
         await snap(page, "09b-admin-people-1280-ko");
 
-        // Simulate cohorts-off payload on /admin -> stays open with Overview/Analytics only
+        // Simulate cohorts-off payload on /admin -> stays open with Analytics only
         await page.route("**/api/admin/analytics", async (route) => {
           const real = await route.fetch();
           const json = (await real.json()) as Record<string, unknown>;

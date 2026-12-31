@@ -1,9 +1,9 @@
 /**
  * Unified Admin Console router (`/admin*`, goal `admin-console`).
  *
- * One lazy chunk hosting six calm pages (Law 5: one page, one subject):
- * - `/admin`              — Home: status line + Analytics / Share a list / Programs
- * - `/admin/analytics`    — Privacy-safe analytics (works even when cohorts are off)
+ * One lazy chunk hosting five calm pages (Law 5: one page, one subject):
+ * - `/admin`              — Analytics (works even when cohorts are off).
+ *   `/admin/analytics` was the same numbers at a second address, and opens this
  * - `/admin/send`         — Write once, share with 1+ programs atomically
  * - `/admin/programs`     — Program list and inline creation form
  * - `/admin/c/:groupId`   — One program: join link, its own pages, and lists. Those pages
@@ -12,7 +12,6 @@
  */
 import { useNavigate, useParams } from "react-router-dom";
 
-import { AdminAnalytics } from "../components/admin/AdminAnalytics";
 import { AdminHome } from "../components/admin/AdminHome";
 import { AdminProgram } from "../components/admin/AdminProgram";
 import { AdminProgramPeople } from "../components/admin/AdminProgramPeople";
@@ -33,9 +32,6 @@ export default function AdminHub({ view }: { view?: AdminView } = {}): JSX.Eleme
 
   const resolvedView: AdminView = view ?? (groupId ? "program" : "home");
 
-  if (resolvedView === "analytics") {
-    return <AdminAnalytics locale={locale} onBack={() => navigate("/admin")} />;
-  }
   if (resolvedView === "people") {
     return <AdminProgramPeople locale={locale} onBack={() => navigate("/admin")} />;
   }

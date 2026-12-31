@@ -700,7 +700,7 @@ export function AdminSend({
             <button type="button" className="waka-adm-btn waka-adm-btn--primary" data-act="send-another" onClick={startAnother}>
               {say("adminSendAnother")}
             </button>
-            <Link to="/admin/analytics" className="waka-adm-btn">
+            <Link to="/admin" className="waka-adm-btn">
               {say("adminDoorAnalytics")}
             </Link>
           </div>
