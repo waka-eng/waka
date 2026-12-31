@@ -1300,6 +1300,9 @@
   animation: waka-veil-in var(--veil-ms) var(--ease-settle) backwards;
   transition: background-color 180ms var(--ease-settle);
 }
+/* Who answers, over a page that is not home: nothing sets that page aside, and it showed through the numbers
+   (seen at 390 and 1728, 2026-12-31). So this one has a ground of its own. */
+.waka-page:has(> [data-way-out="there"][data-over]) { background: var(--bg); }
 .waka-page:has(> [data-leaving]) { background-color: transparent; }
 /* ONE CREATURE AT EVERY FRAME: the chat's own shows (180ms) once the
    world's is aside, and goes first when the page leaves. */

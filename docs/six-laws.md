@@ -6841,3 +6841,10 @@ one of 69 and nobody measured again. No number was put right for the new word: t
 shrinks by itself before the word does, and `test/save-button-whole.test.ts` adds the bar up from the
 stylesheet at every width a phone has, at every size of text. New words there have to be measured and
 written into it.
+
+### One material, and the page beneath showed through it (walked, 2026-12-31)
+
+The page of who answers stands on home's thin veil, because home sets its own world aside under it. Opened over
+another page nothing was set aside, and WAKA and their own words lay behind the numbers for as long as it was
+open (seen at 390 and 1728 over "why not"). Wherever it lies over a page it now has a ground of its own, so no
+page that opens it has to hide itself.

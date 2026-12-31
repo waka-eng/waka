@@ -31,7 +31,7 @@ export function SomebodyThere({ now, locale, gesture = null, over = false, onBac
   const talk = { id: '109', why: say('thereTalkWhy'), who: say('thereTalk') }, emergency = { id: '119', why: say('thereEmergencyWhy'), who: say('thereEmergency') };
   return <div className="waka-page">
     <DialogSurface className="waka-over waka-over--line" motion="modal" modal={over} focusFirst={false} escapeLeavesAsModal={false}
-      aria-label={say('thereTitle')} data-way-out="there" onClose={onBack}>
+      aria-label={say('thereTitle')} data-way-out="there" data-over={over ? '' : undefined} onClose={onBack}>
       <h2 className="waka-line-title">{say('thereTitle')}</h2>
       <div className="waka-there" tabIndex={0} role="group" aria-label={say('thereTitle')}>
         <ul>{(now ? [emergency, talk] : [talk, emergency]).map(one => <li key={one.id}>
