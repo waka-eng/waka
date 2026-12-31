@@ -19,7 +19,7 @@ it("what waits under WAKA's sentence does not stand in the middle of it once the
 });
 
 it("a sentence longer than Principles goes out softly at both ends", () => {
-  expect(sheet("material.css")).toMatch(/\.waka-page--timeless > \.waka-over--principles:has\(\.waka-ground-being\) \{[^}]*\n  mask-image: linear-gradient\(to bottom, transparent 0, black 48px, black calc\(100% - 24px\), transparent\)/);
+  expect(sheet("claims.css")).toMatch(/\.waka-page--timeless > \.waka-over\.waka-over--principles:has\(\.waka-ground-being\) \{[^}]*\n  mask-image: linear-gradient\(to bottom, transparent 0, black 48px, black calc\(100% - 24px\), transparent\)/);
 });
 
 it("what WAKA is doing in a chat grows down, never up onto WAKA", () => {

@@ -500,12 +500,6 @@
   -webkit-mask-image: linear-gradient(to bottom, transparent 0, black 48px);
   mask-image: linear-gradient(to bottom, transparent 0, black 48px);
 }
-/* WHAT GOES ON UNDER THE FOOT GOES OUT SOFTLY TOO. MEASURED at 320x568 with the text at 200%, English, none held yet: WAKA's
-   sentence is taller than the column and was cut straight through a line. The fade is the air under the last of it. */
-.waka-page--timeless > .waka-over--principles:has(.waka-ground-being) {
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, black 48px, black calc(100% - 24px), transparent);
-  mask-image: linear-gradient(to bottom, transparent 0, black 48px, black calc(100% - 24px), transparent);
-}
 /* ═══ TYPE, SOFTENED ════════════════════════════════════════════════════
    Light words carry a faint glow of the creature's light; labels sit in the
    quieter ink; nothing is set thinner than 400 on the night. */

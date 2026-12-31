@@ -43,7 +43,7 @@ function Line({ line, added, refused, locale, onAdd, onOpen }: {
     return (
       <li className="waka-from-line" data-line={line.id} data-down>
         {added && typeof added === "object" ? (
-          <button type="button" className="waka-list-row waka-thread-row waka-from-row waka-from-down" data-act="open-added" onClick={() => onOpen(added.id)}>
+          <button type="button" className="waka-list-row waka-thread-row waka-from-row" data-act="open-added" onClick={() => onOpen(added.id)}>
             <span className="waka-from-words">{said}</span>
             <svg className="waka-from-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
           </button>

@@ -6326,6 +6326,12 @@ body:has(> .waka-page > .waka-over--line) .waka-cohort-week { visibility: hidden
    gone (its gradient ends at 55% of the square). A row-level clip did this
    once and WebKit cut the glow under the creature with it. */
 .waka-over.waka-over--principles { overflow-x: hidden; }
+/* WHAT GOES ON UNDER THE FOOT GOES OUT SOFTLY TOO. The top is `material.css`'s. MEASURED at 320x568 with the text at 200%, English, none held yet: WAKA's
+   sentence is taller than the column and was cut straight through a line. The fade is the air under the last of it. */
+.waka-page--timeless > .waka-over.waka-over--principles:has(.waka-ground-being) {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, black 48px, black calc(100% - 24px), transparent);
+  mask-image: linear-gradient(to bottom, transparent 0, black 48px, black calc(100% - 24px), transparent);
+}
 /* ROOM FOR THE WAY BACK, HERE TOO (third whole-flow walk, 2026-12-26).
    MEASURED at 496x578 with three principles: the column ended at 490 and
    the chevron's box began at 486, so a card passing under ran to the "<".

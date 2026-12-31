@@ -128,6 +128,9 @@ describe("i18n catalog", () => {
         /* and on an empty page, which begins one by the same press (2026-12-30) */
         "worldBubbleActAdd", "worldCaptureInspiration", "worldDockSaves"].map((key) => [key, "영감 저장"])),
       ...Object.fromEntries(["worldMenuField", "worldBarSaves"].map((key) => [key, "내 영감"])),
+      /* The same name, for where a line taken down as they pressed it can still be found (2026-12-31). */
+      programLineDownSaved: "내려간 말이에요. 내 영감에는 저장돼 있어요.",
+      programLineDownWaits: "내려간 말이에요. 연결되면 내 영감에 저장할게요.",
       /* "Maybe it's like something that can better indicate like from these inspirations" (founder, 2026-12-30) */
       lineCameFrom: "이런 영감에서 나왔어요",
     };
