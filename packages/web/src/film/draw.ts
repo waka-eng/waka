@@ -18,7 +18,7 @@
  * canvas `filter` anywhere: Safari has none.
  */
 import { NEAR } from "../character/answers";
-import { rampFromCss, rasterGrain } from "../canvas/palette";
+import { rampFromCss, rasterGrain } from "../canvas/ramp";
 import { OWNER_BEING } from "../character/body";
 import { brush, type BodyPose } from "../character/gesture";
 import { NUB_R_LIT, NUB_X, turnedPose } from "../character/raster";

@@ -13,7 +13,7 @@
 import { useEffect, useRef, type MutableRefObject } from "react";
 
 import { renderScale } from "../../canvas/scale";
-import { rampFromCss, rasterGrain } from "../../canvas/palette";
+import { rampFromCss, rasterGrain } from "../../canvas/ramp";
 import type { SimApi } from "../../canvas/simulation";
 import { OWNER_BEING } from "../../character/body";
 import { REST_BLEED, turnedPose } from "../../character/raster";

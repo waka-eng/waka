@@ -42,7 +42,7 @@ import { OWNER_BEING } from "../character/body";
 import { FLARE_REACH, FLARE_SECONDS, FLARE_SPREAD, GLASS_EASE_MS, REST_BLEED, lavenderRamp, restPose } from "../character/raster";
 import { formatMessage, normalizeSupportedLocale, readStoredLocale } from "../lib/i18n";
 import { onViewportSettle, renderScale } from "../canvas/scale";
-import { rampFromCss, rasterGrain } from "../canvas/palette";
+import { rampFromCss, rasterGrain } from "../canvas/ramp";
 import { onStillnessChange, prefersStillness } from "../lib/motion";
 import { BodyPlayer, GLAD, poseTransform, redraws, type BodyPose } from "../character/gesture";
 import { onWakaFeels } from "../lib/waka-feels";

@@ -24,6 +24,7 @@ vi.mock('../src/lib/auth-context', async original => {
   return { ...await original<typeof import('../src/lib/auth-context')>(), useAuth: session, useOptionalAuth: session };
 });
 import type * as Lib from '../src/lib/home-screen';
+import type * as Watch from '../src/lib/home-screen-watch';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const IOS = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko)';
@@ -31,10 +32,10 @@ const SAFARI = `${IOS} Version/18.5 Mobile/15E148 Safari/604.1`, CHROME_IOS = `$
 const ANDROID = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko)', CHROME = `${ANDROID} Chrome/138.0 Mobile Safari/537.36`, SAMSUNG = `${ANDROID} SamsungBrowser/28.0 Chrome/130.0 Mobile Safari/537.36`;
 const DESK = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0 Safari/537.36';
 
-let host: HTMLDivElement, root: Root, lib: typeof Lib;
+let host: HTMLDivElement, root: Root, lib: typeof Lib & typeof Watch;
 const set = new Set<string>();
 const say = (name: string, value: unknown) => { set.add(name); Object.defineProperty(window.navigator, name, { value, configurable: true }); };
-beforeEach(async () => { vi.resetModules(); await import('./helpers/whole-words'); localStorage.clear(); localStorage.setItem('waka.ui.locale', 'ko-KR'); STATE.signedIn = true; STATE.hasPassword = true; host = document.body.appendChild(document.createElement('div')); root = createRoot(host); lib = await import('../src/lib/home-screen'); lib.watchForHomeScreen(); });
+beforeEach(async () => { vi.resetModules(); await import('./helpers/whole-words'); localStorage.clear(); localStorage.setItem('waka.ui.locale', 'ko-KR'); STATE.signedIn = true; STATE.hasPassword = true; host = document.body.appendChild(document.createElement('div')); root = createRoot(host); lib = { ...await import('../src/lib/home-screen'), ...await import('../src/lib/home-screen-watch') }; lib.watchForHomeScreen(); });
 afterEach(() => { act(() => root.unmount()); host.remove(); for (const name of set) delete (window.navigator as unknown as Record<string, unknown>)[name]; set.clear(); });
 
 let at = '';

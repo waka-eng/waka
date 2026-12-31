@@ -4,7 +4,8 @@
  * is the phone's own question; anywhere else it opens the page that says how.
  */
 import { BubbleActs } from './UnderWaka';
-import { answerHomeScreen, askThePhone, type HomeScreenWay } from '../lib/home-screen';
+import { askThePhone, type HomeScreenWay } from '../lib/home-screen';
+import { answerHomeScreen } from '../lib/home-screen-watch';
 import { t, type SupportedLocale } from '../lib/locales';
 import { BreathWords } from './BreathWords';
 

@@ -10,7 +10,7 @@
  */
 import { OWNER_BEING } from '../character/body';
 import { restPose } from '../character/raster';
-import { rampFromCss } from '../canvas/palette';
+import { rampFromCss } from '../canvas/ramp';
 import { ArtifactLayoutError, SHARE_MARK, balanceArtifactText, cardFace, laySignedGrain, seeded, wrapArtifactText } from './principle-artifact';
 
 /** One of the two: its picture where it has one, as its card on home, else its words. */

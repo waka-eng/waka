@@ -15,7 +15,7 @@
  * Nothing here touches the network. The picture is made on the device and
  * stays there until the person sends it.
  */
-import { FILM_CSS_PX } from "../canvas/palette";
+import { FILM_CSS_PX } from "../canvas/ramp";
 import { screenRatio } from "../canvas/scale";
 import { onPixels, paintBox, paintWords, pseudoBox, type Box } from "./css-paint";
 

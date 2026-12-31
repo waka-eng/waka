@@ -10,7 +10,7 @@
  * TWO SHAPES, EACH CLEAR OF WHAT INSTAGRAM LAYS OVER IT. A story has the name over its top and the reply field over
  * its foot; a square is cut to three by four in a profile, so nothing said stands in the outer eighth of its sides.
  */
-import { rampFromCss } from '../canvas/palette';
+import { rampFromCss } from '../canvas/ramp';
 import { OWNER_BEING } from '../character/body';
 import { restPose, towards } from '../character/raster';
 import { FACE } from './face';

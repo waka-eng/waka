@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { BackChevron } from '../src/components/BackChevron';
-import { Unfolding } from '../src/components/onboarding/Skeleton';
+import { Unfolding } from '../src/components/onboarding/Unfolding';
 import { NoteBarAttach } from '../src/components/NoteBar';
 import { useFocusComesBack } from '../src/lib/desk-focus';
 

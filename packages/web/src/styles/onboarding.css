@@ -121,6 +121,7 @@
 .onb-lead-pose { position: absolute; inset: 0; transform-origin: 50% 100%; }
 .onb-lead--catch { animation: onb-catch 2.4s var(--ease-settle) infinite; }
 .onb-lead--lift { animation: onb-lift 3s var(--ease-settle) infinite; }
+.onb-lead--lean { animation: onb-lean 5s var(--ease-settle) infinite alternate; }
 .onb-slot { display: block; flex-shrink: 0; }
 .onb-scene { transition: opacity 250ms var(--ease-settle); }
 .onb-scene--out { opacity: 0; }
@@ -376,39 +377,62 @@
 .onb-entry-say { position: relative; align-self: stretch; flex: none; min-height: var(--onb-say-floor); display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
 .onb .onb-entry-bubble { position: relative; width: max-content; max-width: min(300px, 100%); }
 .onb .onb-say-note { margin: var(--sp-2) 0 0; color: #5b5549; }
-/* THE HELLO'S EXAMPLE (2026-12-28): two saves on the night, in plain words, and
-   the sentence they made in the bubble under them; the light is a line page's
-   (`.waka-lit`, claims.css). The bubble keeps its floor, so the creature stands
-   where it does on every page; only where the words need more room than there
-   is over it (a short phone, large text) does it stand lower. */
-.onb-shown { margin-bottom: var(--sp-32); text-align: center; }
-.onb-shown > p { margin: 0 0 var(--sp-12); color: var(--ink-soft); font-size: var(--t-page-body); line-height: 1.4; }
-.onb-shown > ul { display: grid; justify-items: center; margin: 0; padding: 0; list-style: none; }
-.onb-shown .jar-char-bubble-close-to-words.jar-char-bubble-close-to-words { display: block; overflow: visible; white-space: normal; color: var(--ink-soft); font-size: var(--t-page-body); line-height: 1.5; text-wrap: balance; }
-.onb-shown .waka-lit { white-space: nowrap; }
-/* First one, then the other, then the light between them and the word they share, then what joins them. */
-.onb-shown[data-tells] > ul > li { animation: jar-bubble-arrive 500ms 250ms var(--ease-settle) backwards; }
-.onb-shown[data-tells] > ul > li:last-child { animation-delay: 900ms; }
-.onb-shown[data-tells] > ul > .waka-line-light { animation: waka-line-comes 700ms 1300ms var(--ease) backwards; }
-.onb-shown[data-tells] .waka-lit { animation: waka-line-lights 600ms 1500ms var(--ease) backwards; }
-.onb .onb-shown[data-tells] + .onb-entry-bubble { animation: jar-bubble-arrive 500ms 1900ms var(--ease-settle) backwards; }
-/* MEASURED at 390x664 and 320x568: with the light at its full size WAKA stood 24px
-   lower than on the next page and the short one scrolled by 6. It takes its room
-   from around it, and the light is the size a sideways line page has. */
-@media (max-height: 700px) {
-  .onb-shown { margin-bottom: var(--sp-20); }
-  .onb-shown .waka-line-light { width: var(--sp-40); height: var(--sp-40); margin: calc(var(--sp-8) * -1) 0; }
+/* ─── the intro: one scene in four steps (`OnboardingIntro`) ───────────
+   Its buttons are the next page's, in the next page's place; the scene has
+   all the room above them and is scaled to it. */
+.onb-intro { touch-action: pan-y; user-select: none; }
+.onb-intro .onb-stage { height: 100dvh; padding-top: calc(var(--sp-12) + env(safe-area-inset-top)); }
+.onb-intro .onb-ahead { position: absolute; inset: 0; margin: 0 auto; padding-top: calc(var(--sp-56) + env(safe-area-inset-top)); visibility: hidden; }
+.onb-fit { position: relative; flex: 1 1 auto; min-height: 0; margin: 0 calc(-1 * var(--sp-28)) var(--sp-12); }
+/* 600 of the frame's 752 are drawn on; the props keep the frame's own numbers. */
+.onb-plate { position: absolute; left: 50%; top: 50%; width: 390px; height: 752px; transform: translate(-50%, -50%) scale(var(--onb-fit, 1)); }
+/* THE WORDS ARE READ, SO THEY DO NOT SHRINK WITH THE PICTURE: on a phone the scene
+   is drawn at three quarters, and a line at three quarters was 12px. They are
+   as large, and as wide, as they would be outside it (down to a 320 phone's). */
+.onb-plate { --onb-read: calc(1 / clamp(0.7, var(--onb-fit, 1), 1)); }
+.onb-words { position: absolute; left: 50%; width: min(100vw - var(--sp-40), 380px); transform: translateX(-50%) scale(var(--onb-read)); transform-origin: 50% 0; text-align: center; }
+.onb-beat-words { animation: onb-swap 300ms var(--ease-settle) 200ms both; }
+.onb-title { margin: 0; font-size: var(--t-bubble-reading); line-height: 1.3; font-weight: 400; letter-spacing: 0; color: var(--onb-ink); text-wrap: balance; }
+.onb-sub { margin: var(--sp-12) 0 0; font-size: var(--t-body); line-height: 1.45; color: var(--onb-ink-soft); text-wrap: balance; }
+.onb-props { position: absolute; inset: 0; }
+/* A forgotten save in the first step and a light after it: it travels between
+   its places, and each step's own motion starts once it has arrived. */
+.onb-bit {
+  position: absolute; box-sizing: border-box; overflow: hidden;
+  transition: left 600ms var(--ease-settle), top 600ms var(--ease-settle), width 600ms var(--ease-settle), height 600ms var(--ease-settle),
+    border-radius 600ms var(--ease-settle), background-color 600ms var(--ease-settle), box-shadow 600ms var(--ease-settle), opacity 400ms var(--ease-settle);
 }
-/* MEASURED at 320x568 and 375x553: the page was 4 and 19px taller than the
-   window, so it takes its air from over the example. */
-@media (max-height: 620px) { .onb-entry:has(.onb-shown) .onb-stage { padding-top: calc(var(--sp-20) + env(safe-area-inset-top)); } }
+.onb-intro[data-beat="0"] .onb-bit { background: #14161d; box-shadow: inset 0 0 0 1px rgba(243, 235, 216, 0.09), 0 10px 24px rgba(0, 0, 0, 0.45); }
+.onb-bit-face { display: flex; align-items: center; gap: var(--sp-10); height: 100%; padding: 0 var(--sp-16); font-size: var(--t-body); color: var(--onb-ink-quiet); transition: opacity 250ms var(--ease-settle); }
+.onb-intro:not([data-beat="0"]) .onb-bit-face { opacity: 0; }
+.onb-bit-face svg { flex: none; opacity: 0.7; }
+.onb-bit-face p { margin: 0; min-width: 0; font-size: inherit; color: var(--onb-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.onb-hello { position: absolute; left: 0; right: 0; top: 300px; height: 118px; display: flex; align-items: flex-end; justify-content: center; transform: scale(var(--onb-read)); transform-origin: 50% 100%; }
+.onb-glyphs { position: absolute; left: 0; right: 0; top: 600px; display: flex; justify-content: center; animation: onb-swap 300ms var(--ease-settle) 300ms both; }
+.onb-glyph { width: 120px; display: flex; flex-direction: column; align-items: center; gap: var(--sp-8); font-size: var(--t-ui); color: var(--onb-white); animation: onb-tap 2.4s infinite; }
+.onb-glyph > span { transform: scale(var(--onb-read)); transform-origin: 50% 0; }
+.onb-walker { position: absolute; left: 224px; top: 300px; width: 100px; height: 76px; }
+.waka-walking { will-change: transform; }
+.onb-dots { display: flex; justify-content: center; gap: var(--sp-8); margin-bottom: var(--sp-4); }
+.onb-dot { width: 8px; height: 8px; border-radius: 50%; background: rgba(239, 233, 222, 0.22); transition: background-color 250ms var(--ease-settle); }
+.onb-dot--on { background: var(--onb-ink); }
+.onb-plate, .onb-intro .onb-dots { transition: opacity 250ms var(--ease-settle); }
+.onb-intro[data-leaving] :is(.onb-plate, .onb-dots) { opacity: 0; }
+@keyframes onb-rise { 0% { transform: translate(0, 0) scale(.6); opacity: 0; } 12% { opacity: 1; } 80% { opacity: 1; } 100% { transform: translate(var(--dx), -202px) scale(1); opacity: 0; } }
+@keyframes onb-tap { 0%, 70%, 100% { opacity: 0.66; } 76% { opacity: 1; } }
+@keyframes onb-orbit { 0% { transform: rotate(0deg) translateX(var(--d)) rotate(0deg); } 100% { transform: rotate(360deg) translateX(var(--d)) rotate(-360deg); } }
+@keyframes onb-gather { 0%, 55% { opacity: 0; transform: scale(.4); } 75% { opacity: 1; transform: scale(1.15); } 100% { opacity: 1; transform: scale(1); } }
+@keyframes onb-thin { 0%, 50% { opacity: 1; } 70%, 100% { opacity: 0; } }
+@keyframes onb-pass { 0%, 35% { transform: translateX(0); opacity: 0; } 45% { opacity: 1; } 70% { transform: translateX(118px); opacity: 1; } 80%, 100% { transform: translateX(118px); opacity: 0; } }
+@keyframes onb-lean { 0%, 35% { transform: rotate(0); } 55%, 100% { transform: rotate(6deg); } }
 /* MEASURED at 844x390: the button stood at 368 of 390. WAKA and what it shows
    stand beside the button there, as they do beside a form; and beside the
    steps to the home screen, whose last one and way back were past the foot. */
 @media (max-height: 500px) and (min-width: 600px) {
-  .onb-entry:has(.onb-shown, .onb-steps) .onb-stage { flex-direction: row; align-items: center; justify-content: center; gap: var(--sp-40); max-width: 720px; padding-block: var(--sp-12); }
-  .onb-entry:has(.onb-shown, .onb-steps) .onb-entry-top { flex: 0 1 320px; padding-bottom: 0; }
-  .onb-entry:has(.onb-shown, .onb-steps) .onb-ways { flex: 0 1 var(--onb-act); }
+  .onb-entry:has(.onb-fit, .onb-steps) .onb-stage { flex-direction: row; align-items: center; justify-content: center; gap: var(--sp-40); max-width: 720px; padding-block: var(--sp-12); }
+  .onb-entry:has(.onb-fit, .onb-steps) .onb-entry-top { flex: 0 1 320px; padding-bottom: 0; }
+  .onb-intro .onb-fit { align-self: stretch; margin: 0; }
+  .onb-entry:has(.onb-fit, .onb-steps) .onb-ways { flex: 0 1 var(--onb-act); }
 }
 .onb-ways { flex: 0 0 auto; display: flex; flex-direction: column; align-items: stretch; gap: var(--sp-12); width: 100%; max-width: var(--onb-act); align-self: center; }
 /* WHICH TEAM, TOUR OR BUS: a program may have forty, so they scroll in their own
@@ -576,5 +600,7 @@ form > .onb-well-label { margin-bottom: var(--sp-22); }
 
 @media (prefers-reduced-motion: reduce) {
   .onb *, .onb *::before, .onb *::after { animation: none !important; }
+  /* nothing travels: every prop is where its step ends, and only fades */
+  .onb-bit { transition-property: opacity; }
 }
 }

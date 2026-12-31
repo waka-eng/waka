@@ -1,80 +1,148 @@
 /**
- * ═══ THE HELLO — ONE PAGE ════════════════════════════════════════════════
+ * ═══ WHY WAKA — ONE SCENE IN FOUR STEPS ══════════════════════════════════
  *
- * This was four beats on a scaled plate: a pile of tilted cards, three
- * lights over three glyphs, an orbit, a second creature walking in, each
- * with a headline of its own beside the creature's bubble, four dots that
- * filled up, and Skip. Founder, 2026-12-26: "I took screenshots of all the
- * things that look 'off'"; "The experience just isnt too great imo"; and the
- * bar, "Every single text and design component must earn its place so we
- * strip out anything not absolutely necessary."
+ * What is saved and forgotten, saving is one tap, WAKA reads what is kept, and
+ * the people who care about the same things. Founder: "the transition should be smooth for the 4
+ * onboarding pages too. the character should move etc continuously rather
+ * than each screen feeling like its own."
  *
- * None of the four beats told a person anything they needed before saving:
- * home teaches saving by saving. So the intro is one page in the shared
- * frame (`Skeleton.tsx`): the creature says who it is and, in one line under
- * that, what it does. One pebble moves on. This REPLACES three earlier
- * rulings, under the founder's standing permission of the same day
- * ("Simplicity wins"):
+ * BROUGHT BACK (founder, 2027-01-01): "I really liked my old onboarding
+ * experience, like with like the 4 things of like inspirations being fleeting
+ * ... Why is it gone? Please bring it back." It had been cut to one page on
+ * 2026-12-26 and to an example of two saves on 2026-12-28, without asking.
+ * Its words, props, places and motions are the ones it had.
  *
- *   2026-11 "the transition should be smooth for the 4 onboarding pages":
- *     there are no longer four pages to move between.
- *   2026-11-26 Skip and the swipe between beats ("do all 6"): with one page
- *     there is nothing to skip and nothing to swipe to.
- *   2026-12-15 "Begin hugs its word": the pebble is one width on every page.
+ * ONE plate stays mounted, and Next (or a swipe, or an arrow key) moves a BEAT:
  *
- * AND ONE SENTENCE (2026-12-27). Founder: "onboarding도 더 공감되고 이쁘고
- * 좋게 만들 수 있으면 고쳐봐"; the same day, of two things under each other,
- * "now two things to read". The hello was "Hi. I'm WAKA." over "Save what
- * stays with you.": a name nobody asked for, and an instruction before a
- * reason. It is one sentence now, and it starts from a habit a first-year
- * already has (things screenshotted and forgotten) and says the one thing
- * WAKA does with them. REPLACES "one sentence and one line" (2026-12-26)
- * for the hello; the account page keeps its line.
+ *   A → B  the forgotten saves dissolve into small lights, three of them the
+ *          lights that rise from the three glyphs into the creature
+ *   B → C  those lights orbit it, and one gathers bright
+ *   C → D  that one is the light that passes between the two creatures once
+ *          the other has walked in
  *
- * AND IT SHOWS INSTEAD OF TELLING (2026-12-28). A stranger pressed six times
- * and typed four things before WAKA said anything of its own, so what it does
- * is done here once, on two saves anybody could have made: the first, the
- * second, their shared word lights, and WAKA says what joins them. The line
- * over them says whose they are not: these are the kind of thing to save. It
- * plays once and holds; the button never waits for it. REPLACES the sentence
- * about what WAKA does.
+ * The creature is the page's one creature (`CreatureStage`), hopping between
+ * its places; this file only leaves it a slot per beat. Under reduced motion
+ * nothing travels: every prop is already where it ends.
  *
- * AND THE PROMISE IS THE PICTURE OF THE MOMENT (2026-12-29). Three people told
- * nothing could not say what WAKA is from here; one understood on the page where
- * two of their own stand with a light between them. The light stands here too, so
- * what is promised and what happens look alike.
+ * THE PLATE IS 390 WIDE and is scaled to the room there is. The scale is
+ * OBSERVED (`ResizeObserver`), never read once.
  *
- * AND WHAT WAKA SAYS HERE IS SAID AS IT SAYS IT AT HOME (founder, 2026-12-30): as the
- * person's own thought, flat, with no "maybe". Held in `old-form.test.ts`.
- *
- * Signed out (`welcome`), the quiet line under the pebble carries the only
- * way to sign in and the other language (it relabels everything, so it is
- * offered first). Signed in (the intro was not seen before the account), the
- * line is empty and the pebble says Start.
+ * Signed out (`welcome`), the first beat is also the hello: the creature says
+ * who it is, and the quiet line holds the way to sign in and the other
+ * language. On the beats after it that line is Skip. The buttons stand where
+ * the next page's do, and before that page comes the creature hops to its place.
  */
-import { Fragment, useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 
 import { supportedLocales, t, type SupportedLocale } from "../../lib/i18n";
 import type { MessageKey } from "../../lib/i18n";
 import type { Way } from "../../lib/front-door";
-import { SaveWords } from "../SaveWords";
-import { useHeard } from "./CreatureStage";
-import { Fine, QuietLine, Said } from "./Skeleton";
+import { OWNER_BEING } from "../../character/body";
+import { WALK_MS } from "../../character/walk";
+import { prefersStillness } from "../../lib/motion";
+import { CreatureSlot, TRAVEL_MS, useHeard, type SlotLook } from "./CreatureStage";
+import { Dots, Glyph } from "./Glyphs";
+import { SayBubble } from "./SayBubble";
+import { Fine, QuietLine } from "./Skeleton";
+
+/* Three presses away, so the first screen does not wait for it. */
+const WalkingCompanion = lazy(() => import("../WalkingCompanion").then((one) => ({ default: one.WalkingCompanion })));
+
+const PLATE_W = 390;
+/** The part of the frame that is ever drawn on: from the farthest save to the last line. */
+const PLATE_H = 600;
+const LAST = 3;
 
 export interface IntroWelcome {
   onLocale: (locale: SupportedLocale) => void;
   onSignIn: () => void;
 }
 
-/** An example as the catalogue writes it, the words the two share in [ ]. */
-function example(written: string) {
-  const [before = "", text = "", after = ""] = written.split(/[[\]]/u);
-  return { text: before + text + after, lit: [{ text, start: before.length, end: before.length + text.length }] };
+function useFit() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState(1);
+  useEffect(() => {
+    const node = ref.current;
+    if (!node || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(([entry]) => {
+      const box = entry?.contentRect;
+      if (box?.width && box.height) setFit(Math.min(1.1, box.width / PLATE_W, box.height / PLATE_H));
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+  return { ref, fit };
 }
 
-/* Told once a visit: back from signing in, or in the other language, the
-   whole of it is simply there. */
-let told = false;
+/* ── where the creature stands in each beat (its footprint's top-left) ── */
+const CREATURE: Array<SlotLook & { left: number; top: number }> = [
+  { size: "small", left: 157, top: 430 },
+  { size: "large", left: 125, top: 141, motion: "catch" },
+  { size: "large", left: 125, top: 253, eyes: "closed", motion: "lift" },
+  { size: "medium", left: 66, top: 300, motion: "lean" },
+];
+
+/* ── the five props: a forgotten save in A, a light after it ──
+   THE PILE RECEDES INTO THE DARK (founder, 2026-12-10): the newest nearest and
+   brightest, the older ones smaller and dimmer above it: time going back.
+   Dim is not gone (fading never deletes); nothing moves until Next. */
+interface Card { top: number; w: number; h: number; r: string; dim: number; glyph: "write" | "photo" | "voice"; line: MessageKey }
+const CARDS: Card[] = [
+  { top: 256, w: 318, h: 58, r: "-1deg", dim: 0.9, glyph: "write", line: "onboardingPileLine" },
+  { top: 204, w: 284, h: 52, r: "1.5deg", dim: 0.62, glyph: "photo", line: "onboardingPileLight" },
+  { top: 158, w: 250, h: 46, r: "-1.5deg", dim: 0.42, glyph: "write", line: "onboardingPileRead" },
+  { top: 118, w: 218, h: 40, r: "1deg", dim: 0.27, glyph: "voice", line: "onboardingPileWalk" },
+  { top: 84, w: 188, h: 34, r: "-0.5deg", dim: 0.16, glyph: "photo", line: "onboardingPilePlace" },
+];
+/** After a prop has travelled to its new place, that beat's own motion starts. */
+const SETTLE = 0.6;
+/* The other one sets off this long after D begins and walks `WALK_MS`; the
+   light passes between them only once it has arrived. */
+const SET_OFF_MS = 400;
+const ARRIVED = `${(SET_OFF_MS + WALK_MS) / 1000}s`;
+
+interface Light { left: number; top: number; size: number; colour: string; glow: string; animation: string; dx?: string; d?: string }
+/* FROM JUST ABOVE ITS GLYPH, never over it (founder, 2026-12-15: "i dont like
+   the dot cover the icons"). */
+const rise = (at: number, dx: string, delay: number, colour: string): Light =>
+  ({ left: at, top: 576, size: 12, colour, glow: `0 0 18px ${colour}`, dx, animation: `onb-rise 2.4s var(--ease-settle) ${SETTLE + delay}s infinite` });
+const orbit = (d: string, size: number, duration: string, delay: string, colour: string): Light =>
+  ({ left: 190, top: 300, size, colour, glow: `0 0 14px ${colour}`, d,
+    animation: `onb-orbit ${duration} linear ${delay} infinite, onb-thin 6s var(--ease-settle) ${SETTLE}s infinite alternate` });
+const GATHER: Light = { left: 189, top: 196, size: 14, colour: "#fff7e6", glow: "0 0 30px 8px rgba(255,240,210,0.6)",
+  animation: `onb-gather 6s var(--ease-settle) ${SETTLE}s infinite alternate` };
+const PASS: Light = { left: 150, top: 324, size: 12, colour: "#fff6e4", glow: "0 0 22px 4px rgba(255,240,210,0.7)",
+  animation: `onb-pass 5s var(--ease-settle) ${ARRIVED} infinite alternate both` };
+
+/** Each prop's light in beats B, C and D; null is gone, into the creature. */
+const LIGHTS: Array<[Light | null, Light | null, Light | null]> = [
+  [rise(69, "60px", 0, "#f3ebd8"), orbit("92px", 10, "5s", "0s", "#f3ebd8"), null],
+  [null, orbit("78px", 9, "4s", "-1.3s", "#efe3c8"), null],
+  [rise(189, "0px", 0.8, "#f8f2e6"), orbit("104px", 8, "6s", "-3s", "#f8f2e6"), null],
+  [null, GATHER, PASS],
+  [rise(309, "-60px", 1.6, "#efe3c8"), orbit("86px", 9, "4.6s", "-2.2s", "#f3ebd8"), null],
+];
+/** Where a light that is gone goes, per beat: into that beat's creature. */
+const INTO = [{ left: 195, top: 470 }, { left: 195, top: 193 }, { left: 195, top: 305 }, { left: 116, top: 338 }];
+
+function prop(card: Card, index: number, beat: number): CSSProperties {
+  if (beat === 0) return { left: (PLATE_W - card.w) / 2, top: card.top, width: card.w, height: card.h, borderRadius: 14, transform: `rotate(${card.r})`, opacity: card.dim, animation: "none" };
+  const light = LIGHTS[index]![beat - 1];
+  if (!light) return { ...INTO[beat]!, width: 4, height: 4, borderRadius: "50%", background: "#f3ebd8", opacity: 0, animation: "none" };
+  return { left: light.left, top: light.top, width: light.size, height: light.size, borderRadius: "50%",
+    background: light.colour, boxShadow: light.glow, opacity: 1, animation: light.animation,
+    ["--dx" as string]: light.dx ?? "0px", ["--d" as string]: light.d ?? "0px" };
+}
+
+const TEXT: Array<{ top: number; title: MessageKey; body?: MessageKey }> = [
+  { top: 540, title: "onboardingPileTitle" },
+  { top: 300, title: "onboardingTapTitle", body: "onboardingTapBody" },
+  { top: 470, title: "onboardingReadTitle" },
+  { top: 470, title: "onboardingPeopleTitle" },
+];
+const WAYS: Array<{ glyph: Card["glyph"]; word: MessageKey }> = [
+  { glyph: "write", word: "onboardingTapThought" }, { glyph: "photo", word: "onboardingTapScreenshot" }, { glyph: "voice", word: "onboardingTapVoice" },
+];
 
 /** What was pressed, and the lights in its place while what it opens is coming. */
 function Heard({ waits, children }: { waits: boolean; children: string }): JSX.Element {
@@ -86,35 +154,91 @@ export function OnboardingIntro({ locale, onDone, welcome, waitsFor = null, trou
   const say = (key: MessageKey) => t(locale, key);
   const busy = waitsFor !== null;
   useHeard(busy);
-  const [tells, setTells] = useState(() => !told);
-  useEffect(() => { told = true; }, []);
-  const shown = [example(say("onboardingShownFirst")), example(say("onboardingShownSecond"))];
+  /* a press brought over a reload stands where it was made */
+  const [beat, setBeat] = useState(waitsFor === "account" ? LAST : 0);
+  /** Pressed on: the scene fades and the creature hops to where the next page has it. */
+  const [leaving, setLeaving] = useState(busy);
+  const { ref, fit } = useFit();
+  const start = useRef<{ x: number; y: number } | null>(null);
+  const timer = useRef(0);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  useEffect(() => { if (trouble && !busy) setLeaving(false); }, [trouble, busy]);
+  const first = beat === 0, last = beat === LAST, still = leaving || busy;
+
+  const leave = (then: () => void) => {
+    if (still) return;
+    setLeaving(true);
+    timer.current = window.setTimeout(then, prefersStillness() ? 0 : TRAVEL_MS);
+  };
+  const step = (by: 1 | -1) => { if (!still && !trouble) setBeat((value) => Math.max(0, Math.min(LAST, value + by))); };
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "ArrowRight") step(1);
+      if (event.key === "ArrowLeft") step(-1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [still, trouble]);
+  const up = (event: PointerEvent) => {
+    const from = start.current; start.current = null;
+    if (!from) return;
+    const dx = event.clientX - from.x, dy = event.clientY - from.y;
+    if (Math.abs(dx) >= 48 && Math.abs(dx) >= Math.abs(dy)) step(dx < 0 ? 1 : -1);
+  };
+
+  const here = CREATURE[beat]!, words = TEXT[beat]!;
   return (
-    <main className="onb onb--lift onb-entry">
+    <main className="onb onb--lift onb-entry onb-intro" data-beat={beat} data-leaving={leaving ? "" : undefined}
+      onPointerDown={(event) => { start.current = { x: event.clientX, y: event.clientY }; }} onPointerUp={up} onPointerCancel={() => { start.current = null; }}>
+      {leaving ? (
+        /* the next page's own frame, empty: the creature is there before the page is */
+        <div className="onb-stage onb-ahead" aria-hidden="true"><div className="onb-entry-top"><div className="onb-entry-say" /><div className="onb-tail-gap" /><CreatureSlot size="large" /></div></div>
+      ) : null}
       <div className="onb-stage">
-        <Said sayKey={`${trouble ? "missed" : "hello"}-${locale}`} line={say(trouble ? "notReached" : "onboardingHello")} lineRole={trouble ? "alert" : undefined} over={trouble ? null :
-          <div className="onb-shown" data-tells={tells ? "" : undefined}>
-            <p id="onb-shown-of">{say("onboardingShownOf")}</p>
-            <ul aria-labelledby="onb-shown-of">
-              {shown.map((one, at) => <Fragment key={at}>
-                {at ? <li className="waka-line-light" aria-hidden="true" /> : null}
-                <li><SaveWords {...one} /></li>
-              </Fragment>)}
-            </ul>
+        <div className="onb-fit" ref={ref}>
+          <div className="onb-plate" style={{ ["--onb-fit" as string]: fit }}>
+            <div className="onb-props" aria-hidden="true">
+              {CARDS.map((card, index) => (
+                <div key={index} className="onb-bit" style={prop(card, index, beat)}>
+                  <div className="onb-bit-face"><Glyph kind={card.glyph} size={16} /><p style={{ fontSize: `${1 - index * 0.07}em` }}>{say(card.line)}</p></div>
+                </div>
+              ))}
+            </div>
+            {welcome && first ? <div className="onb-hello"><SayBubble say={`hello-${locale}`}><p>{say("onboardingHello")}</p></SayBubble></div> : null}
+            {leaving ? null : <CreatureSlot size={here.size} eyes={here.eyes} motion={here.motion} place={beat} style={{ position: "absolute", left: here.left, top: here.top }} />}
+            {last && !leaving ? (
+              <span className="onb-walker"><span className="onb-creature-real"><Suspense fallback={null}>
+                <WalkingCompanion size={88} being={OWNER_BEING} cool distance={150} delayMs={SET_OFF_MS} />
+              </Suspense></span></span>
+            ) : null}
+            {beat === 1 ? <div className="onb-glyphs" aria-hidden="true">
+              {WAYS.map((way, at) => <span key={way.glyph} className="onb-glyph" style={{ animationDelay: `${at * 0.8}s` }}><Glyph kind={way.glyph} /><span>{say(way.word)}</span></span>)}
+            </div> : null}
+            {/* read out as it changes: the press that changed it keeps its place */}
+            {/* WAKA is never drawn under its smallest size, so on a small screen the first line makes room below it */}
+            <div className="onb-words" aria-live="polite" style={{ top: beat === 0 ? `calc(${words.top}px + max(0, 0.75 - var(--onb-fit, 1)) * 250px)` : words.top }}>
+              <div key={`${beat}-${trouble}`} className="onb-beat-words">
+                <h1 className="onb-title">{trouble ? <span role="alert">{say("notReached")}</span> : say(words.title)}</h1>
+                {words.body && !trouble ? <p className="onb-sub">{say(words.body)}</p> : null}
+              </div>
+            </div>
           </div>
-        } />
-        <div className="onb-ways">
-          <button type="button" className="onb-peb onb-peb--lit" disabled={busy} aria-busy={waitsFor === "account" || undefined} onClick={onDone}>
-            <Heard waits={waitsFor === "account"}>{say(trouble ? "worldRetry" : welcome ? "onboardingBegin" : "onboardingStart")}</Heard>
+        </div>
+        <div className="onb-ways" onPointerDown={(event) => event.stopPropagation()}>
+          <Dots count={LAST + 1} on={beat} />
+          <button type="button" className="onb-peb onb-peb--lit" disabled={still} aria-busy={waitsFor === "account" || undefined}
+            onClick={() => { if (trouble) onDone(); else if (last) leave(onDone); else step(1); }}>
+            <Heard waits={waitsFor === "account"}>{say(trouble ? "worldRetry" : last ? "onboardingStart" : welcome && first ? "onboardingBegin" : "onboardingNext")}</Heard>
           </button>
           <QuietLine>
-            {welcome ? <button type="button" className="onb-quiet" disabled={busy} aria-busy={waitsFor === "sign-in" || undefined} onClick={welcome.onSignIn}><Heard waits={waitsFor === "sign-in"}>{say("onboardingSignInLine")}</Heard></button> : null}
-            {welcome ? supportedLocales.filter(option => option.code !== locale).map(option => (
+            {welcome && first ? <button type="button" className="onb-quiet" disabled={still} aria-busy={waitsFor === "sign-in" || undefined} onClick={() => leave(welcome.onSignIn)}><Heard waits={waitsFor === "sign-in"}>{say("onboardingSignInLine")}</Heard></button> : null}
+            {welcome && first ? supportedLocales.filter(option => option.code !== locale).map(option => (
               /* named in its own words: the language you would switch to */
-              <button key={option.code} type="button" className="onb-quiet" lang={option.code} disabled={busy}
+              <button key={option.code} type="button" className="onb-quiet" lang={option.code} disabled={still}
                 aria-label={`${say("profileLanguageLabel")}: ${option.nativeLabel}`}
-                onClick={() => { setTells(false); welcome.onLocale(option.code); }}>{option.nativeLabel}</button>
+                onClick={() => welcome.onLocale(option.code)}>{option.nativeLabel}</button>
             )) : null}
+            {(welcome && first) || last ? null : <button type="button" data-skip className="onb-quiet" disabled={still} onClick={() => leave(onDone)}>{say("onboardingSkip")}</button>}
           </QuietLine>
           <Fine />
         </div>
