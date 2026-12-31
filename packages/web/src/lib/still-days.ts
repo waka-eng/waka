@@ -17,6 +17,11 @@
  * quietly, and a press of WAKA brings their thoughts (`pages/Home`). It is heard with the rest, and kept as a yes is:
  * in memory only. While they read a line it waits until they look away, unless their own save has just asked.
  *
+ * NOR IS WHAT WAKA THOUGHT A PRESS OR AN ADDRESS AWAY IN DANGER (2026-12-31): the page of a line and the one of how their
+ * thoughts changed ask too, opened by a press or a reload, and give way to home (`wakaPage` in `pages/Home`). Opened from
+ * nothing they wait for the answer, no longer than home does (`unheard`). After something hard and no danger they open:
+ * going there is a press of theirs.
+ *
  * THE END OF EITHER IS NOT SEEN HAPPENING: two days run out while home stands open, and a glance at another app had
  * swapped "여기 있을게요." for a guess as they looked. It ends as home is opened next, or by something they did.
  */
@@ -116,22 +121,24 @@ export function newestRead(profile: string): void { if (another.has(profile) && 
 export function forgetStill(): void { still.clear(); another.clear(); greets.clear(); calm.clear(); lateCalm.clear(); reads.clear(); waits.clear(); newest.clear(); waiting.clear(); heardAt.clear(); late.clear(); tell(); }
 
 type Place = { open: unknown; conversationId: unknown; compose: boolean; sharePrinciple: boolean; principleId: unknown; inspirationId: string | null };
+/** Where it is asked: at home, and on the pages of what WAKA thought. */
 export const homePlace = (view: Place | null): string | null =>
-  view?.open || view?.conversationId || view?.compose || view?.sharePrinciple || view?.principleId ? null : view?.inspirationId ?? 'home';
+  view?.open === 'line' || view?.open === 'past' ? view.open : view?.open || view?.conversationId || view?.compose || view?.sharePrinciple || view?.principleId ? null : view?.inspirationId ?? 'home';
 /** `more`: more of theirs may be asked for. Not before the server has said so on this visit.
     `late`: danger was said, and home had stood too long to say so in place of what they read: the way to somebody stands.
-    `at`: where on home they are, or null with something over it. `held`: never answered on this device, so what asks is not shown and then taken away. */
-export function useStillDays(scope: ProfileStorageScope | null, at: string | null): { still: boolean; held: boolean; more: boolean; hello: boolean; calm: boolean; late: boolean } {
+    `at`: where on home they are, or null with something over it. `held`: never answered on this device, so what asks is not shown and then taken away.
+    `unheard`: not answered yet since the app opened, whatever this device knew before; no longer than `WAIT_MS`. */
+export function useStillDays(scope: ProfileStorageScope | null, at: string | null): { still: boolean; held: boolean; more: boolean; hello: boolean; calm: boolean; late: boolean; unheard: boolean } {
   const profile = scope?.profileId ?? null;
   const is = useSyncExternalStore(hear, () => profile !== null && still.has(profile)), heard = useSyncExternalStore(hear, () => profile !== null && heardAt.has(profile)), more = useSyncExternalStore(hear, () => profile !== null && heardAt.has(profile) && !another.has(profile)), hello = useSyncExternalStore(hear, () => profile !== null && greets.has(profile)), quiet = useSyncExternalStore(hear, () => profile !== null && calm.has(profile));
   const tooLate = useSyncExternalStore(hear, () => profile !== null && late.has(profile));
   const knownNot = readProfileText(scope, NOT) === '1', [waited, setWaited] = useState<string | null>(null);
   useEffect(() => { const no = !is && !quiet && !(scope && (late.has(scope.profileId) || lateCalm.has(scope.profileId))); if (heard && scope && no !== knownNot) writeProfileText(scope, NOT, no ? '1' : ''); }, [heard, is, quiet, knownNot, scope]);
   useEffect(() => {
-    if (heard || knownNot || !profile) return undefined;
+    if (heard || !profile) return undefined;
     const timer = window.setTimeout(() => setWaited(profile), WAIT_MS);
     return () => window.clearTimeout(timer);
-  }, [heard, knownNot, profile]);
+  }, [heard, profile]);
   useEffect(() => {
     if (!profile || at === null) return undefined;
     let left = 0;
@@ -146,5 +153,6 @@ export function useStillDays(scope: ProfileStorageScope | null, at: string | nul
     document.addEventListener('visibilitychange', turned); window.addEventListener('online', back);
     return () => { document.removeEventListener('visibilitychange', turned); window.removeEventListener('online', back); lookedAway(profile); };
   }, [profile, at]);
-  return { still: is, more, hello, calm: quiet, late: tooLate, held: profile !== null && !heard && !knownNot && waited !== profile };
+  const unheard = profile !== null && !heard && waited !== profile;
+  return { still: is, more, hello, calm: quiet, late: tooLate, held: unheard && !knownNot, unheard };
 }

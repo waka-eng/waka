@@ -1626,7 +1626,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      a press of WAKA brings their thoughts for the rest of the day, until they save again (`lib/calm-passed`).
      LATE: danger, heard once home had stood. What they read stays; the way to somebody stands under WAKA at once,
      in place of whatever could be answered there, and the next press brings the rest. */
-  const { still: saysHere, held: stillHeld, more: mayAskForMore, hello: onlyGreets, calm: opensCalm, late: saysLate } = useStillDays(atWall.kind === 'self' ? storageScope : null, homePlace(viewNavigation.view));
+  const { still: saysHere, held: stillHeld, more: mayAskForMore, hello: onlyGreets, calm: opensCalm, late: saysLate, unheard: stillUnknown } = useStillDays(atWall.kind === 'self' ? storageScope : null, homePlace(viewNavigation.view));
   /** Nothing that asks or offers is shown: it is so, or it is not known yet on this device. */
   const calmPassed = useVisitRef<number | null>(homeVisit, 'calm passed', () => null), [, setCalmPassed] = useState(0);
   if (opensCalm && !saysHere && calmPassed.current !== savesMade.current && calmIsPassed(storageScope)) calmPassed.current = savesMade.current;
@@ -10122,7 +10122,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /* THEIR WORDS OVER A LINE, OR OVER WHAT A RECORDING SAYS, DID NOT GO after they had left its page (2026-12-31): said on
      the bar as a "Not quite" that did not go is, and a press on it opens the field with them. A line that says something
      else since has no such words. */
-  const unsentRow = offline ? undefined : [lead, ...(notes ?? [])].find(row => row && !row.from && unsentWords.includes(`reword:${lineKey(row.body)}`));
+  const unsentRow = offline || saysHere || saysLate ? undefined : [lead, ...(notes ?? [])].find(row => row && !row.from && unsentWords.includes(`reword:${lineKey(row.body)}`));
   const unsentOf = (kind: string) => offline ? undefined : unsentWords.find(about => about.startsWith(kind))?.split(':')[1];
   const unsentHeard = unsentOf('heard:'), unsentTalk = intro.people ? unsentOf('people:') : undefined, unsentLine = intro.people ? unsentOf('peopleLine:') : undefined;
   /* A message to somebody is one; the rest is words they put right, or wrote where nothing stood. */
@@ -10158,6 +10158,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
      nothing. A pair and the moment after a save are named by an inspiration,
      and are gone with the page they were said on: home at once. So is any
      other once everything that could name it has been read. */
+  /* IN DANGER, NOTHING WAKA WROTE IS OPENED BY AN ADDRESS EITHER (2026-12-31; `lib/still-days`): home, with the way to
+     somebody. Heard while such a page is open, at once: help never waits. Until it is known, the page waits as it does for
+     what is on it. A principle they hold, pressed among their principles, is theirs, and opens. */
+  const wakaPage = viewNavigation.view?.open === 'past' || Boolean(lineAsked) && !(openedLine.current?.id === lineAsked && principles.some(row => row.id === lineAsked));
+  const givesWay = wakaPage && (saysHere || saysLate), pageWaits = givesWay || wakaPage && stillUnknown && !offline;
+  useLayoutEffect(() => { if (givesWay) viewNavigationRef.current.closeToHome(); }, [givesWay]);
   const lineLost = Boolean(lineAsked) && !linePage && phase === 'ready';
   const lineGone = lineLost && (inspirations?.some(row => row.id === lineAsked) || notes !== null && Boolean(principlesRead) && queueLoaded && (Boolean(lead) || hunchAsked || !hunchProfile));
   useEffect(() => {
@@ -14627,9 +14633,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
            after a walk actually drawn home: a close with no walk has no
            walk's last frame to continue from. */
         onCrossed={(crossed, walked) => { if (walked && crossed && crossed === principlesCrossing && crossed.going === 'out') simApiRef.current?.settleIn(); setPrinciplesCrossing((current) => (current === crossed ? null : current)); }}/>:null}
-      {lineAsked ? <LinePage key={besideLines.current.get(lineAsked)?.root ?? lineAsked} writes={writesLine.current === lineAsked} content={linePage && offline ? { ...linePage, ask: undefined } : linePage} arrives={lineArrives.current} from={cameFrom.current} locale={locale} asking={talking}
+      {lineAsked ? <LinePage key={besideLines.current.get(lineAsked)?.root ?? lineAsked} writes={writesLine.current === lineAsked} content={pageWaits ? null : linePage && offline ? { ...linePage, ask: undefined } : linePage} arrives={lineArrives.current} from={cameFrom.current} locale={locale} asking={talking}
         onOpen={id => { lineArrives.current = false; openGroundSave(id); }} gesture={viewNavigation.href} onBack={pDraft ? leavePDraft : backPage} /> : null}
-      {storageScope && viewNavigation.view?.open === 'past' ? <PastThoughts key={storageScope.profileId} past={past} now={lead && lead.from !== 'nothing' ? lead.body : null} cards={pageSaves} locale={locale} gesture={viewNavigation.href} feltAt={feltAt} onBack={backPage}
+      {storageScope && viewNavigation.view?.open === 'past' ? <PastThoughts key={storageScope.profileId} past={pageWaits ? { ...past, thoughts: [], more: false, state: 'reading' } : past} now={lead && lead.from !== 'nothing' ? lead.body : null} cards={pageSaves} locale={locale} gesture={viewNavigation.href} feltAt={feltAt} onBack={backPage}
         onOpen={one => { openedEntry.current = null; openedLine.current = pastLine(one); lineArrives.current = true; cameFrom.current = null; viewNavigation.write({ ...EMPTY_VIEW, open: 'line', line: one.id }); }}
         onSave={id => openGroundSave(id)} /> : null}
       {viewNavigation.view?.open === 'there' ? <SomebodyThere now={justDone} locale={locale} gesture={viewNavigation.href} onBack={backPage} /> : null}

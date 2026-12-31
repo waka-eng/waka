@@ -6611,3 +6611,13 @@ the order it happened in. What falls is only what the newer one was written from
 **Held by** `past-thoughts`, `it-landed`, `past-thoughts.db`. **What fooled us:** the photo fell empty and got its picture a
 second later, and went over the words that were still on their way up; every test passed, and only the film showed it.
 **Look next** at the week, which is also read down.
+
+### In danger, no page of what WAKA thought either (2026-12-31)
+
+Found in review, not by a complaint. For two days after somebody says they do not want to live, home says that it is here,
+with the way to somebody, and no thought stands there. A reload of the page of a line, or of how their thoughts changed,
+still opened on a sentence of WAKA's. **The class: a rule put on home, and not on the addresses that show the same thing.**
+Both give way to home, also when danger is heard while they are open; until it is known they wait, no longer than home
+does. After something hard without danger they open, since going there is a press of theirs. What is theirs (inspirations, the
+list, a search, a principle they pressed) always opens. **Held by** `danger-pages`. **Look next** at any other address
+that opens on words of WAKA's.
