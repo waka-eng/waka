@@ -413,7 +413,12 @@ export function InspirationComposer(props: {
       why, with Add a note / That's all. It still waits for Save. */
   arrival?: boolean;
   /** The microphone is open: the bar gives way to the listening view. */
-  listening?: { onDone: () => void; onSave?: () => void; dictation?: Pick<Dictation, 'held' | 'pause' | 'resume' | 'discard'> };
+  listening?: {
+    onDone: () => void;
+    onSave?: () => void;
+    dictation?: Pick<Dictation, 'held' | 'pause' | 'resume' | 'discard'> &
+      Partial<Pick<Dictation, 'transcribing' | 'seconds' | 'hasAudio' | 'activity'>>;
+  };
 }) {
   const linkInput = useRef<HTMLInputElement>(null);
   const [discarding, setDiscarding] = useState(false), [discardFailed, setDiscardFailed] = useState(false);

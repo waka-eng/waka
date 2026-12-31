@@ -65,6 +65,9 @@
  *   `attaching === true` indefinitely, which is the state a real slow upload
  *   holds and which no amount of waiting can otherwise produce reliably.
  *
+ *   `lib/use-dictation` — turns live dictation off so these cases exercise the
+ *   raw audio-clip recorder fallback (`useArchiveRecorder` / `useAudioRecording`).
+ *
  *   `MediaRecorder`, `navigator.mediaDevices` and `URL` — pieces of browser,
  *   not layers of this product. `NoteTools` only renders Record if
  *   `supportedRecordingType()` finds a format, and jsdom implements none of it.
@@ -103,6 +106,10 @@ let presignHangs = false;
 /** Where each finalized attachment was attached. */
 const attachedTo: string[] = [];
 
+vi.mock("../src/lib/use-dictation", async (original) => ({
+  ...(await original<typeof import("../src/lib/use-dictation")>()),
+  dictationAvailable: () => false,
+}));
 vi.mock("../src/lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../src/lib/api")>();
   return {

@@ -239,6 +239,8 @@
   "worldComposerDictate": "받아쓰기",
   "worldComposerDictateDenied": "마이크를 사용할 수 없어요. 브라우저 설정에서 마이크 사용을 허용해 주세요.",
   "worldComposerDictateFailed": "받아쓰기가 멈췄어요. 지금까지 받아쓴 내용은 남아 있어요.",
+  "worldComposerDictateLimit": "오늘 글로 옮길 수 있는 음성을 모두 썼어요. 직접 입력해서 저장할 수 있어요.",
+  "worldComposerDictateNoSpeech": "또렷한 말소리가 들리지 않았어요. 다시 말해 보세요.",
   "worldComposerDictateStop": "완료",
   "worldComposerFinishRecording": "먼저 ‘완료’를 눌러 주세요.",
   "worldComposerFixFiles": "빼면 저장할 수 있어요.",
