@@ -6726,3 +6726,19 @@ because of a press is read as news once that press is undone.** What was heard w
 was about: the line stands until an answer asked for since has it again. **Held by** `taken-back-stays` (every kind that can
 be told No, while home looks again, then taken back, then looked at again, and what opens home also loaded anew).
 **Look next** at a No taken back on another device while this one is open.
+
+### Nobody waits for what answers a loss: whose words they were had been asked (walked, 2026-12-31)
+
+An answer is written a word at a time, and stands whole at once where somebody has said something hard. A question WAKA
+had offered did not count, since the word in it was WAKA's: pressed, one about a funeral was answered at the pace of small
+talk. Whoever wrote it, they sent it. Only where
+it is about a loss: "보고 싶은 전시가 또 있어?" is small talk, and is written as any answer is. **The class: asking who made the words, where only what they are about matters.**
+In the same place, an answer that stood whole ended the wait the moment it came, and the page drawn again with it did not
+know that it had been asked for: a screen reader was told nothing of a number to call. The wait ends now on the page that
+has the address, after it was said. About one time in four that page had also come up empty for a
+moment, with three lights: home, drawn once more before it was shown, had let go of the new chat (`committed-talk`). And with less motion asked for, the page goes to the end of a long answer in one step
+once it is written, where the next question had been left behind the bar. **Held by** `answer-typed` and `answer-comes`.
+The questions themselves
+were next: the server offered one about a funeral under a line about doors. One of loss or illness is left out now, by
+`usableAsk` for all it offers, and at the read for those written before; the others and the line stand, and the writer is
+not asked again (`too-tender`, `chat-opening-gates`, `chat-openings.db`).

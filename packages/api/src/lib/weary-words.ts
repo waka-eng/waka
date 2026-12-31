@@ -17,7 +17,7 @@
  * WHO READS IT: a chat's turn (`conversation-turn.ts`), what may be asked again
  * (`asked-before-gates.ts`), and every reader of what they saved
  * (`save-material.ts`). Each keeps only what is its own: loss and illness are
- * `asked-before-gates.ts`'s.
+ * `too-tender.ts`’s.
  *
  * STILL WITH LISTS OF THEIR OWN. `fit-to-show.ts` is here and reads this one too,
  * through `tooTender`; the other two are on branches, and whoever lands takes the

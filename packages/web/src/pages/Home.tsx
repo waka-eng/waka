@@ -241,7 +241,6 @@ import { ClaimSlip } from "../components/ClaimSlip";
 import { HarvestReasons } from "../components/HarvestReasons";
 import { AgentPick } from "../components/AgentPick";
 
-import type { ApiConversation } from "../lib/api/conversations";
 import { useMeasured } from "../canvas/measured";
 /* THE CANVAS SIDE OF `SimApi`, which used to be 5,637 lines of this file.
    `startSimulation` is the loop; `SimApi` and `FieldAudit` are its published
@@ -376,6 +375,7 @@ import { linkSite, writing } from '../lib/compose-blocks';
 import { pinDocumentScroll } from '../lib/pin-document';
 import { useFocusComesBack } from '../lib/desk-focus';
 import { useSpaceForWords } from '../lib/space-for-words';
+import { arrives, stillCommitted, type CommittedTalk } from '../lib/committed-talk';
 
 /**
  * How many dates the dial will list before it rolls up a grain — days to
@@ -5563,7 +5563,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
      an empty transcript for a beat after a person has just watched their own
      words land. Cleared the moment the owner or the conversation changes, so
      one account can never see another's committed question. */
-  const committedTalk = useRef<{owner:string;row:ApiConversation}|null>(null);
+  const committedTalk = useRef<CommittedTalk|null>(null);
+  useEffect(()=>{committedTalk.current=arrives(committedTalk.current,viewNavigation.view?.conversationId);});
 
   /**
    * ═══ THE FOUR PLACES ARE PLACES, SO YOU MOVE — YOU DO NOT STACK ═════════
@@ -14774,7 +14775,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       {conversationScope&&conversationProfile&&viewNavigation.view?.conversationId?(()=>{
         const talkId=viewNavigation.view.conversationId==='new'?null:viewNavigation.view.conversationId;
         const owner=`${conversationScope.accountId}:${conversationScope.profileId}`;
-        if(committedTalk.current&&(committedTalk.current.owner!==owner||committedTalk.current.row.id!==talkId))committedTalk.current=null;
+        committedTalk.current=stillCommitted(committedTalk.current,owner,talkId);
         return <div className="waka-page">
           {/* A PAGE, NOT A DIALOG (`modal={false}`): its way out is its
               header's "<", and Escape calls the same handler. `way-out.test.ts`

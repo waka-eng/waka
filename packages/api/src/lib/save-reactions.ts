@@ -404,7 +404,7 @@ export async function writeSaveReaction(db: Db, provider: Pick<ModelProvider, 'r
     const written = await tx.insert(saveReactions).values({ profileId: input.profileId, inspirationId: input.inspirationId, line, connectsTo: cites, does: thought && line === thought.line ? does ?? null : null,
         question: ask?.question ?? null, options: ask?.options ?? [], readings, askWithheld: withheld, why, stance, ...(standsOn ? { moment: storeLineWords(standsOn) } : {}) })
       .onConflictDoNothing().returning({ id: saveReactions.inspirationId });
-    if (written.length && next) await tx.insert(chatOpenings).values({ profileId: input.profileId, subjectHash: openingSubjectHash('inspiration', input.inspirationId, ''), line, asks: next, inspirationId: input.inspirationId, otherInspirationId: cites[0] ?? null })
+    if (written.length && next?.length) await tx.insert(chatOpenings).values({ profileId: input.profileId, subjectHash: openingSubjectHash('inspiration', input.inspirationId, ''), line, asks: next, inspirationId: input.inspirationId, otherInspirationId: cites[0] ?? null })
       .onConflictDoUpdate({ target: [chatOpenings.profileId, chatOpenings.subjectHash], set: { line, asks: next, answers: null, otherInspirationId: cites[0] ?? null } });
     await input.beforeCommit?.(tx); // last: an edit that holds one of these waits for what this holds (`holdSaves`)
     return written.length ? 'written' : 'skipped';

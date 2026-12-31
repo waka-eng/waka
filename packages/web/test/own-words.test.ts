@@ -39,7 +39,7 @@ describe('pain', () => {
   });
   it('knows pain by the chat’s own words for it, letter for letter', () => {
     const of = (path: string, name: string) => new RegExp(`const ${name} = (/.+/[a-z]*);`).exec(readFileSync(resolve(__dirname, path), 'utf8'))?.[1];
-    for (const [name, from] of [['HARD_DAY', 'asked-before-gates'], ['TENDER', 'asked-before-gates'], ['SOUNDS_ALIKE', 'asked-before-gates']] as const) {
+    for (const [name, from] of [['HARD_DAY', 'too-tender'], ['TENDER', 'too-tender'], ['SOUNDS_ALIKE', 'too-tender']] as const) {
       const theirs = of(`../../api/src/lib/${from}.ts`, name);
       expect(theirs, name).toBeTruthy(); expect(of('../src/lib/hard-words.ts', name), name).toBe(theirs);
     }

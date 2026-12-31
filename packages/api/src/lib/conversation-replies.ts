@@ -20,7 +20,7 @@ import {citedLine} from './cited-line.js';
 import {onlyAnAnswer} from './only-an-answer.js';
 import {onlyTheirs,theirWords} from './only-theirs.js';
 import {homeIsStill,wasStillAt} from './still-days.js';
-import {gateNextAsks} from './chat-opening-gates.js';
+import {gateNextAsks,offered as mayOffer} from './chat-opening-gates.js';
 import {readStandingOpenings,readyAnswerFor} from './chat-openings.js';
 import {ECHO_MIN_AGE_DAYS,agoWords,echoCutoff} from './save-echoes.js';
 import {readConversationContext,readUnsaidInspirations,type ConversationSource} from './conversation-context.js';
@@ -108,7 +108,7 @@ export async function projectConversationMessages(db:Reader,profileId:string,id:
     const memoryChanged=!request||current.some((row,index)=>row===null||row.historical===true&&request.references[index]?.historical!==true);
     return {...message,attachments:[],followUpQuestion:request?.followUpQuestion??null,
       /* Written from the saves the reply used: gone with them. */
-      nextAsks:memoryChanged?[]:request?.nextAsks??[],memoryChanged,replyRequestId:request?.id??null,
+      nextAsks:memoryChanged?[]:mayOffer(request?.nextAsks??[]),memoryChanged,replyRequestId:request?.id??null,
       citations:request?.references.map((reference,index)=>({index,kind:reference.kind,id:reference.id,available:current[index]!==null,
         ...(current[index]?{preview:citedLine(current[index]!.quoted??current[index]!.text).slice(0,96),...(current[index]!.photoId&&current[index]!.owner!=='agent'?{photoId:current[index]!.photoId}:{}),...(current[index]!.historical?{historical:true,recordedAt:current[index]!.recordedAt}:{} )}:{})}))??[]};
   });
