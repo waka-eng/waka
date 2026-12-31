@@ -6599,7 +6599,10 @@ body:has(> .waka-page > .waka-over--line) :is(.waka-cohort-week, .waka-together-
   .waka-home-bar .waka-home-bar-row > .waka-home-bar-round { width: var(--sp-48); height: var(--sp-48); }
 }
 /* MEASURED at 260 and 195: no room for the glyphs and the words both. */
-@media (max-width: 289px) { .waka-home-bar .waka-home-bar-glyph { display: none; } }
+@media (max-width: 289px) {
+  .waka-home-bar .waka-home-bar-glyph { display: none; }
+  .waka-home-bar .waka-home-bar-field::after { flex-shrink: 1; width: var(--sp-16); }
+}
 /* MEASURED at 195: 39px for words of 55. */
 @media (max-width: 219px) {
   .waka-home-bar .waka-home-bar-row > .waka-home-bar-round { width: var(--sp-40); height: var(--sp-40); }
@@ -6608,6 +6611,8 @@ body:has(> .waka-page > .waka-over--line) :is(.waka-cohort-week, .waka-together-
    opens has both. MEASURED at 320 with the text at 200%: with them there "영감 저장" had 60px for 74, and read "영감…". */
 @container home-bar (min-width: 287px) and (max-width: 343px) and (max-width: 17.5rem) {
   .waka-home-bar-row > nav > .waka-home-bar-glyph.waka-home-bar-glyph { display: none; }
+  .waka-home-bar-row > .waka-home-bar-pill.waka-home-bar-pill.waka-home-bar-pill { padding-inline: 0; }
+  .waka-home-bar-row > nav > .waka-home-bar-field::after { width: var(--sp-16); }
 }
 /* WHILE A PAGE IS UP (save, a chat, the days): the page's own bar stands
    on this line, and it is a different shape (founder, 2026-11-30, on the two
@@ -6871,11 +6876,12 @@ button.waka-card-line { cursor: pointer; }
 .waka-home-bar-field, .waka-picture-bar .waka-picture-act { font-size: min(var(--t-input), 20px); }
 /* THE WORDS ARE WHOLE, AND THE ROOM ROUND THEM GIVES WAY (2026-12-31): "영감 저장" is 69px and had 61 at 375 and 376, 62 at 360
    and 66 at 320, so it read "영감 …". Pads of a fixed size were set for each width by a word that has changed twice since. They
-   shrink instead, the one before the picture first; the two glyphs give up to 4 each and stay a thumb wide. */
-.waka-home-bar-field::before, .waka-home-bar-field::after { content: ""; flex: 0 1 var(--sp-16); }
-.waka-home-bar-field::after { flex: 0 6 var(--sp-8); }
-.waka-home-bar-field > span { flex: 0 .001 auto; overflow: hidden; text-overflow: ellipsis; }
-.waka-home-bar-glyph { flex: 0 1 var(--sp-48); min-width: var(--sp-44); }
+   shrink instead, the one before the picture first; the two glyphs give up to 4 each and stay a thumb wide. Each has a width, not a
+   flex-basis: the pill sizes itself to what is in it, and a basis is not counted. */
+.waka-home-bar-field::before, .waka-home-bar-field::after { content: ""; flex: 0 1 auto; width: var(--sp-16); }
+.waka-home-bar-field::after { flex-shrink: 6; width: var(--sp-8); }
+.waka-home-bar-field > span { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.waka-home-bar-glyph { flex: 0 1 auto; width: var(--sp-48); min-width: var(--sp-44); }
 .waka-home-bar-door svg, .waka-home-bar-round svg { width: var(--sp-20); height: var(--sp-20); stroke-width: 1.6; }
 .waka-home-bar-door:disabled, .waka-home-bar-round:disabled { opacity: .38; cursor: default; }
 .waka-home-bar-round {
