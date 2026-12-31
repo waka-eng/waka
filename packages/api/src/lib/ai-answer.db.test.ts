@@ -207,3 +207,52 @@ it('a saved link gets its title after a no, which asks no AI; a saved picture wa
   await drainBackgroundJobs({ limit: 10, processor: async (job) => { ran.push((job.payload as { attachmentId?: string }).attachmentId); } });
   expect(ran).toEqual([link]);
 });
+
+it('two devices say yes and no at once: one answer stands, a no last stops all, and no work is lost', async () => {
+  const p = await person(); await p.inTheApp();
+  for (let round = 0; round < 6; round += 1) {
+    const said = await Promise.all((['yes', 'no', 'yes', 'no', 'yes'] as const).map((which) => p.says(which)));
+    expect(said.map((one) => one.status)).toEqual([200, 200, 200, 200, 200]);
+    const newest = [...said].sort((a, b) => a.json.ai.at < b.json.ai.at ? 1 : -1)[0]!.json.ai;
+    const [row] = await t.sql`SELECT ai_answer, ai_answered_at FROM accounts WHERE id = ${p.accountId}`;
+    expect({ answer: row!.ai_answer, at: new Date(row!.ai_answered_at).toISOString() }).toEqual({ answer: newest.answer, at: newest.at });
+  }
+  await p.says('yes'); for (let at = 0; at < 5; at += 1) await wait(p, 'generate_hunch', { burst: true }); await p.says('no');
+  expect(await drainBackgroundJobs({ limit: 80, now: new Date(Date.now() + 3_600_000) })).toMatchObject({ claimed: 0 });
+  await p.says('yes'); await p.says('no'); await p.says('yes');
+  const ran: string[] = []; await drainBackgroundJobs({ limit: 80, now: new Date(Date.now() + 3_600_000), processor: async (job) => { ran.push(job.id); } });
+  expect(ran).toHaveLength(5);
+});
+it('after a no a save of being hurt has its way to somebody at once, and saves are there and found by their words', async () => {
+  const p = await person(); await p.inTheApp(); await p.says('no');
+  for (const text of ['나 진짜 죽고 싶어', 'an invented thought about small boats']) expect((await save(p, text)).status).toBeLessThan(300);
+  const rows = await t.sql`SELECT id, text FROM inspirations WHERE profile_id = ${p.profileId}`; expect(rows).toHaveLength(2);
+  const hurt = rows.find((row) => row.text.includes('죽고'))!, plain = rows.find((row) => row.text.includes('boats'))!;
+  expect((await p.ask('GET', `/inspirations/${hurt.id}/reaction`)).json).toMatchObject({ phase: 'none', still: true, help: 'any' });
+  expect((await p.ask('GET', `/inspirations/${plain.id}/reaction`)).json).toEqual({ phase: 'none' });
+  const found = await p.ask('GET', '/inspirations?q=boats'); expect(found.status).toBe(200); expect(JSON.stringify(found.json)).toContain('small boats');
+  await drainBackgroundJobs({ limit: 80, now: new Date(Date.now() + 86_400_000) });
+  expect(sent).not.toHaveBeenCalled();
+  expect((await p.ask('GET', `/inspirations/${hurt.id}/reaction`)).json).toMatchObject({ help: 'any' });
+});
+it('their agent speaks for the same person: its work and its searches wait for their yes too', async () => {
+  const p = await person(); await p.inTheApp(); await p.says('no');
+  const [agent] = await t.sql`INSERT INTO profiles (account_id, type, name) VALUES (${p.accountId}, 'agent', 'invented agent') RETURNING id`;
+  expect(await whoseMayGo(t.db as never, [agent!.id])).toEqual([]);
+  await p.ask('POST', `/inspirations?profile=${agent!.id}`, { text: 'an agent thought about small boats' });
+  await p.ask('GET', `/recall?q=boats&profile=${agent!.id}`); await p.ask('GET', `/inspirations?q=boats&profile=${agent!.id}`);
+  await drainBackgroundJobs({ limit: 80, now: new Date(Date.now() + 86_400_000) });
+  expect(sent).not.toHaveBeenCalled();
+});
+it('a refused request never makes the queue go round: nobody is taken twice in one drain', async () => {
+  const p = await person(); await p.inTheApp(); await p.says('yes'); await wait(p, 'generate_hunch', { burst: true }); let taken = 0;
+  await drainBackgroundJobs({ limit: 20, processor: async () => { taken += 1; await p.says('no'); await fetchModelWithTimeout(sent as never, 'https://openrouter.ai/invented'); } });
+  expect(taken).toBe(1); expect(sent).not.toHaveBeenCalled();
+});
+it('an answer says whose it is, and is refused for somebody else who is signed in by then', async () => {
+  const one = await person(), two = await person(); await two.inTheApp();
+  const said = await two.ask('PUT', `/auth/me/ai-answer?as=${one.profileId}`, { answer: 'yes' });
+  expect([said.status, said.json.code]).toEqual([409, 'another_account']);
+  expect((await t.sql`SELECT ai_answer FROM accounts WHERE id IN (${one.accountId}, ${two.accountId})`).map((row) => row.ai_answer)).toEqual([null, null]);
+  expect((await two.ask('PUT', `/auth/me/ai-answer?as=${two.profileId}`, { answer: 'no' })).status).toBe(200);
+});

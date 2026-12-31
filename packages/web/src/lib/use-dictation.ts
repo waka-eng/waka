@@ -45,7 +45,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { needsAiYes } from "./ai-yes";
+import { mayBeHeard, needsAiYes } from "./ai-yes";
 import { ApiError, transcribeSpokenAudio } from "./api";
 import type { MessageKey } from "./i18n";
 import { isMobileBuild } from "./platform";
@@ -72,7 +72,7 @@ type RecognitionClass = new () => Recognition;
 
 function engine(): RecognitionClass | null {
   /* It sends a voice away to be written out. Until they say yes to that, what is said is recorded and kept. */
-  if (needsAiYes()) return null;
+  if (!mayBeHeard()) return null;
   const w = window as unknown as {
     SpeechRecognition?: RecognitionClass;
     webkitSpeechRecognition?: RecognitionClass;
