@@ -200,7 +200,7 @@ export function OnboardingIntro({ locale, onDone, welcome, waitsFor = null, trou
             <div className="onb-props" aria-hidden="true">
               {CARDS.map((card, index) => (
                 <div key={index} className="onb-bit" style={prop(card, index, beat)}>
-                  <div className="onb-bit-face"><Glyph kind={card.glyph} size={16} /><p>{say(card.line)}</p></div>
+                  <div className="onb-bit-face"><Glyph kind={card.glyph} size={16} /><p style={{ fontSize: `${1 - index * 0.07}em` }}>{say(card.line)}</p></div>
                 </div>
               ))}
             </div>
@@ -211,9 +211,9 @@ export function OnboardingIntro({ locale, onDone, welcome, waitsFor = null, trou
                 <WalkingCompanion size={88} being={OWNER_BEING} cool distance={150} delayMs={SET_OFF_MS} />
               </Suspense></span></span>
             ) : null}
-            <div className="onb-glyphs" aria-hidden="true" data-on={beat === 1 ? "" : undefined}>
+            {beat === 1 ? <div className="onb-glyphs" aria-hidden="true">
               {WAYS.map((way, at) => <span key={way.glyph} className="onb-glyph" style={{ animationDelay: `${at * 0.8}s` }}><Glyph kind={way.glyph} /><span>{say(way.word)}</span></span>)}
-            </div>
+            </div> : null}
             {/* read out as it changes: the press that changed it keeps its place */}
             <div className="onb-words" aria-live="polite" style={{ top: words.top }}>
               <div key={`${beat}-${trouble}`} className="onb-beat-words">

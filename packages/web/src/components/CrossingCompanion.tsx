@@ -33,7 +33,7 @@ import { WALK_HEADROOM, WALK_STEPS_MS, WALK_TURN_MS, placeStep, walkBeat } from 
 import { renderScale } from "../canvas/scale";
 import { clamp01, easeInOut as ease, smoothstep } from "../lib/num";
 import { arriving as landing, ARRIVE_MS, poseTransform } from "../character/gesture";
-import { rampFromCss, rasterGrain } from "../canvas/palette";
+import { rampFromCss, rasterGrain } from "../canvas/ramp";
 
 export interface CreatureSpot { x: number; y: number; size: number }
 

@@ -5,7 +5,13 @@
 
    IT ANSWERS TO THE SECOND NAME IN `--waka-face`. So the whole typeface, when its
    sheet arrives, comes first, and while a slice of it is still on its way the
-   words stand in these, which are the same outlines: nothing is seen to change. */
+   words stand in these, which are the same outlines: nothing is seen to change.
+
+   ONLY THE WEIGHTS THE HELLO IS SAID IN (2026-12-31): its thinner half was a third
+   of the file. The range SAID below stays the whole one all the same: a browser joins
+   two files of one name only when they say the same range, and with 400 500 here it
+   drew the hello in the other file and the device's own letters.
+   `test/first-hello.test.tsx` holds both. */
 @font-face {
   font-family: Pretendard;
   font-weight: 45 920;

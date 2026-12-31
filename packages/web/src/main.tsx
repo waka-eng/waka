@@ -40,7 +40,7 @@ import { SurfaceBoundary } from "./components/SurfaceBoundary";
 import { AuthProvider, rememberedProfileId, useAuth } from "./lib/auth-context";
 import { readHomeAhead } from "./lib/home-ahead";
 import { ArchiveRecordingBoundary } from "./lib/archive-recording-boundary";
-import { watchForHomeScreen } from "./lib/home-screen";
+import { watchForHomeScreen } from "./lib/home-screen-watch";
 import { installPreloadRecovery } from "./lib/preload-recovery";
 import { LoadingHome } from "./components/LoadingHome";
 import NotHere from "./pages/NotHere";

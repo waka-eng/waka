@@ -17,7 +17,7 @@
  * is about how many distinct values there are, not which ones.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { FILM_CSS_PX, rasterFilm } from "../src/canvas/palette";
+import { FILM_CSS_PX, rasterFilm } from "../src/canvas/ramp";
 
 let written: Uint8ClampedArray | null = null;
 function stubCanvas() {

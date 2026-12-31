@@ -14,6 +14,7 @@ the cut ones name themselves otherwise inside (OFL 1.1).
 import json, re, subprocess, tempfile
 from pathlib import Path
 from fontTools.ttLib import TTFont
+from fontTools.varLib import instancer
 
 web = Path(__file__).resolve().parent.parent
 KEYS = ["companionLightUp", "loading", "notReached", "onboardingBegin", "onboardingHello", "onboardingNext", "onboardingPeopleTitle", "onboardingPileLight", "onboardingPileLine", "onboardingPilePlace", "onboardingPileRead", "onboardingPileTitle", "onboardingPileWalk", "onboardingReadBody", "onboardingReadTitle", "onboardingSignInLine", "onboardingSkip", "onboardingStart", "onboardingTapBody", "onboardingTapScreenshot", "onboardingTapThought", "onboardingTapTitle", "onboardingTapVoice", "profileLanguageLabel", "worldRetry"]
@@ -34,7 +35,14 @@ whole = web / "node_modules/pretendard/dist/web/variable/woff2/PretendardVariabl
 sheet = web / "src/styles/first-face.css"
 
 
-def cut(name: str, inside: str, letters: list[str]) -> None:
+# What the hello is said in, light to heavy: the thinner half of the font is a third of its bytes, and
+# nothing on that screen is thin. The page after it keeps the whole range.
+HELLO_WEIGHTS = (400, 500)
+# The licence asks for its own lines to stay with the letters; the rest names weights in a menu nobody opens.
+SAID_INSIDE = {0, 1, 2, 4, 6, 13, 14}
+
+
+def cut(name: str, inside: str, letters: list[str], weights: tuple[int, int] | None = None) -> None:
     out = web / f"src/fonts/{name}.woff2"
     with tempfile.NamedTemporaryFile(suffix=".ttf") as made:
         subprocess.run(["pyftsubset", str(whole), "--text=" + "".join(letters), f"--output-file={made.name}"], check=True)
@@ -42,6 +50,12 @@ def cut(name: str, inside: str, letters: list[str]) -> None:
         for record in list(font["name"].names):
             if record.nameID in (1, 3, 4, 6, 16, 25):
                 record.string = inside.replace(" ", "") if record.nameID in (6, 25) else inside
+        if weights:
+            font = instancer.instantiateVariableFont(font, {"wght": weights})
+            font["fvar"].instances = []
+            if "STAT" in font:
+                del font["STAT"]
+            font["name"].names = [record for record in font["name"].names if record.nameID in SAID_INSIDE | {axis.axisNameID for axis in font["fvar"].axes}]
         font.flavor = "woff2"
         font.save(out)
     ranges = ", ".join(f"U+{ord(c):X}" for c in letters)
@@ -51,5 +65,5 @@ def cut(name: str, inside: str, letters: list[str]) -> None:
 
 
 first = sorted({c for c in said + "English한국어·" if c >= " "})
-cut("first-face", "WAKA First", first)
+cut("first-face", "WAKA First", first, HELLO_WEIGHTS)
 cut("next-face", "WAKA Next", sorted({c for c in then if c >= " "} - set(first)))

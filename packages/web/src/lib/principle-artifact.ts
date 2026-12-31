@@ -1,6 +1,6 @@
 import {OWNER_BEING} from '../character/body';
 import {restPose} from '../character/raster';
-import {rampFromCss} from '../canvas/palette';
+import {rampFromCss} from '../canvas/ramp';
 import {DEVICE_FACE,FACE,FACE_NAME} from './face';
 export type ArtifactAppearance='dark'|'light';
 export type ArtifactFormat='square'|'portrait';

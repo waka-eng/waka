@@ -22,9 +22,8 @@
  *
  * Nothing here counts pages: there are too few to count.
  */
-import { Children, Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { Children, Fragment, useEffect, useRef, type ReactNode } from "react";
 
-import { caretAtADesk } from "../../lib/desk-focus";
 import { focusQuietly, pressedLately } from "../../lib/press-origin";
 
 import { CreatureSlot } from "./CreatureStage";
@@ -89,17 +88,4 @@ export function QuietLine({ children }: { children?: ReactNode }): JSX.Element {
 /** The fine print's row, kept when there is none so the pebble never moves. */
 export function Fine({ children }: { children?: ReactNode }): JSX.Element {
   return <div className="onb-fine">{children}</div>;
-}
-
-/** Email and password (and, signing in, a passkey): folded until asked for. */
-/* Once unfolded the fields stay mounted while folded (hidden), so folding
-   never throws away what was typed. The word that unfolds them is one of the
-   quiet line's two (`QuietLine`), and becomes the word that folds them. */
-export function Unfolding({ open, children }: { open: boolean; children: ReactNode }): JSX.Element | null {
-  const [ever, setEver] = useState(open);
-  useEffect(() => { if (open) setEver(true); }, [open]);
-  /* At a desk the caret is in the first field; a phone's keyboard stays down. */
-  const fields = useRef<HTMLDivElement>(null), began = useRef(open);
-  useEffect(() => { if (open && !began.current) caretAtADesk(fields.current); began.current = open; }, [open, ever]);
-  return open || ever ? <div ref={fields} className="onb-unfold" hidden={!open}>{children}</div> : null;
 }

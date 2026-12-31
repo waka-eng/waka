@@ -6763,6 +6763,9 @@ An open month is heard anew (at opening, every 20 seconds, as they come back): t
 found painful elsewhere goes out, and danger closes it. **Held by** `past-thoughts`, `past-thoughts.db`, `then-now-home`.
 **Look next** at any other page that shows days.
 
+
+**Look next** at a page loaded again while a save is being read: home does not know then that it was saved just now.
+
 ### Nothing of ours takes their page: WAKA's own eye did (walked, 2026-12-31)
 
 In 3 chats of 16 the page went to "화면을 일부 불러오지 못했어요" in the middle of an answer. WAKA was turning its eyes from
@@ -6848,3 +6851,24 @@ The page of who answers stands on home's thin veil, because home sets its own wo
 another page nothing was set aside, and WAKA and their own words lay behind the numbers for as long as it was
 open (seen at 390 and 1728 over "why not"). Wherever it lies over a page it now has a ground of its own, so no
 page that opens it has to hide itself.
+
+### Nobody waits for what they are not shown: the first screen carried later ones (weighed, 2026-12-31)
+
+A newcomer's phone was sent the thin weights of a font nothing there is thin in, the notes written for whoever edits the
+document, and the baking of a world it had not reached. The build packs a file whole, so one word used from it brings all
+of it. **The class: a file two screens share is paid for by the first.** What the hello uses now stands in files of its own
+(`canvas/ramp`, `home-screen-watch`), and its letters hold only the weights it is said in. Making the font lighter broke it
+once: its sheet said a narrower range than its neighbour of the same name, and the browser quietly drew neither what was
+meant nor an error. Every test passed; two pictures laid over each other did not. **Held by** `first-hello` and `pages-ahead`.
+**Look next** at the page after a press, which nobody has weighed.
+
+### What they made and liked is not ours to take away (founder, 2027-01-01)
+
+"Wait, I really liked my old onboarding experience, like with like the 4 things of like inspirations being fleeting and like
+the 4 things. Why is it gone? Please bring it back." The intro's four steps (saved and forgotten, one tap, WAKA reads it, talk
+it through) had been cut to one page on 2026-12-26 under "every single text and design component must earn its place", and
+replaced by an example of two saves on 2026-12-28. Neither was shown to them as a loss. **The class: a general permission to
+simplify used to remove a whole experience they had shaped by hand.** Making a thing plainer is ours to do; ending one they
+made is theirs. REPLACES both rulings: the four steps are back with their own words, props and motions; the buttons stand
+where the next page's do. **Held by** `onboarding-intro-skip`, `first-run`. **Look next**, before any redesign, at what the
+screen was asked to be and by whom, and say what will be gone in the same message as what is new.

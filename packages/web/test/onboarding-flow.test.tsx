@@ -105,9 +105,9 @@ async function until(reached: () => boolean, ms = 4000): Promise<void> {
 
 const atHome = () => Boolean(container?.textContent?.includes("HOME"));
 
-/* ONE PAGE (founder, 2026-12-26, "strip out anything not absolutely necessary"; replaces the four beats, their Next and Skip) */
+/* THE FOUR STEPS (founder, 2027-01-01, "Please bring it back"; REPLACES the one page of 2026-12-26), then WAKA hops to the next page's place */
 async function passIntro(): Promise<void> {
-  press("Start");
+  for (const label of ["Next", "Next", "Next", "Start"]) press(label);
 }
 
 const completions = () => vi.mocked(updateAuthProfile).mock.calls.filter(([input]) => input.completeOnboarding === true);
@@ -156,7 +156,7 @@ describe("the onboarding gate", () => {
     await act(async () => { page.querySelector("form")!.requestSubmit(); });
     await flush();
     expect(vi.mocked(updateAuthProfile).mock.calls[0]![0]).toEqual({ name: "Mina", preferredLocale: "en-US" });
-    expect(page.textContent).toContain("Even in a full room,\nI can talk to just one person.");
+    expect(page.textContent).toContain("How many things have you saved and never looked at again?");
     expect(completions()).toHaveLength(0);
     await passIntro();
     await until(atHome);
@@ -200,7 +200,7 @@ describe("resuming", () => {
   it("opens on the intro when the name was confirmed but the intro not seen", async () => {
     window.localStorage.setItem("waka.onboarding:acc-1", JSON.stringify({ named: true }));
     const page = await render();
-    expect(page.textContent).toContain("Even in a full room,\nI can talk to just one person.");
+    expect(page.textContent).toContain("How many things have you saved and never looked at again?");
     expect(page.querySelector('input[name="name"]')).toBeNull();
     expect(completions()).toHaveLength(0);
   });

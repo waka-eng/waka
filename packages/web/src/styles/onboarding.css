@@ -386,10 +386,14 @@
 .onb-fit { position: relative; flex: 1 1 auto; min-height: 0; margin: 0 calc(-1 * var(--sp-28)) var(--sp-12); }
 /* 600 of the frame's 752 are drawn on; the props keep the frame's own numbers. */
 .onb-plate { position: absolute; left: 50%; top: 50%; width: 390px; height: 752px; transform: translate(-50%, -50%) scale(var(--onb-fit, 1)); }
-.onb-words { position: absolute; left: var(--sp-24); right: var(--sp-24); text-align: center; }
+/* THE WORDS ARE READ, SO THEY DO NOT SHRINK WITH THE PICTURE: on a phone the scene
+   is drawn at three quarters, and a line at three quarters was 12px. They are
+   as large, and as wide, as they would be outside it (down to a 320 phone's). */
+.onb-plate { --onb-read: calc(1 / clamp(0.7, var(--onb-fit, 1), 1)); }
+.onb-words { position: absolute; left: 50%; width: calc(min(100vw - var(--sp-40), 380px) * var(--onb-read)); transform: translateX(-50%); text-align: center; }
 .onb-beat-words { animation: onb-swap 300ms var(--ease-settle) 200ms both; }
-.onb-title { margin: 0; font-size: var(--t-bubble-reading); line-height: 1.3; font-weight: 400; letter-spacing: 0; color: var(--onb-ink); text-wrap: balance; }
-.onb-sub { margin: var(--sp-12) 0 0; font-size: var(--t-lead); line-height: 1.45; color: var(--onb-ink-soft); text-wrap: pretty; }
+.onb-title { margin: 0; font-size: calc(var(--t-bubble-reading) * var(--onb-read)); line-height: 1.3; font-weight: 400; letter-spacing: 0; color: var(--onb-ink); text-wrap: balance; }
+.onb-sub { margin: var(--sp-12) 0 0; font-size: calc(var(--t-body) * var(--onb-read)); line-height: 1.45; color: var(--onb-ink-soft); text-wrap: balance; }
 .onb-props { position: absolute; inset: 0; }
 /* A forgotten save in the first step and a light after it: it travels between
    its places, and each step's own motion starts once it has arrived. */
@@ -399,14 +403,13 @@
     border-radius 600ms var(--ease-settle), background-color 600ms var(--ease-settle), box-shadow 600ms var(--ease-settle), opacity 400ms var(--ease-settle);
 }
 .onb-intro[data-beat="0"] .onb-bit { background: #14161d; box-shadow: inset 0 0 0 1px rgba(243, 235, 216, 0.09), 0 10px 24px rgba(0, 0, 0, 0.45); }
-.onb-bit-face { display: flex; align-items: center; gap: var(--sp-10); height: 100%; padding: 0 var(--sp-16); color: var(--onb-ink-quiet); transition: opacity 250ms var(--ease-settle); }
+.onb-bit-face { display: flex; align-items: center; gap: var(--sp-10); height: 100%; padding: 0 var(--sp-16); font-size: var(--t-body); color: var(--onb-ink-quiet); transition: opacity 250ms var(--ease-settle); }
 .onb-intro:not([data-beat="0"]) .onb-bit-face { opacity: 0; }
 .onb-bit-face svg { flex: none; opacity: 0.7; }
-.onb-bit-face p { margin: 0; min-width: 0; font-size: var(--t-body); color: var(--onb-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.onb-hello { position: absolute; left: 0; right: 0; top: 300px; height: 118px; display: flex; align-items: flex-end; justify-content: center; }
-.onb-glyphs { position: absolute; left: 0; right: 0; top: 600px; display: flex; justify-content: center; opacity: 0; transition: opacity 300ms var(--ease-settle); }
-.onb-glyphs[data-on] { opacity: 1; transition-delay: 300ms; }
-.onb-glyph { width: 120px; display: flex; flex-direction: column; align-items: center; gap: var(--sp-8); font-size: var(--t-body); color: var(--onb-ink-soft); animation: onb-tap 2.4s infinite; }
+.onb-bit-face p { margin: 0; min-width: 0; font-size: inherit; color: var(--onb-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.onb-hello { position: absolute; left: 0; right: 0; top: 300px; height: 118px; display: flex; align-items: flex-end; justify-content: center; transform: scale(var(--onb-read)); transform-origin: 50% 100%; }
+.onb-glyphs { position: absolute; left: 0; right: 0; top: 600px; display: flex; justify-content: center; animation: onb-swap 300ms var(--ease-settle) 300ms both; }
+.onb-glyph { width: 120px; display: flex; flex-direction: column; align-items: center; gap: var(--sp-8); font-size: calc(var(--t-ui) * var(--onb-read)); color: var(--onb-ink-soft); animation: onb-tap 2.4s infinite; }
 .onb-walker { position: absolute; left: 224px; top: 300px; width: 100px; height: 76px; }
 .waka-walking { will-change: transform; }
 .onb-dots { display: flex; justify-content: center; gap: var(--sp-8); margin-bottom: var(--sp-4); }

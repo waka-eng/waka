@@ -21,7 +21,7 @@ import type { Being } from "../character/body";
 import { REST_BLEED, coolRamp, turnedPose } from "../character/raster";
 import { WALK_HEADROOM, WALK_MS, placeStep, walkBeat } from "../character/walk";
 import { renderScale } from "../canvas/scale";
-import { rampFromCss, rasterGrain } from "../canvas/palette";
+import { rampFromCss, rasterGrain } from "../canvas/ramp";
 import { prefersStillness } from "../lib/motion";
 
 export function WalkingCompanion({ size, being, cool = false, distance, delayMs = 0, onArrived }: {
