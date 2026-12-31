@@ -199,6 +199,8 @@ type ConversationPanelProps={scope:ProfileStorageScope;id:string|null;initialPri
   onPastChats?:()=>void;
   /** The next thought, in place of the one a new chat opened on; absent when there is no other. */
   onAnother?:()=>void;
+  /** Words of theirs said here are a save of theirs now: home answers it. */
+  onKeptWords?:(made:Awaited<ReturnType<typeof createInspiration>>)=>void;
   /** Puts what WAKA brought away, for a chat about nothing yet (2026-12-29). */
   onEmpty?:()=>void;
   /** Opens one save (a card under a reply, or under the line the chat is about). */
@@ -246,7 +248,7 @@ export function ConversationPanel(props:ConversationPanelProps){
   const plain=`new:${props.initialPrincipleId??'general'}`,key=props.id??(selection?instant??journal!.key:left?.journal??plain);
   return <ConversationPanelBody {...props} resumes={Boolean(left)&&!props.id&&!selection} key={`${props.scope.accountId}:${props.scope.profileId}:${key}`} journal={key}/>;
 }
-function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,locale,onChoose,onCreated,onHistory,onClose,onPastChats,onAnother,onEmpty,onOpenSave,asksNothing=false,opener:requestedOpener,journal:boundJournal,resumes=false}:ConversationPanelProps&{journal:string;/** It opens on words left unsent: their draft names what they answer. */resumes?:boolean}){
+function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,locale,onChoose,onCreated,onHistory,onClose,onPastChats,onAnother,onKeptWords,onEmpty,onOpenSave,asksNothing=false,opener:requestedOpener,journal:boundJournal,resumes=false}:ConversationPanelProps&{journal:string;/** It opens on words left unsent: their draft names what they answer. */resumes?:boolean}){
   /* THE MIC AND THE ATTACH TOOLS LIVE IN THIS PANEL'S OWN NOTE BAR (`NoteBar`,
      2026-11-08): the page's bar no longer lends them a slot. */
   const [under,wrap]=useUnderWaka();
@@ -1130,7 +1132,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
   const keepWords=async(message:{id:string;content:string})=>{
     if(keptWords[message.id]||!message.content.trim())return;
     setKeptWords(current=>({...current,[message.id]:'saving'}));
-    try{await createInspiration({text:message.content.trim(),source:'app',arrivedVia:'chat'},{profile:scope.profileId,requestId:message.id});
+    try{const made=await createInspiration({text:message.content.trim(),source:'app',arrivedVia:'chat'},{profile:scope.profileId,requestId:message.id});onKeptWords?.(made);
       setKeptWords(current=>({...current,[message.id]:'saved'}));}
     catch{setKeptWords(current=>{const {[message.id]:_gone,...rest}=current;return rest;});}
   };

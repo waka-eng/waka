@@ -6629,3 +6629,15 @@ waits on one dot. Looking away and back is no press. Of two corrections, the one
 words refused as their page is left are told on the bar, and in the days after danger a chat they open offers no question
 to press. **Held by** `stay-on-this-one` (every such question against everything that comes), `words-outlive-a-press`,
 `chat-from-line`, `calm-home`. **Look next** at a resting sentence with nothing to press: a guess may still take its place.
+
+### The first thing is theirs, again: an older question stood where "저장했어요" belongs (walked, 2026-12-31)
+
+Somebody saved that a death was near, and "내 얘기 같아요?" about yesterday's save stood for all the twenty seconds it was
+being read. After "나 진짜 죽고 싶어" it stood for a moment too, before the help. It was so for everybody, since a pattern
+took the place of the reading and did not know that a save's own words were up. **The class: what is older asked first, and
+only the still days held it back, which are not known yet while the save is being read.** From the press on Save until that
+save has its answer, home says of it and of nothing else: no older line, no dot, and a press of WAKA goes nowhere. Then the
+rest is at its dots, or home is still, with nothing between. It is one place now (`lib/save-first`), not a list in each
+thing that waits. A save that waits for the network, and pictures coming in, can be pressed past. **Held by**
+`save-answers-first` (everything that waits against every way a save comes in, and every frame looked at).
+**Look next** at a page loaded again while a save is being read: home does not know then that it was saved just now.
