@@ -70,10 +70,18 @@ it('starts with the first and the one they stand on, with no day, no save and no
 });
 it('has the other one changed by them, among those before the one they stand on', async () => {
   await show();
-  await press(en.pastBefore); expect(lines(), 'there is none before the first').toEqual([A.text, D.text]);
-  await press(en.pastThen); expect(lines()).toEqual([B.text, D.text]);
-  await press(en.pastThen); await press(en.pastThen); expect(lines(), 'it is never the same one twice').toEqual([C.text, D.text]);
-  await press(en.pastBefore); expect(lines()).toEqual([B.text, D.text]);
+  await press(en.thenNowEarlier); expect(lines(), 'there is none before the first').toEqual([A.text, D.text]);
+  await press(en.thenNowLater); expect(lines()).toEqual([B.text, D.text]);
+  await press(en.thenNowLater); await press(en.thenNowLater); expect(lines(), 'it is never the same one twice').toEqual([C.text, D.text]);
+  await press(en.thenNowEarlier); expect(lines()).toEqual([B.text, D.text]);
+});
+it('has nothing to press beside the older line where there is only one before it, and says so at the two ends', async () => {
+  await show();
+  expect([button(en.thenNowEarlier)!, button(en.thenNowLater)!].map(each => each.getAttribute('aria-disabled'))).toEqual(['true', null]);
+  await press(en.thenNowLater); await press(en.thenNowLater);
+  expect([button(en.thenNowEarlier)!, button(en.thenNowLater)!].map(each => each.getAttribute('aria-disabled'))).toEqual([null, 'true']);
+  expect(host.querySelector('.waka-then-now [role="status"]')!.textContent, 'the other line is not heard').toBe(C.text);
+  await show('b'); expect(button(en.thenNowEarlier)).toBeUndefined();
 });
 it('says "now" only of what WAKA says now', async () => {
   await show('c');
@@ -82,13 +90,18 @@ it('says "now" only of what WAKA says now', async () => {
 it('has one line changed, and has it back as it was', async () => {
   await show();
   await type(1, 'I closed on Tuesdays.'); expect(lines()).toEqual([A.text, 'I closed on Tuesdays.']);
-  await press(en.worldShareOriginal); expect(lines()).toEqual([A.text, D.text]);
+  await type(0, 'I wanted names.');
+  const back = () => [...host.querySelectorAll<HTMLButtonElement>('[data-mark="undo"]')];
+  expect(back()).toHaveLength(2);
+  await act(async () => { back()[1]!.click(); }); await wait(); expect(lines(), 'the other one went back too').toEqual(['I wanted names.', D.text]);
+  await press(en.worldShareOriginal); expect(lines()).toEqual([A.text, D.text]); expect(back()).toHaveLength(0);
 });
 it('has either line taken out by one press, never both, and put back', async () => {
   await show();
   await press(en.thenNowLeaveOut.replace('{words}', A.text)); expect(lines()).toEqual([null, D.text]);
   expect(button(en.thenNowLeaveOut.replace('{words}', D.text)), 'both could be taken out').toBeUndefined();
-  await press(en.thenNowPutBack); expect(lines()).toEqual([A.text, D.text]);
+  expect(document.activeElement, 'a keyboard was left nowhere').toBe(button(en.thenNowPutBack));
+  await press(en.thenNowPutBack); expect(lines()).toEqual([A.text, D.text]); expect(button(en.thenNowPutBack)).toBeUndefined();
   await press(en.thenNowLeaveOut.replace('{words}', D.text)); expect(lines()).toEqual([A.text, null]);
 });
 it('says the days only after a press, and not after another', async () => {
@@ -102,7 +115,8 @@ it('offers only what the page shows between two thoughts, and puts one on it onl
   expect(host.textContent, 'what a thought stands on is not offered').not.toContain('The week I would not speak of.');
   expect(drawn().save).toBeNull();
   await press('Mom closed on Tuesdays.'); expect(drawn().save).toEqual({ words: 'Mom closed on Tuesdays.', photo: null });
-  await press('Mom closed on Tuesdays.'); expect(drawn().save).toBeNull();
+  expect(button(en.thenNowAdd)!.getAttribute('aria-pressed')).toBe('true'); expect(host.querySelector('.waka-then-saves'), 'the list stands over the picture it changed').toBeNull();
+  await press(en.thenNowAdd); await press('Mom closed on Tuesdays.'); expect(drawn().save).toBeNull();
 });
 it('takes theirs off with the line it came before, and has no word for it where there is none', async () => {
   await show();

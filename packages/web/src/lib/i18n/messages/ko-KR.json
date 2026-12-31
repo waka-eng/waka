@@ -858,6 +858,8 @@
   "thenNowAdd": "저장한 것 넣기",
   "thenNowLeaveOut": "빼기: {words}",
   "thenNowPutBack": "다시 넣기",
+  "thenNowEarlier": "더 앞선 생각으로",
+  "thenNowLater": "더 나중 생각으로",
   "worldLineTogether": "이어진 두 메모 같이 보기",
   "worldLineMore": "더 들어보기",
   "worldLineBeside": "다른 메모 옆에 놓기",

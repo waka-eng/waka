@@ -18,6 +18,7 @@ import type { ApiPastThought } from '../lib/api/top-of-mind';
 import { cardPhoto } from '../lib/card-photo';
 import type { Entry } from '../lib/data';
 import { formatMessage, t, type SupportedLocale } from '../lib/locales';
+import { prefersStillness } from '../lib/motion';
 import type { Past } from '../lib/past-thoughts';
 import { ArtifactLayoutError, type ArtifactFormat } from '../lib/principle-artifact';
 import { eachOnce, sameWords } from '../lib/same-words';
@@ -48,7 +49,7 @@ export function ThenNowShare({ past, of, now: standing, cards, locale, onClose }
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const { thoughts, more, state, older } = past;
   const onward = [...thoughts].reverse(), at = onward.findIndex(one => one.id === of), now = onward[at];
-  const [picked, setPicked] = useState<string | null>(null), [out, setOut] = useState<Which | null>(null);
+  const [picked, setPicked] = useState<string | null>(null), [stepped, setStepped] = useState(false), [out, setOut] = useState<Which | null>(null);
   const [words, setWords] = useState<Record<string, string>>({}), [dated, setDated] = useState(false), [format, setFormat] = useState<ArtifactFormat>('portrait');
   const [adding, setAdding] = useState(false), [added, setAdded] = useState<string | null>(null);
 
@@ -112,52 +113,70 @@ export function ThenNowShare({ past, of, now: standing, cards, locale, onClose }
      there are two, its places are not these. */
   const seen = made && made.format === format && !failed ? made : null, stands = seen && Boolean(seen.fields.then) === Boolean(above) && Boolean(seen.fields.now) === Boolean(below) ? seen : null;
   const fields = stands?.fields ?? (failed ? blankFields(format, Boolean(above), Boolean(below)) : null);
-  const both = Boolean(above && below), changed = [then, now].some(of => of && words[of.id] !== undefined && words[of.id] !== of.text);
+  const both = Boolean(above && below);
   const spoken = useMemo(() => { const [, a, b] = JSON.parse(key) as [string, typeof above, typeof below]; return [a, b].flatMap(of => of ? [of.label, of.text] : []).join('\n'); }, [key]);
 
-  const step = (by: 1 | -1) => { const to = onward[first + by]; if (to && first + by < at) { setPicked(to.id); setNotice(null); } };
-  const way = (word: 'pastBefore' | 'pastThen', by: 1 | -1, open: boolean) => <button type="button" className="jar-share-look" aria-disabled={open ? undefined : true} onClick={() => step(by)}>{say(word)}</button>;
-  const look = (word: 'worldShareLookStory' | 'worldShareLookSquare', to: ArtifactFormat) => <button type="button" className="jar-share-look" aria-pressed={format === to} disabled={busy} onClick={() => setFormat(to)}>{say(word)}</button>;
+  const wrote = (of: ApiPastThought | undefined) => of !== undefined && words[of.id] !== undefined && words[of.id] !== of.text;
+
+  const step = (by: 1 | -1) => { const to = onward[first + by]; if (to && first + by < at) { setPicked(to.id); setStepped(true); setNotice(null); } };
+  /* What was pressed is gone with the line: on to what undoes it, and back. */
+  const undoes = useRef<HTMLButtonElement>(null), shape = useRef<HTMLButtonElement>(null);
+  const leave = (who: Which | null) => { setOut(who); setNotice(null); moved.current = true; };
+  const moved = useRef(false);
+  useEffect(() => { if (moved.current) { moved.current = false; (out ? undoes : shape).current?.focus({ preventScroll: true }); } }, [out]);
+  const sheet = useRef<HTMLDivElement>(null), list = useRef<HTMLUListElement>(null);
+  useEffect(() => { if (adding) list.current?.scrollIntoView?.({ block: 'end', behavior: prefersStillness() ? 'auto' : 'smooth' }); }, [adding]);
+  const put = (id: string) => { setAdded(on => on === id ? null : id); setNotice(null); setAdding(false); sheet.current?.scrollTo?.({ top: 0, behavior: prefersStillness() ? 'auto' : 'smooth' }); };
+  const look = (word: 'worldShareLookStory' | 'worldShareLookSquare', to: ArtifactFormat) => <button ref={to === 'portrait' ? shape : undefined} type="button" className="waka-pick-button" aria-pressed={format === to} disabled={busy} onClick={() => setFormat(to)}>{say(word)}</button>;
+  const LINES = { x: 'm7.5 7.5 9 9m0-9-9 9', back: 'm14 6.5-5.5 5.5 5.5 5.5', on: 'm10 6.5 5.5 5.5-5.5 5.5', undo: 'M8.5 5 5 8.5 8.5 12M5.5 8.5h8a5 5 0 0 1 0 10H9' };
+  /** Beside a line, over the picture and never in it. */
+  const mark = (line: keyof typeof LINES, name: string, left: number, top: string, press: () => void, stopped = false) => <button key={line} type="button" className="waka-then-mark" data-mark={line} disabled={busy} aria-disabled={stopped || undefined} aria-label={name} style={{ left: `${left}%`, top }} onClick={press}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d={LINES[line]} /></svg></button>;
+  const marks = (who: Which) => {
+    const place = fields?.[who], of = who === 'then' ? then : now;
+    if (!place || !of || out === who) return null;
+    const { x, y, w, h } = place.bubble, left = x / place.width * 100, right = (x + w) / place.width * 100, head = y / place.height * 100, foot = (y + h) / place.height * 100;
+    /* Clear of its words: over its top edge, or under its foot, and at its two sides. */
+    const off = who === 'then' ? `calc(${head}% - 12px)` : `calc(${foot}% + 12px)`, beside = `max(${(head + foot) / 2}%, ${head}% + 32px)`;
+    return <span key={who} role="group" aria-label={label(who)}>
+      {who === 'then' && at > 1 ? <>{mark('back', say('thenNowEarlier'), left, beside, () => step(-1), first === 0)}{mark('on', say('thenNowLater'), right, beside, () => step(1), first + 1 >= at)}</> : null}
+      {wrote(of) ? mark('undo', say('worldShareOriginal'), left, off, () => { setWords(({ [of.id]: _, ...rest }) => rest); setNotice(null); }) : null}
+      {both ? mark('x', formatMessage(locale, 'thenNowLeaveOut', { words: textOf(of) }), right, off, () => leave(who)) : null}
+    </span>;
+  };
+  const label = (who: Which) => t(speaks, who === 'then' ? 'thenNowThen' : 'thenNowNow');
 
   return <>
     <button className="jar-review-backdrop" type="button" tabIndex={-1} aria-hidden="true" onClick={onClose} />
     <DialogSurface className="jar-seek jar-thing-share waka-then-now" aria-label={say('thenNowTitle')} onClose={onClose} data-jar-chrome="1">
       <SurfaceHeader locale={locale} back={{ kind: 'close', onBack: onClose }} title={say('thenNowTitle')} />
-      <div className="jar-share-body">
+      <div className="jar-share-body" ref={sheet}>
         <div className="jar-share-stage" aria-busy={!ready && !failed}>
+          <div className="waka-then-frame" data-format={format}>
           <div className={seen ? 'jar-share-card' : 'jar-share-card jar-share-card--blank'} data-format={format}>
             {seen ? <img src={seen.url} alt={spoken} /> : !failed ? <p role="status" className="jar-share-quiet">{say('worldShareRendering')}</p> : null}
             {fields ? (['then', 'now'] as const).map(who => {
               const place = fields[who], of = who === 'then' ? then : now;
-              return place && of && out !== who ? <CardWords key={who} layout={place} words={textOf(of)} label={t(speaks, who === 'then' ? 'thenNowThen' : 'thenNowNow')} live={!stands} busy={busy}
+              return place && of && out !== who ? <CardWords key={who} layout={place} words={textOf(of)} label={label(who)} live={!stands} busy={busy}
                 onChange={text => setWords(held => ({ ...held, [of.id]: text }))} /> : null;
             }) : null}
-            {fields && both ? (['then', 'now'] as const).map(who => {
-              const place = fields[who], of = who === 'then' ? then : now;
-              /* Just off the outer corner of each, so that it covers no words. */
-              return place && of ? <button key={who} type="button" className="waka-then-out" disabled={busy} aria-label={formatMessage(locale, 'thenNowLeaveOut', { words: textOf(of) })}
-                style={{ left: `${(place.bubble.x + place.bubble.w - 6) / place.width * 100}%`, top: `${(place.bubble.y + (who === 'then' ? 6 : place.bubble.h - 6)) / place.height * 100}%` }}
-                onClick={() => { setOut(who); setNotice(null); }}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true" focusable="false"><path d="m7.5 7.5 9 9m0-9-9 9" /></svg></button> : null;
-            }) : null}
+          </div>
+          {marks('then')}{marks('now')}
+          {out ? <button ref={undoes} type="button" className="waka-pick-button waka-then-again" data-of={out} onClick={() => leave(null)}>{say('thenNowPutBack')}</button> : null}
+          {stepped && then ? <p className="sr-only" role="status">{textOf(then)}</p> : null}
           </div>
         </div>
         <div className="waka-then-ways">
           {failed ? <p role="alert">{say(failed === 'too_long' ? 'worldShareTooLongCard' : failed === 'empty' ? 'worldShareEmpty' : 'worldShareRenderFailed')}
             {failed === 'unavailable' ? <button type="button" className="jar-share-link" onClick={() => setAttempt(n => n + 1)}>{say('worldRetry')}</button> : null}</p> : null}
           {photoFailed ? <p className="jar-share-quiet" role="status">{say('worldSharePhotoLeftOut')}</p> : null}
-          {out || at > 1 && then || changed ? <div className="waka-then-row">
-            {out ? <button type="button" className="jar-share-look" onClick={() => setOut(null)}>{say('thenNowPutBack')}</button>
-              /* Named, since these change only the one above. */
-              : then && at > 1 ? <span role="group" aria-labelledby="waka-then-which" className="jar-share-look-pair"><span id="waka-then-which" className="jar-share-quiet">{say('thenNowThen')}</span>{way('pastBefore', -1, first > 0)}{way('pastThen', 1, first + 1 < at)}</span> : null}
-            {changed ? <button type="button" className="jar-share-look" disabled={busy} onClick={() => setWords({})}>{say('worldShareOriginal')}</button> : null}
-          </div> : null}
           <div className="waka-then-row">
-            <span role="group" aria-label={say('worldShareLook')} className="jar-share-look-pair">{look('worldShareLookStory', 'portrait')}{look('worldShareLookSquare', 'square')}</span>
-            <button type="button" className="jar-share-look" aria-pressed={dated} disabled={busy} onClick={() => setDated(on => !on)}>{say('thenNowDates')}</button>
-            {mine.length ? <button type="button" className="jar-share-look" aria-expanded={adding} disabled={busy} onClick={() => setAdding(on => !on)}>{say('thenNowAdd')}</button> : null}
+            <span role="group" aria-label={say('worldShareLook')} className="waka-then-shapes">{look('worldShareLookStory', 'portrait')}{look('worldShareLookSquare', 'square')}</span>
+            <button type="button" className="waka-pick-button" aria-pressed={dated} disabled={busy} onClick={() => setDated(on => !on)}>{say('thenNowDates')}</button>
+            {mine.length ? <button type="button" className="waka-pick-button" aria-pressed={one !== null} aria-expanded={adding} disabled={busy} onClick={() => setAdding(on => !on)}>{say('thenNowAdd')}</button> : null}
           </div>
-          {adding && mine.length ? <ul className="waka-then-saves" aria-label={say('thenNowAdd')}>{mine.map(save => <li key={save.id}>
-            <button type="button" aria-pressed={added === save.id} data-photo={save.photoId ? '' : undefined} disabled={busy} onClick={() => { setAdded(on => on === save.id ? null : save.id); setNotice(null); }}>
+          {adding && mine.length ? <ul ref={list} className="waka-then-saves" aria-label={say('thenNowAdd')}>{mine.map(save => <li key={save.id}>
+            <button type="button" aria-pressed={added === save.id} data-photo={save.photoId ? '' : undefined} disabled={busy} onClick={() => put(save.id)}>
               {save.photoId ? <><SavedPhoto small id={save.photoId} /><span className="sr-only">{photoSpoken(locale, save.savedAt)}</span></> : <span className="waka-then-said" lang={textLang(save.words)}>{save.words}</span>}</button></li>)}</ul> : null}
         </div>
       </div>

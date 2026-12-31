@@ -6626,7 +6626,7 @@ that opens on words of WAKA's.
 
 "자랑하고 싶고!" (founder, of what WAKA should be). Who they were and who they are, as two of WAKA looking at each other: the
 small dim one says an old thought, the lit one today's. **The class: a picture made for them, of words that were not theirs.**
-So nothing here chooses: it starts with the first, "그 전" and "그다음" change it, each line is changed or taken out by one
+So nothing here chooses: it starts with the first, a ‹ and a › beside it change it, each line is changed or taken out by one
 press on the picture, and a day or a thing they saved is there only where they put it. "지금 나" is said only of what WAKA
 says now. No number and no "better" is on it. **Held by** `then-now-card`, `then-now-share`, `past-thoughts`. **Look next** at any other picture that
 carries a sentence of WAKA's.
