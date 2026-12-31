@@ -76,6 +76,7 @@ interface OutboxEntry {
   input?: CreateInspirationRequest; arrivedVia?: Door; fromMoment?: string;
   sent?: true; tries?: number; among?: WaitingSave["among"]; refused?: true; inspirationId?: string;
   thought?: WaitingThought;
+  /** What was written beside its files, whose draft is not read in a moment (`outboxHelp`). */ words?: string;
 }
 
 function key(scope: ProfileStorageScope): string {
@@ -138,7 +139,7 @@ export function weekOutboxWaiting(scope: ProfileStorageScope, own = false): numb
 const heardIn = new Map<string, Help | null>();
 export function outboxHelp(scope: ProfileStorageScope): Help | null {
   let help: Help | null = null;
-  for (const row of read(scope)) for (const text of row.refused || row.among ? [] : [row.input?.text, row.thought?.answer]) {
+  for (const row of read(scope)) for (const text of row.refused || row.among ? [] : [row.input?.text ?? row.words, row.thought?.answer]) {
     if (!text) continue;
     if (!heardIn.has(text)) { if (heardIn.size > 50) heardIn.clear(); heardIn.set(text, helpIn(text)); }
     help = orHeard(help, heardIn.get(text)!);
@@ -206,7 +207,7 @@ export async function enqueueWeekSaves(scope: ProfileStorageScope, pieces: Waiti
       ...(piece.arrivedVia ? { arrivedVia: piece.arrivedVia } : {}), ...(piece.fromMoment ? { fromMoment: piece.fromMoment } : {}), ...(piece.sent ? { input: piece.sent.input, sent: true as const } : {}), ...(piece.inspirationId ? { inspirationId: piece.inspirationId } : {}), ...(piece.thought ? { thought: piece.thought } : {}), ...(piece.refused ? { refused: true as const } : {}), ...(piece.among ? { among: piece.among } : {}) };
     if (piece.media.some((item) => item.blob)) {
       const draft = { ...newInspirationDraft(piece.text), media: piece.media.map(({ uploadError: _, ...item }) => item), revision: 1, queued: true as const };
-      try { await writeInspirationDraft(scope, draft, 0); entry.draftId = draft.id; }
+      try { await writeInspirationDraft(scope, draft, 0); entry.draftId = draft.id; if (piece.text.trim()) entry.words = piece.text; }
       /* Its files are already with the server and the device has no space for
          a second copy: the save can still go. */
       catch (error) { if (!entry.input) throw error; }

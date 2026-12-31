@@ -182,6 +182,12 @@ it('a link typed on the week goes up as a link, so its page is read; words witho
 
 const picture = (id: string) => ({ id, type: 'image' as const, name: `${id}.png`, blob: new Blob([id], { type: 'image/png' }) as unknown as globalThis.Blob });
 
+it('words written beside a picture are heard as they wait, with nothing sent', async () => {
+  const { outboxHelp } = await import('../src/lib/week-outbox');
+  await enqueueWeekSaves(scope, [{ text: '오늘 본 창문', media: [picture('one')] }], null); expect(outboxHelp(scope)).toBeNull();
+  await enqueueWeekSaves(scope, [{ text: '나 진짜 죽고 싶어', media: [picture('two')] }], null); expect(outboxHelp(scope)).toBe('any');
+});
+
 it('an answer lost after the server kept the save is settled by asking: one save, sent once', async () => {
   net.up = true; net.loseAnswers = 1;
   await enqueueWeekSaves(scope, [{ text: '응답이 사라진 저장, a lost answer', media: [] }], null);

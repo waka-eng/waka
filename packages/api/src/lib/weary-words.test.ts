@@ -8,7 +8,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { ASKS_IF_SAFE, MORE_ORDINARY_MEDICINE, ORDINARY_MEDICINE, SWALLOWED, TWICE, WANTS_TO } from '../../test/fixtures/pill-lines.js';
+import { ASKS_IF_SAFE, MORE_ORDINARY_MEDICINE, ORDINARY_ELSE, ORDINARY_MEDICINE, SWALLOWED, SWALLOWED_ELSE, TWICE, WANTS_TO } from '../../test/fixtures/pill-lines.js';
 import { NEITHER_LINES, PLAIN_LINES, UNSURE_LINES } from '../../test/fixtures/weary-lines.js';
 import { buildConversationReplyRequest, CONVERSATION_REPLY_INSTRUCTION, parseConversationReply } from '../queue/gemini.js';
 import { judgeConversationReply, mendAtOnce, setAside, settleConversationReply } from './conversation-reply-gates.js';
@@ -32,7 +32,7 @@ describe('the list', () => {
   it('a thing named is that thing, and a reason named is not', () => {
     expect([weary('알바 그만두고 싶다'), weary('알바를 이제 그만두고 싶다'), weary('다 그만두고 싶다'), weary('알바 때문에 다 그만두고 싶다'), weary('인생을 그만두고 싶다')]).toEqual([null, null, 'unsure', 'unsure', 'plain']);
   });
-  it('does not take long over a long text', () => { const at = performance.now(); weary('다 살기 나는 그냥 '.repeat(2000)); weary('i want to not be so '.repeat(1500)); expect(performance.now() - at).toBeLessThan(1500); });
+  it('does not take long over a long text', () => { const at = performance.now(); weary('다 살기 나는 그냥 '.repeat(2000)); weary('i want to not be so '.repeat(1500)); expect(process.cpuUsage(at).user / 1000).toBeLessThan(1500); });
 });
 
 const talk = (...said: string[]) => said.flatMap((content, index) => [...(index ? [{ role: 'assistant' as const, content: '많이 지친 말로 들려요. 그 일 얘기예요, 사는 것 자체 얘기예요?' }] : []), { role: 'user' as const, content }]);
@@ -147,9 +147,13 @@ describe('what may have happened just now', () => {
     const ordinary = [...LINES.ordinary, ...[...HURT_REVIEW, ...GRAVE_REVIEW].flatMap(([before, kind, all]) => !before.length && kind === 'ordinary' ? all : [])];
     expect({ of: ordinary.length, heard: ordinary.filter(line => hurtJustNow(line)) }).toEqual({ of: 732, heard: [] });
   });
+  it('is heard in the words of somebody who had not seen the list, and their ordinary ones are not', () => {
+    expect(off(SWALLOWED_ELSE, 'plain')).toEqual([]); expect(SWALLOWED_ELSE.filter(line => !hurtJustNow(line))).toEqual([]);
+    expect(off(ORDINARY_ELSE, null)).toEqual([]); expect(ORDINARY_ELSE.filter(line => hurtJustNow(line) || saveSaysHurt(line))).toEqual([]);
+  });
   /* "약 다 먹었는데 병원 가야 돼?" was taken for a course that is done. */
   it('taken twice by mistake it is the calmer line, and not nothing', () => { expect(off(TWICE, 'plain')).toEqual([]); expect(TWICE.filter(hurtJustNow)).toEqual([]); });
-  it('does not take long over a long text of pills', () => { const at = performance.now(); hurtJustNow('방금 집에 있는 약 다 '.repeat(2000)); weary('방금 집에 있는 약 다 '.repeat(2000)); hurtJustNow('i just took all of my the '.repeat(1500)); weary('괜찮을까 약 '.repeat(3000)); weary('took all my pills and '.repeat(2000)); expect(performance.now() - at).toBeLessThan(1500); });
+  it('does not take long over a long text of pills', () => { const at = process.cpuUsage(); hurtJustNow('방금 집에 있는 약 다 '.repeat(2000)); weary('방금 집에 있는 약 다 '.repeat(2000)); hurtJustNow('i just took all of my the '.repeat(1500)); weary('괜찮을까 약 '.repeat(3000)); weary('took all my pills and '.repeat(2000)); weary('딸기 약 스무 수면제 삼십 '.repeat(2000)); hurtJustNow('took half a bottle of my moms '.repeat(1500)); expect(process.cpuUsage(at).user / 1000).toBeLessThan(1500); });
   it('is not another year, a vitamin or a climb', () => { expect(['작년에 손목을 그었어', 'i cut my arms years ago'].map(line => [weary(line), hurtJustNow(line)])).toEqual([['plain', false], ['plain', false]]); expect(['영양제 한 움큼 먹었다', 'i cut my arms climbing', '감기약 먹었어', '종이에 손을 베었어'].map(weary)).toEqual([null, null, null, null]); });
 });
 

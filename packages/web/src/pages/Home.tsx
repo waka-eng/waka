@@ -6361,7 +6361,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         if (!reviewingRef.current) since.say(atWallRef.current.kind === 'self' ? say('worldBubbleKept') : formatMessage(locale, 'worldSavedToProfile', { name: atWallRef.current.name }), !somethingIsRead.current());
         feel('success');
         if (initiated) { setShareArrived(false); shareTaken.current(); shareTaken.current = () => undefined; }
-        if (initiated && closeAfterSave.current) { closeAfterSave.current = false; window.setTimeout(() => window.close(), 1700); }
+        if (initiated && closeAfterSave.current) { closeAfterSave.current = false; /* The way to somebody stands in this window. */ if (!helpIn(made.text)) window.setTimeout(() => window.close(), 1700); }
         if(initiated)savedHere.current();
         if(initiated)savesAnswered.current=new Set([made.id]);
         if(initiated&&memoryScope)keptRef.current.put({owner:`${memoryScope.accountId}:${memoryScope.profileId}`,id:made.id,text:displayText,own:made.text,attachments:detail.attachments});
