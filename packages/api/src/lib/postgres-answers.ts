@@ -22,11 +22,20 @@
  * on it fails, plainly, and the line is gone: the next question opens another.
  * A failure is better than somebody else's answer, and better than a hang.
  *
- * WHAT IS ASKED AGAIN is only what surely never ran: a question (or a BEGIN)
- * that had not left when its line closed, or one, alone on its line, that the
- * database refused because its statement was stale. Once. Never inside a
- * transaction, and never because "it was only a read": from here that cannot
- * be known.
+ * WHAT IS ASKED AGAIN, on another line, is only what is surely safe, and only
+ * as often as there are lines that may all have gone (once, in a function):
+ *  - what never ran: a question that had not left when its line closed, one the
+ *    database refused because its statement was stale, or a transaction that
+ *    had got no further than BEGIN;
+ *  - what changes nothing: a `select` made by drizzle's own builder, whose
+ *    line closed before it was answered.
+ * Never a write that had left, never anything inside a transaction, and never
+ * after a long silence: that person has waited long enough.
+ *
+ * A LINE THAT STOOD QUIET SHOWS FIRST THAT IT LIVES. A function sleeps, the
+ * database goes away meanwhile, and the function wakes with ten questions. If
+ * the first answer after such a quiet is late, they are asked elsewhere, as
+ * long as all of them may be. Nothing extra is asked of the database for it.
  */
 import type net from 'node:net';
 import type { Sql } from 'postgres';
@@ -36,6 +45,10 @@ import type { Sql } from 'postgres';
 export const SILENT_MS = 25_000;
 /** For the queue and the night, which have fourteen minutes and nobody waiting at a page. */
 export const JOB_SILENT_MS = 120_000;
+/** After this much quiet the first answer is owed within `FIRST_MS`: longer than
+ * a database that is waking takes as a rule, and if it takes longer, what is
+ * asked again has the whole of `SILENT_MS`. */
+export const QUIET_MS = 30_000, FIRST_MS = 3_000;
 /** The driver retires a connection after 30 to 60 minutes, and by a timer that can go off under a question. Ours is looked at between questions. */
 const LINE_AGE_MS = 45 * 60_000;
 
@@ -59,7 +72,11 @@ interface Client {
   end(options?: { timeout?: number }): Promise<void>;
 }
 type Socketed = { socket?: (options: never) => net.Socket };
-interface Waiting { since: number; again?: () => void }
+interface Waiting {
+  since: number; again?: () => void;
+  /** The database would not run it. */ refused?: boolean;
+  /** It is BEGIN: what comes after it has not started. */ opening?: boolean;
+}
 
 const isQuestion = (value: unknown): value is Question =>
   value instanceof Promise && typeof (value as Question).handler === 'function' && 'canceller' in value;
@@ -67,6 +84,9 @@ const codeOf = (error: unknown): string => String((error as { code?: unknown } |
 /** The database said no to one question. Anything else is about the connection. */
 const saidByTheDatabase = (error: unknown): boolean => (error as Error | null)?.name === 'PostgresError' || codeOf(error) === '57014';
 const closedOnly = (reason: unknown): boolean => ['CONNECTION_CLOSED', 'ECONNRESET', 'EPIPE'].includes(codeOf(reason));
+/** Drizzle's builder asks for rows as lists, and writes its reads this way. SQL of our own is not judged here. */
+const changesNothing = (query: Question): boolean =>
+  query.isRaw === 'values' && /^\(?select /.test(query.strings[0]!) && !/ for (update|no key update|share|key share)\b/.test(query.strings[0]!);
 /** A new one for each: the driver writes a question's own values on the error it fails with. */
 const lost = (reason: unknown): Error => Object.assign(
   new Error('The database connection was lost before this was answered'),
@@ -74,10 +94,10 @@ const lost = (reason: unknown): Error => Object.assign(
 );
 const unset = (): Error => Object.assign(new Error('UNDEFINED_VALUE: Undefined values are not allowed'), { code: 'UNDEFINED_VALUE' });
 
-export interface AnswersOptions { max: number; silentMs?: number }
+export interface AnswersOptions { max: number; silentMs?: number; quietMs?: number; firstMs?: number }
 
 /** `make` opens the driver with the options given here added to its own. */
-export function answersToTheirAskers<T extends object = Sql>(make: (options: object) => object, { max, silentMs = SILENT_MS }: AnswersOptions, transport: Socketed = {}): T {
+export function answersToTheirAskers<T extends object = Sql>(make: (options: object) => object, { max, silentMs = SILENT_MS, quietMs = QUIET_MS, firstMs = FIRST_MS }: AnswersOptions, transport: Socketed = {}): T {
   /* Never connects. It makes the questions, and holds the settings `drizzle` changes. */
   const maker = make({ max: 1, max_lifetime: null }) as Client;
   const lines: Line[] = [], queued: Array<() => void> = [];
@@ -87,8 +107,8 @@ export function answersToTheirAskers<T extends object = Sql>(make: (options: obj
     gone = false; opened = false; held = 0; reason: unknown; born = Date.now();
     waiting = new Map<object, Waiting>(); sockets: net.Socket[] = [];
     client: Client; root: Handler; private cancelRoot: (query: Question) => unknown;
-    /** The last BEGIN given to this line. */ begin?: Question;
-    private connection?: Connection; private heard = 0; private timer?: NodeJS.Timeout; private late = false;
+    /** It went in a way that lets what is safe be asked again. */ askable = false;
+    private connection?: Connection; private heard = 0; private timer?: NodeJS.Timeout; private late = false; private untried = false;
 
     constructor() {
       const socket = transport.socket && ((options: never) => {
@@ -107,41 +127,50 @@ export function answersToTheirAskers<T extends object = Sql>(make: (options: obj
         const opening = options as { onexecute?: (connection: Connection) => unknown } | undefined, onexecute = opening?.onexecute;
         if (!onexecute) return plain(text, args, options);
         const query = plain(text, args, { ...options, onexecute: (connection: Connection) => { this.connection = connection; return onexecute(connection); } });
-        const run = query.handler; query.handler = one => this.ask(one, run);
-        this.begin = query; return query;
+        const run = query.handler; query.handler = one => this.ask(one, run, undefined, true);
+        return query;
       };
       this.client = client;
     }
 
     /** One question, on this line. `again` says how to ask it on another. */
-    ask(query: Question, run: Handler, again?: () => void): void {
+    ask(query: Question, run: Handler, again?: () => void, opening = false): void {
       if (this.gone) { query.reject(lost(this.reason)); return; }
       const { resolve, reject } = query;
-      const settled = (): boolean => { this.opened ||= query.state !== null; this.heard = Date.now(); return this.waiting.delete(query); };
+      const settled = (): boolean => { this.opened ||= query.state !== null; this.answered(); return this.waiting.delete(query); };
       query.resolve = value => { this.opened = true; settled(); resolve(value); };
       query.reject = error => {
-        const ours = settled(); reject(error);
-        if (ours && !saidByTheDatabase(error)) this.end(error);
+        if (this.waiting.has(query) && !saidByTheDatabase(error)) this.end(error, { of: query });
+        else { settled(); reject(error); }
       };
       /* The driver writes this just before it asks a stale one again, by itself. It does not. */
       Object.defineProperty(query, 'retried', { configurable: true, get: () => undefined, set: (error: unknown) => {
         query.cancelled = true;
+        if (this.gone) return;
         if (this.waiting.size === 1 && again) { settled(); again(); return; }
-        const others = this.waiting.size > 1;
-        settled(); reject(error);
+        const others = this.waiting.size > 1, own = this.waiting.get(query);
+        if (others && again && own) own.refused = true; else { settled(); reject(error); }
         if (others) this.end(lost(null));
       } });
-      this.wait(query, again);
+      this.wait(query, again, opening);
       run(query);
     }
     cancel(query: Question): unknown { return this.cancelRoot(query); }
 
     /** Something this line owes an answer to. */
-    wait(key: object, again?: () => void): void {
+    wait(key: object, again?: () => void, opening = false): void {
       if (this.gone) return;
-      this.waiting.set(key, { since: Date.now(), ...(again ? { again } : {}) }); this.watch(silentMs);
+      if (this.waiting.size === 0 && this.opened && Date.now() - this.heard >= quietMs) {
+        this.untried = true; clearTimeout(this.timer); this.timer = undefined;
+      }
+      this.waiting.set(key, { since: Date.now(), ...(again ? { again } : {}), ...(opening ? { opening } : {}) });
+      this.watch(this.untried ? Math.min(firstMs, silentMs) : silentMs);
     }
-    done(key: object): void { if (this.waiting.delete(key)) this.heard = Date.now(); }
+    done(key: object): void { if (this.waiting.delete(key)) this.answered(); }
+    private answered(): void { this.heard = Date.now(); this.untried = false; }
+    private mayBeAskedAgain(key: object, { again, refused, opening }: Waiting): boolean {
+      return Boolean(opening) || isQuestion(key) && Boolean(again) && (key.state === null || Boolean(refused) || changesNothing(key));
+    }
     private watch(after: number): void {
       if (this.timer || this.gone || !(silentMs > 0)) return;
       this.timer = setTimeout(() => { this.timer = undefined; this.look(); }, after); this.timer.unref();
@@ -150,26 +179,27 @@ export function answersToTheirAskers<T extends object = Sql>(make: (options: obj
       if (this.waiting.size === 0) { this.late = false; return; }
       /* One still in the driver's queue waits for a transaction, not for an answer; before the line opened, for the line. */
       const asked = [...this.waiting].filter(([query]) => !this.opened || (query as Question).state !== null);
-      const left = asked.length ? Math.max(this.heard, asked[0]![1].since) + silentMs - Date.now() : silentMs;
+      const trying = this.untried && [...this.waiting].every(([key, held]) => this.mayBeAskedAgain(key, held)), limit = trying ? Math.min(firstMs, silentMs) : silentMs;
+      const left = asked.length ? Math.max(this.heard, asked[0]![1].since) + limit - Date.now() : limit;
       if (left > 0) { this.late = false; this.watch(left); return; }
       /* A function that was asleep wakes with its clock run out and the answer unread at the door. One more look. */
-      if (!this.late) { this.late = true; this.watch(Math.min(1000, silentMs)); return; }
-      this.end(Object.assign(new Error('The database did not answer'), { code: 'ETIMEDOUT' }));
+      if (!this.late) { this.late = true; this.watch(Math.min(trying ? 200 : 1000, limit)); return; }
+      this.end(Object.assign(new Error('The database did not answer'), { code: 'ETIMEDOUT' }), { elsewhere: trying });
     }
 
-    /** Never used again. Everything waiting on it is told. */
-    end(reason: unknown): void {
+    /** Never used again. What waits on it is asked elsewhere, where that is safe, or told. `of`: whose failure this was. */
+    end(reason: unknown, { of, elsewhere = false }: { of?: Question; elsewhere?: boolean } = {}): void {
       if (this.gone) return;
-      this.gone = true; this.reason = reason; clearTimeout(this.timer);
+      this.gone = true; this.reason = reason; this.askable = elsewhere || closedOnly(reason); clearTimeout(this.timer);
       const at = lines.indexOf(this); if (at >= 0) lines.splice(at, 1);
       const left = [...this.waiting]; this.waiting.clear();
       const opened = this.opened || left.some(([key]) => isQuestion(key) && key.state !== null);
-      for (const [key, { again }] of left) {
+      for (const [key, held] of left) {
         if (!isQuestion(key)) continue;
-        const { reject } = key, unsent = key.state === null;
+        const { reject } = key, unsent = key.state === null, again = this.askable && this.mayBeAskedAgain(key, held) ? held.again : undefined;
         key.resolve = key.reject = () => undefined;
         if (unsent) void Promise.resolve(this.cancelRoot(key)).catch(() => undefined);
-        if (unsent && again && closedOnly(reason)) again(); else reject(lost(reason));
+        if (again) again(); else reject(key === of ? reason : lost(reason));
       }
       /* First the driver's own state, so that a transaction still speaking is refused and not carried over. */
       this.connection?.terminate();
@@ -200,16 +230,16 @@ export function answersToTheirAskers<T extends object = Sql>(make: (options: obj
   };
 
   /** A question asked of whichever line is free, when it is asked for. */
-  function anywhere(query: Question, repeated = false): Question {
+  function anywhere(query: Question, asked = 1): Question {
     if (!isQuestion(query)) return query;
     let at: Line | undefined, dropped = false;
     query.handler = one => {
       if (one.args.includes(undefined)) { one.reject(unset()); return; }
       const { resolve, reject } = one;
-      const plain = !repeated && !one.tagged && !one.forEachFn && !one.cursorFn && !one.onlyDescribe && !one.streaming;
+      const plain = asked <= max && !one.tagged && !one.forEachFn && !one.cursorFn && !one.onlyDescribe && !one.streaming;
       const again = plain ? () => {
         const second = maker.unsafe(one.strings[0]!, one.args, one.options);
-        second.isRaw = one.isRaw; anywhere(second, true).then(resolve, reject);
+        second.isRaw = one.isRaw; anywhere(second, asked + 1).then(resolve, reject);
       } : undefined;
       withLine(line => { if (dropped) return; at = line; line.ask(one, line.root, again); }, one.reject);
     };
@@ -265,14 +295,13 @@ export function answersToTheirAskers<T extends object = Sql>(make: (options: obj
     } finally { line.done(closing); }
   }
 
-  /** One that had not said BEGIN when its line closed has asked nothing yet. */
-  const begin = (args: unknown[], repeated = false): Promise<unknown> => {
-    let unsaid = false;
-    return hold(line => scoped(line, all => {
-      const work = line.client.begin(...all), said = line.begin;
-      work.catch(() => { unsaid = said?.state === null && line.gone && closedOnly(line.reason); });
-      return work;
-    }, args, false)).catch(error => { if (unsaid && !repeated) return begin(args, true); throw error; });
+  /** One whose line went before its own work began has done nothing yet. */
+  const begin = (args: unknown[], asked = 1): Promise<unknown> => {
+    const work = args.at(-1) as (inner: Client) => unknown;
+    let started = false, on: Line | undefined;
+    const once = [...args.slice(0, -1), (inner: Client) => { started = true; return work(inner); }];
+    return hold(line => { on = line; return scoped(line, all => line.client.begin(...all), once, false); })
+      .catch(error => { if (!started && asked <= max && on?.gone && on.askable) return begin(args, asked + 1); throw error; });
   };
   const hold = <R>(use: (line: Line) => Promise<R>): Promise<R> => new Promise<R>((resolve, reject) => {
     withLine(line => {

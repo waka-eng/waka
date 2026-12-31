@@ -19,7 +19,7 @@ import { together } from './together.js';
 
 const direct = process.env.DB_CONNECTION_URL!, table = `asked_${process.pid}`, SILENT = 250;
 const beside = postgres(direct, { max: 1, onnotice: () => undefined });
-const line = { cutAfter: Infinity, silent: false }, sockets = new Set<net.Socket>();
+const line = { cutAfter: Infinity, silent: false, deaf: new WeakSet<net.Socket>() }, sockets = new Set<net.Socket>();
 let server: net.Server, url = '';
 const close: Array<() => Promise<unknown>> = [];
 
@@ -31,7 +31,7 @@ beforeAll(async () => {
     const far = net.connect(Number(base.port || 5432), base.hostname);
     near.on('data', d => far.write(d));
     far.on('data', d => {
-      if (line.silent) return;
+      if (line.silent || line.deaf.has(far)) return;
       if (d.length < line.cutAfter) { line.cutAfter -= d.length; near.write(d); return; }
       near.write(d.subarray(0, line.cutAfter), () => { near.destroy(); far.destroy(); }); line.cutAfter = Infinity;
     });
@@ -44,8 +44,8 @@ beforeEach(() => { line.cutAfter = Infinity; line.silent = false; });
 afterEach(async () => { for (const end of close.splice(0)) await end(); });
 afterAll(async () => { await beside.unsafe(`DROP TABLE ${table}`); await beside.end(); for (const s of sockets) s.destroy(); server.close(); });
 
-const opened = (max: number) => {
-  const client = preparedPostgresClient(answersToTheirAskers(one => postgres(url, { prepare: true, ssl: false, onnotice: () => undefined, ...one }), { max, silentMs: SILENT }, promptly(url)));
+const opened = (max: number, quiet: { quietMs?: number; firstMs?: number } = {}) => {
+  const client = preparedPostgresClient(answersToTheirAskers(one => postgres(url, { prepare: true, ssl: false, onnotice: () => undefined, ...one }), { max, silentMs: SILENT, ...quiet }, promptly(url)));
   close.push(() => client.end({ timeout: 0 })); return client;
 };
 type Client = ReturnType<typeof opened>;
@@ -153,4 +153,55 @@ it('two in transactions leave the third line free, and a fourth waits its turn',
   expect(new Set(inside).size).toBe(3);
   const fourth = pid(client), turn = await Promise.race([fourth, new Promise(done => { setTimeout(done, 60, 'waits'); })]);
   expect(turn).toBe('waits'); leave(); await Promise.all(held); expect(inside).toContain(await fourth);
+});
+
+/** What drizzle's builder asks: rows as lists. */
+const read = (client: Client, who: string, id: number) => () => client.unsafe(`select $1::text as who, said from ${table} where id = $2 /*${id}*/`, [who, id]).values();
+const reads = async (client: Client, who: string, many: number) => {
+  const rows = await together(...Array.from({ length: many }, (_, id) => read(client, who, id)));
+  return rows.every((row, id) => row[0]![0] === who && row[0]![1] === `said ${id}`);
+};
+describe.each([1, 3])('waking, with %i at once', max => {
+  it.each([1, 2, 10])('a page of %i reads is whole when the database went away meanwhile', async many => {
+    const client = opened(max), pids = (await together(...Array.from({ length: max }, () => () => client.unsafe('SELECT pg_backend_pid() AS pid, pg_sleep($1)', [0.05])))).map(([row]) => row!.pid as number);
+    await reads(client, 'warm', many);
+    for (const pid of new Set(pids)) await beside.unsafe('SELECT pg_terminate_backend($1::int)', [pid]);
+    expect(await reads(client, 'one', many)).toBe(true); expect(await reads(client, 'after', many)).toBe(true);
+  });
+  it('and when nobody says that it went: the first answer is not waited for as long as the others', async () => {
+    const client = opened(max, { quietMs: 40, firstMs: 60 }); await reads(client, 'warm', 10);
+    for (const s of sockets) line.deaf.add(s);
+    await new Promise(done => { setTimeout(done, 60); });
+    expect(await reads(client, 'one', 10)).toBe(true);
+  });
+});
+it('a write that wakes to silence is waited for, and not asked again', async () => {
+  const client = opened(1, { quietMs: 0, firstMs: 40 }), put = (id: number) => client.unsafe(`INSERT INTO ${table} VALUES($1, $2) RETURNING id`, [id, 'once']);
+  await put(300); line.silent = true;
+  const asked = put(301); await new Promise(done => { setTimeout(done, 120); });
+  expect(await Promise.race([asked.catch(() => 'over'), new Promise(done => { setTimeout(done, 10, 'waited for'); })])).toBe('waited for');
+  await expect(asked).rejects.toMatchObject({ code: 'ETIMEDOUT' }); line.silent = false;
+  expect(await beside.unsafe(`SELECT id FROM ${table} WHERE id >= 300 ORDER BY id`)).toEqual([{ id: 300 }, { id: 301 }]);
+  await beside.unsafe(`DELETE FROM ${table} WHERE id >= 300`);
+});
+it('a transaction that got no further than BEGIN begins again, and its work is done once', async () => {
+  const client = opened(1); await client.begin(tx => tx.unsafe('SELECT $1::int', [1])); let times = 0;
+  for (const s of sockets) line.deaf.add(s);
+  const begun = client.begin(async tx => { times += 1; await tx.unsafe(`INSERT INTO ${table} VALUES($1, $2)`, [400, 'once']); });
+  await new Promise(done => { setTimeout(done, 20); }); for (const s of sockets) s.destroy();
+  await begun; expect(times).toBe(1);
+  expect(await beside.unsafe(`DELETE FROM ${table} WHERE id = 400 RETURNING id`)).toHaveLength(1);
+});
+it('a stale statement among a page of reads costs a trip, not the page', async () => {
+  const client = opened(1);
+  for (let id = 0; id < 10; id += 1) {
+    await reads(client, 'warm', 10); await forget(client, id);
+    expect(await Promise.all([reads(client, 'one', 10), reads(client, 'two', 10)])).toEqual([true, true]);
+  }
+});
+/* What `postgres-answers.ts` knows of the driver was read in this version. Another one: read it again, then change this. */
+it('the driver is the one this was written against', async () => {
+  const { readFile } = await import('node:fs/promises'), { fileURLToPath } = await import('node:url');
+  const found = JSON.parse(await readFile(fileURLToPath(new URL('../../node_modules/postgres/package.json', import.meta.url)), 'utf8')) as { version: string };
+  expect(found.version).toBe('3.4.9');
 });
