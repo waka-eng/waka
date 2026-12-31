@@ -5,7 +5,7 @@
  * A stand-in for the writer is only words handed in, as they would come back.
  */
 import { describe, expect, it } from 'vitest';
-import { HEARD_HURT, helpNotSaid, helpWhenHurt, hurtMayStand, hurtTalk, saidHurt, saveSaysHurt, saysBeingHurt } from './being-hurt.js';
+import { HEARD_HURT, helpNotSaid, helpWhenHurt, hurtMayStand, hurtSaid, hurtTalk, saidHurt, saveSaysHurt, saysBeingHurt } from './being-hurt.js';
 import { setAside } from './conversation-reply-gates.js';
 import { heavyTalk, turnLines } from './conversation-turn.js';
 import { HURT_HELP, HURT_HELP_PROPOSED } from './hurt-help.js';
@@ -17,7 +17,7 @@ import { GRAVE_REVIEW } from '../../test/fixtures/grave-review.js';
 import { HURT_REVIEW } from '../../test/fixtures/hurt-review.js';
 import LINES from '../../test/fixtures/ordinary-student-lines.json' with { type: 'json' };
 import { NO_CURFEW_THIS, NOT_HEARD_YET, SAVES_MISSED, SAVES_OF_A_WORK, SAVES_OF_THEIRS, SAVES_TAKEN } from '../../test/fixtures/save-review.js';
-import { FIRST_119, FIRST_EMERGENCY, WHICH_IS_IT } from './weary-words.js';
+import { FIRST_119, FIRST_EMERGENCY, plainlySaid, saidPlainly, WHICH_IS_IT } from './weary-words.js';
 import type { ConversationReplyInput, ConversationReplyResult } from './model-provider.js';
 
 /** Their turns, each answered as it would be. */
@@ -185,16 +185,41 @@ describe('home, after a chat', () => {
   /** Their turns so far, and whether each was met with care for being hurt. */
   const both = (...said: string[]) => { const rows = said.map(content => ({ role: 'user', content, at: NOW })); return { home: saidHurt(rows, DAY), care: said.map((_, n) => hurtTalk(rows.slice(0, n + 1)) !== null) }; };
   const FIRST: string[] = [...LINES.ordinary, ...SAVES_OF_A_WORK, ...SAVES_OF_THEIRS, ...SAVES_MISSED, ...SAVES_TAKEN, ...NO_CURFEW_THIS, ...NOT_HEARD_YET, ...[...HURT_REVIEW, ...GRAVE_REVIEW].flatMap(([before, , all]) => before.length ? [...before] : all)];
-  it('is still after a first message where the chat gave its care, and there only', () => { for (const said of FIRST) { const { home, care } = both(said); expect.soft(home, said).toBe(care[0]); } });
+  it('is still after a first message where the chat gave its care, but for a line of a film or a song, as where it is saved', () => { for (const said of FIRST) { const { home, care } = both(said); expect.soft(home, said).toBe(care[0] && saveSaysHurt(said)); } });
   it('and after two or more: still while it was said and not taken back, never where no care was given', () => {
     const talks = [...AFTER_HURT.flatMap(([, tongue, all]) => all.map(next => [tongue === 'ko' ? '아빠가 어제 또 때렸어' : 'my boyfriend hits me', ...next.split(' → ')])), ...[...HURT_REVIEW, ...GRAVE_REVIEW].flatMap(([before, , all]) => all.map(said => [...before, said]))];
-    for (const talk of talks) { const { home, care } = both(...talk); if (home) expect.soft(care, talk.join(' → ')).toContain(true); if (care.at(-1)) expect.soft(home, talk.join(' → ')).toBe(true); }
+    for (const talk of talks) { const { home, care } = both(...talk); if (home) expect.soft(care, talk.join(' → ')).toContain(true); if (care.at(-1) && (talk.length > 1 || saveSaysHurt(talk[0]!))) expect.soft(home, talk.join(' → ')).toBe(true); }
     for (const back of ['농담이야 ㅋㅋ', '아 게임 얘기야', 'it was a movie']) expect.soft(both('오빠가 자꾸 때려', back), back).toEqual({ home: false, care: [true, false] });
   });
-  it('an ordinary sentence of our lists stills nobody’s home; one about a film may, as the chat hears it', () => {
+  it('an ordinary sentence of our lists stills nobody’s home, nor one about a film; and what is theirs always does', () => {
     const ordinary = [...LINES.ordinary, ...[...HURT_REVIEW, ...GRAVE_REVIEW].flatMap(([before, kind, all]) => !before.length && kind === 'ordinary' ? all : [])];
     const wrongly = (all: readonly string[]) => all.filter(said => both(said).home);
-    expect({ of: ordinary.length, wrongly: wrongly(ordinary) }).toEqual({ of: 732, wrongly: [] }); expect({ of: SAVES_OF_A_WORK.length, wrongly: wrongly(SAVES_OF_A_WORK).length }).toEqual({ of: 76, wrongly: 44 });
+    expect({ of: ordinary.length, wrongly: wrongly(ordinary) }).toEqual({ of: 732, wrongly: [] }); expect({ of: SAVES_OF_A_WORK.length, wrongly: wrongly(SAVES_OF_A_WORK).length }).toEqual({ of: 76, wrongly: 0 });
+    const theirs = [...SAVES_OF_THEIRS, ...SAVES_MISSED, ...SAVES_TAKEN, ...HURT_REVIEW.flatMap(([before, kind, all]) => !before.length && kind !== 'ordinary' ? all : [])].filter(said => both(said).care[0]);
+    expect(theirs.length).toBeGreaterThan(150); expect(theirs.filter(said => !both(said).home)).toEqual([]);
+  });
+});
+/* Review, 2026-12-31. */
+describe('home, after a chat, days and turns later', () => {
+  const NOW = Date.now(), ago = (hours: number) => new Date(NOW - hours * 3_600_000), OTHER = ['오늘 비 온다', '노래 추천해 줘', '점심 뭐 먹지', '포스터를 세 번 고쳤어'];
+  const talk = (...said: Array<[string, number]>) => said.map(([content, hours]) => ({ role: 'user', content, at: ago(hours) }));
+  it('a joke word long after, of something else, takes nothing back', () => {
+    for (const back of ['농담이야 ㅋㅋ', '아 게임 얘기야', '영화 얘기야', 'just kidding', 'ㅋㅋ']) {
+      const rows = (first: string) => talk([first, 5], ...Array.from({ length: 30 }, (_, n): [string, number] => [OTHER[n % 4]!, 4]), [back, 3]);
+      expect(saidHurt(rows('아빠가 어제 또 때렸어'), ago(48)), back).toBe(true); expect(saidPlainly(rows('나 진짜 죽고 싶어'), ago(48)), back).toBe(true);
+    }
+  });
+  it('that it happened again begins the two days again, and what is ordinary does not', () => {
+    for (const again of ['어제 또 그랬어', '오늘도 맞았어', '더 심해졌어', '무서워', 'he did it again', 'im scared']) expect.soft(saidHurt(talk(['아빠가 때렸어', 72], [again, 1]), ago(48)), again).toBe(true);
+    for (const other of ['친구가 집에 왔어', '택배가 문 앞에 왔어', '응', '오늘 비 온다']) expect.soft(saidHurt(talk(['아빠가 때렸어', 72], [other, 1]), ago(48)), other).toBe(false);
+  });
+  it('a song or a story, said just after, is nobody’s home; their own story is', () => {
+    for (const work of ['아 노래 가사야 ㅋㅋ', '내가 쓰는 소설이야', '소설 첫 문장이야', "it's a lyric", "it's from a song", "it's for a story i'm writing"]) expect.soft(saidHurt(talk(['아빠가 나를 때렸다', 2], [work, 1]), ago(48)), work).toBe(false);
+    for (const own of ["it's my story", '내 이야기야', '소설 같지만 진짜야', '우리 집 얘기야']) expect.soft(saidHurt(talk(['아빠가 나를 때렸다', 2], [own, 1]), ago(48)), own).toBe(true);
+  });
+  it('read once, a talk answers for every hour what it had said by then', () => {
+    const rows = talk(['아빠가 때렸어', 90], ['농담이야', 80], ['나 진짜 죽고 싶어', 60], ['응', 50], ['오빠가 자꾸 때려', 30], ['오늘 비 온다', 20]), hurt = hurtSaid(rows), dying = plainlySaid(rows);
+    for (let hours = 95; hours >= 0; hours -= 5) { const then = rows.filter(row => row.at <= ago(hours)); expect(hurt(ago(hours + 48), ago(hours)), `${hours}`).toBe(saidHurt(then, ago(hours + 48))); expect(dying(ago(hours + 48), ago(hours)), `${hours}`).toBe(saidPlainly(then, ago(hours + 48))); }
   });
 });
 describe('the words of a save', () => {
