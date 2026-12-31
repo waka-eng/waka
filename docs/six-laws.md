@@ -6772,3 +6772,10 @@ effect. **The class: a small thing beside the words that can end the words.** An
 eye is drawn with less than nothing, and a frame that cannot be drawn is skipped: WAKA stands as it stood. **Held by**
 `waka-keeps-drawing`, whose canvas refuses what a browser refuses; the usual stub takes any number and saw nothing.
 **Look next** at the crossing between two pages, which draws in frames of its own: a throw there ends the walk early.
+
+### The world never moves unless the user moved it: what could not be read is not gone (2026-12-31)
+
+When only the signals could not be read, home drew none, as for somebody who has none, and did not ask again. **The class:
+a failed read shown as an empty one.** It asks again by itself until they are there, and no page answers with less than
+there is when its connection fails: whole, or an error. **Held by** `home-load-retry`, `whole-or-failed`. **Look next** at
+any other `catch` on a page that sets an empty list.

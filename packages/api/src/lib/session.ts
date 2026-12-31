@@ -179,6 +179,7 @@ export async function lookupSession(token: string): Promise<AuthenticatedSession
   const rows = await db
     .select({
       sessionId: sessions.id,
+      tokenHash: sessions.tokenHash,
       lastSeenAt: sessions.lastSeenAt,
       expiresAt: sessions.expiresAt,
       profileId: profiles.id,
@@ -198,6 +199,10 @@ export async function lookupSession(token: string): Promise<AuthenticatedSession
 
   if (rows.length === 0) return null;
   const row = rows[0]!;
+  /* THE NET UNDER `postgres-answers.ts`: everything a page reads is read as
+     whoever this row says. It has to say the token it was asked about, or it is
+     somebody else's answer. */
+  if (row.tokenHash !== tokenHash) throw new Error('A session was answered with another one');
   /* A first visit past its week is over, whatever the session row says:
      the sweep erases it, and nothing acts for it in between. */
   if (row.guestExpiresAt !== null && row.guestExpiresAt <= new Date()) return null;

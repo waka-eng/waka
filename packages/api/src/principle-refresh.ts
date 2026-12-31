@@ -21,6 +21,7 @@ import { and, eq, inArray, ne, sql } from "drizzle-orm";
 
 import { profilePrincipleHistory, profiles, signals } from "./db/index.js";
 import { getDb } from "./lib/db.js";
+import { JOB_SILENT_MS } from "./lib/postgres-answers.js";
 import { safeErrorDiagnostic } from "./lib/error-diagnostics.js";
 import { FIRST_PRINCIPLE_SIGNAL_COUNT, deedPrincipleOpen } from "./lib/first-principle-evidence.js";
 import { recordOperationalFault } from "./lib/operational-fault.js";
@@ -36,6 +37,7 @@ const MAX_DRAIN_PASSES = 12;
 const DRAIN_LIMIT = 25;
 
 export async function handler() {
+  process.env.WAKA_DB_SILENT_MS ??= String(JOB_SILENT_MS);
   try {
     return await runNightlyRefresh();
   } catch (error) {
