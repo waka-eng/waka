@@ -39,3 +39,6 @@ test('Apple hands the app its address, Android registers nothing by itself, and 
   assert.match(manifest, /@drawable\/ic_notice/); assert.ok(existsSync(new URL('../android/app/src/main/res/drawable/ic_notice.xml', import.meta.url)));
   assert.match(read('../../web/src/lib/platform/native.ts'), /const CHANNEL = 'people'/);
 });
+test('Apple is told once that WAKA encrypts nothing of its own', () => {
+  assert.match(read('../ios/App/App/Info.plist'), /<key>ITSAppUsesNonExemptEncryption<\/key>\s*<false\/>/);
+});
