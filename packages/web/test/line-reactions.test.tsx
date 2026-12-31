@@ -311,10 +311,10 @@ describe('what is pressed', () => {
       await draw(null); expect(leaving()).toBe(true); await act(async () => vi.advanceTimersByTime(300)); expect(faces()).toHaveLength(0);
     } finally { vi.useRealTimers(); }
   });
-  it('the body answers each at the press, as it answers the yes, the later or the no it equals', () => {
+  it('the body answers each at the press, and is what was pressed', () => {
     const felt: string[] = [], away = onWakaFeels(feeling => felt.push(feeling));
-    LINE_REACTIONS.forEach(bodyAnswers); away();
-    expect(Object.fromEntries(LINE_REACTIONS.map((kind, at) => [kind, felt[at]]))).toEqual({ moved: 'yes', me: 'yes', try: 'yes', think: 'later', no: 'no' });
+    LINE_REACTIONS.forEach(kind => bodyAnswers(kind)); away();
+    expect(Object.fromEntries(LINE_REACTIONS.map((kind, at) => [kind, felt[at]]))).toEqual({ moved: 'moved', me: 'me', try: 'try', think: 'think', no: 'no' });
   });
   it('the plain picture of home holds none of them', () => {
     expect(readFileSync(resolve(import.meta.dirname, '../src/styles/claims.css'), 'utf8')).toContain('.jar[data-picture] :is(.waka-under, .waka-felt) { opacity: 0; visibility: hidden;');

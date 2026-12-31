@@ -133,7 +133,7 @@ export function PrincipleQuestion({ row, locale, profileId, onAnswered, onYes, o
     send(async () => { await act(); principleVisitDone(profileId); await readAgain(); });
   };
   const yes = () => {
-    wakaFeels("yes");
+    wakaFeels("me");
     send(async () => {
       const verdict = await createFeedback({ targetType: "principle", targetId: row.id, value: "true",
       ...(row.statementRevision ? { targetRevision: row.statementRevision } : {}), ...(profile ? { profile } : {}) });

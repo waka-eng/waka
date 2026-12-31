@@ -1,12 +1,12 @@
 /**
- * HOW WAKA'S BODY ANSWERS A REACTION, AT THE PRESS. A reaction that is a yes gets what
- * "맞아요" gets, one that is a no what "아니에요" gets (`waka-feels`): the same thing said
- * with another control is answered the same way. Under reduced motion it is one still pose.
+ * HOW WAKA'S BODY ANSWERS A REACTION, AT THE PRESS (founder, 2026-12-31: "depending on the reaction user
+ * selects, the character should react similarily"). It becomes the face they pressed: the same words that
+ * chose the face choose the move, so the two cannot differ. Under reduced motion it is one still pose.
  */
-import type { Feeling } from '../character/gesture';
+import { saidAs } from './line-answers';
+import type { Answered } from './line-does';
 import type { LineReactionKind } from './line-reactions';
 import { wakaFeels } from './waka-feels';
 
-const FELT_AS: Record<LineReactionKind, Feeling> = { moved: 'yes', me: 'yes', try: 'yes', think: 'later', no: 'no' };
-
-export const bodyAnswers = (kind: LineReactionKind): void => wakaFeels(FELT_AS[kind]);
+/** `to`: what the sentence did that they answered (`answeredBy`). */
+export const bodyAnswers = (kind: LineReactionKind, to?: Answered | null): void => wakaFeels(saidAs(kind, to).face);
