@@ -2450,7 +2450,8 @@ matter:** a chat begun on it has it, by the lists. Found by shared words it stay
 something is still being read (`stillReading`), so it never says that they saved no such thing. A reading that ended with an
 answer that did not say, and what was saved before anybody was asked (`JUDGED_SINCE`), go by the lists as before. A reply
 keeps what was unread at the press (`payload.unread`), so a reading that ends meanwhile does not end the reply.
-**The guess still comes:** its run writes
+The cost: the last of many brought in at once is looked at beside those already read only, so it is joined to none that
+still waits for its turn. What they save next can be. **The guess still comes:** its run writes
 down what it left out (`payload.leftOut`), and when that reading ends with no yes (`guessAfterReading`) it is
 asked for once more, when the last of them is over, or at the first if nothing else was there. With nothing left no
 guess is written and no model is asked. One run more at most for a reading slower than the burst.

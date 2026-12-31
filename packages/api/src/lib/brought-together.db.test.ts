@@ -17,7 +17,7 @@ import type { AuthEnv } from './middleware.js';
 import { setDefaultModelProviderForTests, type ModelProvider, type SaveReactionInput, type SignalCandidateExtractionInput } from './model-provider.js';
 import { OpenRouterEmbedding2Candidate } from './openrouter-media.js';
 import { drainBackgroundJobs } from './queue.js';
-import { writeSaveReaction } from './save-reactions.js';
+import { loadSaveReactionInput, writeSaveReaction } from './save-reactions.js';
 import { personalHalfLifeDays } from './signal-trajectory.js';
 import { savedHere } from './top-of-mind-synthesis.js';
 
@@ -78,6 +78,10 @@ describe('many brought in at once', () => {
     for (const text of ['우체국 앞 벚나무', '새로 산 양말', '버스 창가 자리']) await me.save(text, MANY);
     const soup = await me.save('국은 눈을 감고 간을 봐야 맛을 안다', MANY);
     const guitar = await me.save('기타는 불을 끄고 조율하면 더 잘 들린다', { arrivedVia: 'import' });
+    /* Nobody has read any of the four yet (`beingRead`): none is handed to its line, and nothing says that they are compared. */
+    expect(await me.reaction(guitar)).not.toHaveProperty('comparing');
+    expect((await loadSaveReactionInput(t.db as never, me.profileId, guitar))!.input.recent).toEqual([]);
+    await t.sql`UPDATE inspirations SET tender=false, tender_revision=(SELECT personal_revision FROM inspiration_revisions WHERE inspiration_id=${soup}) WHERE id=${soup}`;
     expect(await me.reaction(guitar)).toMatchObject({ phase: 'pending', comparing: true });
     const line = '국도 기타도, 눈을 쉬게 하면 더 잘 느껴져요.';
     expect(await writeSaveReaction(t.db as never, { reactToSave: async input => {
@@ -85,14 +89,12 @@ describe('many brought in at once', () => {
       return { line, anchor: '기타', connectsTo: [soup], links: [{ to: soup, line }], readings: [], why: null, stance: null, ask: null, tender: false } as never;
     } }, { profileId: me.profileId, inspirationId: guitar })).toBe('written');
     await t.sql`UPDATE background_jobs SET status='succeeded' WHERE profile_id=${me.profileId}`;
-    /* The earlier one is still waiting for its turn, and nobody has said yet whether it is one to leave alone (`tender.ts`). */
-    expect((await me.reaction(guitar)).link ?? null, 'joined to one nobody had read').toBeNull();
-    await t.sql`UPDATE inspirations SET tender=false, tender_revision=(SELECT personal_revision FROM inspiration_revisions WHERE inspiration_id=${soup}) WHERE id=${soup}`;
     expect(await me.reaction(guitar)).toMatchObject({ phase: 'ready', link: { save: { id: soup }, why: line } });
   });
 
-  /* Nothing here is set by hand (2026-12-30): each is judged by its own reading, in its turn, so a pair is late and never lost. */
-  it('a pair waits for the earlier one to be read in its turn, and is then said', async () => {
+  /* Nothing here is set by hand (2026-12-30): each is judged by its own reading, in its turn. No line is written from one before that,
+     so the last of an import has none with the ones still waiting, and what they save after can. */
+  it('no pair is written with one whose turn to be read has not come, and one is with the next save after it has', async () => {
     const url = new URL(process.env.DB_CONNECTION_URL!), before = process.env.DB_CONNECTION_URL!;
     url.searchParams.set('options', `-c search_path=${t.schemaName}`);
     process.env.DB_CONNECTION_URL = url.toString();
@@ -100,10 +102,12 @@ describe('many brought in at once', () => {
     const embed = vi.spyOn(OpenRouterEmbedding2Candidate.prototype, 'embed').mockResolvedValue([1, ...Array<number>(767).fill(0)]);
     const line = '국도 기타도, 눈을 쉬게 하면 더 잘 느껴져요.';
     let soup = '';
-    const read: string[] = [];
+    const read: string[] = [], handed: boolean[] = [];
     setDefaultModelProviderForTests({
       reactToSave: async (input: SaveReactionInput) => {
-        expect(input.recent.map(row => row.id)).toContain(soup);
+        const known = input.recent.some(row => row.id === soup);
+        handed.push(known);
+        if (!known) return { line: '저장했네요, 좋아요.', anchor: '기타', connectsTo: [], links: [], readings: [], why: null, stance: null, ask: null, tender: false };
         return { line, anchor: '기타', connectsTo: [soup], links: [{ to: soup, line }], readings: [], why: null, stance: null, ask: null, tender: false };
       },
       extractSignalCandidates: async (input: SignalCandidateExtractionInput) => { read.push(input.inspiration.text); return { statements: [], category: null, tender: false }; },
@@ -117,10 +121,14 @@ describe('many brought in at once', () => {
       await drain(0);
       expect(read.some(text => text.includes('기타는'))).toBe(true);
       expect(read.some(text => text.includes('국은')), 'its turn has not come').toBe(false);
-      expect((await me.reaction(guitar)).link ?? null).toBeNull();
+      expect((await me.reaction(guitar)).link ?? null).toBeNull(); expect(handed).not.toContain(true);
       await drain(BROUGHT_EVERY_MINUTES);
       expect(read.some(text => text.includes('국은'))).toBe(true);
-      expect(await me.reaction(guitar)).toMatchObject({ phase: 'ready', link: { save: { id: soup }, why: line } });
+      expect((await me.reaction(guitar)).link ?? null).toBeNull();
+      const again = await me.save('기타는 불을 끄고 조율하면 정말 더 잘 들린다', { arrivedVia: 'import' });
+      await drain(0);
+      expect(handed.at(-1)).toBe(true);
+      expect(await me.reaction(again)).toMatchObject({ phase: 'ready', link: { save: { id: soup }, why: line } });
     } finally {
       setDefaultModelProviderForTests(null); embed.mockRestore(); vi.unstubAllEnvs(); process.env.DB_CONNECTION_URL = before;
     }
