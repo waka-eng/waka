@@ -1,0 +1,1 @@
+ALTER TABLE "groups" ADD COLUMN "join_closed_at" timestamp with time zone;
