@@ -9,6 +9,7 @@ import crypto from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  apnsHeaders,
   buildApnsPayload,
   buildFcmPayload,
   classifyApnsResponse,
@@ -41,6 +42,8 @@ const VALID_FCM_JSON = JSON.stringify({
   private_key: RSA_PRIVATE_PEM,
   token_uri: 'https://oauth2.googleapis.com/token',
 });
+
+const UNTIL = new Date(Date.now() + 3_600_000);
 
 describe('push credential parsing', () => {
   it('accepts raw PEM, escaped-newline PEM, and base64-encoded PEM for APNs', () => {
@@ -140,10 +143,11 @@ describe('response classification and payload builders', () => {
       outcome: 'dead',
       reason: 'Unregistered',
     });
-    expect(classifyApnsResponse(400, '{"reason":"BadDeviceToken"}')).toEqual({
-      outcome: 'dead',
-      reason: 'BadDeviceToken',
-    });
+    /* A sandbox setting or a topic that is wrong says these of every phone there is. */
+    for (const [status, reason] of [[400, 'BadDeviceToken'], [400, 'DeviceTokenNotForTopic'], [400, 'BadTopic'], [403, 'InvalidProviderToken'], [403, 'BadEnvironmentKeyInToken'], [410, 'ExpiredToken']] as const) {
+      expect(classifyApnsResponse(status, JSON.stringify({ reason })), reason).toEqual({ outcome: 'failed', reason });
+    }
+    expect(classifyApnsResponse(410, 'not json')).toEqual({ outcome: 'failed', reason: 'http_410' });
     expect(classifyApnsResponse(429, '{"reason":"TooManyRequests"}')).toEqual({
       outcome: 'failed',
       reason: 'TooManyRequests',
@@ -158,14 +162,15 @@ describe('response classification and payload builders', () => {
         JSON.stringify({ error: { status: 'NOT_FOUND', details: [{ errorCode: 'UNREGISTERED' }] } }),
       ),
     ).toEqual({ outcome: 'dead', reason: 'UNREGISTERED' });
-    expect(
-      classifyFcmResponse(
-        400,
-        JSON.stringify({
-          error: { status: 'INVALID_ARGUMENT', message: 'The registration token is not a valid FCM registration token' },
-        }),
-      ),
-    ).toEqual({ outcome: 'dead', reason: 'INVALID_ARGUMENT' });
+    /* Another project's key, a project that is not there, words it did not take: ours to mend, and no phone's end. */
+    for (const [status, error, reason] of [
+      [403, { status: 'PERMISSION_DENIED', details: [{ errorCode: 'SENDER_ID_MISMATCH' }] }, 'SENDER_ID_MISMATCH'],
+      [404, { status: 'NOT_FOUND' }, 'NOT_FOUND'],
+      [400, { status: 'INVALID_ARGUMENT', message: 'The registration token is not a valid FCM registration token' }, 'INVALID_ARGUMENT'],
+      [401, { status: 'UNAUTHENTICATED', details: [{ errorCode: 'THIRD_PARTY_AUTH_ERROR' }] }, 'THIRD_PARTY_AUTH_ERROR'],
+    ] as const) {
+      expect(classifyFcmResponse(status, JSON.stringify({ error })), reason).toEqual({ outcome: 'failed', reason });
+    }
     expect(classifyFcmResponse(503, JSON.stringify({ error: { status: 'UNAVAILABLE' } }))).toEqual({
       outcome: 'failed',
       reason: 'UNAVAILABLE',
@@ -179,18 +184,22 @@ describe('response classification and payload builders', () => {
       title: 'Google visit starts in 15 min',
       body: 'Open your notes before we head in.',
       path: '/together/c/11111111-1111-4111-8111-111111111111',
+      until: new Date('2027-01-05T13:00:00Z'),
     };
+    const now = Date.parse('2027-01-05T12:30:00.400Z');
+    expect(apnsHeaders(parseApnsConfig(VALID_APNS_ENV)!, 'a.b.c', msg)).toMatchObject({ 'apns-expiration': '1799154000', 'apns-topic': 'im.waka.app' });
     expect(JSON.parse(buildApnsPayload(msg))).toEqual({
       aps: { alert: { title: msg.title, body: msg.body }, sound: 'default' },
       path: msg.path,
     });
-    expect(JSON.parse(buildFcmPayload(msg))).toEqual({
+    expect(JSON.parse(buildFcmPayload(msg, now))).toEqual({
       message: {
         token: msg.token,
         notification: { title: msg.title, body: msg.body },
         data: { path: msg.path },
         android: {
           priority: 'high',
+          ttl: '1799s',
           notification: { channel_id: 'people', sound: 'default' },
         },
       },
@@ -227,9 +236,9 @@ describe('createLivePushSender batch execution', () => {
     });
 
     const first = await sender.sendBatch([
-      { platform: 'ios', token: 'ios-live-token-1', title: 'Hi', body: 'World', path: '/' },
-      { platform: 'ios', token: 'ios-dead-token-2', title: 'Hi', body: 'World', path: '/' },
-      { platform: 'android', token: 'android-live-token-1', title: 'Hi', body: 'World', path: '/lists/waiting' },
+      { platform: 'ios', token: 'ios-live-token-1', title: 'Hi', body: 'World', path: '/', until: UNTIL },
+      { platform: 'ios', token: 'ios-dead-token-2', title: 'Hi', body: 'World', path: '/', until: UNTIL },
+      { platform: 'android', token: 'android-live-token-1', title: 'Hi', body: 'World', path: '/lists/waiting', until: UNTIL },
     ]);
 
     expect(first).toEqual([
@@ -241,7 +250,7 @@ describe('createLivePushSender batch execution', () => {
     // Second batch reuses cached FCM OAuth token (no second token exchange call)
     // and enforces redirect: 'error' on every outbound fetch.
     await sender.sendBatch([
-      { platform: 'android', token: 'android-live-token-2', title: 'Again', body: 'Fast', path: '/' },
+      { platform: 'android', token: 'android-live-token-2', title: 'Again', body: 'Fast', path: '/', until: UNTIL },
     ]);
     const oauthCalls = fetchMock.mock.calls.filter(([u]) => String(u) === 'https://oauth2.googleapis.com/token');
     expect(oauthCalls).toHaveLength(1);
@@ -252,7 +261,7 @@ describe('createLivePushSender batch execution', () => {
     // Expired batch deadline fails cleanly without calling fetch.
     const beforeCalls = fetchMock.mock.calls.length;
     const expired = await sender.sendBatch(
-      [{ platform: 'android', token: 'android-late-token', title: 'Late', body: 'Body', path: '/' }],
+      [{ platform: 'android', token: 'android-late-token', title: 'Late', body: 'Body', path: '/', until: UNTIL }],
       { deadlineMs: 0 },
     );
     expect(expired).toEqual([
@@ -264,12 +273,26 @@ describe('createLivePushSender batch execution', () => {
   it('returns unconfigured cleanly when credentials are absent', async () => {
     const sender = createLivePushSender({ env: {} });
     const res = await sender.sendBatch([
-      { platform: 'ios', token: 'ios-token-123456', title: 'T', body: 'B', path: '/' },
-      { platform: 'android', token: 'fcm-token-123456', title: 'T', body: 'B', path: '/' },
+      { platform: 'ios', token: 'ios-token-123456', title: 'T', body: 'B', path: '/', until: UNTIL },
+      { platform: 'android', token: 'fcm-token-123456', title: 'T', body: 'B', path: '/', until: UNTIL },
     ]);
     expect(res).toEqual([
       { token: 'ios-token-123456', platform: 'ios', outcome: 'unconfigured', reason: 'apns_unconfigured' },
       { token: 'fcm-token-123456', platform: 'android', outcome: 'unconfigured', reason: 'fcm_unconfigured' },
     ]);
+  });
+
+  it('does not send what waited here until after its time', async () => {
+    const asked: string[] = [];
+    const sender = createLivePushSender({
+      env: { FCM_SERVICE_ACCOUNT_JSON: VALID_FCM_JSON },
+      fetchImpl: (async (url: unknown) => {
+        asked.push(String(url));
+        return new Response(JSON.stringify({ access_token: 'invented', expires_in: 3600 }), { status: 200 });
+      }) as typeof fetch,
+    });
+    const late = { platform: 'android' as const, token: 'fcm-token-123456', title: 'T', body: 'B', path: '/', until: new Date(Date.now() - 1) };
+    expect(await sender.sendBatch([late])).toEqual([{ token: late.token, platform: 'android', outcome: 'failed', reason: 'too_late' }]);
+    expect(asked.filter((url) => url.includes('messages:send'))).toEqual([]);
   });
 });

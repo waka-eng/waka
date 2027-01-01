@@ -102,6 +102,26 @@ it('takes what was saved only once it is saved, catches it, and then says so', a
   expect(given()).toBeNull(); expect(held()).toBe(false); expect(said.mock.calls, 'said twice, or before it had it').toEqual([['kept']]);
 });
 
+/* 2026-12-31: "나 진짜 죽고 싶어" stood on a small paper in WAKA's hands, over the way to somebody. */
+it.each(['나 진짜 죽고 싶어', '더는 살고 싶지 않다', '할머니가 어젯밤에 돌아가셨다'])('takes nothing and chews nothing when the words are of danger or pain: %s', async words => {
+  world = await mountWorld(FACTS); await settle();
+  const said = vi.fn(), take = vi.spyOn(sim(), 'take'), read = vi.spyOn(sim(), 'read'), acknowledge = sim().acknowledge; sim().acknowledge = how => { said(how); acknowledge(how); };
+  vi.mocked(fetchSaveReaction).mockResolvedValue({ phase: 'pending' });
+  await save(words); await settle(100, 20);
+  expect(createInspiration, 'it was not saved, so this proves nothing').toHaveBeenCalled();
+  expect(take).not.toHaveBeenCalled(); expect(given()).toBeNull(); expect(held()).toBe(false);
+  expect(read.mock.calls.filter(([on]) => on), 'it chews').toEqual([]); expect(said).not.toHaveBeenCalledWith('kept');
+});
+it('lets go quietly when only the server hears it, after it began', async () => {
+  world = await mountWorld(FACTS); await settle();
+  let answer: unknown = { phase: 'pending' }; vi.mocked(fetchSaveReaction).mockImplementation(async () => answer as never);
+  const letGo = vi.spyOn(sim(), 'letGo'), said = vi.fn(), acknowledge = sim().acknowledge; sim().acknowledge = how => { said(how); acknowledge(how); };
+  await save('The bus window and a finger'); await settle(10, 3);
+  expect(given()).not.toBeNull(); expect(letGo).not.toHaveBeenCalled();
+  answer = { phase: 'none', still: true }; await settle(200, 20);
+  expect(letGo).toHaveBeenCalled(); expect(given(), 'their words are still on the way').toBeNull(); expect(said).not.toHaveBeenCalledWith('kept');
+});
+
 it('looks to their inspirations while earlier ones are gone through, and at them when it has the answer', async () => {
   world = await mountWorld(FACTS); await settle();
   const earlier = { id: 'kept', words: 'The moon on the lake', photoId: null, savedAt: '2026-12-01T00:00:00Z' };

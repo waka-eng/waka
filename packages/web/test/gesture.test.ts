@@ -15,7 +15,7 @@ import { catchTimes } from "../src/character/answers";
 import { onWakaFeels, wakaFeels } from "../src/lib/waka-feels";
 
 const PLACED: Array<keyof BodyPose> = ["dx", "lift", "rot", "sx", "sy", "skew", "lx", "ly", "rx", "ry", "smile", "wide", "arm", "rays", "dots", "moon", "dash", "sways", "heart", "cheek", "bulge"];
-const FINITE: Gesture[] = ["catch", "keep", "gulp", "poke", "roll", "me", "moved", "oh", "try", "think", "later", "no"];
+const FINITE: Gesture[] = ["catch", "gulp", "poke", "roll", "me", "moved", "oh", "try", "think", "later", "no"];
 const at = (pose: BodyPose | null, name: keyof BodyPose) => pose?.[name] ?? (name === "sx" || name === "sy" ? 1 : 0);
 /** The most anything moved between two frames of `ms`. */
 function worst(player: BodyPlayer, from: number, to: number, ms: number): number {
@@ -107,12 +107,6 @@ it('leaning in, it is still until a word comes, dips once, and is still again', 
 });
 
 /* Words of pain (2026-12-30): held, with nothing glad in it. */
-it('keeps words of pain without a jump, a full cheek or a swallow, even while something is read', () => {
-  const body = new BodyPlayer(); body.play('keep', 0);
-  for (let at = 0; at < 4_000; at += 20) { const pose = body.pose(at); expect(pose?.lift ?? 0).toBeCloseTo(0, 5); expect(pose?.cheek ?? 0).toBe(0); expect(pose?.bulge ?? 0).toBe(0); }
-  expect(body.kind).toBeNull();
-});
-
 it('stopped inside a press, it goes on from exactly where it was', () => {
   const body = new BodyPlayer(); body.play('moved', 0); body.pose(600); body.poke(601, 0.2, 0); const before = body.pose(620)!;
   body.settle(620); const after = body.pose(620)!;

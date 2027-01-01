@@ -137,6 +137,8 @@ export const ON_THIS_DEVICE: Readonly<Record<string, 'goes' | 'unsent stays' | '
   'lines:pressed': 'goes',
   /* Saved already: only its place on a talk's page is still asked for (`talk-owed`). */
   talksOwed: 'goes',
+  /* What they answered about AI and the server does not have yet (`ai-yes`): it removes itself once the server has it. */
+  aiAnswer: 'unsent stays',
   weekOutbox: 'stays', cohortPresses: 'stays', cohortPlacements: 'stays', cohortChoices: 'stays',
   'pendingSave:': 'stays', 'unrecoveredSave:': 'stays', archiveClips: 'stays',
   /* Ids, times and yes-or-no marks. */
@@ -159,7 +161,9 @@ function clearKind(scope: ProfileStorageScope, kind: string): void {
   }
 }
 
-export function clearUnsentDrafts(scope: ProfileStorageScope | null): Promise<void> {
+/* `someoneElseHere`: another person is signed in already. What has no name on it (a picture
+   from the phone, answers and typing held in memory) may be theirs by now, and is let be. */
+export function clearUnsentDrafts(scope: ProfileStorageScope | null, someoneElseHere = false): Promise<void> {
   if (!scope?.accountId || !scope.profileId) return Promise.resolve();
   /* Each store independently: a browser that refuses one (Safari private mode
      throws on write, and enumerating keys can throw too) must not keep the
@@ -171,8 +175,7 @@ export function clearUnsentDrafts(scope: ProfileStorageScope | null): Promise<vo
      fingerprints only, but this account's all the same. */
   clearDraftLineageRecords(scope);
   forgetSearches(scope);
-  forgetUnkept();
-  forgetAllBytes();
+  if (!someoneElseHere) { forgetUnkept(); forgetAllBytes(); }
   /* and what a save still on its way would mark as it lands */
   leftUnread(scope);
   for (const [kind, does] of Object.entries(ON_THIS_DEVICE)) if (does === 'goes') {
@@ -203,10 +206,10 @@ export function clearUnsentDrafts(scope: ProfileStorageScope | null): Promise<vo
   /* Everything above has already happened by the time this promise exists. */
   let evicting: Promise<unknown>;
   /* and onboarding's answers held in memory before an account existed */
-  discardHeldAnswers();
+  if (!someoneElseHere) discardHeldAnswers();
   /* and a picture shared from the phone and not saved, and what still waits at the door */
-  renewShares([]);
-  try { evicting = Promise.all([clearInspirationDrafts(scope), dropSharedPictures()]); }
+  if (!someoneElseHere) renewShares([]);
+  try { evicting = Promise.all([clearInspirationDrafts(scope), someoneElseHere ? undefined : dropSharedPictures()]); }
   catch { return Promise.resolve(); }
 
   return new Promise<void>(resolve => {

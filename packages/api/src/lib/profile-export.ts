@@ -300,7 +300,7 @@ export const LEFT_OUT: Record<string, string> = {
 const PROFILE_FIELDS = { id: t.profiles.id, name: t.profiles.name, type: t.profiles.type, createdAt: t.profiles.createdAt, avatarUrl: t.profiles.avatarUrl, preferredLocale: t.profiles.preferredLocale, seasonZone: t.profiles.seasonZone,
   publicHandle: t.profiles.publicHandle, publicProfileEnabled: t.profiles.publicProfileEnabled, publicTopOfMindEnabled: t.profiles.publicTopOfMindEnabled };
 /* How they sign in, as yes or no: never the hash, never what a provider calls them. */
-const ACCOUNT_FIELDS = { email: t.accounts.email, emailVerifiedAt: t.accounts.emailVerifiedAt, onboardingCompletedAt: t.accounts.onboardingCompletedAt, createdAt: t.accounts.createdAt,
+const ACCOUNT_FIELDS = { email: t.accounts.email, emailVerifiedAt: t.accounts.emailVerifiedAt, onboardingCompletedAt: t.accounts.onboardingCompletedAt, createdAt: t.accounts.createdAt, aiAnswer: t.accounts.aiAnswer, aiAnsweredAt: t.accounts.aiAnsweredAt,
   hasPassword: sql<boolean>`${t.accounts.passwordHash} IS NOT NULL`, withGoogle: sql<boolean>`${t.accounts.googleSub} IS NOT NULL`, withApple: sql<boolean>`${t.accounts.appleSub} IS NOT NULL` };
 
 export type ProfileExport = { profile: Row<typeof PROFILE_FIELDS> | null; account: Row<typeof ACCOUNT_FIELDS> | null }
@@ -347,6 +347,8 @@ export async function readExportPart(db: WakaDb, profileId: string, after: strin
       const [profile] = await tx.select(PROFILE_FIELDS).from(t.profiles).where(eq(t.profiles.id, profileId)).limit(1);
       const [account] = await tx.select(ACCOUNT_FIELDS).from(t.accounts).innerJoin(t.profiles, eq(t.profiles.accountId, t.accounts.id)).where(eq(t.profiles.id, profileId)).limit(1);
       part.profile = profile ?? null; part.account = account ?? null;
+      /* never asked: nothing to say of it */
+      if (account && account.aiAnswer === null) for (const field of ['aiAnswer', 'aiAnsweredAt'] as const) delete (account as Partial<typeof account>)[field];
     }
     for (let at = place ? NAMES.indexOf(place.section) : 0; at < NAMES.length; at += 1) {
       const name = NAMES[at]!, said: unknown[] = [];

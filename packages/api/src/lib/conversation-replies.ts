@@ -14,6 +14,7 @@ import {conversationInputForReply,parseConversationReply,parseConversationOpener
 import {REPLY_LIMITS,gateConversationOpener,hardProblems,type ReplyProblem,judgeConversationReply,mendAtOnce,openerRepairLines,replyRepairLines,setAside,settleConversationReply,withoutAsking,hereLine} from './conversation-reply-gates.js';
 import {weary} from './weary-words.js';
 import {cohortSpendHold} from './cohort-spend.js';
+import {mayGoToAi} from './ai-answer.js';
 import {CARE_WAIT_MS,careInTransaction,careNow,careWords} from './care-now.js';
 import {heavyTalk,leansOnEarlier,turnMove} from './conversation-turn.js';
 import {citedLine} from './cited-line.js';
@@ -313,7 +314,7 @@ async function replyStateAsked(db:Reader,profileId:string,id:string){
   const judged=row?statusWithJob(row.status,job):'idle';
   /* AN OPENING QUESTION THAT DID NOT COME IS NOT A FAILED REPLY: nothing is
      said about it and nothing is offered; the person speaks first. */
-  const opener=Boolean(row)&&!messageId,phase=opener&&['failed','stopped','stale'].includes(judged)?'idle' as const:judged;
+  const opener=Boolean(row)&&!messageId,needsYes=Boolean(row)&&['pending','running','failed'].includes(judged)&&!await mayGoToAi(db,profileId),phase=opener&&(needsYes||['failed','stopped','stale'].includes(judged))?'idle' as const:judged;
   const held=phase==='pending'&&job?.status==='pending'&&job.runAfter.getTime()-now.getTime()>HELD_MS;
   return {profileId,conversationId:id,messageId,requestId:row?.id??null,askedAt:row?new Date(row.createdAt!):null,phase,revision:conversation.revision,
     /* Put off, not under way: the account or its cohort is at a ceiling, and
@@ -321,6 +322,8 @@ async function replyStateAsked(db:Reader,profileId:string,id:string){
     held,
     /* And whether it is the month that is spent: a yes for this person alone, and never why or how much. */
     ...(held&&state.accountId&&await cohortSpendHold(db as Db,state.accountId,now)?{resting:true as const}:{}),
+    /* Nothing of theirs may go to AI (`ai-answer.ts`), so no answer comes until they say it may. */
+    ...(needsYes&&!opener?{needsYes:true as const}:{}),
     runAfter:phase==='pending'&&job?.status==='pending'&&job.runAfter.getTime()>now.getTime()?job.runAfter.toISOString():null,
     failureCode:opener?null:row?.failureCode??null,/* How often a reply to this message has been asked for, a full hour aside: once more by itself, then a press. */tries:opener?0:row?.tries??0,retryAfter,canRetry:conversationRepliesEnabled()&&Boolean(messageId)&&conversation.revision<200&&!retryAfter&&!spent&&['idle','failed','stopped','stale'].includes(phase),generationEnabled:conversationRepliesEnabled()};
 }
@@ -331,7 +334,7 @@ export async function readConversationReplyState(db:Db,profileId:string,id:strin
   /* PUT OFF, LATE OR FAILED, WHATEVER THE REASON: whoever wrote that they want to die, or are
      being hurt, is answered here (`care-now.ts`). It needs neither a worker nor a model. */
   const waited=askedAt?Date.now()-askedAt.getTime():0;
-  const owed=state.messageId!==null&&state.requestId!==null&&(state.phase==='failed'||state.phase==='stale'
+  const owed=state.messageId!==null&&state.requestId!==null&&('needsYes' in state||state.phase==='failed'||state.phase==='stale'
     ||(state.phase==='pending'||state.phase==='running')&&(state.runAfter!==null||waited>CARE_WAIT_MS[state.phase]));
   return owed&&await careNow(db,profileId,id)?replyState(db,profileId,id):state;
 });}

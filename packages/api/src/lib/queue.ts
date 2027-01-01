@@ -171,6 +171,7 @@ import { z } from 'zod';
 import { BackgroundJobHeldError } from './background-job-hold.js';
 import { chargeCohortSpend, cohortSpendHold, type CohortSpendHold } from './cohort-spend.js';
 import { meterModelSpend } from './model-spend-meter.js';
+import { AiNotAgreed, refusedForWantOfAYes, withWordsOf } from './ai-answer.js';
 import { recordOperationalFault } from './operational-fault.js';
 import {QUEUE_RECOVERY_LIMITS,type QueueRecoveryState} from './queue-recovery.js';
 import { loadPendingSignalSupportSources } from './signal-support-state.js';
@@ -1457,13 +1458,24 @@ export async function drainBackgroundJobs(
     try {
       await options.onClaimed?.(job);
       processorEntered = true;
-      const completion = await meterModelSpend(() => (options.processor ?? processBackgroundJob)(job),
+      /* Whose words this job reads (`ai-answer.ts`). Refused on the way, however the job took it: it did not do its work, and waits for their yes. */
+      const completion = await meterModelSpend(() => withWordsOf({ profileIds: [job.profileId] }, async () => {
+        const refused = () => { if (refusedForWantOfAYes()) throw new AiNotAgreed(); };
+        const made = await (options.processor ?? processBackgroundJob)(job).catch((error: unknown) => { refused(); throw error; });
+        refused();
+        return made;
+      }),
         /* never the job's problem: a charge that fails is an operator's */
         async (micros) => { try { await store.chargeCohortSpend?.(job.profileId, micros, clock()); } catch { recordOperationalFault('maintenance'); } });
       if (await store.markSucceeded(job, completion ?? null)) result.succeeded += 1;
       if (!options.store) await guessAfterReading(job);
     } catch (err) {
       const recovered = job.terminalRecoveryVersion === job.requestVersion.toString();
+      if (err instanceof AiNotAgreed) {
+        await store.holdJob(job, clock());
+        result.held += 1;
+        continue;
+      }
       if (err instanceof EmbeddingPolicyWait && store.holdForEmbeddingPolicy) {
         await store.holdForEmbeddingPolicy(job, err.retainClaimMeter);
         result.held += 1;

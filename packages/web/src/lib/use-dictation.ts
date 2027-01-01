@@ -45,6 +45,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { mayBeHeard, needsAiYes } from "./ai-yes";
 import { ApiError, transcribeSpokenAudio } from "./api";
 import type { MessageKey } from "./i18n";
 import { isMobileBuild } from "./platform";
@@ -70,6 +71,8 @@ interface SpeechRecognitionLikeEvent {
 type RecognitionClass = new () => Recognition;
 
 function engine(): RecognitionClass | null {
+  /* It sends a voice away to be written out. Until they say yes to that, what is said is recorded and kept. */
+  if (!mayBeHeard()) return null;
   const w = window as unknown as {
     SpeechRecognition?: RecognitionClass;
     webkitSpeechRecognition?: RecognitionClass;
@@ -85,7 +88,7 @@ export const liveRoad = { on: false };
 
 /** Whether what is said can be written out by the server. */
 function canRecordSpeech(): boolean {
-  if (!liveRoad.on) return false;
+  if (!liveRoad.on || needsAiYes()) return false;
   if (serverUnavailable) return false;
   if (typeof navigator !== "undefined" && navigator.onLine === false) return false;
   return (

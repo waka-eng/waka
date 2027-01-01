@@ -9666,6 +9666,12 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 .waka-there strong { color: var(--moon-warm); font-size: var(--t-bubble-reading); font-weight: 500; line-height: 1.35; text-shadow: var(--glow-lit); text-wrap: balance; }
 .waka-there p { margin: 0; color: var(--ink); font-size: var(--t-body); line-height: 1.6; text-wrap: balance; }
 .waka-there a { display: inline-grid; place-items: center; margin-top: var(--sp-8); font-size: var(--t-body); text-decoration: none; }
+/* A page over whatever they pressed on, so it has a ground of its own: a page draws none (`.waka-page`), and home's words showed through this one. */
+.waka-page.waka-ai-ask.waka-ai-ask { z-index: 21000; background: var(--moon-ground); }
+.waka-ai-ask-lost { margin: 0 0 var(--sp-12); color: var(--ink); font-size: var(--t-ui); text-align: center; }
+.waka-ai-ask-words { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: grid; align-content: safe center; justify-items: center; gap: var(--sp-20); width: min(36ch, 100%); margin: 0 auto; padding: var(--sp-24) 0; font-family: var(--waka-face); text-align: start; }
+.waka-ai-ask-words > p { margin: 0; color: var(--ink); font-size: var(--t-body); line-height: 1.6; }
+.waka-ai-ask-words:focus-visible { outline: 2px solid var(--ink) !important; outline-offset: -2px; border-radius: var(--sp-14); }
 .waka-there:focus-visible { outline: 2px solid var(--ink) !important; outline-offset: -2px; border-radius: var(--sp-14); }
 /* MEASURED at 844x390: one over the other left the second under the bar. Side by side both are seen. */
 @media (max-height: 500px) and (min-width: 600px) {

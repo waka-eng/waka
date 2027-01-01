@@ -29,6 +29,7 @@
  *   - `useAuth()`        → full context (viewer, loading, login, signup, ...)
  */
 
+import { appAsks, forgetAi, learnAi, noteAi } from "./ai-yes";
 import {
   createContext,
   useCallback,
@@ -185,7 +186,8 @@ function writeCachedViewer(viewer: ApiViewer | null, ended = false): void {
     // A viewer arriving, or a cached one being cleared, both mean "here before".
     if (viewer || window.localStorage.getItem(STORAGE_KEY) !== null) window.localStorage.setItem(SEEN_KEY, !viewer && ended && readCachedViewer()?.account.guest === undefined && !signOutOwed() ? ENDED : "1");
     if (viewer && !isMobileBuild) {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(viewer));
+      const { ai: _theirs, ...kept } = viewer; // the server's to say, each time
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(kept));
     } else {
       window.localStorage.removeItem(STORAGE_KEY);
     }
@@ -377,6 +379,10 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
       if (next) { setUnanswered(false); setOwed(false); pressedSignOut = false; }
       /* It was that person's news, and nobody's after them. */
       if (next?.account.id !== viewerRef.current?.account.id) setSignOutFailed(false);
+      /* Their answer about AI is theirs: it comes with them and goes with them (`ai-yes.ts`). */
+      if (next?.account.id !== viewerRef.current?.account.id) forgetAi(next && { accountId: next.account.id, profileId: next.profile.id });
+      if (next?.ai !== undefined) noteAi(next.ai);
+      else if (next && appAsks) void learnAi().catch(() => undefined);
       setViewer(next);
       viewerRef.current = next;
       setInspirationSnapshotOwner(next?{accountId:next.account.id,profileId:next.profile.id}:null);
@@ -630,12 +636,21 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
       // Native invalidation is emitted after durable retirement, before the
       // server round trip. A failed secure write must not claim successful logout.
       pressedSignOut = true;
-      try { await apiLogout(); } catch (failed) { pressedSignOut = viewerRef.current === null; if (aliveRef.current && leaving && viewerRef.current?.account.id === leaving.accountId) setSignOutFailed(true); throw failed; }
+      /* THEIR WORDS GO AS THE SESSION ENDS (2026-12-31), before the server is told and the
+         phone lets go of its notices: seconds in which the app may be closed, or somebody
+         else sign in. A sign-out that failed ends no session and clears nothing. */
+      let evicted: Promise<void> | undefined;
+      const forget = () => { evicted ??= clearUnsentDrafts(leaving, viewerRef.current !== null && viewerRef.current.account.id !== leaving?.accountId); };
+      window.addEventListener('waka:session-expired', forget);
+      /* `evicted`: the session did end, and only something after that failed. The rest of leaving is still done. */
+      try { await apiLogout(); } catch (failed) { if (!evicted) { pressedSignOut = viewerRef.current === null; if (aliveRef.current && leaving && viewerRef.current?.account.id === leaving.accountId) setSignOutFailed(true); throw failed; } }
+      finally { window.removeEventListener('waka:session-expired', forget); }
+      forget();
       // Unregister OS push & reset installation ID after durable retirement so
       // offline logout stops lock-screen delivery immediately without touching a
       // newer sign-in that arrived while logout was finishing.
       if (viewerRef.current === null) await unregisterNoticesForSignOut(leaving?.profileId ?? null);
-      await clearUnsentDrafts(leaving);
+      await evicted;
       return;
     }
     oweSignOut();
@@ -684,7 +699,7 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
     const leavingProfileId = viewerRef.current?.profile?.id ?? null;
     await apiDeleteAccount(currentPassword);
     if (isMobileBuild && aliveRef.current && startedAt === authMutationRef.current) {
-      await unregisterNoticesForSignOut(leavingProfileId);
+      await unregisterNoticesForSignOut(leavingProfileId, true);
     }
     if (aliveRef.current && startedAt === authMutationRef.current) applyViewer(null);
   }, [applyViewer]);

@@ -134,6 +134,12 @@ describe('unconfigured', () => {
     vi.stubEnv('WAKA_APPLE_CLIENT_IDS', 'im.waka.app');
     expect(await (await new Browser().get('/api/auth/apple/config')).json()).toEqual({ web: false, native: false });
   });
+  it('with the app\'s id alone hears Apple and draws nothing on the web, so a Services ID can be made after it', async () => {
+    vi.stubEnv('WAKA_APPLE_CLIENT_IDS', 'im.waka.app'); const browser = new Browser();
+    expect(await (await browser.get('/api/auth/apple/config')).json()).toMatchObject({ web: false });
+    expect((await browser.get('/api/auth/apple/login')).status).toBe(404);
+    expect((await browser.send('POST', '/api/auth/apple/notifications', { json: { payload: 'not.signed.byapple' } })).status).toBe(400);
+  });
 });
 
 describe('on the web', () => {
@@ -144,7 +150,7 @@ describe('on the web', () => {
     expect(first.status).toBe(303);
     expect(first.headers.get('Location')).toBe(`${WEB}/saved`);
     const viewer = await me(browser);
-    expect(viewer).toMatchObject({ account: { email }, profile: { name: 'Ada Lovelace', preferredLocale: 'ko-KR' } });
+    expect(viewer).toMatchObject({ account: { email, hasPassword: false, withApple: true }, profile: { name: 'Ada Lovelace', preferredLocale: 'ko-KR' } });
     const row = await accountBySub('apple-1');
     expect(row).toMatchObject({ email, password_hash: null });
     expect(row.email_verified_at).not.toBeNull();

@@ -25,7 +25,7 @@ const asked = Object.fromEntries(['VITE_SEASON_FILM', 'VITE_FILM_TRY', 'VITE_WAK
 const mobile = process.env.WAKA_BUILD_TARGET === 'mobile';
 const mobileValues = mobile ? Object.fromEntries([
   'VITE_BUILD_TARGET', 'VITE_API_URL', 'VITE_PUBLIC_WEB_URL',
-  'VITE_APP_ENVIRONMENT', 'VITE_APP_ID', 'VITE_MOBILE_DIAGNOSTICS', 'VITE_PUSH_PLATFORMS',
+  'VITE_APP_ENVIRONMENT', 'VITE_APP_ID', 'VITE_MOBILE_DIAGNOSTICS', 'VITE_PUSH_PLATFORMS', 'VITE_ASK_AI',
 ].map(key => [`import.meta.env.${key}`, JSON.stringify(process.env[key] ?? '')])) : {};
 
 export default defineConfig({

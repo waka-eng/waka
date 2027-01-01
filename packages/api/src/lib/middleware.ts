@@ -25,6 +25,7 @@ import { firstVisitEnabled } from "./first-visit.js";
 import { getDb } from "./db.js";
 import { chargeCohortSpend, cohortSpendHold } from "./cohort-spend.js";
 import { meterModelSpend } from "./model-spend-meter.js";
+import { AI_NOT_AGREED, refusedForWantOfAYes, withWordsOf } from "./ai-answer.js";
 import { recordOperationalFault } from "./operational-fault.js";
 
 export interface AuthEnv {
@@ -113,6 +114,7 @@ export function keeperKeyMayPass(method: string, path: string, access: "read_cap
  */
 const UUID_PART = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
 const GUEST_ROUTES: Array<[string, RegExp]> = [
+  ["PUT", /^\/api\/auth\/me\/ai-answer$/],
   ["GET", /^\/api\/auth\/me$/],
   ["PATCH", /^\/api\/auth\/guest\/profile$/],
   ["POST", /^\/api\/auth\/keep\/password$/],
@@ -222,7 +224,15 @@ export const requireAuth: MiddlewareHandler<AuthEnv> = async (c, next) => {
      account's or the cohort's ceiling, refused before it is sent
      (`model-spend-meter.ts`). The ceiling is read only if the request calls
      a model, and with `WAKA_COHORTS` off none of this touches the database. */
-  await meterModelSpend(() => next(),
+  /* AND WHOSE WORDS ANYTHING SENT TO AI WOULD BE (`ai-answer.ts`). An answer that failed because it
+     could not be sent says so, whatever its route made of it; one that managed without stands. */
+  const answered = () => withWordsOf({ accountId: session.account.id }, async () => {
+    await next();
+    if (c.res.status < 400 || !refusedForWantOfAYes()) return;
+    c.res = undefined;
+    c.res = c.json({ error: "Not sent: they have not said it may go to AI", code: AI_NOT_AGREED }, 403);
+  });
+  await meterModelSpend(answered,
     async (micros) => { try { await chargeCohortSpend(getDb(), session.profile.id, micros, new Date()); } catch { recordOperationalFault('maintenance'); } },
     async () => (await cohortSpendHold(getDb(), session.account.id, new Date())) !== null);
   /* THE LAST USE COUNTS (`stayLonger`), asked once the answer is made: signing

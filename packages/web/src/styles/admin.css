@@ -73,6 +73,10 @@
   text-decoration: none;
   box-sizing: border-box;
 }
+/* Green says that all runs. Before it is known the place is kept and nothing is said; where it could not be read it is not green. */
+.waka-adm-pulse[data-admin-status="waiting"] { visibility: hidden; }
+.waka-adm-pulse[data-admin-status="failed"] { color: var(--adm-muted); border-color: var(--adm-border); background: transparent; }
+.waka-adm-pulse[data-admin-status="failed"] .waka-adm-pulse-dot { background: var(--adm-muted); box-shadow: none; }
 .waka-adm-pulse--look {
   border-color: color-mix(in srgb, var(--adm-rose) 36%, transparent);
   background: color-mix(in srgb, var(--adm-rose) 11%, transparent);
@@ -1661,25 +1665,6 @@
   min-height: 84px;
   line-height: 1.5;
 }
-.waka-adm-push-quiet-row {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--sp-10);
-  padding: var(--sp-10) var(--sp-12);
-  border-radius: var(--sp-12);
-  border: 1px solid var(--adm-border);
-  background: var(--adm-card-elev);
-  font-size: var(--t-ui);
-  color: var(--adm-ink);
-  cursor: pointer;
-}
-.waka-adm-push-quiet-row > input[type="checkbox"] {
-  flex: none;
-  width: var(--sp-18);
-  height: var(--sp-18);
-  margin-top: var(--sp-2);
-  accent-color: var(--adm-blue);
-}
 .waka-adm-push-confirm {
   display: grid;
   gap: var(--sp-10);
@@ -1688,10 +1673,6 @@
   border: 1px solid color-mix(in srgb, var(--adm-blue) 42%, transparent);
   background: color-mix(in srgb, var(--adm-blue) 10%, var(--adm-card-elev));
   scroll-margin-top: var(--sp-24);
-}
-.waka-adm-push-quiet-row:has(input:focus-visible) {
-  outline: 2px solid var(--adm-blue);
-  outline-offset: 2px;
 }
 .waka-adm-push-test-ok {
   margin: 0;
@@ -1805,8 +1786,7 @@
 }
 .waka-adm-btn,
 .waka-adm-chip,
-.waka-adm-send-cohort,
-.waka-adm-push-quiet-row {
+.waka-adm-send-cohort {
   touch-action: manipulation;
 }
 @media (prefers-reduced-motion: reduce) {

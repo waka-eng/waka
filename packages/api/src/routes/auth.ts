@@ -72,6 +72,7 @@ import { passwordFirstRoutes } from "./auth-password-first.js";
 import { dropWaiting } from "../lib/password-first.js";
 import {
   eraseAccountHandler,
+  aiAnswerHandler,
   meHandler,
   preferencesHandler,
   seasonHandler,
@@ -193,6 +194,7 @@ authRoutes.post("/login", loginHandler);
 /* A session, acting as itself: */
 authRoutes.get("/me", requireAuth, meHandler);
 authRoutes.patch("/me/preferences", requireAuth, preferencesHandler);
+authRoutes.put("/me/ai-answer", requireAuth, bodyLimit({ maxSize: 256 }), aiAnswerHandler);
 authRoutes.patch("/me/season", requireAuth, humanSessionsOnly, bodyLimit({ maxSize: 256 }), seasonHandler);
 authRoutes.post("/me/password", requireAuth, humanSessionsOnly, bodyLimit({ maxSize: 4096 }), changePasswordHandler);
 

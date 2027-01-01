@@ -13,6 +13,7 @@
 import { and, eq, inArray, sql } from 'drizzle-orm';
 
 import { groupInspirations, groupMembers, podSteps, profiles } from '../db/index.js';
+import { alsoWordsOf, whoseMayGo } from './ai-answer.js';
 import { shownInCohort, shownMaterial } from './cohort-shown.js';
 import type { getDb } from './db.js';
 import type { ModelProvider, PodStepInput } from './model-provider.js';
@@ -83,10 +84,11 @@ export async function writePodSteps(db: Db, provider: Pick<ModelProvider, 'write
   let written = 0, skipped = 0;
   for (const [podId, members] of pods) {
     if (have.has(podId)) continue;
-    const input = await podStepInput(db, cohortId, members);
+    /* Only what is theirs who said it may go to AI (`ai-answer.ts`): written from the others, when there are two. */
+    const may = await whoseMayGo(db, members), input = await podStepInput(db, cohortId, may);
     if (!input) { skipped += 1; continue; }
     let result;
-    try { result = await provider.writePodStep(input); } catch { skipped += 1; continue; }
+    try { result = await alsoWordsOf(may, () => provider.writePodStep!(input)); } catch { skipped += 1; continue; }
     const memberOf = new Map(input.saves.map((save) => [save.id, save.member]));
     const cited = [...new Set(result.inspirationIds)].filter((id) => memberOf.has(id));
     /* the pod's, not one person's: it rests on two members' saves or more */

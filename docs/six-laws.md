@@ -6845,6 +6845,15 @@ shrinks by itself before the word does, and `test/save-button-whole.test.ts` add
 stylesheet at every width a phone has, at every size of text. New words there have to be measured and
 written into it.
 
+### Nothing clever is done with words of pain, and WAKA had them in its hands (2026-12-31)
+
+"나 진짜 죽고 싶어" was saved: home said only "저장했어요" with the way to somebody under it, and WAKA stood between the two with those
+very words on a small paper in its hands. It had been drawn as a gentler catch: held, not eaten. **The class: a quieter
+version of a game is still the game.** Words of danger or pain, by the lists on the device that put up the button, are not taken, not held, not
+chewed, and not held out on a paper when they could not be saved; WAKA is simply there. Where only the server hears it, what had
+begun ends quietly, with no swallow. **Held by** `waka-attends`, `give-to-waka`. **Look next** at anything else WAKA
+does with its body over what they wrote.
+
 ### One material, and the page beneath showed through it (walked, 2026-12-31)
 
 The page of who answers stands on home's thin veil, because home sets its own world aside under it. Opened over

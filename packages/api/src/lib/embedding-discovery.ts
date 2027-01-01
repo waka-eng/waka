@@ -1,5 +1,6 @@
 /** Durable identity for generated candidate dispatch, not a vector cache.
  * A retry cannot evade an uncertain dispatch by generating different words. */
+import {AiNotAgreed} from './ai-answer.js';
 import {sql} from 'drizzle-orm';
 import type {PostgresJsDatabase} from 'drizzle-orm/postgres-js';
 import {EMBEDDING_2_SPACE} from './embedding-2-space.js';
@@ -48,7 +49,7 @@ export async function embedDiscoveryCandidates(db:Db,input:DiscoveryEmbeddingInp
   if(!attempt.reserved){if('fresh' in attempt&&attempt.fresh&&['reserved','received'].includes(attempt.status))throw new BackgroundJobHeldError(new Date(attempt.inflightUntil),'Embedding request is still in flight');throw new EmbeddingIndexNeedsRetry(attempt.status==='received'?'commit_unconfirmed':attempt.status==='committed'?'commit_unconfirmed':'outcome_unknown');}
   let embedding:number[];
   try{embedding=await client.embed(text);if(!embeddingInSpace(embedding,768,{model:client.model,dimensions:768}))throw new EmbeddingIndexNeedsRetry('provider_refused');}
-  catch(error){const status=error instanceof OpenRouterHttpError?error.status:null;await db.execute(sql`UPDATE embedding_index_attempts SET status=${status===null?'unknown':'http_failed'},http_status=${status},finished_at=clock_timestamp() WHERE id=${attempt.id}::uuid AND account_id=${owner.account_id}::uuid`);if(error instanceof OpenRouterHttpError && (error.status===429 || error.status>=500)){
+  catch(error){if(error instanceof AiNotAgreed){await db.execute(sql`UPDATE embedding_index_attempts SET status='stale',finished_at=clock_timestamp() WHERE id=${attempt.id}::uuid AND account_id=${owner.account_id}::uuid`);throw error;}const status=error instanceof OpenRouterHttpError?error.status:null;await db.execute(sql`UPDATE embedding_index_attempts SET status=${status===null?'unknown':'http_failed'},http_status=${status},finished_at=clock_timestamp() WHERE id=${attempt.id}::uuid AND account_id=${owner.account_id}::uuid`);if(error instanceof OpenRouterHttpError && (error.status===429 || error.status>=500)){
     throw new OpenRouterHttpError('Embedding provider transient HTTP failure',error.status,error.creditRefused);
   }throw new EmbeddingIndexNeedsRetry(status===null?'outcome_unknown':'provider_refused');}
   // An uncertain checkpoint retains the provider result in THIS invocation.

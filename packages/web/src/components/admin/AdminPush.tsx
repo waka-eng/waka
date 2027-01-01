@@ -5,7 +5,7 @@
  * 1. Choose audience (1+ programs with live reachable phone breakdown, or all
  *    registered mobile users) + optional linked schedule talk/visit context.
  * 2. Write the notification (contextual quick templates, title/body with live
- *    character counters, tap destination, and quiet-hours toggle).
+ *    character counters, tap destination, and nothing that turns the night off).
  * 3. Preview on a realistic lock-screen notification card, optionally send a
  *    safe test to your own registered phone, confirm exact reach, and send
  *    idempotently via `POST /api/admin/push/send`.
@@ -59,6 +59,24 @@ export function AdminPush({
   onBack?: () => void;
 }): JSX.Element {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
+  /* A number that is held back is never put into a sentence: the sentence without it is said. */
+  const phones = (n: { devices: number | null; ios: number | null; android: number | null }) =>
+    n.devices === null ? null
+      : formatMessage(locale, "adminPushDevicesCount", { count: n.devices })
+        + (n.ios === null || n.android === null ? "" : formatMessage(locale, "adminPushByKind", { ios: n.ios, android: n.android }));
+  const notSent = (n: number | null) => (n === null ? say("adminPushNotSentHeld") : formatMessage(locale, "adminPushNotSent", { count: n }));
+  const wentLine = (one: ApiAdminPushSendRecord) =>
+    one.state === "unfinished" ? say("adminPushUnfinished")
+      : one.state === "none" ? say("adminPushNone")
+        : say("adminPushSent");
+  /** The server's own words are for the console, and in English. */
+  const whyNot = (error: unknown, otherwise: Parameters<typeof t>[1]) => {
+    const code = error instanceof ApiError ? error.code : undefined;
+    if (code === "too_few_people") return say("adminPushTooFew");
+    if (code === "no_devices") return say("adminPushNoPhones");
+    if (code === "platform_unconfigured") return say("adminPushSetupHeading");
+    return say(error instanceof ApiError && error.status >= 400 && error.status < 500 ? otherwise : "adminPushNoAnswer");
+  };
 
   const [overview, setOverview] = useState<ApiAdminPushOverview | null>(null);
   const [phase, setPhase] = useState<"loading" | "ready" | "off" | "closed" | "unread">("loading");
@@ -70,8 +88,8 @@ export function AdminPush({
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [destKind, setDestKind] = useState<DestinationKind>("home");
-  const [respectQuietHours, setRespectQuietHours] = useState(true);
-  const [requestId, setRequestId] = useState<string>(() => makeRequestId());
+  /* One request is these words to these people: pressed again after no answer it is the same one, and changed it is another. */
+  const request = useRef({ id: "", of: "" });
 
   const [preview, setPreview] = useState<ApiAdminPushPreview | null>(null);
   const [previewBusy, setPreviewBusy] = useState(false);
@@ -90,7 +108,6 @@ export function AdminPush({
   function markDraftEdited() {
     setConfirmOpen(false);
     setErrorText("");
-    setRequestId(makeRequestId());
   }
 
   useEffect(() => {
@@ -137,18 +154,11 @@ export function AdminPush({
     }
   }, [singleCohort, momentId, destKind]);
 
-  // Live deduplicated reach preview whenever selection or quiet-hours toggle changes.
+  // Live deduplicated reach preview whenever the selection changes.
   useEffect(() => {
     if (phase !== "ready" || !overview) return;
     if (audience === "cohorts" && selectedIds.length === 0) {
-      setPreview({
-        targetedProfiles: 0,
-        targetedDevices: 0,
-        iosDevices: 0,
-        androidDevices: 0,
-        quietDevices: 0,
-        deliverableDevices: 0,
-      });
+      setPreview(null);
       return;
     }
     const controller = new AbortController();
@@ -158,7 +168,6 @@ export function AdminPush({
       {
         audience,
         ...(audience === "cohorts" ? { groupIds: selectedIds } : {}),
-        respectQuietHours,
       },
       controller.signal,
     )
@@ -176,7 +185,7 @@ export function AdminPush({
         }
       });
     return () => controller.abort();
-  }, [phase, overview, audience, selectedIds, respectQuietHours]);
+  }, [phase, overview, audience, selectedIds]);
 
   const deepLinkPath = useMemo(() => {
     if (destKind === "talk" && singleCohort && selectedTalk) {
@@ -194,8 +203,8 @@ export function AdminPush({
   const trimmedBody = body.trim();
   const audienceReady = audience === "all" || selectedIds.length > 0;
   const messageReady = trimmedTitle.length > 0 && trimmedTitle.length <= MAX_TITLE && trimmedBody.length > 0 && trimmedBody.length <= MAX_BODY;
-  const hasDeliverableDevices = Boolean(preview && preview.deliverableDevices > 0);
-  const canOpenConfirm = audienceReady && messageReady && !sending && !previewBusy && !previewError && hasDeliverableDevices;
+  const nobodyNow = Boolean(preview?.nobodyNow);
+  const canOpenConfirm = audienceReady && messageReady && !sending && !previewBusy && !previewError && Boolean(preview) && !preview?.tooFew && !nobodyNow;
 
   function toggleCohort(id: string) {
     markDraftEdited();
@@ -250,7 +259,7 @@ export function AdminPush({
   function openConfirm() {
     setErrorText("");
     setConfirmOpen(true);
-    setTimeout(() => confirmRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 20);
+    setTimeout(() => confirmRef.current?.scrollIntoView?.({ behavior: "smooth", block: "nearest" }), 20);
   }
 
   async function handleSend() {
@@ -259,19 +268,20 @@ export function AdminPush({
     setSending(true);
     setErrorText("");
     try {
-      const res = await sendAdminPush({
-        requestId,
+      const what = {
         audience,
         ...(audience === "cohorts" ? { groupIds: selectedIds } : {}),
         ...(selectedTalk ? { groupMomentId: selectedTalk.id } : {}),
         title: trimmedTitle,
         body: trimmedBody,
         deepLinkPath,
-        respectQuietHours,
-      });
+      };
+      const of = JSON.stringify(what);
+      if (request.current.of !== of) request.current = { id: makeRequestId(), of };
+      const res = await sendAdminPush({ requestId: request.current.id, ...what });
       setLastSend({ duplicate: res.duplicate, record: res.send });
       setConfirmOpen(false);
-      setRequestId(makeRequestId());
+      request.current = { id: "", of: "" };
       setOverview((prev) =>
         prev
           ? {
@@ -281,11 +291,7 @@ export function AdminPush({
           : prev,
       );
     } catch (error) {
-      if (error instanceof ApiError) {
-        setErrorText(error.message || say("adminPushSendError"));
-      } else {
-        setErrorText(say("adminPushSendError"));
-      }
+      setErrorText(whyNot(error, "adminPushSendError"));
     } finally {
       sendingRef.current = false;
       setSending(false);
@@ -311,11 +317,8 @@ export function AdminPush({
         }),
       );
     } catch (error) {
-      if (error instanceof ApiError) {
-        setErrorText(error.message || say("adminPushSelfTestError"));
-      } else {
-        setErrorText(say("adminPushSelfTestError"));
-      }
+      const why = whyNot(error, "adminPushSelfTestError");
+      setErrorText(why === say("adminPushNoAnswer") ? say("adminPushSelfTestError") : why);
     } finally {
       testBusyRef.current = false;
       setTestBusy(false);
@@ -329,7 +332,7 @@ export function AdminPush({
     setConfirmOpen(false);
     setErrorText("");
     setTestNotice("");
-    setRequestId(makeRequestId());
+    request.current = { id: "", of: "" };
   }
 
   const iosReady = Boolean(overview?.delivery.ios.configured);
@@ -388,13 +391,11 @@ export function AdminPush({
                 <span className={`waka-adm-dot ${androidReady ? "waka-adm-dot--emerald" : "waka-adm-dot--amber"}`} aria-hidden="true" />
                 {androidReady ? say("adminPushAndroidReady") : say("adminPushAndroidSetup")}
               </span>
-              <span className="waka-adm-fresh-pill" data-push-total-devices>
-                {formatMessage(locale, "adminPushDevicesCount", {
-                  count: overview.totals.totalDevices,
-                  ios: overview.totals.iosDevices,
-                  android: overview.totals.androidDevices,
-                })}
-              </span>
+              {overview.totals.totalDevices === null ? null : (
+                <span className="waka-adm-fresh-pill" data-push-total-devices>
+                  {phones({ devices: overview.totals.totalDevices, ios: overview.totals.iosDevices, android: overview.totals.androidDevices })}
+                </span>
+              )}
             </div>
           </div>
 
@@ -406,25 +407,17 @@ export function AdminPush({
           ) : null}
 
           {lastSend ? (
-            <section className="waka-adm-card waka-adm-card--emerald" role="status" data-push-sent-banner>
+            <section className={`waka-adm-card ${lastSend.record.state === "sent" ? "waka-adm-card--emerald" : "waka-adm-card--amber"}`} role="status" data-push-sent-banner>
               <div className="waka-adm-step-head">
                 <div className="waka-adm-step-title-group">
-                  <span className="waka-adm-step-badge waka-adm-step-badge--done" aria-hidden="true">✓</span>
+                  {lastSend.record.state === "sent" ? <span className="waka-adm-step-badge waka-adm-step-badge--done" aria-hidden="true">✓</span> : null}
                   <div>
                     <p className="waka-adm-step-title">
-                      {formatMessage(locale, "adminPushSentSummary", {
-                        delivered: lastSend.record.deliveredDevices,
-                        targeted: lastSend.record.targetedDevices,
-                      })}
+                      {wentLine(lastSend.record)}
                     </p>
                     <p className="waka-adm-card-meta">
                       {lastSend.record.title}
-                      {lastSend.record.skippedQuiet > 0
-                        ? ` · ${formatMessage(locale, "adminPushSkippedQuiet", { count: lastSend.record.skippedQuiet })}`
-                        : ""}
-                      {lastSend.record.prunedDevices > 0
-                        ? ` · ${formatMessage(locale, "adminPushPrunedCount", { count: lastSend.record.prunedDevices })}`
-                        : ""}
+                      {lastSend.record.state === "unfinished" ? "" : ` · ${notSent(lastSend.record.notSentNow)}`}
                     </p>
                   </div>
                 </div>
@@ -489,7 +482,6 @@ export function AdminPush({
                       <ul className="waka-adm-send-cohorts" data-push-cohorts>
                         {overview.cohorts.map((cohort) => {
                           const checked = selectedIds.includes(cohort.id);
-                          const devices = cohort.iosDevices + cohort.androidDevices;
                           return (
                             <li key={cohort.id}>
                               <label
@@ -506,10 +498,10 @@ export function AdminPush({
                                     {cohort.name}
                                   </span>
                                   <span className="waka-adm-card-meta">
-                                    {formatMessage(locale, "adminPushCohortReach", {
-                                      devices,
-                                      people: cohort.people,
-                                    })}
+                                    {[
+                                      cohort.people === null ? null : formatMessage(locale, "adminPushCohortPeople", { people: cohort.people }),
+                                      phones({ devices: cohort.totalDevices, ios: null, android: null }) ?? say("adminPushFewReached"),
+                                    ].filter(Boolean).join(" · ")}
                                   </span>
                                 </span>
                               </label>
@@ -549,10 +541,7 @@ export function AdminPush({
                   )
                 ) : (
                   <p className="waka-adm-card-meta">
-                    {formatMessage(locale, "adminPushAudienceAllNote", {
-                      people: overview.totals.reachablePeople,
-                      devices: overview.totals.totalDevices,
-                    })}
+                    {overview.totals.reachablePeople === null ? say("adminPushReachEverybody") : formatMessage(locale, "adminPushAudienceAllNote", { people: overview.totals.reachablePeople })}
                   </p>
                 )}
               </section>
@@ -673,21 +662,6 @@ export function AdminPush({
                       <option value="saves">{say("adminPushDestSaves")}</option>
                     </select>
                   </div>
-
-                  <label className="waka-adm-push-quiet-row">
-                    <input
-                      type="checkbox"
-                      checked={respectQuietHours}
-                      onChange={(e) => {
-                        setRespectQuietHours(e.target.checked);
-                        markDraftEdited();
-                      }}
-                    />
-                    <span>
-                      <strong>{say("adminPushQuietHoursLabel")}</strong>
-                      <span className="waka-adm-card-meta"> {say("adminPushQuietHoursHint")}</span>
-                    </span>
-                  </label>
                 </div>
               </section>
 
@@ -703,18 +677,21 @@ export function AdminPush({
                           ? say("loading")
                           : previewError
                             ? say("adminPushLoadError")
-                            : preview
-                              ? formatMessage(locale, "adminPushReachSummary", {
-                                  deliverable: preview.deliverableDevices,
-                                  people: preview.targetedProfiles,
-                                  ios: preview.iosDevices,
-                                  android: preview.androidDevices,
-                                })
-                              : ""}
-                        {preview && preview.quietDevices > 0
-                          ? ` · ${formatMessage(locale, "adminPushQuietPreview", { count: preview.quietDevices })}`
-                          : ""}
+                          : preview?.tooFew
+                            ? say("adminPushTooFew")
+                            : nobodyNow
+                              ? say("adminPushNobodyNow")
+                              : preview?.targetedProfiles
+                                ? [
+                                    formatMessage(locale, "adminPushReachSummary", { people: preview.targetedProfiles }),
+                                    phones({ devices: preview.targetedDevices, ios: preview.iosDevices, android: preview.androidDevices }),
+                                    notSent(preview.notSentNow),
+                                  ].filter(Boolean).join(" · ")
+                                : preview
+                                  ? say(audience === "all" ? "adminPushReachEverybody" : "adminPushReachChosen")
+                                  : ""}
                       </p>
+                      <p className="waka-adm-card-meta">{say("adminPushHeldNote")}</p>
                     </div>
                   </div>
                 </div>
@@ -733,11 +710,8 @@ export function AdminPush({
 
                 {confirmOpen ? (
                   <div ref={confirmRef} className="waka-adm-push-confirm" data-push-confirm>
-                    <p className="waka-adm-card-title">
-                      {formatMessage(locale, "adminPushConfirmPrompt", {
-                        deliverable: preview?.deliverableDevices ?? 0,
-                        people: preview?.targetedProfiles ?? 0,
-                      })}
+                    <p className="waka-adm-step-title">
+                      {preview?.targetedProfiles ? formatMessage(locale, "adminPushConfirmPrompt", { people: preview.targetedProfiles }) : say("adminPushConfirmPlain")}
                     </p>
                     <p className="waka-adm-card-meta">{say("adminPushConfirmHint")}</p>
                     <div className="waka-adm-actions">
@@ -851,10 +825,7 @@ export function AdminPush({
                             <span className="waka-adm-badge">{item.momentTitle}</span>
                           ) : null}
                           <span className="waka-adm-card-meta">
-                            {formatMessage(locale, "adminPushHistoryDelivered", {
-                              delivered: item.deliveredDevices,
-                              targeted: item.targetedDevices,
-                            })}
+                            {wentLine(item)}{item.state === "unfinished" ? "" : ` ${notSent(item.notSentNow)}`}
                           </span>
                         </div>
                       </li>

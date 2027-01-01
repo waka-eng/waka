@@ -63,6 +63,25 @@ async function renderNaming(props: Partial<SettingsPanelProps>): Promise<void> {
   await act(async () => host.querySelector<HTMLButtonElement>("button[data-settings-name]")!.click());
 }
 
+it("has their answer about AI and both ways, for whoever is asked, and says what a no does not undo", async () => {
+  const ai = await import("../src/lib/ai-yes"); const sent: string[] = []; let down = true;
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    if (!String(url).includes("/auth/me/ai-answer")) return Response.json({}, { status: 404 });
+    if (down) return Response.json({ error: "down" }, { status: 503 });
+    const { answer } = JSON.parse(String(init!.body)); sent.push(answer); return Response.json({ ai: { asks: true, answer, at: null } });
+  }));
+  ai.forgetAi({ accountId: "a", profileId: "p" });
+  const gone = ai.asksWith(async () => { await ai.sayAi("yes"); return true; });
+  const row = () => host.querySelector<HTMLButtonElement>("[data-settings-ai]"), press = async (then: () => void) => { await act(async () => row()!.click()); await vi.waitFor(async () => { await act(async () => {}); then(); }); };
+  try {
+    await render({}); expect(row(), "nobody is asked while the switch is off").toBeNull();
+    await act(async () => ai.noteAi({ asks: true, answer: "yes", at: null })); expect(row()!.textContent).toBe("Send to AI companiesOn");
+    await press(() => expect(host.textContent).toContain("Your no hasn’t reached WAKA yet")); expect(row()!.getAttribute("aria-pressed")).toBe("true");
+    down = false; await press(() => expect(host.textContent).toContain("What was already sent can’t be taken back")); expect(row()!.textContent).toBe("Send to AI companiesOff");
+    await press(() => expect(row()!.textContent).toBe("Send to AI companiesOn")); expect(sent).toEqual(["no", "yes"]); expect(host.textContent).not.toContain("already sent");
+  } finally { gone(); ai.forgetAi(); vi.unstubAllGlobals(); }
+});
+
 /* January 10 walked (2026-12-30): nobody in a program could find its page, or the way to leave it. */
 it("leads to the program's page only for somebody who is in one", async () => {
   await render({});

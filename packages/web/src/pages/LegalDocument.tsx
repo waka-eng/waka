@@ -62,7 +62,7 @@ function renderText(text: string): ReactNode {
 
 // These bundled drafts use headings, paragraphs and flat lists. All document
 // text stays in React text nodes instead of being interpreted as HTML.
-function renderBlock(block: string) {
+export function renderBlock(block: string) {
   if (block.startsWith("## ")) return <h2>{renderText(block.slice(3))}</h2>;
   if (block.startsWith("### ")) return <h3>{renderText(block.slice(4))}</h3>;
   const lines = block.split("\n");

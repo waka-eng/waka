@@ -20,6 +20,7 @@ import {
   postJson,
   type ApiFieldErrors,
   type ApiProfileType, pressedAs } from "./http";
+import { appAsks, type AiStanding } from '../ai-yes';
 import { apiFetch, nativeSession, revokeRetiredNativeSessions } from './transport';
 import { isMobileBuild, platformServices } from '../platform';
 
@@ -44,6 +45,9 @@ export interface ApiAccount {
   /** Said by `GET /auth/me` only: whether there is a password to ask for
       again before the account is deleted. */
   hasPassword?: boolean;
+  /** Said by `GET /auth/me` only: Apple is a way into this account, so Apple's
+      own list of apps still holds WAKA after it is deleted. */
+  withApple?: boolean;
 }
 
 /** The unit that owns memory. Every session acts as exactly one of these. */
@@ -66,6 +70,8 @@ export interface ApiViewer {
   /** Whether this profile has a chat that still stands. `GET /auth/me` and
       a sign-in's own answer say; absent elsewhere, where it means "not said". */
   hasChat?: boolean;
+  /** Their answer about AI, from `GET /auth/me` alone (`lib/ai-yes.ts`); null: nobody is asked. */
+  ai?: AiStanding | null;
 }
 
 /**
@@ -218,7 +224,7 @@ export async function fetchCurrentViewer(): Promise<ApiViewer | null> {
   if (isMobileBuild) void revokeRetiredNativeSessions();
   let res: Response;
   try {
-    res = await apiFetch(apiPath("/auth/me"), {
+    res = await apiFetch(apiPath(appAsks ? "/auth/me?asks=ai" : "/auth/me"), {
       method: "GET",
       credentials: "include",
       headers: { Accept: "application/json" },
@@ -261,7 +267,7 @@ export async function fetchCurrentViewer(): Promise<ApiViewer | null> {
     throw new ApiError({ status: 403, message: 'Mobile sign-in requires your personal profile.' });
   }
   if (isMobileBuild) void revokeRetiredNativeSessions();
-  return inTheirWords(Promise.resolve({ account: payload.account, profile: payload.profile, ...(typeof payload.hasChat === 'boolean' ? { hasChat: payload.hasChat } : {}) }));
+  return inTheirWords(Promise.resolve({ account: payload.account, profile: payload.profile, ...(typeof payload.hasChat === 'boolean' ? { hasChat: payload.hasChat } : {}), ...(payload.ai || appAsks ? { ai: payload.ai ?? null } : {}) }));
 }
 
 export interface UpdateAuthPreferencesRequest {

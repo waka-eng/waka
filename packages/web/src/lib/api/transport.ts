@@ -1,6 +1,7 @@
 import { isMobileBuild, platformServices } from '../platform';
 import { NativeSession } from '../platform/session';
 import { checkedNativeApiOrigin } from '../platform/api-origin';
+import { askBeside } from '../ai-yes';
 import { askedAhead } from './asked-ahead';
 import { onceMore } from './once-more';
 
@@ -78,6 +79,8 @@ const mayChangeSession = (url: string, method = 'GET') => !['GET', 'HEAD', 'PATC
 /** The shared resource client only. Signed object-storage uploads bypass it. */
 export async function apiFetch(url: string, init: RequestInit = {}): Promise<Response> {
   if (!isMobileBuild) {
+    const yes = askBeside(url, init.method);
+    if (yes) await yes;
     const presses = mayChangeSession(url, init.method);
     if (presses) sessionPresses += 1;
     const asked = sessionPresses;
@@ -99,6 +102,8 @@ export async function apiFetch(url: string, init: RequestInit = {}): Promise<Res
     parsed.username || parsed.password || parsed.hash || !parsed.pathname.startsWith('/api/')) {
     throw new Error('Native credentials may only reach the configured WAKA API.');
   }
+  const yes = askBeside(url, init.method);
+  if (yes) await yes;
   const publicAuth = ['/api/auth/login', '/api/auth/signup', '/api/auth/mobile/exchange'].includes(parsed.pathname);
   const version = nativeSession.version, token = publicAuth ? null : await nativeSession.read();
   if (version !== nativeSession.version) throw new Error('Account changed before the request started.');

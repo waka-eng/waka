@@ -320,6 +320,9 @@ describe('the source keeps one system', () => {
         /* Principles' way home is the star at its left edge, mirroring
            home's star at the right (founder, 2026-11-19). */
         : path.endsWith('components/PrinciplesOverlay.tsx') ? 1
+        /* A question with a yes and a no of one size: the no is its way out, and Escape is that no
+           (2026-12-31). A < beside them would be a third answer. */
+        : path.endsWith('components/AiAsk.tsx') ? 1
         /* What will come in: its way out is the shared Back in its foot
            bar, like `ChatBar`'s (2026-12-29), held below. */
         : path.endsWith('components/BringNotes.tsx') ? 1

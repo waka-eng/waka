@@ -6,9 +6,8 @@ Two things, and neither happens by itself.
   `.github/workflows/iphone-app.yml` (TestFlight) and `android-app.yml` (Google
   Play's internal testing). A small Linux job looks for the secrets first; if one is
   missing it says which and stops, before a Mac is used.
-- **Telling a phone** that something waits: `packages/api/src/lib/push-send.ts`. Off
-  until `WAKA_TELL_PHONES` names a phone, its key is there, and `WAKA_PEOPLE` is on.
-  **No deploy passes `WAKA_PEOPLE` to the server yet**, so today it is off whatever is set.
+- **Telling a phone** something comes with pull request 1086: the server part, the admin page
+  and the names below are its own. Until that is on the site nothing is told, whatever is set.
 
 [한국어](#한국어) · [English](#english)
 
@@ -17,15 +16,17 @@ Two things, and neither happens by itself.
 | `APPLE_STORE_KEY` | secret | sending the iPhone app |
 | `APPLE_STORE_KEY_ID` | secret | sending the iPhone app |
 | `APPLE_STORE_ISSUER_ID` | secret | sending the iPhone app |
-| `WAKA_APPLE_TEAM_ID` | variable | the iPhone app, and telling an iPhone |
+| `WAKA_APPLE_TEAM_ID` | variable | the iPhone app |
 | `ANDROID_UPLOAD_KEYSTORE` | secret | signing the Android app |
 | `ANDROID_UPLOAD_PASSWORD` | secret | signing the Android app |
 | `PLAY_SERVICE_ACCOUNT` | secret | sending the Android app |
 | `ANDROID_GOOGLE_SERVICES` | secret | an Android app that can be told things |
-| `APPLE_PUSH_KEY` | secret | telling an iPhone |
-| `WAKA_APPLE_PUSH_KEY_ID` | variable | telling an iPhone |
-| `GOOGLE_PUSH_ACCOUNT` | secret | telling an Android phone |
-| `WAKA_TELL_PHONES_PRODUCTION`, `WAKA_TELL_PHONES_DEVELOPMENT` | variable | which phones that server tells: `ios`, `android` or `ios,android` |
+| `APNS_KEY_P8_PRODUCTION` | secret | telling an iPhone. Set it after the next two |
+| `WAKA_APNS_KEY_ID_PRODUCTION` | variable | telling an iPhone |
+| `WAKA_APNS_TEAM_ID_PRODUCTION` | variable | telling an iPhone: the same ten characters as `WAKA_APPLE_TEAM_ID` |
+| `FCM_SERVICE_ACCOUNT_JSON_PRODUCTION` | secret | telling an Android phone |
+| `WAKA_ASK_AI_PRODUCTION` | variable | `1`: the server keeps to what people who use an asking app answer about AI (App Review 5.1.2); `all`: everybody is asked. Set and deploy it **before** the next one |
+| `WAKA_ASK_AI` | variable | `1`: the next app asks before anything of theirs is sent to an AI company. Its words are a draft: set it once the founder has read them |
 | `WAKA_PUSH_READY` | variable | which apps may ask to tell people: the same words. Set it last |
 
 ## 한국어
@@ -63,8 +64,11 @@ Settings → Billing을 봐요. 값은 GitHub의 [요금표](https://docs.github
      `im.waka.app.share`, App Groups만 켜고 같은 묶음이에요.
    - **Apple이 우리에게 알려 줄 주소.** `im.waka.app`의 Sign in with Apple → Configure →
      Server-to-Server Notification에 `https://waka.im/api/auth/apple/notifications`. 한국
-     개발자는 이게 있어야 웹 로그인(Services ID)을 등록할 수 있어요
-     (`sign-in-with-apple.md`).
+     개발자는 이게 있어야 웹 로그인(Services ID)을 등록할 수 있어요.
+     **순서:** ① `WAKA_APPLE_CLIENT_IDS_PRODUCTION`(Variables)에 `im.waka.app`만 넣고 배포
+     → ② 이 주소를 저장 → ③ Services ID `im.waka.web` 만들기 → ④ 변수를
+     `im.waka.web,im.waka.app`으로 바꾸고 다시 배포. ④ 전에는 사이트에 Apple 버튼이 안
+     보여요. ③보다 ④를 먼저 하면 눌러도 안 되는 버튼이 생겨요 (`sign-in-with-apple.md`).
 3. **`WAKA_APPLE_TEAM_ID`** (Variables). developer.apple.com/account 아래쪽 Membership
    details의 Team ID, 열 글자예요.
 4. **앱 자리.** appstoreconnect.apple.com → Apps → + → New App. iOS를 고르고, 이름을 쓰고,
@@ -76,7 +80,11 @@ Settings → Billing을 봐요. 값은 GitHub의 [요금표](https://docs.github
    - `APPLE_STORE_KEY_ID`: 방금 만든 줄의 Key ID예요.
    - `APPLE_STORE_KEY`: Download로 받은 `.p8` 파일을 텍스트 편집기로 열어 **BEGIN 줄부터
      END 줄까지 전부** 붙여 넣어요. 파일은 한 번만 받을 수 있으니 안전한 곳에 두세요.
-6. **돌리기.** GitHub → Actions → **iPhone app to TestFlight** → Run workflow → main →
+6. **돌리기 전에.** https://waka.im/api/auth/apple/config 에 `"native":true`가 보여야 해요.
+   없으면 앱에 Apple도 Google도 안 나와요. 앱이 나간 뒤에는
+   `WAKA_APPLE_CLIENT_IDS_PRODUCTION`을 비우지 마세요. Google만 쓰는 사람이 못 들어와요.
+
+   **돌리기.** GitHub → Actions → **iPhone app to TestFlight** → Run workflow → main →
    버전(예: 1.0) → Run workflow. 공유 메뉴 부분(ShareToWaka)에서 멈추면 share를
    **without**으로 다시 돌려요. 앱은 그대로이고, 다른 앱의 공유 메뉴에만 안 보여요.
 7. **설치.** App Store Connect → 앱 → TestFlight. 처리가 끝나면 앱이 보여요. 암호화를 물으면
@@ -121,20 +129,45 @@ Settings → Billing을 봐요. 값은 GitHub의 [요금표](https://docs.github
 1. **아이폰.** developer.apple.com/account → Keys → + → 이름 `WAKA push`, **Apple Push
    Notifications service (APNs)** 를 켜요. Configure가 있으면 환경은 **Sandbox & Production**
    둘 다, 범위는 팀 전체. Register → Download.
-   - `APPLE_PUSH_KEY`: 받은 `.p8` 파일 내용 전부. 위의 `APPLE_STORE_KEY`와 **다른** 열쇠예요.
-   - `WAKA_APPLE_PUSH_KEY_ID` (Variables): 그 화면의 Key ID, 열 글자.
+   - `WAKA_APNS_KEY_ID_PRODUCTION` (Variables): 그 화면의 Key ID, 열 글자.
+   - `WAKA_APNS_TEAM_ID_PRODUCTION` (Variables): Team ID, 위의 `WAKA_APPLE_TEAM_ID`와 같은 열 글자.
+   - `APNS_KEY_P8_PRODUCTION`: 받은 `.p8` 파일 내용 전부. 위의 `APPLE_STORE_KEY`와 **다른** 열쇠예요.
+     **이것을 마지막에** 넣어요. 앞의 두 값 없이 이것만 있으면 배포가 멈춰요.
 2. **안드로이드.** console.firebase.google.com → 프로젝트 만들기 → 앱 추가 → Android →
    패키지 이름 `im.waka.app`.
    - `ANDROID_GOOGLE_SERVICES`: 받은 `google-services.json` 내용 전부.
-   - `GOOGLE_PUSH_ACCOUNT`: 톱니바퀴 → 프로젝트 설정 → 서비스 계정 → 새 비공개 키 생성.
+     그 안의 열쇠는 앱을 받은 누구나 꺼내 볼 수 있어요. console.cloud.google.com → APIs &
+     Services → Credentials에서 그 열쇠를 열고 Application restrictions → **Android apps**에
+     `im.waka.app`과 서명 인증서의 SHA-1을 넣어요. Play에서 받은 앱은 Play Console의 앱 서명
+     화면에 있는 SHA-1, 직접 만든 파일은 업로드 열쇠의 SHA-1이에요. 넣은 뒤 알림이 오는지 봐요.
+   - `FCM_SERVICE_ACCOUNT_JSON_PRODUCTION`: 톱니바퀴 → 프로젝트 설정 → 서비스 계정 → 새 비공개 키 생성.
      받은 파일 내용 전부.
-3. **서버 켜기.** `WAKA_TELL_PHONES_PRODUCTION`에 `ios`나 `ios,android`를 넣고 평소처럼
-   배포해요. 비워 두면 아무것도 안 바뀌어요.
-4. **앱이 묻게 하기.** 서버가 정말 보내는 걸 본 다음에 `WAKA_PUSH_READY`를 넣고 앱을 다시
-   보내요. 먼저 켜면 사람들이 허락하고도 아무것도 못 받아요.
+3. **서버 켜기.** 값을 넣고 평소처럼 배포해요. 열쇠가 있으면 켜지고, 없으면 꺼져 있어요.
+4. **우리끼리 먼저.** `WAKA_PUSH_READY`에 `ios`를 넣고 앱을 만들어 TestFlight의 Internal
+   Testing에만 보내요. 앱에서 알림을 켠 다음, 어드민의 알림 화면에서 내 폰으로 시험해요.
+5. **모두에게.** 시험 알림이 온 다음에 그 앱을 앱스토어에 내요. 서버가 못 보내는데 앱이 먼저
+   물으면, 사람들이 허락하고도 아무것도 못 받아요.
 
-**멈추려면** `WAKA_TELL_PHONES_PRODUCTION`을 지우고 배포해요. 열쇠가 새어 나간 것 같으면 만든
+**멈추려면** `APNS_KEY_P8_PRODUCTION`(안드로이드는 `FCM_SERVICE_ACCOUNT_JSON_PRODUCTION`)을 지우고 배포해요. 열쇠가 새어 나간 것 같으면 만든
 곳에서 그 열쇠를 지우고 새로 만들어요.
+
+**AI 회사에 보내기 전에 묻기.** 스위치는 둘이고, 서버가 먼저예요. 순서를 바꾸지 않아요.
+
+1. `0170_ai_answer`까지 데이터베이스가 올라간 배포(API, 일꾼, 화면이 함께 올라가요).
+2. `WAKA_ASK_AI_PRODUCTION`(Variables)에 `1`을 넣고 다시 배포. 여기까지는 아무도 묻지 않고 달라지는 것도 없어요.
+3. `WAKA_ASK_AI`(Variables)에 `1`을 넣고 앱을 다시 만들기. 이 앱을 연 사람은 처음 저장하거나 대화할 때 한 번 물음을 받아요.
+
+2번 없이 3번만 하면 앱은 묻지 않아요. 대답은 그 사람 계정에 시간과 함께 남고, 웹에서도 같아요. "네"가 있기 전에는
+그 사람이 자기 WAKA에 저장하고, 쓰고, 사진으로 담고, 녹음한 것이 AI 회사로 가지 않아요. 저장은 그대로 돼요. 운영자가 강연 기록을 WAKA에 읽히면,
+그 강연에서 소리 내어 한 말은 그 기록과 함께 가요. 이 대답은 그것까지 막지 않아요. 대답은 설정에서 언제든 바꿀 수 있어요. "아니요"는 이미 보낸 것을 되돌리지 못해요.
+`WAKA_ASK_AI_PRODUCTION`을 `all`로 하면 웹만 쓰는 사람도 물어요. 지우고 배포하면 스위치를 켜기 전과 같아지고, 대답은 남지만
+**지켜지지 않아요.** 누군가 "아니요"라고 했다면 끄지 마세요. 손으로 돌리는 도구(`tools/embeddings`, `tools/eval`)는 그 도구를 돌리는
+곳에도 `WAKA_ASK_AI`가 같은 값으로 있어야 대답을 지켜요. 개발 서버의 이름은 `WAKA_ASK_AI_DEVELOPMENT`예요.
+
+**누가 언제 받나요.** 폰에서 알림을 허락한 사람만, 그 폰이 있는 곳의 아침 9시부터 밤 10시
+사이에만 받아요. 그 밖의 시간에 보낸 것은 아침까지 두지 않고 버려요. 위험한 말을 했거나 가장
+최근 저장이 힘든 이야기인 사람에게는 이틀 동안 보내지 않아요. 보내는 사람은 몇 명이 받았는지만
+알고, 다섯 명보다 적게 보냈다면 그것도 알 수 없어요.
 
 ## English
 
@@ -173,7 +206,11 @@ whether the repository is public ([what one build costs](#what-one-build-costs))
      more App ID: `im.waka.app.share`, App Groups only, the same group.
    - **Where Apple tells us things.** On `im.waka.app`, Sign in with Apple → Configure →
      Server-to-Server Notification: `https://waka.im/api/auth/apple/notifications`. Developers
-     in Korea cannot register the web sign-in (Services ID) without one
+     in Korea cannot register the web sign-in (Services ID) without one.
+     **The order:** (1) set `WAKA_APPLE_CLIENT_IDS_PRODUCTION` (Variables) to `im.waka.app`
+     alone and deploy, (2) save this address, (3) make the Services ID `im.waka.web`,
+     (4) change the variable to `im.waka.web,im.waka.app` and deploy again. Before (4) the
+     site shows no Apple button. (4) before (3) puts up a button that fails
      (`sign-in-with-apple.md`).
 3. **`WAKA_APPLE_TEAM_ID`** (Variables). developer.apple.com/account, Membership
    details, Team ID: ten characters.
@@ -187,7 +224,11 @@ whether the repository is public ([what one build costs](#what-one-build-costs))
    - `APPLE_STORE_KEY`: press Download, open the `.p8` file in a text editor and paste
      **all of it, from the BEGIN line to the END line**. It can be downloaded once, so keep
      the file somewhere safe.
-6. **Run it.** GitHub → Actions → **iPhone app to TestFlight** → Run workflow → main → a
+6. **Before you run it.** https://waka.im/api/auth/apple/config must say `"native":true`.
+   Without it the app shows neither Apple nor Google. Once an app is out, never empty
+   `WAKA_APPLE_CLIENT_IDS_PRODUCTION`: people who have only Google could not get in.
+
+   **Run it.** GitHub → Actions → **iPhone app to TestFlight** → Run workflow → main → a
    version such as 1.0 → Run workflow. If it stops at the share menu's part (ShareToWaka),
    run it again with share: **without**. The app is whole; it is only missing from other
    apps' share menus.
@@ -238,29 +279,64 @@ Google Play is $25, once.
 1. **iPhone.** developer.apple.com/account → Keys → + → name `WAKA push`, turn on **Apple
    Push Notifications service (APNs)**. If there is a Configure, take **Sandbox &
    Production** and the whole team. Register → Download.
-   - `APPLE_PUSH_KEY`: all of that `.p8` file. **Not** the same key as `APPLE_STORE_KEY`.
-   - `WAKA_APPLE_PUSH_KEY_ID` (Variables): the Key ID on that page, ten characters.
+   - `WAKA_APNS_KEY_ID_PRODUCTION` (Variables): the Key ID on that page, ten characters.
+   - `WAKA_APNS_TEAM_ID_PRODUCTION` (Variables): the Team ID, the same as `WAKA_APPLE_TEAM_ID`.
+   - `APNS_KEY_P8_PRODUCTION`: all of that `.p8` file. **Not** the same key as
+     `APPLE_STORE_KEY`. **Set it last:** alone, without the two above, it stops every deploy.
 2. **Android.** console.firebase.google.com → create a project → Add app → Android →
    package name `im.waka.app`.
    - `ANDROID_GOOGLE_SERVICES`: all of the `google-services.json` it gives you.
-   - `GOOGLE_PUSH_ACCOUNT`: the gear → Project settings → Service accounts → Generate new
-     private key. All of that file.
-3. **Turn the server on.** Put `ios` or `ios,android` in `WAKA_TELL_PHONES_PRODUCTION` and
-   deploy as usual. Empty, nothing changes.
-4. **Let the app ask.** Only once the server has been seen to send, set `WAKA_PUSH_READY`
-   and send the app again. The other way round, people say yes and hear nothing.
+     Anybody who has the app can take out the key inside it. In console.cloud.google.com → APIs
+     & Services → Credentials open that key, Application restrictions → **Android apps**, and
+     give `im.waka.app` with the SHA-1 of the signing certificate: for an app from Play the one
+     on Play Console's app signing page, for a file you made the upload key's. Then see that a
+     notice still arrives.
+   - `FCM_SERVICE_ACCOUNT_JSON_PRODUCTION`: the gear → Project settings → Service accounts →
+     Generate new private key. All of that file.
+3. **Turn the server on.** Set the values and deploy as usual. With the key it is on, without
+   it off.
+4. **Ourselves first.** Set `WAKA_PUSH_READY` to `ios`, make an app and send it to Internal
+   Testing in TestFlight only. Turn notices on in it, then send a test to your own phone from
+   the admin page.
+5. **Everybody.** Once the test has arrived, hand that app in to the store. If the app asks
+   while the server cannot send, people say yes and hear nothing.
 
-**To stop**, empty `WAKA_TELL_PHONES_PRODUCTION` and deploy. If a key may have got out,
+**Asking before anything goes to an AI company.** Two switches, the server's first. Keep the order.
+
+1. A deploy with the database at `0170_ai_answer` (API, worker and page go up with it).
+2. `WAKA_ASK_AI_PRODUCTION` (Variables) to `1`, and deploy again. Nobody is asked yet and nothing changes.
+3. `WAKA_ASK_AI` (Variables) to `1`, and build the app again. Whoever opens that app is asked once, when they first save or chat.
+
+With 3 and not 2, the app asks nobody. The answer is kept on the person's account with its time and holds on the web too. Until a
+yes, what they save, write, photograph or record in their WAKA goes to no AI company; saving works all the same. When an organizer has
+WAKA read a talk's transcript, what somebody said aloud in that talk goes with it: this answer does not cover that. They can change it in Settings at any time. A no does not take back
+what was already sent. `all` in `WAKA_ASK_AI_PRODUCTION` also asks people who only use the web. Taking it away and deploying makes
+everything as it was before: the answers stay but are **not kept to**, so do not switch it off once anybody has said no. Tools run by hand
+(`tools/embeddings`, `tools/eval`) keep to the answers only where `WAKA_ASK_AI` has the same value in their own environment. The development
+server's name is `WAKA_ASK_AI_DEVELOPMENT`.
+
+**To stop**, delete `APNS_KEY_P8_PRODUCTION` (for Android `FCM_SERVICE_ACCOUNT_JSON_PRODUCTION`)
+and deploy. If a key may have got out,
 delete it where it was made and make another.
 
 ## For whoever works on it
 
-- The deploy puts the two push keys in the SST secrets `ApplePushKey` and
-  `GooglePushAccount`, declared only when `WAKA_TELL_PHONES` names that phone
-  (`infra/phones.mjs`) and linked to the worker alone. They are not in its environment:
-  Google's file alone is over half of the 4 KB a function may have.
-- The development server speaks to `im.waka.app.dev` through Apple's sandbox, which is what
-  Xcode puts on a phone. A TestFlight build is `im.waka.app` and Apple's real one. Crossed,
+- A TestFlight build is `im.waka.app` and speaks to Apple's real service, also when it is only
+  a test. What Xcode puts on a phone is `im.waka.app.dev` through Apple's sandbox. Crossed,
   Apple answers `BadDeviceToken` and that phone's token is forgotten until the app is opened.
-- The log line `[people-push]` counts what was sent and what was refused, by the provider's
-  own word. It never holds a token, a person or a sentence.
+- **The privacy policy's sentence on notices** ("we delete it when you turn notifications off")
+  is true only once the app also forgets a phone that was offline, or switched off in its own
+  settings. That is the commit "reach the server from the app, and forget a phone for sure",
+  which stands ready beside pull request 1086. Not before it, and the founder decides the words.
+- **Google's key does not fit where 1086 puts it.** All settings of the API function share 4 KB.
+  Counted by names and usual lengths on 2026-12-31 it uses about 2.5 to 3.0 KB; Apple's key
+  adds 0.35 KB and fits, Google's adds 2.4 KB and does not. It has to be linked to the function
+  instead of set in its environment before `FCM_SERVICE_ACCOUNT_JSON_PRODUCTION` is saved.
+- **When talks between people are turned on** (`WAKA_PEOPLE`), WAKA holds messages between
+  people. Before the next app goes out, add `NSPrivacyCollectedDataTypeEmailsOrTextMessages`
+  to `ios/App/App/PrivacyInfo.xcprivacy` and "Emails or Text Messages" to the privacy
+  answers in App Store Connect, and answer the age questions about messages again.
+- **A choice for later: somebody must say yes to each store build.** A GitHub environment
+  `stores` with a reviewer would hold the store keys back until then. It is left out because
+  a private repository on GitHub's free plan has no environments. Decide it once the plan is
+  known.

@@ -375,3 +375,10 @@ it('gives legacy cookie-less native signup a stage-checked browser path only whe
  vi.stubEnv('WAKA_SIGNUP_ADMISSION','closed');const closed=await request('signup','',{email:'native@example.test',password:'synthetic-password-123'},{Origin:'capacitor://localhost'});
  expect(closed.status).toBe(503);const body=await closed.json() as Record<string,unknown>;expect(body).not.toHaveProperty('signupUrl');expect(body.code).toBe('signup_closed');expect(verifyCalls).toBe(0);expect(await t.sql`SELECT id FROM accounts`).toHaveLength(0);expect(await t.sql`SELECT * FROM signup_admissions`).toHaveLength(0);
 });
+it('an account made before signs in with its password while nobody new gets in, in the app and on the web (how a store looks at the app)',async()=>{
+ const who={email:'reviewer@example.test',password:'synthetic-password-123'};
+ const [made]=await t.sql`INSERT INTO accounts(email,password_hash) VALUES(${who.email},${await passwords.hashPassword(who.password)}) RETURNING id`;await t.sql`INSERT INTO profiles(account_id,type,name) VALUES(${made!.id},'human','Invented')`;
+ vi.stubEnv('WAKA_SIGNUP_ADMISSION','closed');expect((await request('signup','',{...who,email:'new@example.test'})).status).toBe(503);
+ for(const Origin of ['capacitor://localhost',undefined]){const answer=await request('login','',who,Origin?{Origin}:undefined);expect(answer.status).toBe(200);}
+ expect((await request('login','',{...who,password:'synthetic-password-124'})).status).toBe(401);
+});

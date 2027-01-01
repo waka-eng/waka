@@ -20,10 +20,11 @@ export interface ApiPushAvailability {
   registeredDevices: number;
 }
 
-export async function fetchPushAvailability(): Promise<ApiPushAvailability | 'off' | 'error'> {
+/** "off": this server cannot reach this kind of phone, or has no such place. "error": it was not reached; ask again later. */
+export async function fetchPushAvailability(platform: PushDevicePayload['platform']): Promise<ApiPushAvailability | 'off' | 'error'> {
   try {
     const res = await getJson<Partial<ApiPushAvailability>>(
-      apiPath('/devices/push'),
+      `${apiPath('/devices/push')}?platform=${platform}`,
       'Push availability could not be checked',
     );
     if (res.available !== true) return 'off';

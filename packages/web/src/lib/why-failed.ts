@@ -113,6 +113,8 @@ export function whyOf(err: unknown, locale: SupportedLocale): string {
        each a catalogue sentence in both languages (`SAID_REASONS`,
        held by `test/why-failed.test.ts`). A screen that knows a response's
        `code` still says its own sentence for it at its own call site. */
+    /* Their own no to AI companies held it, not the connection (`ai-yes.ts`). */
+    if (err.code === "ai_not_agreed") return t(locale, "aiAskHeld");
     const reason = serverReason(err.status);
     return reason ? t(locale, reason) : "";
   }

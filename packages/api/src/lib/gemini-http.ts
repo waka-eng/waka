@@ -1,6 +1,7 @@
 import { modelIsGone, noteModelGone } from './model-gone.js';
 import {recordModelUsage} from './model-usage.js';
 import {refuseAtModelCeiling} from './model-spend-meter.js';
+import {refuseWithoutTheirYes} from './ai-answer.js';
 const DEFAULT_MODEL_REQUEST_TIMEOUT_MS = 25_000;
 
 /**
@@ -117,6 +118,9 @@ export async function fetchModelWithTimeout(
      (`model-spend-meter.ts`). Before anything is sent or counted. */
   const ceiling = refuseAtModelCeiling();
   if (ceiling) await ceiling;
+  /* And the one place that asks whether these words may go at all (`ai-answer.ts`), last, so nothing comes between. */
+  const unanswered = refuseWithoutTheirYes();
+  if (unanswered) await unanswered;
   const started=performance.now();let google=false,usageRecorded=false,operation=label??'other';
   try{const url=new URL(typeof input==='string'?input:input instanceof URL?input.href:input.url);google=url.hostname==='generativelanguage.googleapis.com';
     if(!label&&url.pathname.endsWith(':embedContent'))operation='embedding';}catch{/* Unknown destinations carry no provider attribution. */}
