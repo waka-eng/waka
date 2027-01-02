@@ -767,6 +767,7 @@
   "worldShareName": "내 이름 표시",
   "worldShareNoHistory": "아직 바뀐 적이 없어서 비교할 게 없어요.",
   "worldShareOriginal": "원래 문구 사용",
+  "worldSharePhotoLoadFailed": "사진을 불러오지 못했어요.",
   "worldSharePhotoLeftOut": "사진을 담을 수 없어 글만 카드에 넣었어요.",
   "worldSharePrinciple": "공유",
   "worldShareProof": "{principles, plural, one {오래도록 남은 원칙} other {오래도록 남은 원칙}}",

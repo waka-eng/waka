@@ -45,7 +45,7 @@ beforeEach(() => {
   touch = true; hasPassword = true; deleted = [SAVE]; later = {}; calls = [];
   closed.mockClear(); saveOne.mockClear(); changed.mockClear();
   localStorage.setItem("waka.ui.locale", "ko-KR");
-  host = document.createElement("div"); document.body.append(host); root = createRoot(host);
+  host = document.createElement("div"); host.className = "waka-account"; document.body.append(host); root = createRoot(host);
   vi.stubGlobal("matchMedia", (query: string) => ({ matches: touch && query.includes("coarse"), addEventListener() {}, removeEventListener() {} }));
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = String(input), method = init?.method ?? "GET";
@@ -189,6 +189,12 @@ it("the English text and the other document open in place, and Back returns the 
   await act(async () => host.querySelector<HTMLAnchorElement>('.waka-legal-inline a[href="/legal/privacy"]')!.click());
   await legal();
   expect(host.querySelector("h2")?.textContent).toBe("개인정보 처리방침");
+  await press(".waka-surface-back");
+  expect(host.querySelector("h2")?.textContent).toBe("이용약관");
+  await legal();
+  expect(document.activeElement).toBe(host.querySelector('.waka-legal-inline a[href="/legal/privacy"]'));
+  await press(".waka-surface-back");
+  expect(document.activeElement).toBe(host.querySelector('[data-settings-target="terms"]'));
   expect(closed).not.toHaveBeenCalled();
 });
 
@@ -219,4 +225,39 @@ it("emptied down to nothing while there is more behind it, Trash is not called e
   await press('[data-trash-row="gone"]'); await press("[data-trash-restore]");
   expect(host.querySelector('[data-trash-row="older"]')).not.toBeNull();
   expect(host.textContent).not.toContain("비어 있어요");
+});
+
+it("starts new pages at the top and restores the previous scroll and pressed row at each Back", async () => {
+  let escape: (() => void) | null = null;
+  await start({ onBackHandler: handler => { escape = handler; } });
+  host.scrollTop = 160;
+  await press('[data-settings-target="account"]');
+  expect(host.scrollTop).toBe(0);
+  host.scrollTop = 85;
+  await press('[data-settings-target="sessions"]');
+  expect(host.scrollTop).toBe(0);
+  await act(async () => { (escape as (() => void) | null)?.(); });
+  expect(host.scrollTop).toBe(85);
+  expect(document.activeElement).toBe(host.querySelector('[data-settings-target="sessions"]'));
+  await act(async () => { (escape as (() => void) | null)?.(); });
+  expect(host.scrollTop).toBe(160);
+  expect(document.activeElement).toBe(host.querySelector('[data-settings-target="account"]'));
+  expect(closed).not.toHaveBeenCalled();
+  await act(async () => { (escape as (() => void) | null)?.(); });
+  expect(closed).toHaveBeenCalledOnce();
+});
+
+it("returns from the original legal text to the precise translation citation, then to Settings", async () => {
+  await start(); host.scrollTop = 102;
+  await press('[data-settings-target="terms"]'); await legal();
+  const link = host.querySelector<HTMLAnchorElement>('[data-translation-note] a')!;
+  host.scrollTop = 41;
+  await act(async () => link.click()); await legal();
+  expect(host.scrollTop).toBe(0);
+  await press('.waka-surface-back'); await legal();
+  expect(host.scrollTop).toBe(41);
+  expect(document.activeElement).toBe(host.querySelector('[data-translation-note] a'));
+  await press('.waka-surface-back');
+  expect(host.scrollTop).toBe(102);
+  expect(document.activeElement).toBe(host.querySelector('[data-settings-target="terms"]'));
 });

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { useAgainByItself } from "../lib/again-by-itself";
 import { bookmarkletHref } from "../lib/bookmarklet";
 
@@ -74,7 +74,8 @@ type Page = "account" | "sessions" | "password" | "danger" | "intro" | "people" 
 /* PROGRESSIVE DISCLOSURE (founder, 2026-11-27: "use more progressive
    disclosure"): how you sign in sits behind one Account row, and its own
    pages step back to it, not to the overview. */
-const PARENT: Partial<Record<Page, Page>> = { password: "account", sessions: "account", danger: "account", intro: "account" };
+const PARENT: Partial<Record<Page, Page>> = { password: "account", sessions: "account", danger: "account", intro: "account", people: "account" };
+type SettingsPlace = { page: Page | null; original: boolean; scroll: number; focus: { row: Page } | { link: number } };
 const TITLE: Record<Exclude<Page, "people">, MessageKey> = {
   account: "settingsGroupAccount", sessions: "profileSessionsTitle", password: "profileChangePassword", danger: "profileDelete",
   intro: "settingsIntroductions", bring: "settingsBringIn", trash: "worldDeletedShelf", data: "profileExportPrepare",
@@ -119,24 +120,43 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
   const [naming, setNaming] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
-  const previous = useRef<Page | null>(null);
-  useEffect(() => {
-    /* A page begins at its top, however far down the last one was read. */
-    const page = panel.current?.closest(".waka-account");
-    if (page) page.scrollTop = 0;
-    if (open !== null) heading.current?.focus({ preventScroll: true });
-    else if (previous.current !== null) panel.current?.querySelector<HTMLButtonElement>(`[data-settings-target="${previous.current}"]`)?.focus({ preventScroll: true });
-    previous.current = open;
+  // Back retraces the actual visit, not a guessed hierarchy. Keep only this
+  // open panel's position and invoking control; nothing is persisted.
+  const trail = useRef<SettingsPlace[]>([]);
+  const returning = useRef<SettingsPlace | null>(null);
+  useLayoutEffect(() => {
+    const place = returning.current;
+    returning.current = null;
+    const page = panel.current?.closest<HTMLElement>(".waka-account");
+    if (page) page.scrollTop = place?.scroll ?? 0;
+    const target = place && ("row" in place.focus
+      ? panel.current?.querySelector<HTMLElement>(`[data-settings-target="${place.focus.row}"]`)
+      : panel.current?.querySelectorAll<HTMLElement>(".waka-legal-inline a")[place.focus.link]);
+    if (target) target.focus({ preventScroll: true });
+    else if (open !== null) heading.current?.focus({ preventScroll: true });
   }, [open, original]);
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
-  const go = (page: Page) => { setNaming(false); setOriginal(false); setOpen(page); };
+  const go = (page: Page, english = false, link?: number) => {
+    if (page === open && english === original) return;
+    trail.current.push({
+      page: open, original,
+      scroll: panel.current?.closest<HTMLElement>(".waka-account")?.scrollTop ?? 0,
+      focus: link === undefined ? { row: page } : { link },
+    });
+    setNaming(false); setOriginal(english); setOpen(page);
+  };
   const peopleBack = useRef<(() => boolean) | null>(null);
   const stepUp = () => {
     if (open === "people" && peopleBack.current?.()) return;
-    if (open === null || (open === "people" && props.startsAt === "people")) props.onClose();
-    else if (original) setOriginal(false);
-    else { setConfirmDelete(false); setDeletePassword(""); setDeleteTrouble(undefined); setOpen(PARENT[open] ?? null); }
+    if (open === null || (open === "people" && props.startsAt === "people")) { props.onClose(); return; }
+    setConfirmDelete(false); setDeletePassword(""); setDeleteTrouble(undefined);
+    const place = trail.current.pop();
+    if (place) {
+      returning.current = place;
+      setOriginal(place.original); setOpen(place.page);
+    } else if (original) setOriginal(false);
+    else setOpen(PARENT[open] ?? null);
   };
   const stepUpRef = useRef(stepUp); stepUpRef.current = stepUp;
   useEffect(() => {
@@ -321,7 +341,7 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
            left for a full page whose only way out was home. */
         : page(<SettingsGroup><Suspense fallback={<SettingsWait words={say("worldInspirationsLoad")} />}>
           <LegalArticle key={`${open}${original}`} kind={open === "terms" ? "terms" : "privacy"} original={original}
-            onOpen={(kind, english) => { setOriginal(english); setOpen(kind); }} />
+            onOpen={go} />
         </Suspense></SettingsGroup>)}
     </div>
   );

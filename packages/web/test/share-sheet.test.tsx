@@ -12,7 +12,8 @@
  * matters here is what the sheet ASKS the renderer for. `lib/api` is mocked
  * for `fetchAttachmentUrl`, the seam a photo is read through. `URL` supplies
  * blob handles, `navigator` a share sheet and a clipboard, `ClipboardItem`
- * the clipboard's image wrapper, and `fetch` the photo's bytes. For the
+ * the clipboard's image wrapper, and `fetch` the photo's bytes,
+ * `createImageBitmap` decodes a synthetic image. For the
  * touch-screen editor, `matchMedia` stands in for a coarse pointer,
  * `getComputedStyle` for the size the stylesheet's 16px floor gives the
  * field, and `getBoundingClientRect` for the card's shown width — jsdom has
@@ -409,4 +410,38 @@ it("grows the field to all its words while typing, down to the card's foot, and 
   } finally {
     rect.mockRestore();
   }
+});
+
+it("a photo-only inspiration opens a preview and offers Share without requiring a caption", async () => {
+  vi.mocked(fetchAttachmentUrl).mockResolvedValue("https://storage.example.test/photo.jpg");
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(new Blob(["photo"], {type:"image/png"}))));
+  const photo = {width:400,height:800,close:vi.fn()};
+  vi.stubGlobal("createImageBitmap", vi.fn(async () => photo));
+  await mount({...SAVE, text:"", photoId:"photo-1"}); await settle(); await settle();
+  expect(renderShareCard).toHaveBeenLastCalledWith(expect.objectContaining({items:[{text:""}],photo}));
+  expect(host.querySelector(".jar-share-card img")).not.toBeNull();
+  expect(host.querySelector(".jar-share-inline")).toBeNull();
+  expect(button("Share image")!.disabled).toBe(false);
+  expect(button("Save image")!.disabled).toBe(false);
+});
+
+it("a photo-only failure never exports an empty card, and Retry loads the actual photo", async () => {
+  vi.mocked(fetchAttachmentUrl).mockResolvedValue("https://storage.example.test/photo.jpg");
+  const fetchPhoto = vi.fn().mockRejectedValueOnce(new TypeError("blocked")).mockResolvedValue(new Response(new Blob(["photo"], {type:"image/png"})));
+  vi.stubGlobal("fetch", fetchPhoto);
+  const photo = {width:400,height:800,close:vi.fn()};
+  vi.stubGlobal("createImageBitmap", vi.fn(async () => photo));
+  vi.mocked(renderShareCard).mockImplementation(async (content) => {
+    if (!content.photo) throw new ArtifactLayoutError("empty");
+    return {blob:new Blob(["photo"],{type:"image/png"}),width:1080,height:1080,fallbackFont:false,layout:LAYOUT};
+  });
+  await mount({...SAVE,text:"",photoId:"photo-1"}); await settle(); await settle();
+  expect(host.textContent).toContain("Couldn’t load the photo.");
+  expect(host.textContent).not.toContain("so it carries your words");
+  expect(host.querySelector(".jar-share-card")).toBeNull();
+  expect(button("Share image")!.disabled).toBe(true);
+  await act(async () => button("Try again")!.click()); await settle(); await settle();
+  expect(fetchPhoto).toHaveBeenCalledTimes(2);
+  expect(host.querySelector(".jar-share-card img")).not.toBeNull();
+  expect(button("Share image")!.disabled).toBe(false);
 });

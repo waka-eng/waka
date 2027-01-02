@@ -6,6 +6,7 @@ import { AttachmentPreview } from './AttachmentPreview';
 import { HeardWords } from './HeardWords';
 import { NotePicture } from './NotePicture';
 import { HomeActionIcon } from './HomeActionIcon';
+import { isMobileBuild, platformServices } from '../lib/platform';
 import { shownAttachmentLabel } from '../lib/attachment-label';
 
 /* ═══ A SAVED RECORDING PLAYS IN THE PAGE'S OWN MATERIAL (audit NOTE-05,
@@ -41,10 +42,81 @@ function VoicePlayer({ url, name, locale, onError }: { url: string; name: string
   </div>;
 }
 
+/** A file's read URL expires after five minutes. Read it on the press, not
+    when a note happens to open; the filename itself is the one quiet control. */
+function SavedFile({ item, locale }: { item: ApiAttachmentSummary; locale: SupportedLocale }) {
+  const [busy, setBusy] = useState(false), [failed, setFailed] = useState(false);
+  const pending = useRef<{ stop: AbortController; tab: Window | null; timer: number } | null>(null);
+  useEffect(() => () => {
+    if (pending.current) window.clearTimeout(pending.current.timer);
+    pending.current?.stop.abort();
+    pending.current?.tab?.close();
+    pending.current = null;
+  }, []);
+  const name = shownAttachmentLabel(locale, item);
+  const open = () => {
+    if (pending.current) return;
+    // Reserve the tab synchronously, while this press can open it. Installed
+    // apps use the existing native file browser instead of a web popup.
+    let tab: Window | null = null;
+    try {
+      if (!isMobileBuild) {
+        tab = window.open('', '_blank');
+        if (!tab) throw new Error('File browser unavailable');
+        tab.opener = null;
+      }
+    } catch { tab?.close(); setFailed(true); return; }
+    const stop = new AbortController();
+    const timer = window.setTimeout(() => {
+      if (pending.current?.stop !== stop) return;
+      stop.abort(); tab?.close(); pending.current = null;
+      setBusy(false); setFailed(true);
+    }, 20_000);
+    pending.current = { stop, tab, timer };
+    setBusy(true); setFailed(false);
+    void (async () => {
+      try {
+        const url = new URL(await fetchAttachmentUrl(item.id, stop.signal));
+        if (stop.signal.aborted) return;
+        if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new Error('Unexpected file address');
+        if (tab) {
+          if (tab.closed) return;
+          // Keep the old link's noreferrer behavior, and do not let a file's
+          // page reach back into WAKA. The blank tab is still same-origin.
+          const link = tab.document.createElement('a');
+          link.href = url.href; link.rel = 'noreferrer noopener'; link.target = '_self';
+          tab.document.body.append(link); link.click();
+        } else {
+          const browser = (await platformServices()).openFile;
+          if (stop.signal.aborted) return;
+          if (!browser) throw new Error('File browser unavailable');
+          await browser(url.href);
+        }
+      } catch {
+        tab?.close();
+        if (!stop.signal.aborted) setFailed(true);
+      } finally {
+        window.clearTimeout(timer);
+        if (!stop.signal.aborted) {
+          pending.current = null;
+          setBusy(false);
+        }
+      }
+    })();
+  };
+  return <div className="jar-saved-attachment">
+    <button type="button" className="jar-saved-file" onClick={open} disabled={busy} aria-busy={busy || undefined} title={name}>
+      <HomeActionIcon kind="file" /><span>{name}</span><span aria-hidden="true" className="jar-saved-file-arrow">↗</span>
+    </button>
+    {busy ? <span className="sr-only" role="status">{t(locale, 'worldOpeningAttachment')}</span> : null}
+    {failed ? <p role="alert">{t(locale, 'worldAttachmentOpenFailed')}</p> : null}
+  </div>;
+}
+
 function Attachment({ item, locale,readOnly,quiet,alone }: { item: ApiAttachmentSummary; locale: SupportedLocale;readOnly:boolean;quiet:boolean;alone:boolean }) {
   const [url, setUrl] = useState(''), [failed, setFailed] = useState(false), [retry, setRetry] = useState(0);
   useEffect(() => {
-    if (item.type === 'link' || item.type === 'image') return;
+    if (item.type !== 'audio') return;
     const controller = new AbortController(); setUrl(''); setFailed(false);
     void fetchAttachmentUrl(item.id, controller.signal).then(value => { if (!controller.signal.aborted) setUrl(value); })
       .catch(() => { if (!controller.signal.aborted) setFailed(true); });
@@ -57,6 +129,7 @@ function Attachment({ item, locale,readOnly,quiet,alone }: { item: ApiAttachment
      transcript in English. Reading this file was not enough to see that,
      because the locale is plainly in use on the lines that have it; what was
      missing is invisible until you open the children. Both now require it. */
+  if (item.type === 'file') return <SavedFile item={item} locale={locale} />;
   if (item.type === 'link') return <div className="jar-saved-attachment"><AttachmentPreview item={item} locale={locale} readOnly={readOnly} /></div>;
   /* ═══ A PICTURE IS SHOWN AS THE PAGE SHOWS IT (founder, 2026-11-27) ═════
      Full width, trimmed of the other phone, a tap to see it whole. "Open
@@ -70,7 +143,6 @@ function Attachment({ item, locale,readOnly,quiet,alone }: { item: ApiAttachment
     {url && item.type === 'audio' ? <VoicePlayer url={url} name={shownAttachmentLabel(locale, item)} locale={locale} onError={() => setFailed(true)} /> : null}
     {item.type === 'audio' && !quiet ? <AttachmentTranscript key={item.id} id={item.id} locale={locale} readOnly={readOnly} /> : null}
     {item.type === 'audio' && quiet ? <HeardWords key={item.id} id={item.id} locale={locale} alone={alone} /> : null}
-    {url && item.type === 'file' ? <a href={url} target="_blank" rel="noreferrer">{shownAttachmentLabel(locale, item)}</a> : null}
     {failed ? <p role="alert">{t(locale, 'worldAttachmentOpenFailed')} <button type="button" onClick={() => setRetry(value => value + 1)}>{t(locale, 'worldRoomHistoryRetry')}</button></p> : null}
     {!url && !failed ? <p role="status">{t(locale, 'worldOpeningAttachment')}</p> : null}
   </div>;

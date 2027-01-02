@@ -1617,3 +1617,21 @@ it('takes focus into Settings, keeps Tab in it, and gives the cog its focus back
     expect(document.activeElement).toBe(cog());
   } finally { vi.unstubAllGlobals(); }
 });
+
+it('opens the ordinary archive search directly from the home slash shortcut', async () => {
+  world = await mountWorld(FACTS, { routerTools: <RouterTools /> });
+  await settle();
+  await act(async () => window.dispatchEvent(new KeyboardEvent('keydown', { key: '/', bubbles: true, cancelable: true })));
+  await settle();
+  expect(location.search).toBe('?open=saves');
+  expect(world.container.querySelector('.jar-inspiration-search')).toBeNull();
+  const search = world.container.querySelector<HTMLInputElement>('.waka-days-card input[type="search"]');
+  expect(search).not.toBeNull();
+  expect(document.activeElement).toBe(search);
+  // The shortcut is consumed: returning with the normal dock does not reopen
+  // the empty search, nor does it put a second search above the archive.
+  await navigate('/');
+  await openSavesSheet(world.container); await settle();
+  expect(world.container.querySelector('.waka-days-card input[type="search"]')).toBeNull();
+  expect(world.container.querySelector('.waka-days-find-open')).not.toBeNull();
+});

@@ -81,6 +81,7 @@ export function ShareSheet({ target, locale, onClose }: {
   const [failed, setFailed] = useState(false);
   const [photo, setPhoto] = useState<PhotoState>(target.photoId ? { step: "loading" } : { step: "none" });
   const photoRef = useRef<ImageBitmap | null>(null);
+  const [photoAttempt, setPhotoAttempt] = useState(0);
   const [preview, setPreview] = useState<{ key: string; url: string; blob: Blob } | null>(null);
   /* The live preview's object URL, held outside state so the one left
      standing when the sheet closes is released. */
@@ -116,7 +117,7 @@ export function ShareSheet({ target, locale, onClose }: {
       }
     })();
     return () => { closed = true; window.clearTimeout(timeout); controller.abort(); };
-  }, [target.photoId]);
+  }, [target.photoId, photoAttempt]);
 
   const content = useMemo<PrincipleArtifactContent>(() => ({
     items: [{ text: words }],
@@ -175,9 +176,11 @@ export function ShareSheet({ target, locale, onClose }: {
      over it, shown solid so the stale drawing under it cannot be read as the
      words, and the reason sits beneath. Before any card has drawn, the field
      sits on a blank bubble (`BLANK_LAYOUT`). */
+  const photoOnly = Boolean(target.photoId) && !words.trim();
+  const photoMissing = photoOnly && photo.step === "failed";
   const shownLayout = layout;
   const live = failed || !preview;
-  const ready = Boolean(preview && preview.key === contentKey && !renderError);
+  const ready = Boolean(preview && preview.key === contentKey && !renderError && !photoMissing);
     const filenames = useMemo(() => ({ download: "waka-inspiration.png", share: "waka-inspiration.png" }), []);
   /* SHARE IS ALWAYS THERE. Founder, 2026-10-16: "a save button icon and a
      share button icon". Where the device has a share sheet, it opens it; a
@@ -187,7 +190,7 @@ export function ShareSheet({ target, locale, onClose }: {
   const { busy, notice, setNotice, canDownload, download, share } = useShareImage(ready ? preview?.blob ?? null : null, filenames, { fallback: "copy" });
 
   const title = say("worldShareInspirationSheet");
-  const alt = [target.proof, words].filter(Boolean).join("\n");
+  const alt = [target.proof, words || (photo.step === "ready" ? say("worldPhotoSpoken") : "")].filter(Boolean).join("\n");
 
   return (
     <>
@@ -196,13 +199,15 @@ export function ShareSheet({ target, locale, onClose }: {
         <SurfaceHeader locale={locale} back={{ kind: "close", onBack: onClose }} title={title} />
         <div className="jar-share-body">
           <div className="jar-share-stage" aria-busy={!ready && !renderError}>
-            {preview || shownLayout ? (
+            {!photoMissing && !(photoOnly && photo.step === "loading") && (preview || shownLayout) ? (
               <div className={preview ? "jar-share-card" : "jar-share-card jar-share-card--blank"}>
                 {preview ? <img src={preview.url} alt={alt} /> : null}
-                {shownLayout ? <CardWords layout={shownLayout} words={words} label={say("worldShareWords")} live={live} busy={busy} onChange={setWords} /> : null}
+                {shownLayout && !(photoOnly && photo.step === "ready" && (ready || !target.text.trim())) ? <CardWords layout={shownLayout} words={words} label={say("worldShareWords")} live={live} busy={busy} onChange={setWords} /> : null}
               </div>
             ) : null}
-            {renderError ? (
+            {photoMissing ? (
+              <p role="alert">{say("worldSharePhotoLoadFailed")} <button type="button" onClick={() => { setRenderError(null); setPhoto({ step: "loading" }); setPhotoAttempt(n => n + 1); }}>{say("worldRetry")}</button></p>
+            ) : renderError ? (
               <p role="alert">
                 {say(renderError === "too_long" ? "worldShareTooLongCard" : renderError === "empty" ? "worldShareEmpty" : "worldShareRenderFailed")}
                 {renderError === "unavailable" ? (
@@ -220,7 +225,7 @@ export function ShareSheet({ target, locale, onClose }: {
             </p>
           ) : null}
 
-          {photo.step === "failed" ? <p className="jar-share-quiet" role="status">{say("worldSharePhotoLeftOut")}</p> : null}
+          {photo.step === "failed" && !photoMissing ? <p className="jar-share-quiet" role="status">{say("worldSharePhotoLeftOut")}</p> : null}
         </div>
         {/* THE ACT IS THE WORD "SHARE" (audit SHARE-02, 2026-12-27). A save,
             the week and a principle each had their own design for the one

@@ -2,7 +2,7 @@
  * an explicit deterministic width function; real canvas output is checked
  * in the browser. No source or network state is replaced. */
 import {expect,it} from 'vitest';
-import {balanceArtifactText,fitSizes,wrapArtifactText} from '../src/lib/principle-artifact';
+import {balanceArtifactText,fitSharePhoto,fitSizes,wrapArtifactText} from '../src/lib/principle-artifact';
 it('preserves Korean, explicit paragraphs and complete emoji graphemes',()=>{
   const segmenter=new Intl.Segmenter(undefined,{granularity:'grapheme'});
   const measure=(value:string)=>Array.from(segmenter.segment(value)).length;
@@ -34,4 +34,9 @@ it('evens centred lines without adding one, and never breaks a word to do it',()
   expect(balanceArtifactText('빠른 길보다 오래 남는 길을 골라요',16,measure)).toEqual(['빠른 길보다 오래','남는 길을 골라요']);
   expect(balanceArtifactText('a extraordinarily b',16,measure).join(' ')).toBe('a extraordinarily b');
   expect(balanceArtifactText('one',16,measure)).toEqual(['one']);
+});
+
+it('fits tall and wide photo-only cards without cropping a screenshot',()=>{
+  expect(fitSharePhoto(400,800,792,448)).toEqual({width:224,height:448});
+  expect(fitSharePhoto(1600,800,792,448)).toEqual({width:792,height:396});
 });

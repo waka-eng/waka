@@ -53,7 +53,7 @@ import type { CohortSeat } from "../lib/cohort-membership";
 import { SurfaceHeader, useNativeBack } from "./SurfaceHeader";
 import { flushSync } from "react-dom";
 import { DUR, prefersStillness, scriptEasing } from "../lib/motion";
-import { AttachmentPreview } from "./AttachmentPreview";
+import { AttachmentPreview, httpUrl } from "./AttachmentPreview";
 import { InspirationAttachments } from "./InspirationAttachments";
 import { shownAttachmentLabel } from "../lib/attachment-label";
 import { NotePicture } from "./NotePicture";
@@ -82,7 +82,7 @@ import { inspirationShareTarget, type ShareTarget } from "../lib/share-target";
    the invariant that a total is never smaller than what arrived. Reaching
    past it to the HTTP layer would have been a second way to read one thing,
    with its own pagination and its own idea of what the archive holds. */
-import { loadInspiration, loadInspirations, type Inspiration } from "../lib/data";
+import { loadInspiration, loadInspirations, toAttachmentSummary, type Inspiration } from "../lib/data";
 import { formatMessage, t, type SupportedLocale } from "../lib/locales";
 import { dictationAvailable, dictationErrorKey, useDictation } from "../lib/use-dictation";
 import { useFieldGrows } from "../lib/use-field-grows";
@@ -391,7 +391,8 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
      900px: the 820px card's month, lights and chips scroll away with the
      thread on anything narrower, and the founder's phone board pins them. */
   const narrow = useMediaQuery("(max-width: 900px)");
-  const [finding, setFinding] = useState(false);
+  const [finding, setFinding] = useState(() => Boolean(memory.findOnOpen));
+  useEffect(() => { memory.findOnOpen = false; }, [memory]);
   /* Left by Escape: focus goes back to the glass the search opened from. */
   const leftFind = useRef(false);
   const [activeMonth, setActiveMonth] = useState<string | null>(null);
@@ -933,12 +934,46 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
   /* Whether the address has left the open note since it first named it
      (see "WHETHER THE ADDRESS HAS LEFT THE OPEN NOTE" below). */
   const addressFor = useRef<{ id: string; named: boolean; left: boolean } | null>(null);
+  // The archive intentionally caps each list row at three attachments.
+  // The opened note uses the full, already authorized response instead.
+  // A refresh after an upload can overtake the original note read; only the
+  // latest completed attachment read for this visit may replace its list.
+  const attachmentRead = useRef(0), attachmentApplied = useRef(0);
+  // A successful finalize already names the stored file. Show it immediately,
+  // even if a subsequent read is slow, offline, or an older snapshot.
+  const confirmedAttachments = useRef(new Map<string, Inspiration["attachments"][number]>());
+  const showConfirmedAttachment = useCallback((id: string, attachment: Awaited<ReturnType<typeof attachToNote>>) => {
+    if (!mounted.current || openNow.current?.id !== id || attachment?.inspirationId !== id) return;
+    const item = toAttachmentSummary(attachment);
+    confirmedAttachments.current.set(item.id, item);
+    setOpen(card => card?.id === id && !card.attachments.some(each => each.id === item.id)
+      ? { ...card, attachments: [...card.attachments, item] } : card);
+  }, []);
+  const applyFullAttachments = useCallback((detail: Inspiration, visit: number, serial: number) => {
+    if (!mounted.current || opened.current !== visit || serial < attachmentApplied.current || !Array.isArray(detail.attachments)) return;
+    attachmentApplied.current = serial;
+    for (const item of detail.attachments) confirmedAttachments.current.delete(item.id);
+    const stillConfirmed = [...confirmedAttachments.current.values()];
+    setOpen(card => {
+      if (card?.id !== detail.id) return card;
+      const prior = new Map(card.attachments.map(item => [item.id, item]));
+      return { ...card, attachments: [...detail.attachments.map(item =>
+        item.type === "link" && prior.has(item.id) ? { ...item, label: prior.get(item.id)!.label } : item), ...stillConfirmed] };
+    });
+  }, []);
+  const refreshOpenAttachments = useCallback(async (id: string) => {
+    if (openNow.current?.id !== id) return;
+    const visit = opened.current, serial = ++attachmentRead.current;
+    const detail = await loadInspiration(id, profileId ?? undefined);
+    applyFullAttachments(detail, visit, serial);
+  }, [profileId, applyFullAttachments]);
   /* READ ONE NOTE IN FULL. A newer read (another note, or Try again) aborts
      the older, and a reply for a note no longer open is dropped by id — so a
      slow answer can never seed the wrong page. */
   const readNote = useCallback((id: string, held?: Inspiration & { text: string }, mine?: string) => {
     reading.current?.abort();
     const controller = new AbortController();
+    const visit = opened.current, serial = ++attachmentRead.current;
     reading.current = controller;
     setStored({ id, text: null, failed: false });
     /* BOUNDED: a read that never answers ends as a failed read (Try again),
@@ -954,6 +989,7 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
       .then((detail) => {
         if (!mounted.current || controller.signal.aborted) return;
         setStored((held) => (held && held.id === id ? { id, text: detail.text, failed: false } : held));
+        applyFullAttachments(detail, visit, serial);
         const recovered = readNoteEdit(scope, id);
         editRevision.current = recovered?.revision ?? null;
         const here = mine ?? recovered?.text;
@@ -969,12 +1005,13 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
         if (!mounted.current || controller.signal.aborted) return;
         setStored((held) => (held && held.id === id ? { id, text: null, failed: true } : held));
       });
-  }, [profileId, scope]);
+  }, [profileId, scope, applyFullAttachments]);
   readAgain.current = (id, mine) => readNote(id, undefined, mine);
   const openNote = useCallback((row: Inspiration, whole?: Inspiration & { text: string }) => {
     /* Opened fresh, by a press or by its address: no departure yet. */
     addressFor.current = { id: row.id, named: false, left: false };
     opened.current += 1;
+    confirmedAttachments.current.clear();
     setOpen(row);
     setDraft(""); setWriting(null);
     setSaveFailed(false); setSaveWaits(false);
@@ -1107,7 +1144,7 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
       const file = verdict && asFile
         ? (chosen.type === verdict.contentType ? chosen : new File([chosen], chosen.name, { type: verdict.contentType, lastModified: chosen.lastModified }))
         : await inspectInspirationPhoto(chosen);
-      await attachToNote(file, {
+      const attachment = await attachToNote(file, {
         noteId: note.id,
         profileId: profileId ?? null,
         /* A STATEMENT ABOUT BYTES THAT WERE READ, on the photo side: the
@@ -1116,19 +1153,16 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
         type: asFile ? "file" : "image",
       });
       if (!mounted.current) return;
-      /* The open note is a snapshot, so it is re-pointed at the row that
-         now carries the attachment — otherwise the upload lands, the list
-         knows, and the page somebody is looking at does not. */
-      const rowsNow = await load();
-      const fresh = rowsNow.find(row => row.id === note.id) ?? await loadInspiration(note.id, profileId ?? undefined);
-      if (!mounted.current) return;
-      setOpen(card => card?.id === fresh.id ? fresh : card);
+      // Finalize succeeded; a failed read is not a failed upload.
+      showConfirmedAttachment(note.id, attachment);
+      void load(true, true);
+      void refreshOpenAttachments(note.id).catch(() => undefined);
     } catch {
       if (mounted.current) setAttachFailedFor(note.id);
     } finally {
       if (mounted.current) setAttachingFor((was) => (was === note.id ? null : was));
     }
-  }, [load, open, profileId]);
+  }, [load, open, profileId, refreshOpenAttachments, showConfirmedAttachment]);
   /* ═══ A RECORDING IS BOUND TO THE NOTE IT STARTED ON (review, 2026-10-17)
      The recorder used to hand its clip to whatever note was open when it
      stopped — so recording on one note, leaving it, and opening another put
@@ -1188,16 +1222,16 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
       .filter((item) => (item.target.profileId ?? null) === (profileId ?? null))
       .map((item) => item.target.noteId));
     if (here.size === 0) return;
-    void load().then((rowsNow) => {
-      if (!mounted.current || !rowsNow) return;
-      if (open && here.has(open.id)) {
-        const fresh = rowsNow.find(row => row.id === open.id);
-        if (fresh) setOpen(card => card?.id === fresh.id ? fresh : card);
-        else void loadInspiration(open.id, profileId ?? undefined)
-          .then(detail => { if (mounted.current) setOpen(card => card?.id === detail.id ? detail : card); })
-          .catch(() => { if (mounted.current) setAttachFailedFor(open.id); });
+    void load(true, true);
+    const id = openNow.current?.id;
+    if (id && here.has(id)) {
+      for (const item of fresh) {
+        if (item.target.noteId === id && (item.target.profileId ?? null) === (profileId ?? null)) {
+          showConfirmedAttachment(id, item.attachment);
+        }
       }
-    });
+      void refreshOpenAttachments(id).catch(() => undefined);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [latestLanding]);
   /* ONE NOTE'S FAILURE IS NOT ANOTHER'S. Opening a different note clears the
@@ -1263,6 +1297,11 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
      that was not saved, and with anything on its way. */
   const looking = loaded && writing !== open?.id && draft === stored?.text && !dictation.active && !recording.error;
   /* A picture, a link or a recording with no words has no empty field under it: the ⋯ adds some. */
+  // A URL by itself is one actionable card, not a card plus a duplicate
+  // editable address. Edit in the note menu still reveals the exact words.
+  // Keep the text visible for an unverified address or a note with other media.
+  const linkOnlyReading = looking && cardFirst && !open?.fromProgram && Boolean(open?.attachments.length)
+    && open!.attachments.every(item => item.type === "link" && Boolean(httpUrl(item.url)));
   const wordless = (stored?.failed ? open?.preview === inspirationPreview("", open?.attachments) : looking && !draft.trim()) && Boolean(open?.attachments.length);
   const write = () => { if (!open) return; flushSync(() => setWriting(open.id)); const field = page.current; field?.focus(); field?.setSelectionRange(field.value.length, field.value.length); };
   /* A few words stand at the middle, as everything on WAKA's night does; a longer text is read from its
@@ -1312,7 +1351,7 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
   const pageWords = !open ? "" : resting ? besideAddress(draft) : loaded ? draft : calledOnList(locale, open, true);
   /* A moment of a talk has no words of its own: its page says which moment it is (2026-12-31; it said only what it lacked). */
   const moment = loaded ? momentCalled(locale, open?.fromProgram) : null;
-  useFieldGrows(page, pageWords, `${open?.id} ${loaded} ${stored?.failed} ${dictation.active}`);
+  useFieldGrows(page, pageWords, `${open?.id} ${loaded} ${stored?.failed} ${dictation.active} ${linkOnlyReading}`);
   const keepState: KeepReadiness = {
     /* `hasWords` MEANS "THERE IS SOMETHING TO KEEP", and on a note that is
        already stored that means the words have CHANGED. An unchanged note has
@@ -1897,7 +1936,7 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
                      ... we should just show loading"). A failed read still
                      falls back to the preview below. */
                   : !loaded && !stored?.failed ? <p className="waka-note-loading" role="status"><span className="chat-thinking-dots" aria-hidden="true"><i /><i /><i /></span><span className="sr-only">{say("worldInspirationsLoad")}</span></p>
-                  : wordless ? null : <>{moment ? <p className="waka-note-moment" lang={textLang(moment)}>{moment}</p> : null}<textarea ref={page}
+                  : wordless || linkOnlyReading ? null : <>{moment ? <p className="waka-note-moment" lang={textLang(moment)}>{moment}</p> : null}<textarea ref={page}
                   className="jar-panel-text waka-note-page" dir="auto" lang={textLang(pageWords)}
                   /* UNTIL THE FULL TEXT ARRIVES the list's preview stands in,
                      read-only, so the page does not open blank — and nothing
@@ -1999,10 +2038,8 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
               const silence = () => { if (recording.phase !== "idle" && recordingHere) void recording.cancel(); };
               silence(); eraseOpen(open);
             }}
-            /* Only a note with words has a card to make. */
-            /* Only a note with words has a card to make — its own words, read
-               in full, never the list's cut of them. */
-            shareLabel={loaded && draft.trim() ? say("worldShareInspirationTitle") : undefined}
+            /* A screenshot is already something worth sharing, with or without words. */
+            shareLabel={loaded && (draft.trim() || openPictures.length) ? say("worldShareInspirationTitle") : undefined}
             notQuiteLabel={onWaka?.notQuite && wakaSays && !saving && draft.trim() === (stored?.text ?? "").trim() ? say("worldReadingNotQuite") : undefined}
             onNotQuite={() => { if (wakaSays) onWaka?.notQuite?.({ id: open.id, line: wakaSays }); }}
             onShare={() => setShareOf(inspirationShareTarget(locale, { text: draft.trim(), capturedMs: open.capturedMs, attachments: open.attachments }))}

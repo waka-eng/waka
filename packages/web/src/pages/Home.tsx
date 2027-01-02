@@ -9120,7 +9120,17 @@ const RETRY_READ_LIMIT_MS = 20_000;
   }, [phase, atNowView, principlesOpen, principlesCrossing, panelOpen, mouthOpen, savedNoteOpen, seek, thingShare, picturing, prov, toPrinciples, openOverHome, reviewing, harvestWhy, inSky, asksHere, creatureSpeaks]);
   /** read by the loop's key handler, which is built once */
   const openSeekRef = useRef<() => void>(() => undefined);
-  openSeekRef.current = () => setSeek((s) => (s === null ? "" : s));
+  openSeekRef.current = () => {
+    const nav = viewNavigationRef.current.view;
+    // The slash shortcut used to open a separate search with a different
+    // result editor. Open (and focus) the normal archive instead: one list,
+    // one search, one note, with results still there when Back is pressed.
+    if (nav?.open || nav?.conversationId || nav?.compose || nav?.principleId || settingsUp || picturing) return;
+    atTheirOwn(listViews.inspirations);
+    listViews.inspirations.findOnOpen = true;
+    setSeek(null);
+    openOverHome('saves');
+  };
   /* `foundRef` AND `readingLit` WENT WITH THE ORBS THEY LIT. A search's
      matches and the saves under the reading you had open were published to
      the field — "this one, and everything else sinks" — and the field
