@@ -138,6 +138,7 @@ const ListDetail = lazy(() => import("./pages/ListDetail"));
 const CohortConsole = lazy(() => import("./pages/CohortConsole"));
 const AdminHub = lazy(() => import("./pages/AdminHub"));
 const ShareSetup = lazy(() => import("./pages/ShareSetup"));
+const OAuthAuthorize = lazy(() => import("./pages/OAuthAuthorize"));
 const PasswordFirst = lazy(() => import("./pages/PasswordFirst"));
 /* Each is in the build only where it is asked for (`vite.config.ts`); elsewhere neither the page nor its address is there. */
 const SeasonFilm = import.meta.env.VITE_SEASON_FILM === "1" ? lazy(() => import("./pages/SeasonFilm")) : null;
@@ -366,6 +367,7 @@ else void standUp(root, () => (
           <Route path="/admin/c/:groupId/pods" element={<RequireAuth requireAdmin><SurfaceBoundary surface="admin"><Suspense fallback={<LoadingHome />}><CohortConsole view="pods" /></Suspense></SurfaceBoundary></RequireAuth>} />
           <Route path="/admin/c/:groupId/numbers" element={<RequireAuth requireAdmin><SurfaceBoundary surface="admin"><Suspense fallback={<LoadingHome />}><CohortConsole view="numbers" /></Suspense></SurfaceBoundary></RequireAuth>} />
           <Route path="/share-setup" element={<RequireAuth><SurfaceBoundary surface="saving from the share button"><Suspense fallback={<LoadingHome />}><ShareSetup /></Suspense></SurfaceBoundary></RequireAuth>} />
+          <Route path="/connect/authorize" element={<RequireAuth><SurfaceBoundary surface="connecting a tool"><Suspense fallback={<LoadingHome />}><OAuthAuthorize /></Suspense></SurfaceBoundary></RequireAuth>} />
           <Route path="/home-screen" element={<SurfaceBoundary surface="WAKA on the home screen"><Suspense fallback={<LoadingHome />}><HomeScreen /></Suspense></SurfaceBoundary>} />
           {SeasonFilm ? <Route path="/season-film" element={<RequireAuth><SurfaceBoundary surface="the film of a season"><Suspense fallback={<LoadingHome />}><SeasonFilm /></Suspense></SurfaceBoundary></RequireAuth>} /> : null}
           {WakaCard ? <Route path="/card" element={<RequireAuth><SurfaceBoundary surface="their card"><Suspense fallback={<LoadingHome />}><WakaCard /></Suspense></SurfaceBoundary></RequireAuth>} /> : null}

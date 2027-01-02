@@ -20,15 +20,15 @@ export function revokeSession(id: string): Promise<void> {
   return requestVoid(apiPath(`/sessions/${encodeURIComponent(id)}`), "DELETE", undefined, "Could not disconnect device");
 }
 
-/** What a standing key read of this memory, newest first (`GET /api/mcp-reads`). */
-export type ApiMcpReadTool = "principles" | "recall" | "inspirations" | "inspiration" | "signals" | "top_of_mind" | "profiles" | "other";
+/** What a standing key or connected AI tool read of this memory, newest first (`GET /api/mcp-reads`). */
+export type ApiMcpReadTool = "context" | "principles" | "recall" | "inspirations" | "inspiration" | "signals" | "top_of_mind" | "profiles" | "other";
 export interface ApiMcpRead {
   id: string;
   tool: ApiMcpReadTool;
   /** A search's words, or how many principles; never the memory itself. */
   detail: string | null;
   readAt: string;
-  key: { kind: "keeper" | "agent"; label: string | null; prefix: string | null; revoked: boolean };
+  key: { kind: "keeper" | "agent" | "oauth"; label: string | null; prefix: string | null; revoked: boolean };
 }
 
 export async function fetchMcpReads(profileId?: string): Promise<ApiMcpRead[]> {

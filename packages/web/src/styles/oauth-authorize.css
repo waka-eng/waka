@@ -1,0 +1,58 @@
+@layer chrome {
+.waka-oauth-scope {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-10);
+  width: 100%;
+  max-width: var(--onb-act);
+  margin: 0 auto var(--sp-8);
+}
+
+.waka-oauth-summary {
+  margin: 0;
+  color: var(--onb-ink-soft);
+  font-size: var(--t-ui);
+  line-height: 1.5;
+  text-align: center;
+  text-wrap: pretty;
+}
+
+.waka-oauth-allow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-8);
+  max-width: 100%;
+  min-height: 44px;
+  padding: var(--sp-4) var(--sp-8);
+  color: var(--onb-ink);
+  font-size: var(--t-ui);
+  line-height: 1.4;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.waka-oauth-allow input[type="checkbox"] {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--onb-light);
+  cursor: pointer;
+}
+
+.waka-oauth-allow input[type="checkbox"]:focus-visible {
+  box-shadow: var(--onb-rim);
+  border-radius: 4px;
+}
+
+.waka-oauth-error {
+  margin: 0;
+  color: var(--danger, #f29d9d);
+  font-size: var(--t-ui);
+  line-height: 1.45;
+  text-align: center;
+  text-wrap: pretty;
+}
+}

@@ -356,6 +356,8 @@ const REGISTER: Record<string, string> = {
   previewAdminPushAudience: "RULED: read-only POST computing deduplicated active device counts for an audience selection; writes nothing",
   sendAdminPush: "RULED: a push notification already delivered to phones cannot be unsent; the composer requires an explicit confirmation step with live reach preview and deduplicates retries by requestId",
   sendAdminSelfTestPush: "RULED: sends a diagnostic test notification only to the requesting admin's own registered phone(s) and writes no cohort broadcast record",
+  decideOAuthRequest: "revokeOAuthGrant",
+  revokeOAuthGrant: "decideOAuthRequest",
   /* `pinConversationInspiration` LEFT THE REGISTER with its client
      wrapper. Founder: "let's get rid of the side part and referencing
      inspiration ... it's too complicated right now." The ROUTE is live
