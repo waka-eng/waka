@@ -215,3 +215,64 @@ it('the build stops if one of these pages stops being a file of its own', () => 
   expect(readFileSync(resolve(__dirname, '../vite.config.ts'), 'utf8')).toMatch(/pagesAhead\(\)/);
   expect(readFileSync(resolve(__dirname, '../src/lib/auth-context.tsx'), 'utf8')).toContain(`"${VIEWER_KEY}"`);
 });
+it('resolves Vite __VITE_ASSET__ font placeholders inside the external bootstrap script', () => {
+  const placeholderPage = page
+    .replace('/a.woff2', '__VITE_ASSET__VRAku6fjghkApIISiBWPzg__')
+    .replace('/b.woff2', '__VITE_ASSET__FKNdLzKnlftW3t_gzo81yw_0123456789abcdef01234567__');
+  const plugin = pagesAhead();
+  const handler = (plugin.transformIndexHtml as unknown as {
+    handler: (this: { getFileName?: (ref: string) => string }, html: string, ctx: { bundle: object }) => string;
+  }).handler;
+  const resolvedNames: Record<string, string> = {
+    VRAku6fjghkApIISiBWPzg: 'assets/PretendardVariable.subset.91-Csm0YNoH.woff2',
+    FKNdLzKnlftW3t_gzo81yw: 'assets/PretendardVariable.subset.90-BF7RiZjm.woff2',
+  };
+  const html = handler.call({
+    getFileName(ref: string) {
+      if (!(ref in resolvedNames)) throw new Error(`unknown ref ${ref}`);
+      return resolvedNames[ref]!;
+    },
+  }, placeholderPage, { bundle });
+  const src = /<script src="(\/assets\/pages-ahead-[0-9a-f]{8}\.js)"><\/script>/.exec(html)?.[1];
+  expect(src).toBeDefined();
+  const dir = mkdtempSync(resolve(tmpdir(), 'waka-pages-ahead-'));
+  let script = '';
+  try {
+    (plugin.writeBundle as unknown as (options: { dir: string }) => void)({ dir });
+    script = readFileSync(resolve(dir, `.${src}`), 'utf8');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  expect(script).not.toContain('__VITE_ASSET__');
+  expect(script).toContain('/assets/PretendardVariable.subset.91-Csm0YNoH.woff2');
+  expect(script).toContain('/assets/PretendardVariable.subset.90-BF7RiZjm.woff2');
+
+  const links: Array<{ rel: string; as?: string; href: string }> = [];
+  const heard = new Set<(event: object) => void>();
+  runInNewContext(script, {
+    window: {},
+    navigator: { languages: ['en-US'], language: 'en-US' },
+    performance: { now: () => 7 },
+    fetch: () => Promise.reject(new Error('offline')),
+    location: { pathname: '/login', search: '', hash: '' },
+    localStorage: { getItem: () => null },
+    sessionStorage: { getItem: () => null },
+    document: {
+      addEventListener: (_name: string, hear: () => void) => heard.add(hear),
+      removeEventListener: (_name: string, hear: () => void) => heard.delete(hear),
+      createElement: () => ({}),
+      head: { appendChild: (l: never) => links.push(l) },
+    },
+    JSON,
+  });
+  for (let at = 0; at < ALL; at++) for (const hear of [...heard]) hear({ target: { tagName: 'LINK' } });
+  const fontLinks = links.filter((l) => l.href.includes('PretendardVariable.subset.'));
+  expect(fontLinks).toHaveLength(2);
+  expect(fontLinks.map((l) => `${l.rel}:${l.as}:${l.href}`)).toEqual([
+    'preload:font:/assets/PretendardVariable.subset.91-Csm0YNoH.woff2',
+    'preload:font:/assets/PretendardVariable.subset.90-BF7RiZjm.woff2',
+  ]);
+  expect(links.some((l) => l.href.includes('__VITE_ASSET__'))).toBe(false);
+  // Unresolved placeholders must fail the build loudly instead of shipping broken preloads.
+  expect(() => handler.call({}, placeholderPage, { bundle })).toThrow(/unresolved asset placeholder/);
+});
