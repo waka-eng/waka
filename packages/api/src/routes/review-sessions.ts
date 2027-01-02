@@ -8,6 +8,7 @@ import { profileQuerySchema } from './inspirations-validation.js';
 import { resolveTargetProfile } from './inspirations-tenancy.js';
 import {registerReviewDialogueRoutes} from './review-dialogue.js';
 import {loadReviewProcessingStatus,recoverReviewProcessing} from '../lib/review-processing.js';
+import {together} from '../lib/together.js';
 import {eq} from 'drizzle-orm';
 import {inspirations} from '../db/index.js';
 
@@ -73,10 +74,13 @@ export function createReviewSessionRoutes(deps:{getDatabase?:typeof getDb;authMi
   registerReviewDialogueRoutes(routes,database);
   routes.get('/:id/processing',async c=>{
     const id=uuid.safeParse(c.req.param('id'));if(!id.success)return c.json({error:'Invalid review id'},400);
-    const state=await loadReviewProcessingStatus(database(),c.get('reviewProfileId'),id.data);
+    const session=c.get('session'),profileId=c.get('reviewProfileId');
+    const [state,writer]=await together(
+      ()=>loadReviewProcessingStatus(database(),profileId,id.data),
+      ()=>resolveTargetProfile(database(),session,profileId,'write'),
+    );
     if(!state)return c.json({error:'Review not found'},404);
-    const writer=await resolveTargetProfile(database(),c.get('session'),c.get('reviewProfileId'),'write');
-    return c.json({...state,canRetry:state.canRetry&&writer.ok&&!c.get('session').keyScoped});
+    return c.json({...state,canRetry:state.canRetry&&writer.ok&&!session.keyScoped});
   });
   routes.post('/:id/processing/retry',async c=>{
     const id=uuid.safeParse(c.req.param('id')),body=z.object({}).strict().safeParse(await c.req.json().catch(()=>null));

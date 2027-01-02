@@ -41,6 +41,7 @@ import { recordPutIn, recordTakenOut } from './cohort-sharing-record.js';
 import { shownInCohort, type ShownSave } from './cohort-shown.js';
 import { leavePods } from './pods.js';
 import type { SupportedLocale } from './locales.js';
+import { together } from './together.js';
 
 type Db = ReturnType<typeof getDb>;
 
@@ -190,25 +191,27 @@ export async function leaveCohort(db: Db, groupId: string, profileId: string): P
  * none of their words; and counts for the goal's gates.
  */
 export async function readCohortRoster(db: Db, groupId: string) {
-  const people = await db.execute(sql`
-    SELECT gm.profile_id, p.name, gm.role, gm.created_at AS joined_at,
-      c.notice_version, c.locale, c.accepted_at,
-      (o.profile_id IS NOT NULL) AS pod_yes,
-      EXISTS (SELECT 1 FROM group_members pm JOIN groups pg ON pg.id = pm.group_id
-              WHERE pg.parent_group_id = gm.group_id AND pg.kind = 'pod' AND pm.profile_id = gm.profile_id) AS in_pod
-    FROM group_members gm
-    JOIN profiles p ON p.id = gm.profile_id
-    LEFT JOIN LATERAL (SELECT notice_version, locale, accepted_at FROM group_consents gc
-      WHERE gc.group_id = gm.group_id AND gc.profile_id = gm.profile_id AND gc.withdrawn_at IS NULL
-      ORDER BY gc.accepted_at DESC LIMIT 1) c ON true
-    LEFT JOIN pod_opt_ins o ON o.group_id = gm.group_id AND o.profile_id = gm.profile_id
-    WHERE gm.group_id = ${groupId}
-    ORDER BY gm.created_at, gm.profile_id`) as unknown as Array<{ profile_id: string; name: string | null; role: string; joined_at: string | Date;
-      notice_version: string | null; locale: string | null; accepted_at: string | Date | null; pod_yes: boolean; in_pod: boolean }>;
-  const [field] = await db.execute(sql`SELECT count(*)::int AS saves, count(DISTINCT gi.profile_id)::int AS savers
-    FROM group_inspirations gi JOIN group_members gm ON gm.group_id = gi.group_id AND gm.profile_id = gi.profile_id AND gm.role <> 'owner'
-    WHERE gi.group_id = ${groupId}`) as unknown as Array<{ saves: number; savers: number }>;
-  const [group] = await db.select({ joinCode: groups.joinCode, joinClosedAt: groups.joinClosedAt, name: groups.name, timezone: groups.timezone }).from(groups).where(eq(groups.id, groupId));
+  const [people, [field], [group]] = await together(
+    () => db.execute(sql`
+      SELECT gm.profile_id, p.name, gm.role, gm.created_at AS joined_at,
+        c.notice_version, c.locale, c.accepted_at,
+        (o.profile_id IS NOT NULL) AS pod_yes,
+        EXISTS (SELECT 1 FROM group_members pm JOIN groups pg ON pg.id = pm.group_id
+                WHERE pg.parent_group_id = gm.group_id AND pg.kind = 'pod' AND pm.profile_id = gm.profile_id) AS in_pod
+      FROM group_members gm
+      JOIN profiles p ON p.id = gm.profile_id
+      LEFT JOIN LATERAL (SELECT notice_version, locale, accepted_at FROM group_consents gc
+        WHERE gc.group_id = gm.group_id AND gc.profile_id = gm.profile_id AND gc.withdrawn_at IS NULL
+        ORDER BY gc.accepted_at DESC LIMIT 1) c ON true
+      LEFT JOIN pod_opt_ins o ON o.group_id = gm.group_id AND o.profile_id = gm.profile_id
+      WHERE gm.group_id = ${groupId}
+      ORDER BY gm.created_at, gm.profile_id`) as unknown as Promise<Array<{ profile_id: string; name: string | null; role: string; joined_at: string | Date;
+        notice_version: string | null; locale: string | null; accepted_at: string | Date | null; pod_yes: boolean; in_pod: boolean }>>,
+    () => db.execute(sql`SELECT count(*)::int AS saves, count(DISTINCT gi.profile_id)::int AS savers
+      FROM group_inspirations gi JOIN group_members gm ON gm.group_id = gi.group_id AND gm.profile_id = gi.profile_id AND gm.role <> 'owner'
+      WHERE gi.group_id = ${groupId}`) as unknown as Promise<Array<{ saves: number; savers: number }>>,
+    () => db.select({ joinCode: groups.joinCode, joinClosedAt: groups.joinClosedAt, name: groups.name, timezone: groups.timezone }).from(groups).where(eq(groups.id, groupId)),
+  );
   const iso = (value: string | Date | null) => (value === null ? null : new Date(value).toISOString());
   const students = people.filter((row) => row.role !== 'owner');
   return {
@@ -425,11 +428,17 @@ async function hydrateAdminCohorts(
 ): Promise<AdminCohortSummary[]> {
   if (!rows.length) return [];
   const ids = rows.map((row) => row.id);
-  const [members, moments, lists] = await Promise.all([
+  const [memberStats, moments, lists] = await Promise.all([
     db
-      .select({ groupId: groupMembers.groupId, role: groupMembers.role, profileId: groupMembers.profileId })
+      .select({
+        groupId: groupMembers.groupId,
+        people: sql<number>`count(*) FILTER (WHERE ${groupMembers.role} <> 'owner')::int`,
+        seated: sql<boolean>`bool_or(${groupMembers.profileId} = ${adminProfileId}::uuid)`,
+        runs: sql<boolean>`bool_or(${groupMembers.profileId} = ${adminProfileId}::uuid AND ${groupMembers.role} = 'owner')`,
+      })
       .from(groupMembers)
-      .where(inArray(groupMembers.groupId, ids)),
+      .where(inArray(groupMembers.groupId, ids))
+      .groupBy(groupMembers.groupId),
     db
       .select({
         id: groupMoments.id,
@@ -448,19 +457,7 @@ async function hydrateAdminCohorts(
       .where(and(inArray(broadcastLists.groupId, ids), inArray(broadcastLists.status, ['draft', 'published']))),
   ]);
   const sharedTalks = new Set(lists.flatMap((list) => (list.status === 'published' && list.momentId ? [list.momentId] : [])));
-
-  const peopleByCohort = new Map<string, number>();
-  const seatedCohorts = new Set<string>();
-  const ownedCohorts = new Set<string>();
-  for (const m of members) {
-    if (m.profileId === adminProfileId) {
-      seatedCohorts.add(m.groupId);
-      if (m.role === 'owner') ownedCohorts.add(m.groupId);
-    }
-    if (m.role !== 'owner') {
-      peopleByCohort.set(m.groupId, (peopleByCohort.get(m.groupId) ?? 0) + 1);
-    }
-  }
+  const statsByCohort = new Map(memberStats.map((row) => [row.groupId, row]));
 
   const talksByCohort = new Map<string, AdminCohortSummary['talks']>();
   for (const t of moments) {
@@ -476,19 +473,22 @@ async function hydrateAdminCohorts(
     talksByCohort.set(t.groupId, list);
   }
 
-  return rows.map((row) => ({
-    id: row.id,
-    name: row.name,
-    timezone: row.timezone ?? 'Asia/Seoul',
-    joinCode: row.joinCode,
-    joinOpen: row.joinClosedAt === null,
-    people: peopleByCohort.get(row.id) ?? 0,
-    seated: seatedCohorts.has(row.id),
-    runs: ownedCohorts.has(row.id),
-    createdAt: row.createdAt.toISOString(),
-    drafts: lists.filter((list) => list.groupId === row.id && list.status === 'draft').length,
-    talks: talksByCohort.get(row.id) ?? [],
-  }));
+  return rows.map((row) => {
+    const stats = statsByCohort.get(row.id);
+    return {
+      id: row.id,
+      name: row.name,
+      timezone: row.timezone ?? 'Asia/Seoul',
+      joinCode: row.joinCode,
+      joinOpen: row.joinClosedAt === null,
+      people: Number(stats?.people ?? 0),
+      seated: Boolean(stats?.seated),
+      runs: Boolean(stats?.runs),
+      createdAt: row.createdAt.toISOString(),
+      drafts: lists.filter((list) => list.groupId === row.id && list.status === 'draft').length,
+      talks: talksByCohort.get(row.id) ?? [],
+    };
+  });
 }
 
 /**
@@ -635,14 +635,6 @@ export async function listExistingUsersForAdmin(
 
   const baseWhere = sql.join(baseConditions, sql` AND `);
 
-  const [countRow] = (await db.execute(sql`
-    SELECT count(*)::int AS total
-    FROM accounts a
-    JOIN profiles p ON p.account_id = a.id AND p.type = 'human'
-    WHERE ${baseWhere}
-  `)) as unknown as Array<{ total: number }>;
-  const totalMatching = Number(countRow?.total ?? 0);
-
   const pageConditions = [...baseConditions];
   if (input.cursor) {
     pageConditions.push(sql`(
@@ -652,26 +644,35 @@ export async function listExistingUsersForAdmin(
   }
   const pageWhere = sql.join(pageConditions, sql` AND `);
 
-  const rawRows = (await db.execute(sql`
-    SELECT p.id AS profile_id,
-      p.name,
-      a.email,
-      (a.email_verified_at IS NOT NULL) AS verified,
-      a.created_at,
-      to_char(a.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at_cursor
-    FROM accounts a
-    JOIN profiles p ON p.account_id = a.id AND p.type = 'human'
-    WHERE ${pageWhere}
-    ORDER BY a.created_at DESC, p.id ASC
-    LIMIT ${limit + 1}
-  `)) as unknown as Array<{
-    profile_id: string;
-    name: string | null;
-    email: string;
-    verified: boolean;
-    created_at: string | Date;
-    created_at_cursor: string;
-  }>;
+  const [[countRow], rawRows] = await together(
+    () => db.execute(sql`
+      SELECT count(*)::int AS total
+      FROM accounts a
+      JOIN profiles p ON p.account_id = a.id AND p.type = 'human'
+      WHERE ${baseWhere}
+    `) as unknown as Promise<Array<{ total: number }>>,
+    () => db.execute(sql`
+      SELECT p.id AS profile_id,
+        p.name,
+        a.email,
+        (a.email_verified_at IS NOT NULL) AS verified,
+        a.created_at,
+        to_char(a.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at_cursor
+      FROM accounts a
+      JOIN profiles p ON p.account_id = a.id AND p.type = 'human'
+      WHERE ${pageWhere}
+      ORDER BY a.created_at DESC, p.id ASC
+      LIMIT ${limit + 1}
+    `) as unknown as Promise<Array<{
+      profile_id: string;
+      name: string | null;
+      email: string;
+      verified: boolean;
+      created_at: string | Date;
+      created_at_cursor: string;
+    }>>,
+  );
+  const totalMatching = Number(countRow?.total ?? 0);
 
   const hasMore = rawRows.length > limit;
   const pageRows = hasMore ? rawRows.slice(0, limit) : rawRows;

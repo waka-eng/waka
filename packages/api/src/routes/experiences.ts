@@ -19,6 +19,8 @@ import { requireAuth, type AuthEnv } from "../lib/middleware.js";
 import { validationDetails } from "../lib/validation.js";
 import { resolveTargetProfile } from "./inspirations-tenancy.js";
 
+export const MAX_EXPERIENCES_LIST = 200;
+
 const listQuerySchema = z
   .object({ profile: z.string().uuid("profile must be a uuid").optional() })
   .strict();
@@ -70,7 +72,8 @@ export function createExperienceRoutes(deps: ExperienceRouteDependencies = {}): 
       .leftJoin(inspirations, eq(inspirations.experienceId, experiences.id))
       .where(eq(experiences.profileId, target.profileId))
       .groupBy(experiences.id, experiences.name, experiences.createdAt)
-      .orderBy(desc(experiences.createdAt));
+      .orderBy(desc(experiences.createdAt))
+      .limit(MAX_EXPERIENCES_LIST);
 
     const list: ExperienceView[] = rows.map((row) => ({
       id: row.id,
