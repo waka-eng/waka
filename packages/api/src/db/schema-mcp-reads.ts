@@ -19,8 +19,9 @@ import { profiles } from "./schema-profiles";
 export const MCP_READ_KEEP_DAYS = 90;
 
 /* "other": any other read a key made, so nothing it read goes unlogged. */
-export const mcpReadToolValues = ["principles", "recall", "inspirations", "inspiration", "signals", "top_of_mind", "profiles", "other"] as const;
+export const mcpReadToolValues = ["context", "principles", "recall", "inspirations", "inspiration", "signals", "top_of_mind", "profiles", "other"] as const;
 export type McpReadTool = (typeof mcpReadToolValues)[number];
+export type McpReadKeyKind = "keeper" | "agent" | "oauth";
 
 export const mcpReads = pgTable(
   "mcp_reads",
@@ -28,8 +29,8 @@ export const mcpReads = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     /** Whose memory was read. Erasing the profile takes its log with it. */
     profileId: uuid("profile_id").notNull().references(() => profiles.id, { onDelete: "cascade" }),
-    /** Which kind of standing key read: the person's keeper key, or an agent's. */
-    keyKind: text("key_kind").$type<"keeper" | "agent">().notNull(),
+    /** Which kind of credential read: keeper key, agent key, or OAuth grant. */
+    keyKind: text("key_kind").$type<McpReadKeyKind>().notNull(),
     /** The key's id. No foreign key: the record outlives a revoked or deleted key. */
     keyId: uuid("key_id").notNull(),
     tool: text("tool").$type<McpReadTool>().notNull(),

@@ -28,7 +28,7 @@ it('every table is in the file or left out with a reason, and never both', () =>
 
 it('a table left out holds no person\'s own words, or says whose they are', () => {
   /* every left out table that carries free text and a profile: read once, and written down */
-  const read = ['adminDirectoryReads', 'adminPushSends', 'agentKeys', 'attachmentObjects', 'backgroundJobs', 'cliLoginCodes', 'embeddingIndexAttempts', 'embeddingIndexWork', 'inspirationEmbeddings', 'inspirationProcessing', 'inspirationSaveRequests', 'keeperKeys', 'mobileLoginCodes',
+  const read = ['adminDirectoryReads', 'adminPushSends', 'agentKeys', 'attachmentObjects', 'backgroundJobs', 'cliLoginCodes', 'embeddingIndexAttempts', 'embeddingIndexWork', 'inspirationEmbeddings', 'inspirationProcessing', 'inspirationSaveRequests', 'keeperKeys', 'mobileLoginCodes', 'oauthGrants',
     'peopleTellings', 'podProposals', 'profileEmbeddingIndexes', 'sessions', 'signalEmbeddings'];
   const carrying = tables.filter(([name, table]) => name in LEFT_OUT && Object.keys(getTableColumns(table)).some((column) => /profileId$/i.test(column))
     && Object.values(getTableColumns(table)).some((column) => /^(text|jsonb)$/.test(column.getSQLType()))).map(([name]) => name).sort();

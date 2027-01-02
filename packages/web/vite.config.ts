@@ -49,6 +49,8 @@ export default defineConfig({
     port: 5173,
     proxy: {
       "/api": { target: API_TARGET, changeOrigin: true, secure: false },
+      "/mcp": { target: API_TARGET, changeOrigin: true, secure: false },
+      "/.well-known": { target: API_TARGET, changeOrigin: true, secure: false },
     },
   },
 });

@@ -542,6 +542,16 @@ export default $config({
       timeout: "60 seconds",
     });
 
+    // Hosted Remote MCP (/mcp) and OAuth 2.1 discovery metadata (RFC 9728 &
+    // RFC 8414). Route only these exact prefixes — never wildcard /.well-known
+    // — so StaticSite keeps /.well-known/apple-app-site-association and
+    // assetlinks.json free for mobile universal/app links.
+    if (router) {
+      router.route("/mcp", api.url, { readTimeout: "60 seconds" });
+      router.route("/.well-known/oauth-protected-resource", api.url);
+      router.route("/.well-known/oauth-authorization-server", api.url);
+    }
+
     /**
      * Layer 4's clock. Principles are generated once per day and ONLY here —
      * midnight PST (fixed 08:00 UTC; EventBridge crons do not shift with

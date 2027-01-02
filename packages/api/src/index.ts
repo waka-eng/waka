@@ -76,6 +76,8 @@ import { createHarvestRoutes } from "./routes/harvest.js";
 import { createInspirationDaysRoutes } from "./routes/inspiration-days.js";
 import { topOfMindRoutes } from "./routes/top-of-mind.js";
 import { createMcpReadRoutes } from "./routes/mcp-reads.js";
+import { createMcpRoutes } from "./routes/mcp.js";
+import { createOAuthDiscoveryRoutes, createOAuthRoutes } from "./routes/oauth.js";
 import { recordMcpReads } from "./lib/mcp-reads.js";
 import { hunchRoutes } from "./routes/hunches.js";
 import { introductionRoutes } from "./routes/introductions.js";
@@ -128,6 +130,11 @@ app.use('/api/*', smallerAnswers);
 app.use('/api/*', mobileCors);
 /* What each standing key read, on the owner's record (`lib/mcp-reads.ts`). */
 app.use('/api/*', recordMcpReads());
+
+// OAuth 2.1 discovery metadata (RFC 9728 / RFC 8414) and Hosted Remote MCP (/mcp).
+app.route("/", createOAuthDiscoveryRoutes());
+app.route("/api/oauth", createOAuthRoutes());
+app.route("/mcp", createMcpRoutes());
 
 // Liveness probe + capability handshake for external clients (waka-mcp
 // validates the API URL against it at login; capabilities let clients
