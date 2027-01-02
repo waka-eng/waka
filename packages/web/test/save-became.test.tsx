@@ -26,7 +26,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Archive } from "./helpers/archive";
 
 const rows = vi.hoisted(() => {
-  const at = Date.UTC(2026, 10, 2, 19, 30);
+  // The UI names the local calendar day, so use local noon, not an evening UTC instant.
+  const at = new Date(2026, 10, 2, 12).getTime();
   const row = (id: string, preview: string, days: number) => ({ id, preview, capturedMs: at - days * 86_400_000, category: null, attachments: [] });
   return { cabin: row("cabin", "A cabin built alone over three summers", 0), bakery: row("bakery", "The bakery that remembers every regular", 60), boat: row("boat", "A boat planked by one man", 90) };
 });
@@ -51,11 +52,11 @@ vi.mock("../src/lib/data", async (importOriginal) => ({
 let host: HTMLDivElement, root: Root, closeToBakery = true;
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(Date.UTC(2026, 10, 2, 19, 30));
+  vi.setSystemTime(new Date(2026, 10, 2, 12));
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   reads.reaction.mockReset(); reads.close.mockReset();
   /* The cabin is close to the bakery; the bakery to nothing. */
-  reads.close.mockImplementation(async (id: string) => (id === "cabin" && closeToBakery ? [BAKERY, { id: "boat", words: rows.boat.preview, photoId: null, savedAt: "2026-08-04T19:30:00Z" }] : []));
+  reads.close.mockImplementation(async (id: string) => (id === "cabin" && closeToBakery ? [BAKERY, { id: "boat", words: rows.boat.preview, photoId: null, savedAt: new Date(rows.boat.capturedMs).toISOString() }] : []));
   closeToBakery = true;
   host = document.createElement("div");
   document.body.append(host);
@@ -63,7 +64,7 @@ beforeEach(() => {
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.useRealTimers(); });
 
-const BAKERY = { id: "bakery", words: rows.bakery.preview, photoId: null, savedAt: "2026-09-03T19:30:00Z" };
+const BAKERY = { id: "bakery", words: rows.bakery.preview, photoId: null, savedAt: new Date(rows.bakery.capturedMs).toISOString() };
 const linked = (why: string) => ({ phase: "ready", outcome: "link_with_why", link: { save: BAKERY, why }, ask: null });
 const turns = async (n = 12) => { for (let i = 0; i < n; i += 1) await act(async () => { await Promise.resolve(); }); };
 const became = () => host.querySelector(".waka-became");

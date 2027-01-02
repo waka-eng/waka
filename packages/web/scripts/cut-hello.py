@@ -17,13 +17,13 @@ from fontTools.ttLib import TTFont
 from fontTools.varLib import instancer
 
 web = Path(__file__).resolve().parent.parent
-KEYS = ["companionLightUp", "loading", "notReached", "onboardingBegin", "onboardingHello", "onboardingNext", "onboardingPeopleTitle", "onboardingPileLight", "onboardingPileLine", "onboardingPilePlace", "onboardingPileRead", "onboardingPileTitle", "onboardingPileWalk", "onboardingReadTitle", "onboardingSignInLine", "onboardingSkip", "onboardingStart", "onboardingTapBody", "onboardingTapScreenshot", "onboardingTapThought", "onboardingTapTitle", "onboardingTapVoice", "profileLanguageLabel", "worldRetry"]
+KEYS = ["companionLightUp", "loading", "notReached", "onboardingBegin", "onboardingHello", "onboardingNext", "onboardingPeopleTitle", "onboardingPileLight", "onboardingPileLine", "onboardingPilePlace", "onboardingPileRead", "onboardingPileTitle", "onboardingPileWalk", "onboardingReadTitle", "onboardingSignInLine", "onboardingSkip", "onboardingStart", "onboardingTapScreenshot", "onboardingTapThought", "onboardingTapTitle", "onboardingTapVoice", "profileLanguageLabel", "worldRetry"]
 messages = web / "src/lib/i18n/messages"
 hello = {one: {key: words[key] for key in KEYS} for one in ("en-US", "ko-KR") for words in [json.loads((messages / f"{one}.json").read_text("utf8"))]}
 (messages / "hello.json").write_text(json.dumps(hello, ensure_ascii=False, indent=2) + "\n", "utf8")
 # Only heard, by a screen reader, or only said when the app cannot be had: these letters come later or never.
 # And the three steps after the first one: their letters come with those of the page after them.
-STEPS = ["onboardingNext", "onboardingPeopleTitle", "onboardingReadTitle", "onboardingSkip", "onboardingStart", "onboardingTapBody", "onboardingTapScreenshot", "onboardingTapThought", "onboardingTapTitle", "onboardingTapVoice"]
+STEPS = ["onboardingNext", "onboardingPeopleTitle", "onboardingReadTitle", "onboardingSkip", "onboardingStart", "onboardingTapScreenshot", "onboardingTapThought", "onboardingTapTitle", "onboardingTapVoice"]
 NOT_YET = {"companionLightUp", "loading", "profileLanguageLabel", "notReached", "worldRetry", *STEPS}
 said = "".join(line for words in hello.values() for key, line in words.items() if key not in NOT_YET)
 # The page its press opens, as it first stands: on the web, and inside another app.

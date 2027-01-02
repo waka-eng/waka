@@ -33,9 +33,11 @@ vi.mock('../src/lib/api/http', async original => { const real = await original<t
   return { ...real, getJson: async (path: string, ...rest: unknown[]) => { if (!path.includes('/inspirations/still')) return (real.getJson as (...all: unknown[]) => unknown)(path, ...rest);
     STATE.asked += 1; const answer = STATE.answer; await STATE.slow; if (STATE.fails) throw new real.ApiError({ status: 0, message: 'no answer', unsaid: true }); return answer; } }; });
 const LINE = 'You would rather show a song than make one.', BEHIND = 'You keep a door open and call it rest.', GUESS = 'You trust whoever sings first.', HERE = 'I’m here.', WAY = 'See who you can call';
-vi.mock('../src/lib/data', async original => ({ ...await original<typeof import('../src/lib/data')>(), ...dataMockFrom(FACTS),
+vi.mock('../src/lib/data', async original => { const fixture=dataMockFrom(FACTS); return { ...await original<typeof import('../src/lib/data')>(), ...fixture,
+  // The shared dial fixture is on a fixed historical date. Only the save marked today should follow this test's current clock.
+  loadInspirations: async () => { const result=await fixture.loadInspirations(); return { ...result, inspirations: result.inspirations.map(row=>FACTS.inspirations.find(one=>one.id===row.id)?.daysAgo===0?{...row,capturedMs:Date.now(),updatedMs:Date.now()}:row) }; },
   loadTopOfMind: async () => { if (!STATE.reading) return null; const one = (id: string, body: string, sortOrder: number, pinned = false) => ({ id, type: 'tension', body, belief: null, prompt: null, locked: false, pinned, dismissed: false, sortOrder, citedSignals: [], createdMs: Date.now(), asks: [], groundSaves: [] });
-    return { id: 'reading', version: 1, reason: 'initial', createdMs: Date.now(), entries: [one('first', LINE, 0, STATE.pinned), one('second', BEHIND, 1)] }; } }));
+    return { id: 'reading', version: 1, reason: 'initial', createdMs: Date.now(), entries: [one('first', LINE, 0, STATE.pinned), one('second', BEHIND, 1)] }; } }; });
 vi.mock('../src/lib/api', async original => { const { wordsChanged: changed } = await import('../src/lib/still-days');
   return { ...await original<typeof import('../src/lib/api')>(), ...apiMockFrom(FACTS), fetchPrinciples: vi.fn(async () => []), fetchHunch: vi.fn(async () => STATE.hunch), answerHunch: () => STATE.sent, fetchUnsaidReaction: vi.fn(async () => { STATE.unsaid += 1; return null; }), markReactionSaid: vi.fn(async (id: string) => { STATE.marked.push(id); }),
     fetchSaveReaction: vi.fn(async () => STATE.tender ? { phase: 'none', still: true } : STATE.said),

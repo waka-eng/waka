@@ -393,7 +393,6 @@
 .onb-words { position: absolute; left: 50%; width: min(100vw - var(--sp-40), 380px); transform: translateX(-50%) scale(var(--onb-read)); transform-origin: 50% 0; text-align: center; }
 .onb-beat-words { animation: onb-swap 300ms var(--ease-settle) 200ms both; }
 .onb-title { margin: 0; font-size: var(--t-bubble-reading); line-height: 1.3; font-weight: 400; letter-spacing: 0; color: var(--onb-ink); text-wrap: balance; }
-.onb-sub { margin: var(--sp-12) 0 0; font-size: var(--t-body); line-height: 1.45; color: var(--onb-ink-soft); text-wrap: balance; }
 .onb-props { position: absolute; inset: 0; }
 /* A forgotten save in the first step and a light after it: it travels between
    its places, and each step's own motion starts once it has arrived. */
@@ -405,7 +404,7 @@
 .onb-intro[data-beat="0"] .onb-bit { background: #14161d; box-shadow: inset 0 0 0 1px rgba(243, 235, 216, 0.09), 0 10px 24px rgba(0, 0, 0, 0.45); }
 .onb-bit-face { display: flex; align-items: center; gap: var(--sp-10); height: 100%; padding: 0 var(--sp-16); font-size: var(--t-body); color: var(--onb-ink-quiet); transition: opacity 250ms var(--ease-settle); }
 .onb-intro:not([data-beat="0"]) .onb-bit-face { opacity: 0; }
-.onb-bit-face svg { flex: none; opacity: 0.7; }
+.onb-bit-face svg { flex: none; opacity: 1; color: var(--onb-ink); }
 .onb-bit-face p { margin: 0; min-width: 0; font-size: inherit; color: var(--onb-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .onb-hello { position: absolute; left: 0; right: 0; top: 300px; height: 118px; display: flex; align-items: flex-end; justify-content: center; transform: scale(var(--onb-read)); transform-origin: 50% 100%; }
 .onb-glyphs { position: absolute; left: 0; right: 0; top: 600px; display: flex; justify-content: center; animation: onb-swap 300ms var(--ease-settle) 300ms both; }
@@ -432,6 +431,8 @@
   .onb-entry:has(.onb-fit, .onb-steps) .onb-stage { flex-direction: row; align-items: center; justify-content: center; gap: var(--sp-40); max-width: 720px; padding-block: var(--sp-12); }
   .onb-entry:has(.onb-fit, .onb-steps) .onb-entry-top { flex: 0 1 320px; padding-bottom: 0; }
   .onb-intro .onb-fit { align-self: stretch; margin: 0; }
+  /* The plate sits beside the buttons in landscape; keep its words within its own column. */
+  .onb-intro .onb-words { width: 320px; }
   .onb-entry:has(.onb-fit, .onb-steps) .onb-ways { flex: 0 1 var(--onb-act); }
 }
 .onb-ways { flex: 0 0 auto; display: flex; flex-direction: column; align-items: stretch; gap: var(--sp-12); width: 100%; max-width: var(--onb-act); align-self: center; }
