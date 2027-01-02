@@ -11,7 +11,8 @@ describe('native WebView CORS without cookie authentication', () => {
   it('has one CORS owner on deployed shared domains', () => {
     const source = readFileSync(new URL('../../../../sst.config.ts', import.meta.url), 'utf8');
     const api = source.slice(source.indexOf('const api = new sst.aws.Function("Api"'), source.indexOf('link: runtimeLinks,', source.indexOf('const api = new sst.aws.Function("Api"')));
-    expect(api).toMatch(/url: router\s*\?\s*\{[\s\S]*?cors: false,[\s\S]*?router:/);
+    expect(api).toMatch(/url: router\s*\?\s*\{[\s\S]*?cors: false,/);
+    expect(source).toContain('router.route("/api", api.url');
     expect(api).toMatch(/:\s*true,/); // Preserve separately hosted sandbox web.
   });
   it.each(['capacitor://localhost', 'https://localhost'])('allows the exact native origin %s', async origin => {
