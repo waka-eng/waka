@@ -1103,6 +1103,8 @@
   "legalTranslationNote": "영문 원문을 한국어로 옮긴 번역본이에요. 내용이 다르면 영문 원문이 우선해요.",
   "legalTranslationOriginal": "영문 원문 보기",
   "legalLastUpdated": "최종 수정",
+  "signupLegalAgree": "만 18세 이상이며 이용약관과 개인정보 처리방침에 동의해요",
+  "signupLegalRequired": "새 계정을 만들려면 만 18세 이상이며 약관과 개인정보 처리방침에 동의해 주세요.",
   "cohortJoinLoading": "링크를 여는 중이에요…",
   "cohortJoinClosed": "지금은 쓸 수 없는 링크예요.",
   "cohortJoinInvited": "초대받았어요",

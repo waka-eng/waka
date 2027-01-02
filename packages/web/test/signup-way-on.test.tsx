@@ -80,6 +80,11 @@ async function mount(path: string) {
     await act(async () => byEmail.click());
     await settle();
   }
+  const legal = host.querySelector<HTMLInputElement>('input[name="legalAccepted"]');
+  if (legal && !legal.checked) {
+    await act(async () => legal.click());
+    await settle();
+  }
 }
 const type = (name: string, value: string) => act(async () => {
   const field = host.querySelector<HTMLInputElement>(`input[name=${name}]`)!;

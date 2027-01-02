@@ -94,7 +94,7 @@ async function ask(who: Person | null, method: string, path: string, body?: unkn
 const at = (path: string) => `/api/groups/${cohort.id}${path}`;
 
 async function signUp(name: string, email: string, state: Person['state']): Promise<Person> {
-  const made = await ask(null, 'POST', '/api/auth/signup', { email, password: PASSWORD, name, preferredLocale: 'ko-KR' }, 201);
+  const made = await ask(null, 'POST', '/api/auth/signup', { email, password: PASSWORD, name, preferredLocale: 'ko-KR', agreedToTerms: true, attestedAdult: true }, 201);
   const who: Person = { name, email, token: made.token, profileId: made.profile.id, saves: [], hidden: [], shared: [], state };
   everyone.push(who);
   return who;

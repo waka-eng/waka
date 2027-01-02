@@ -98,6 +98,10 @@ export interface SignupRequest {
   preferredLocale?: SupportedLocale;
   /** The code of the program link they came with: it has its own places. */
   invite?: string;
+  agreedToTerms: true;
+  attestedAdult: true;
+  termsVersion?: string;
+  privacyVersion?: string;
 }
 
 export interface AuthSessionResponse extends ApiViewer {

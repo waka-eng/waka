@@ -20,6 +20,7 @@ import { nativeSession, revokeRetiredNativeSessions } from '../api/transport';
 import { apiPath, postJson } from '../api/http';
 import type { AuthSessionResponse } from '../api/auth';
 import { readStoredLocale, type SupportedLocale } from '../locales';
+import { LEGAL_PRIVACY_VERSION, LEGAL_TERMS_VERSION } from '../../components/LegalLinks';
 import { DEFAULT_REDIRECT, safeInAppPath } from '../sign-in-destination';
 
 interface AppleAuthorization { identityToken: string; givenName?: string | null; familyName?: string | null }
@@ -37,7 +38,7 @@ async function sha256Hex(value: string): Promise<string> {
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
-export async function signInWithAppleNatively(destination: string, locale: SupportedLocale = readStoredLocale()): Promise<string> {
+export async function signInWithAppleNatively(destination: string, locale: SupportedLocale = readStoredLocale(), legalAccepted = false): Promise<string> {
   if (!nativeAppleAvailable()) throw new Error('Apple sign in needs the iOS app.');
   const version = nativeSession.beginChange();
   const { nonce } = await postJson<{ nonce: string }>(apiPath('/auth/apple/nonce'), {}, 'Apple sign in could not start. Please try again.');
@@ -51,6 +52,12 @@ export async function signInWithAppleNatively(destination: string, locale: Suppo
   const response = await postJson<AuthSessionResponse>(apiPath('/auth/apple/native'), {
     appId: import.meta.env.VITE_APP_ID, identityToken: authorization.identityToken, nonce,
     givenName: authorization.givenName ?? null, familyName: authorization.familyName ?? null, preferredLocale: locale,
+    ...(legalAccepted ? {
+      agreedToTerms: true,
+      attestedAdult: true,
+      termsVersion: LEGAL_TERMS_VERSION,
+      privacyVersion: LEGAL_PRIVACY_VERSION,
+    } : {}),
   }, 'Apple sign in could not finish. Please try again.');
   if (response.profile.type !== 'human' || response.profile.accountId !== response.account.id) throw new Error('Expected your personal profile.');
   try { await nativeSession.adopt(response.token, version); }

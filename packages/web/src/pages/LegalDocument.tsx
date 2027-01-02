@@ -1,5 +1,5 @@
 import { Fragment, useEffect, type MouseEvent, type ReactNode } from "react";
-import { LegalLinks, legalPaths } from "../components/LegalLinks";
+import { LEGAL_TERMS_VERSION, LegalLinks, legalPaths } from "../components/LegalLinks";
 import { readStoredLocale } from "../lib/locales";
 import { t } from "../lib/i18n";
 import terms from "./legal/terms-of-service.md?raw";
@@ -45,7 +45,7 @@ function TranslationNote({ kind, language }: { kind: keyof typeof legalPaths; la
    message catalog (a catalog line holding "18일" reads to the interval gate as
    a promise of eighteen days) and not formatted here (`lib/words.ts` is the
    one place the product formats a date). */
-const UPDATED = { iso: "2026-11-18", "en-US": "November 18, 2026", "ko-KR": "2026년 11월 18일" } as const;
+const UPDATED = { iso: LEGAL_TERMS_VERSION, "en-US": "January 2, 2027", "ko-KR": "2027년 1월 2일" } as const;
 const langAttr = (language: LegalLanguage) => (language === "ko-KR" ? "ko" : "en");
 
 function renderText(text: string): ReactNode {

@@ -329,7 +329,7 @@ export async function signUp(options: SignUpOptions = {}): Promise<Session> {
     method: "POST",
     baseUrl,
     path: "/api/auth/signup",
-    body: { email, password, name: options.name ?? "E2E Organic" },
+    body: { email, password, name: options.name ?? "E2E Organic", agreedToTerms: true, attestedAdult: true },
   });
 
   return {

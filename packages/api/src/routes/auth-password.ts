@@ -60,6 +60,7 @@ import {
   resolveLoginSource,
 } from "../lib/login-throttle.js";
 import { dropWaiting } from "../lib/password-first.js";
+import { resolveLegalConsent } from "../lib/legal-consent.js";
 import { DEFAULT_LOCALE, supportedLocaleSchema } from "../lib/locales.js";
 import type { AuthEnv } from "../lib/middleware.js";
 import { isNativeApiOrigin } from "../lib/mobile-cors.js";
@@ -124,6 +125,14 @@ const signupSchema = z.object({
   preferredLocale: supportedLocaleSchema.optional(),
   /** The code of the program link this person came with, when they did. */
   invite: z.string().trim().max(64).refine((value) => !holdsNul(value), "Invalid link").optional(),
+  agreedToTerms: z.literal(true, {
+    message: "You must agree to the Terms of Service and Privacy Policy",
+  }),
+  attestedAdult: z.literal(true, {
+    message: "You must confirm you are 18 or older",
+  }),
+  termsVersion: z.string().trim().max(32).optional(),
+  privacyVersion: z.string().trim().max(32).optional(),
 }).strict();
 
 export type SignupInput = z.infer<typeof signupSchema>;
@@ -236,7 +245,19 @@ export async function signupHandler(c: Context<AuthEnv>): Promise<Response> {
     );
   }
 
-  const { email, password, name, preferredLocale, invite } = parsed.data;
+  const { email, password, name, preferredLocale, invite, agreedToTerms, attestedAdult, termsVersion, privacyVersion } = parsed.data;
+  const legal = resolveLegalConsent({ agreedToTerms, attestedAdult, termsVersion, privacyVersion });
+  if (!legal.ok) {
+    return c.json(
+      {
+        code: legal.code,
+        error: legal.code === "legal_version_outdated"
+          ? "Please review and agree to the latest Terms of Service and Privacy Policy"
+          : "You must be 18 or older and agree to the Terms of Service and Privacy Policy",
+      },
+      400,
+    );
+  }
   /* A "Hide My Email" relay address is Apple's to prove. A password set on
      one by anyone would sit on an address its Apple owner can never take
      back by Apple (a relay never links), so it is refused here. */
@@ -285,6 +306,10 @@ export async function signupHandler(c: Context<AuthEnv>): Promise<Response> {
           email,
           passwordHash,
           onboardingCompletedAt: null,
+          termsVersion: legal.consent.termsVersion,
+          privacyVersion: legal.consent.privacyVersion,
+          legalAgreedAt: legal.consent.legalAgreedAt,
+          ageAttestedAt: legal.consent.ageAttestedAt,
         })
         .returning(accountColumns);
 

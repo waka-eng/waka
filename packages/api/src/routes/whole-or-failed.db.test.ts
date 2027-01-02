@@ -35,7 +35,7 @@ beforeAll(async()=>{
 afterAll(async()=>{vi.restoreAllMocks();setDefaultModelProviderForTests(null);await getDb().$client.end({timeout:0});for(const s of sockets)s.destroy();server?.close();vi.unstubAllEnvs();await t?.cleanup();process.env.DB_CONNECTION_URL=connection;});
 
 it('every page home opens with is whole, or says it failed, and is whole at the next ask',async()=>{
-  const made=await(await app.request('/api/auth/signup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:randomUUID()+'@example.test',password:'synthetic-password',name:'Fixture',preferredLocale:'en-US'})})).json() as any;
+  const made=await(await app.request('/api/auth/signup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:randomUUID()+'@example.test',password:'synthetic-password',name:'Fixture',preferredLocale:'en-US',agreedToTerms:true,attestedAdult:true})})).json() as any;
   await t.sql`UPDATE accounts SET onboarding_completed_at=now(),email_verified_at=now() WHERE id=${made.account.id}`;
   const headers={Authorization:`Bearer ${made.token}`,'Content-Type':'application/json'},of=`profile=${made.profile.id}`;
   for(const text of ['A foghorn answered the lighthouse.','Kelp ropes drying on a rail.','Crab pots stacked by the door.'])

@@ -48,7 +48,7 @@ it('a Korean reader reads Korean, under the line that says it is a translation a
   expect(host.querySelector('h1')?.textContent).toBe('개인정보 처리방침');
   expect(host.querySelector('article')?.getAttribute('lang')).toBe('ko');
   expect(host.textContent).toContain('최종 수정');
-  expect(host.querySelector('time')?.textContent).toBe('2026년 11월 18일');
+  expect(host.querySelector('time')?.textContent).toBe('2027년 1월 2일');
   expect(host.textContent).toContain('Google 로그인');
   const note = host.querySelector('[data-translation-note]')!;
   expect(note.textContent).toBe('영문 원문을 한국어로 옮긴 번역본이에요. 내용이 다르면 영문 원문이 우선해요. 영문 원문 보기');
@@ -70,7 +70,7 @@ it('the governing English is one press away for a Korean reader, and has no tran
     await act(async () => root.render(<LegalDocument document="privacy" />));
     expect(host.querySelector('h1')?.textContent).toBe('Privacy Policy');
     expect(host.querySelector('article')?.getAttribute('lang')).toBe('en');
-    expect(host.querySelector('time')?.textContent).toBe('November 18, 2026');
+    expect(host.querySelector('time')?.textContent).toBe('January 2, 2027');
     expect(host.querySelector('[data-translation-note]')).toBeNull();
   } finally { window.history.replaceState(null, '', '/'); }
 });

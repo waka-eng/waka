@@ -128,6 +128,10 @@ function setField(selector: string, value: string): void {
   act(() => { Object.getOwnPropertyDescriptor(proto, "value")!.set!.call(node, value); node.dispatchEvent(new Event("input", { bubbles: true })); });
 }
 const atHome = () => Boolean(container?.textContent?.includes("HOME"));
+function acceptLegal(): void {
+  const box = container!.querySelector<HTMLInputElement>('input[name="legalAccepted"]');
+  if (box && !box.checked) act(() => { box.click(); });
+}
 async function until(reached: () => boolean, ms = 4000): Promise<void> {
   const end = Date.now() + ms;
   while (!reached() && Date.now() < end) await settle(50);
@@ -273,6 +277,7 @@ describe("making the account, then home", () => {
     await press("Use email");
     setField('input[name="email"]', "mina@example.test");
     setField('input[name="password"]', "gardenletter");
+    acceptLegal();
     await act(async () => { page.querySelector<HTMLFormElement>("form")!.requestSubmit(); });
     await flush();
     await settle(300);
@@ -383,6 +388,7 @@ describe("Google and Apple from the account screen, in a popup", () => {
 
   it("opens each attempt in its own named window", async () => {
     await toAccount();
+    acceptLegal();
     await press("Continue with Google");
     expect(String(vi.mocked(window.open).mock.calls[0]![1])).toBe(`waka-auth-${attemptOf()}`);
   });
@@ -390,6 +396,7 @@ describe("Google and Apple from the account screen, in a popup", () => {
   it("a new attempt clears what the last one came back with; a later arrival of the same error shows again", async () => {
     const page = await toAccount("/onboarding?error=oauth_denied");
     expect(page.querySelector("h1")?.textContent).toBe("That didn’t finish. No problem.");
+    acceptLegal();
     await press("Continue with Google");
     expect(page.querySelector("h1")?.textContent).toBe(ACCOUNT_ASK);
     await act(async () => { goTo!("/onboarding?error=oauth_denied"); });
@@ -401,6 +408,7 @@ describe("Google and Apple from the account screen, in a popup", () => {
      intro was seen before the account, so a named Google account lands home. */
   it("takes a Google account that came with a name straight home: no name screen", async () => {
     const page = await toAccount();
+    acceptLegal();
     await press("Continue with Google");
     current = viewer({ name: "Mina" });
     await popupMessage({ type: "waka-auth-done", attempt: attemptOf() });
@@ -412,10 +420,12 @@ describe("Google and Apple from the account screen, in a popup", () => {
 
   it("opens Google in a popup to /auth/done; its message, from this origin and that popup, reaches the signed-in onboarding once", async () => {
     const page = await toAccount();
+    acceptLegal();
     await press("Continue with Google");
     expect(window.open).toHaveBeenCalledOnce();
     const url = String(vi.mocked(window.open).mock.calls[0]![0]);
     expect(url).toContain("/auth/google/login");
+    expect(url).toContain("legalAccepted=1");
     expect(decodeURIComponent(url)).toContain("returnTo=/auth/done?attempt=");
     expect(currentKeep()?.state).toBe("pending");
     current = viewer();
@@ -435,6 +445,7 @@ describe("Google and Apple from the account screen, in a popup", () => {
 
   it("ignores a message from another origin, or for another attempt", async () => {
     const page = await toAccount();
+    acceptLegal();
     await press("Continue with Google");
     current = viewer();
     await popupMessage({ type: "waka-auth-done", attempt: attemptOf() }, "https://evil.example");
@@ -447,6 +458,7 @@ describe("Google and Apple from the account screen, in a popup", () => {
 
   it("a cancelled popup ends the keep and says so; a blocked one says the window closed", async () => {
     const page = await toAccount();
+    acceptLegal();
     await press("Continue with Google");
     await popupMessage({ type: "waka-auth-done", attempt: attemptOf(), error: "oauth_denied" });
     expect(currentKeep()).toBeNull();
@@ -499,6 +511,8 @@ describe("the popup's soft close and late answers", () => {
     const severed = { closed: true } as unknown as Window;
     vi.spyOn(window, "open").mockReturnValue(severed);
     const page = await toAccount();
+    const box = page.querySelector<HTMLInputElement>('input[name="legalAccepted"]')!;
+    act(() => { box.click(); });
     await press("Continue with Google");
     await settle(1200);
     expect(page.textContent).not.toContain("The sign-in window closed.");
@@ -513,6 +527,8 @@ describe("the popup's soft close and late answers", () => {
   it("an earlier attempt's answer is still taken after a new attempt starts", async () => {
     vi.spyOn(window, "open").mockReturnValue({ closed: false } as unknown as Window);
     const page = await toAccount();
+    const box = page.querySelector<HTMLInputElement>('input[name="legalAccepted"]')!;
+    act(() => { box.click(); });
     await press("Continue with Google");
     await press("Continue with Google");
     const [first, second] = attempts();
