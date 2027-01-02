@@ -39,3 +39,45 @@ it('keeps what is listed when the next ones do not come, and asks again on a pre
   await reachEnd();expect(calls).toHaveLength(2);
   fail=false;await act(async()=>again.click());expect(rows()).toBe(60);
 });
+
+const reply=(conversations:typeof all,more=false)=>new Response(JSON.stringify({profileId:'noah',generationEnabled:true,conversations,more}),{status:200,headers:{'Content-Type':'application/json'}});
+async function typeSearch(query:string){
+  if(!host.querySelector('input'))await act(async()=>host.querySelector<HTMLButtonElement>('.waka-days-find-open')!.click());
+  await act(async()=>{
+    const input=host.querySelector('input')!;Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(input,query);input.dispatchEvent(new Event('input',{bubbles:true}));
+  });
+  await act(async()=>{await new Promise(resolve=>setTimeout(resolve,220));});
+}
+it('keeps the exact search on later pages and restores the full selected search on returning',async()=>{
+  const matches=all.filter((_,n)=>n%2===1);
+  vi.stubGlobal('fetch',vi.fn(async(input:string)=>{
+    const url=new URL(String(input),'http://waka.test');calls.push(url);
+    const q=url.searchParams.get('q'),before=url.searchParams.get('before');
+    if(!q)return reply(all.slice(0,30),true);
+    expect(q).toBe('forest');
+    return before?reply(matches.slice(2)):reply(matches.slice(0,2),true);
+  }));
+  await mount();await typeSearch('forest');expect(rows()).toBe(2);
+  await reachEnd();expect(calls.at(-1)!.searchParams.get('q')).toBe('forest');expect(calls.at(-1)!.searchParams.get('before')).toBe(matches[1]!.id);expect(rows()).toBe(35);
+  expect(view.archivePages).toBeUndefined();expect(view.searchPages).toBe(2);
+  await act(async()=>root.render(null));await mount();expect(rows()).toBe(35);
+  expect(calls.at(-1)!.searchParams.get('q')).toBe('forest');
+});
+it.each(['success','failure'])('ignores an obsolete older-page %s even after returning to the same history',async(kind)=>{
+  let release:(body:Response)=>void=()=>{},signal:AbortSignal|undefined,held=false;
+  vi.stubGlobal('fetch',vi.fn(async(input:string,init?:RequestInit)=>{
+    const url=new URL(String(input),'http://waka.test');calls.push(url);
+    if(url.searchParams.get('q'))return reply([all[0]!]);
+    if(url.searchParams.has('before')&&!held){
+      held=true;signal=init?.signal??undefined;return new Promise<Response>(done=>{release=done;});
+    }
+    const before=url.searchParams.get('before'),from=before?all.findIndex(row=>row.id===before)+1:0;
+    return reply(all.slice(from,from+30),from+30<all.length);
+  }));
+  await mount();await reachEnd();expect(held).toBe(true);
+  await typeSearch('forest');expect(rows()).toBe(1);
+  await typeSearch('');expect(rows()).toBe(30);
+  await act(async()=>release(kind==='failure'?new Response('{}',{status:500}):reply([{...all[31]!,id:'old-only',preview:'obsolete page'}],false)));
+  expect(signal?.aborted).toBe(true);expect(rows()).toBe(30);expect(host.textContent).not.toContain('obsolete page');expect(host.textContent).not.toContain('다시 시도');
+  await reachEnd();expect(rows()).toBe(60);
+});

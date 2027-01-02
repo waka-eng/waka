@@ -234,3 +234,42 @@ describe('what they said no to', () => {
     refuses(); await again(); await settle(); expect(chat().querySelector('textarea')!.value).toBe('Half an answer'); expect(chat().textContent).not.toContain(LINE); expect(chat().textContent, 'nothing said why the line was gone').toContain('That has changed');
   });
 });
+
+it('explicit New chat from history starts blank without losing the chat draft left before it', async () => {
+  const scope = { accountId: 'account-1', profileId: VIEWER_ID };
+  const { storeConversationDraft, readConversationDrafts } = await import('../src/lib/conversation-drafts');
+  const previous = { id: crypto.randomUUID(), writer: crypto.randomUUID(), updatedAt: Date.now(), revision: 0, pending: false, content: 'My unfinished earlier chat' };
+  storeConversationDraft(scope, 'new:general', previous);
+  world = await mountWorld(FACTS, { routerTools: <RouterTools /> }); await settle();
+  await pressHomeBar(world.container, 'Chat'); await settle();
+  expect(chat().querySelector('textarea')?.value).toBe(previous.content);
+  await act(async () => world!.container.querySelector<HTMLButtonElement>('.chat-past')!.click()); await settle();
+  expect(open()).toBe('conversations');
+  await act(async () => world!.container.querySelector<HTMLButtonElement>('.chat-list-new')!.click()); await settle();
+  expect(chat().querySelector('textarea')?.value).toBe('');
+  expect(readConversationDrafts(scope, 'new:general')[0]?.value).toEqual(previous);
+  await writeIn('A genuinely different conversation');
+  expect(readConversationDrafts(scope, 'new:general')[0]?.value).toEqual(previous);
+  await act(async () => back()!.click()); await settle();
+  expect(location.pathname).toBe('/');
+  await pressHomeBar(world.container, 'Chat'); await settle();
+  expect(chat().querySelector('textarea')?.value).toBe('A genuinely different conversation');
+  expect(readConversationDrafts(scope, 'new:general')[0]?.value).toEqual(previous);
+  expect(createConversation).not.toHaveBeenCalled();
+});
+
+
+it('Start empty also keeps an older plain draft when dismissing a suggested thought', async () => {
+  world = await mountWorld(FACTS, { routerTools: <RouterTools /> }); await settle();
+  await pressHomeBar(world.container, 'Chat'); await settle();
+  expect(chat().querySelector('.chat-lead-line')?.textContent).toBe(LINE);
+  const scope = { accountId: 'account-1', profileId: VIEWER_ID };
+  const { storeConversationDraft, readConversationDrafts } = await import('../src/lib/conversation-drafts');
+  const previous = { id: crypto.randomUUID(), writer: crypto.randomUUID(), updatedAt: Date.now(), revision: 0, pending: false, content: 'Previously unfinished' };
+  storeConversationDraft(scope, 'new:general', previous);
+  await startEmpty();
+  expect(chat().querySelector('textarea')?.value).toBe('');
+  await writeIn('Something unrelated');
+  expect(readConversationDrafts(scope, 'new:general')[0]?.value).toEqual(previous);
+  expect(createConversation).not.toHaveBeenCalled();
+});

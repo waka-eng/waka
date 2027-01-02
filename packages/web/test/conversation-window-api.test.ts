@@ -1,7 +1,7 @@
 /** WHAT THIS MOCKS, AND WHY: `fetch` supplies contiguous/malformed wire
  * windows. The real client preserves total revisions and request scope. */
 import {afterEach,expect,it,vi} from 'vitest';
-import {fetchConversation,fetchConversationReply,saveConversationMessage} from '../src/lib/api/conversations';
+import {fetchConversation,fetchConversationReply,listConversations,saveConversationMessage} from '../src/lib/api/conversations';
 afterEach(()=>vi.unstubAllGlobals());
 const createdAt='2026-10-05T12:00:00Z';
 const row={id:'conversation',profileId:'profile',revision:40,createdAt,updatedAt:createdAt,messageWindowStart:11,
@@ -46,4 +46,17 @@ it('a server from before the news carried the chat is asked as it was',async()=>
   const fetch=vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({error:'Invalid profile'}),{status:400})).mockResolvedValueOnce(new Response(JSON.stringify(state)));vi.stubGlobal('fetch',fetch);
   expect(await fetchConversationReply('profile','conversation',undefined,{revision:39})).toEqual(state);
   expect(fetch.mock.calls[1][0]).toBe('/api/conversations/conversation/reply?profile=profile');
+});
+
+it('accepts an optional match position while refusing impossible search destinations',async()=>{
+ const summary={id:row.id,profileId:row.profileId,revision:40,preview:'Opening words',updatedAt:row.updatedAt};
+ const response=(entry:unknown)=>new Response(JSON.stringify({profileId:row.profileId,generationEnabled:false,conversations:[entry]}));
+ for(const value of [undefined,1,40]){
+  vi.stubGlobal('fetch',vi.fn().mockResolvedValue(response({...summary,matchPosition:value})));
+  expect((await listConversations('profile',undefined,'words')).conversations[0].matchPosition).toBe(value);
+ }
+ for(const value of [0,-1,41,201,1.5,'3',null]){
+  vi.stubGlobal('fetch',vi.fn().mockResolvedValue(response({...summary,matchPosition:value})));
+  await expect(listConversations('profile',undefined,'words')).rejects.toMatchObject({code:'invalid_conversation'});
+ }
 });

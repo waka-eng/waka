@@ -3170,12 +3170,13 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      between the two, so the page arriving does not fade: their header and
      bar are the same and stand still. Home clears it. */
   const chatSwap = useRef(false);
+  const chatMatch = useRef<{ id: string; owner: string; position: number } | null>(null);
   /** The question a chat was opened to answer, and which chat that is: `null`
       while it is still new, its id once it is saved. Any other chat (one
       opened from Past chats) never shows it. See `ConversationPanel.opener`. */
-  const chatOpener = useRef<{ selection?:OpeningSelection;ask?: string; quote?: string; turn?: boolean; inspirationId?: string; sources?: ReadonlyArray<{ id: string; preview: string; photoId?: string | null; wordless?: boolean }>; whyOf?: Entry; asks?: readonly string[]; say?: string | null; another?: boolean; empty?: boolean; greets?: { line: MessageKey; talk?: string }; id: string | null } | null>(null);
+  const chatOpener = useRef<{ selection?:OpeningSelection;ask?: string; quote?: string; turn?: boolean; inspirationId?: string; sources?: ReadonlyArray<{ id: string; preview: string; photoId?: string | null; wordless?: boolean }>; whyOf?: Entry; asks?: readonly string[]; say?: string | null; another?: boolean; empty?: boolean; blankId?: string; greets?: { line: MessageKey; talk?: string }; id: string | null } | null>(null);
   const chatOrList = Boolean(viewNavigation.view?.conversationId) || viewNavigation.view?.open === 'conversations';
-  useEffect(() => { if (!chatOrList) { chatSwap.current = false; chatOpener.current = null; } }, [chatOrList]);
+  useEffect(() => { if (!chatOrList) { chatSwap.current = false; chatOpener.current = null; chatMatch.current = null; } }, [chatOrList]);
   const lastTalk = useLastTalk(standingAsAgent || !earlierChat || stillDays ? null : storageScope?.profileId ?? null, chatOrList);
   const [crossSeen, setCrossSeen] = useState({ open: principlesOpen, now: atNowView });
   const [principlesCrossing, setPrinciplesCrossing] = useState<{ going: 'in' | 'out'; home: CreatureSpot | null } | null>(null);
@@ -5720,14 +5721,17 @@ const RETRY_READ_LIMIT_MS = 20_000;
    * browser Back explicitly is not — "a list is not an exit. Browser Back is
    * not an exit."
    */
-  const openTalk = useCallback((id: string | null, principleId: string | null = null) => {
+  const openTalk = useCallback((id: string | null, principleId: string | null = null, fresh = false, match?: { owner: string; position: number }) => {
+    chatMatch.current = id && match ? { id, ...match } : null;
     /* A CHAT OPENED BY ADDRESS CARRIES NO ONE ELSE'S SUBJECT (2026-12-28). An
        opener is matched to the chat by id, and an unsent chat from a line
        has id null, the same as any new chat. The paths that open ON
        something (`chatOn`, the review's Chat) write the address themselves
        and never come through here, so a subject cannot ride along from the
        chat before. */
-    chatOpener.current = null;
+    // Choosing New chat in history is not a request to resume the last
+    // unsent sentence. Give it its own local journal, leaving that draft intact.
+    chatOpener.current = fresh && !id ? { empty: true, blankId: crypto.randomUUID(), id: null } : null;
     const nav = viewNavigationRef.current;
     nav.write(
       { ...EMPTY_VIEW, wallId: atWallRef.current.kind === 'agent' ? atWallRef.current.id : null, conversationId: id ?? 'new', principleId: id ? null : principleId },
@@ -7941,7 +7945,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     [storageScope?.accountId, storageScope?.profileId, viewNavigation.href, onNewChat, openerTurn]);
   /** The lines a new chat was asked to pass over, this visit (`openNewChat`). */
   const passedOver = useRef(new Set<string>());
-  const chatOn = useCallback((opener: { selection?:OpeningSelection;ask?: string; quote?: string; turn?: boolean; inspirationId?: string; sources?: ReadonlyArray<{ id: string; preview: string; photoId?: string | null; wordless?: boolean }>; whyOf?: Entry; asks?: readonly string[]; say?: string | null; another?: boolean; empty?: boolean; greets?: { line: MessageKey; talk?: string } }, principleId?: string) => {
+  const chatOn = useCallback((opener: { selection?:OpeningSelection;ask?: string; quote?: string; turn?: boolean; inspirationId?: string; sources?: ReadonlyArray<{ id: string; preview: string; photoId?: string | null; wordless?: boolean }>; whyOf?: Entry; asks?: readonly string[]; say?: string | null; another?: boolean; empty?: boolean; blankId?: string; greets?: { line: MessageKey; talk?: string } }, principleId?: string) => {
     /* A save that is only a link is quoted by its title; what it is bound to is unchanged. */
     const about = opener.inspirationId ? inspirationsRef.current?.find(row => row.id === opener.inspirationId) : undefined;
     chatOpener.current = { ...opener, ...(about && opener.quote ? { quote: inspirationPreview(opener.quote, about.attachments) } : {}), selection:opener.selection??(opener.ask?{locale:localeRef.current,text:opener.ask}:undefined), id: null }; chatSwap.current = true;
@@ -14974,7 +14978,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         onBack={backPage} gesture={viewNavigation.href}
         still={chatSwap.current}
         onGone={id => dropConversationDrafts(conversationScope, id)}
-        onOpen={id=>{ chatSwap.current = true; chatOpener.current = null; openTalk(id); }}
+        onOpen={(id, position)=>{ chatSwap.current = true; openTalk(id, null, id === null, position === undefined ? undefined : { owner: `${conversationScope.accountId}:${conversationScope.profileId}`, position }); }}
         above={intro.people ? <PeopleList locale={locale} open={talkOpen} onTalk={setTalkOpen} /> : undefined}/>:null}
       {/* Closed, it is where they came from: home, or the chats. */}
       {talkOpen ? <PeopleTalk key={talkOpen} id={talkOpen} locale={locale} onClose={() => setTalkOpen(null)} onTalk={setTalkOpen} /> : null}
@@ -15004,6 +15008,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       {conversationScope&&conversationProfile&&viewNavigation.view?.conversationId?(()=>{
         const talkId=viewNavigation.view.conversationId==='new'?null:viewNavigation.view.conversationId;
         const owner=`${conversationScope.accountId}:${conversationScope.profileId}`;
+        const match=chatMatch.current?.owner===owner&&chatMatch.current.id===talkId?chatMatch.current:null;
         committedTalk.current=stillCommitted(committedTalk.current,owner,talkId);
         return <div className="waka-page">
           {/* A PAGE, NOT A DIALOG (`modal={false}`): its way out is its
@@ -15025,10 +15030,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
                 now" (founder, 2026-11-12: "regardless how many times you do
                 that the back button should always go back to home"). */}
             <ConversationPanel key={`${owner}:${talkId??`new${chatOpener.current?.id===null&&chatOpener.current.selection?.source?openerTurn:''}`}:${viewNavigation.view.principleId??''}`}
-              scope={conversationScope} id={talkId}
+              scope={conversationScope} id={talkId} matchPosition={match?.position}
+              onMatchArrival={()=>{if(chatMatch.current===match)chatMatch.current=null;}}
               initialPrincipleId={!talkId&&viewNavigation.view.principleId?viewNavigation.view.principleId:undefined}
               initialConversation={committedTalk.current?.row} locale={locale}
-              opener={chatOpener.current && chatOpener.current.id === talkId ? { ...(openerKept.current === chatOpener.current ? { kept: openerStands(chatOpener.current) } : {}), empty: chatOpener.current.empty, greets: greetsWith(chatOpener.current.greets), selection:chatOpener.current.selection,asks: chatOpener.current.asks, say: chatOpener.current.say ?? undefined, goesOn: chatOpener.current.say === null, ask: chatOpener.current.ask, quote: chatOpener.current.quote, turn: chatOpener.current.turn, inspirationId: chatOpener.current.inspirationId,
+              opener={chatOpener.current && chatOpener.current.id === talkId ? { ...(openerKept.current === chatOpener.current ? { kept: openerStands(chatOpener.current) } : {}), empty: chatOpener.current.empty, blankId: chatOpener.current.blankId, greets: greetsWith(chatOpener.current.greets), selection:chatOpener.current.selection,asks: chatOpener.current.asks, say: chatOpener.current.say ?? undefined, goesOn: chatOpener.current.say === null, ask: chatOpener.current.ask, quote: chatOpener.current.quote, turn: chatOpener.current.turn, inspirationId: chatOpener.current.inspirationId,
                 /* Why?'s saves are read as the chat draws, not when Why? was pressed,
                    so one fetched from outside the loaded window still arrives (code
                    review, 2026-11-12). */
@@ -15047,7 +15053,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                 return () => { passedOver.current.add(now.ask!); openNewChat(true); }; })()}
               /* WAKA's line put away (founder, 2026-12-29: "how to clear this convo").
                  Not passed over: the next new chat may bring it again. */
-              onEmpty={talkId ? undefined : () => chatOn({ empty: true })}
+              onEmpty={talkId ? undefined : pressed => chatOn({ empty: true, ...(pressed ? { blankId: crypto.randomUUID() } : {}) })}
               onPastChats={viewNavigation.view?.sharePrinciple || !hasOtherChats(talkId) ? undefined : () => { chatSwap.current = true; openOverHome('conversations'); }}
               /* The bar's middle group, lent for the mic and the ＋. */
               onCreated={row=>{if(row.profileId===conversationScope.profileId)committedTalk.current={owner,row};if(chatOpener.current&&chatOpener.current.id===null&&talkId===null)chatOpener.current={...chatOpener.current,id:row.id};}}

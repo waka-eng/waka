@@ -330,7 +330,7 @@ it('searches later chat messages literally and only within the selected profile'
   await other.send('',{id:other.id,firstMessage:{id:randomUUID(),content:'PRIVATE 50%_complete'}});
   const body=await(await f.app.request('/conversations?q=50%25_complete')).json() as any;
   expect(body.conversations).toHaveLength(1);
-  expect(body.conversations[0]).toMatchObject({id:f.id,preview:'Opening topic',match:'A later thought about 50%_complete work.'});
+  expect(body.conversations[0]).toMatchObject({id:f.id,preview:'Opening topic',match:'A later thought about 50%_complete work.',matchPosition:2});
   expect(JSON.stringify(body)).not.toContain('PRIVATE');
   expect((await(await f.app.request('/conversations?q=50xcomplete')).json() as any).conversations).toEqual([]);
   expect((await f.app.request('/conversations?q='+ 'a'.repeat(201))).status).toBe(400);
@@ -346,7 +346,7 @@ it('finds a chat by its words in any order and message, with any particle, the p
   await other.send('',{id:other.id,firstMessage:{id:randomUUID(),content:'남의 가게 언제'}});
   await t.sql`UPDATE conversations SET updated_at=now()+interval '1 hour' WHERE id=${later}`;
   const body=await(await f.app.request('/conversations?q='+encodeURIComponent('가게 언제'))).json() as any;
-  expect(body.conversations.map((row:any)=>[row.id,row.foundBy,row.match])).toEqual([[f.id,undefined,'가게 언제 열지 모르겠다'],[later,'words','작은 가게를 언제 열까']]);
+  expect(body.conversations.map((row:any)=>[row.id,row.foundBy,row.match,row.matchPosition])).toEqual([[f.id,undefined,'가게 언제 열지 모르겠다',1],[later,'words','작은 가게를 언제 열까',3]]);
   expect((await(await f.app.request('/conversations?q='+encodeURIComponent('언제 가게%'))).json() as any).conversations).toEqual([]);
 });
 
@@ -410,4 +410,31 @@ it('accepts only closed public prompts and keeps old opening-absent creates comp
   const payload={id:f.id,firstMessage:{id:randomUUID(),content:'Legacy human words'}};
   for(let n=0;n<2;n++)expect((await f.send('',payload)).status).toBe(200);
   expect((await(await f.app.request('/conversations/'+f.id)).json() as any).conversation.opening).toBeNull();
+});
+
+it('pages search in phrase-first order, including equal dates, without leaking nonmatches or another owner',async()=>{
+  const f=await fixture(),other=await fixture();
+  const ids=Array.from({length:6},()=>randomUUID()).sort();
+  const [first,second,apartFirst,apartSecond,unrelated,foreign]=ids;
+  for(const [id,profile,content] of [
+    [first,f.profileId,'garden walk first'],[second,f.profileId,'garden walk second'],
+    [apartFirst,f.profileId,'garden and a walk first'],[apartSecond,f.profileId,'garden and a walk second'],
+    [unrelated,f.profileId,'unrelated memo'],[foreign,other.profileId,'garden walk private']
+  ]){
+    await t.sql`INSERT INTO conversations(id,profile_id,revision,updated_at) VALUES(${id},${profile},1,'2026-12-28T12:00:00Z')`;
+    await t.sql`INSERT INTO conversation_messages(id,profile_id,conversation_id,position,role,content) VALUES(gen_random_uuid(),${profile},${id},1,'user',${content})`;
+  }
+  // Word-only hits can be newer than exact hits and must still stand after them.
+  await t.sql`UPDATE conversations SET updated_at='2026-12-29T12:00:00Z' WHERE id IN (${apartFirst},${apartSecond})`;
+  const read=async(before?:string,limit=1)=>{
+    const response=await f.app.request('/conversations?q=garden%20walk&limit='+limit+(before?'&before='+before:''));
+    expect(response.status).toBe(200);return await response.json() as any;
+  };
+  let cursor:string|undefined;
+  for(const [i,id] of [first,second,apartFirst,apartSecond].entries()){
+    const body=await read(cursor);expect(body.conversations.map((row:any)=>row.id)).toEqual([id]);
+    expect(body.conversations[0].foundBy).toBe(i<2?undefined:'words');expect(body.more).toBe(i<3);cursor=id;
+  }
+  expect((await read(first,3)).conversations.map((row:any)=>row.id)).toEqual([second,apartFirst,apartSecond]);
+  for(const id of [unrelated,foreign,randomUUID()])expect((await read(id)).conversations).toEqual([]);
 });
