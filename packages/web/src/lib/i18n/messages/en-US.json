@@ -1106,7 +1106,7 @@
   "legalTranslationOriginal": "Read in English",
   "legalLastUpdated": "Last updated",
   "signupLegalAgree": "I’m 18 or older and agree to the Terms, Privacy Policy, and AI processing below",
-  "signupLegalAiDisclosure": "Saves are stored in the US and processed by OpenAI and Google Gemini (via OpenRouter) for AI features, never for model training.",
+  "signupLegalAiDisclosure": "What you save is stored in the US and processed by OpenAI and Google Gemini (via OpenRouter) for AI features, never for model training.",
   "signupLegalRequired": "Confirm you’re 18 or older and agree to the Terms, Privacy Policy, and AI processing.",
   "cohortJoinLoading": "Opening the link…",
   "cohortJoinClosed": "This link isn't open.",
