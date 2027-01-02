@@ -43,7 +43,7 @@ import { linkLineUrl, type Placement } from '../lib/compose-blocks';
 import { noteStamp } from '../lib/words';
 import { NoteBar, NoteBarAttach } from './NoteBar';
 import { TALLEST } from './NotePicture';
-import { ListeningView } from './ListeningView';
+import { DictationRecoveryBar, ListeningView } from './ListeningView';
 import type { Dictation } from '../lib/use-dictation';
 import { HomeActionIcon } from './HomeActionIcon';
 import { AuthoredSaveNotice } from './AuthoredSaveNotice';
@@ -417,8 +417,10 @@ export function InspirationComposer(props: {
     onDone: () => void;
     onSave?: () => void;
     dictation?: Pick<Dictation, 'held' | 'pause' | 'resume' | 'discard'> &
-      Partial<Pick<Dictation, 'transcribing' | 'seconds' | 'hasAudio' | 'activity' | 'error' | 'canRetry' | 'retry' | 'subscribeMeter' | 'getMeterSnapshot'>>;
+      Partial<Pick<Dictation, 'transcribing' | 'seconds' | 'hasAudio' | 'activity' | 'error' | 'canRetry' | 'retry' | 'keepAudio' | 'subscribeMeter' | 'getMeterSnapshot'>>;
   };
+  /** Durable recovery controls when an un-transcribed spoken clip waits for this draft. */
+  dictationRecovery?: Pick<Dictation, 'hasSavedClip' | 'transcribing' | 'retrySavedClip' | 'keepAudio' | 'discardSavedClip'>;
 }) {
   const linkInput = useRef<HTMLInputElement>(null);
   const [discarding, setDiscarding] = useState(false), [discardFailed, setDiscardFailed] = useState(false);
@@ -834,6 +836,7 @@ export function InspirationComposer(props: {
         button cannot live in a status line. It renders only with that
         error, so it is absent from every normal note. */}
     {props.draftConflict ? <button type="button" onClick={props.onForkDraft}>{say('worldComposerSeparateDraft')}</button> : null}
+    {!props.listening && props.dictationRecovery?.hasSavedClip ? <DictationRecoveryBar locale={props.locale} dictation={props.dictationRecovery} /> : null}
     </div>
     {/* THE WHISPER UNDER THE BAR WENT (founder, 2026-11-30): the page opens
         as it grows; nothing needs to say so. */}

@@ -118,7 +118,7 @@ import {holdChat} from '../lib/chat-outbox';
 import {clearDraftLineage,recordDraftStored} from '../lib/draft-lineage';
 import {NoteBarAttach} from './NoteBar';
 import {ChatBar} from './ChatBar';
-import {ListeningView} from './ListeningView';
+import {DictationRecoveryBar,ListeningView} from './ListeningView';
 import {MessageAttachments} from './MessageAttachments';
 import {pastedFiles} from '../lib/pasted';
 import {holdBytes,letGoOfBytes} from '../lib/staged-bytes';
@@ -1022,7 +1022,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
 
      THE ANCHOR IS THE CURRENT DRAFT, read through a ref so a sentence
      spoken over one already typed joins it rather than replacing it. */
-  const dictation=useDictation(()=>draftRef.current?.content??'',(text)=>edit(text),locale);
+  const dictation=useDictation(()=>draftRef.current?.content??'',(text)=>edit(text),locale,{scope,surface:id?`chat:${id}`:'chat:new'});
   /* Autofocus belongs to the first opening, not the field remount after
      listening. Let ListeningView restore the mic (or the field if the mic
      has given way to Send), rather than opening the phone keyboard again. */
@@ -1641,7 +1641,8 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
             a photo that is not one, a file over the cap or off the list, a
             seventh. Cleared by the next pick. */}
         {attachNote?<p className="chat-reply-status" role="status">{say(attachNote)}</p>:null}
-        {dictationErrorKey(dictation.error,{engineRefused:dictation.engineRefused})?<p className="chat-reply-status" role="alert">{say(dictationErrorKey(dictation.error,{engineRefused:dictation.engineRefused})!)}</p>:null}
+        {dictationErrorKey(dictation.error,{engineRefused:dictation.engineRefused})&&!(dictation.hasSavedClip&&dictation.error==='dictation-failed')?<p className="chat-reply-status" role="alert">{say(dictationErrorKey(dictation.error,{engineRefused:dictation.engineRefused})!)}</p>:null}
+        {canCompose&&!dictation.active&&dictation.hasSavedClip?<DictationRecoveryBar locale={locale} dictation={dictation}/>:null}
         </>:null}
         {/* ═══ THE NOTEPAD'S BAR, NOT A LOOKALIKE (founder, 2026-11-08) ══════
             "make this bottom for chatting feel EXACTLY like [the notepad's

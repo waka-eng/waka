@@ -6263,7 +6263,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       if (leaveAsking) { setLeaveAsking(false); return; }
       const live = composerDraft.current.current;
       const something = Boolean(live.text.trim() || live.media.length || live.linkText?.trim() || live.recordingCandidate)
-        || recording.phase !== 'idle' || dictation.listening;
+        || recording.phase !== 'idle' || dictation.active || dictation.hasSavedClip;
       if (something && mouthOpen) { setLeaveAsking(true); return; }
       saveAsDraft(); return;
     }
@@ -6501,6 +6501,18 @@ const RETRY_READ_LIMIT_MS = 20_000;
       flushSync(() => setDraft(text)); field.setSelectionRange(from, to);
     },
     locale,
+    {
+      scope: memoryScope,
+      surface: 'notepad',
+      onKeepAudio: async (file) => {
+        if (!file.size || file.size > 25 * 1024 * 1024 || !file.type.startsWith('audio/')) return false;
+        const beforeCount = composerDraft.current.current.media.length;
+        const hadCandidate = Boolean(composerDraft.current.current.recordingCandidate);
+        await onRecorded.current(file);
+        const after = composerDraft.current.current;
+        return after.media.length > beforeCount || (!hadCandidate && Boolean(after.recordingCandidate));
+      },
+    },
   );
 
   /* ═══ AND EVERY WAY OUT OF THE NOTEPAD RELEASES THE MICROPHONE ════════
@@ -7147,7 +7159,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     /* A legacy SpeechRecognition refusal falls through to the recorder above;
        any other dictation error (mic denied, daily limit, no speech, failure)
        speaks here in the reader's language. */
-    || (!dictation.engineRefused && dictationErrorKey(dictation.error) ? say(dictationErrorKey(dictation.error)!) : '')
+    || (dictation.keptAsAudio ? say('worldComposerDictateKeptAudio') : !dictation.engineRefused && dictationErrorKey(dictation.error) ? say(dictationErrorKey(dictation.error)!) : '')
     || (!composerDraft.ready ? say('worldComposerOpening') : '')
     || (uploadingMediaId ? say('worldComposerUploading') : '')
     || (recording.phase === 'idle' && recording.notice ? say(recording.notice) : '')
@@ -13393,6 +13405,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
              listens, the bar gives way to `ListeningView`; Done stops it and
              the words stand in the note as text. */
           listening={dictation.active ? { onDone: () => dictation.stop(), onSave: saveSpoken, dictation } : undefined}
+          dictationRecovery={dictation}
           onRetryFile={id => { void retryDraftFile(id); }}
           onRemove={id => { if (id.startsWith('text-link:')) setDraft(removeInspirationLink(composerDraft.current.current.text, id.slice('text-link:'.length)));
             else composerDraft.setMedia(composerDraft.current.current.media.filter(item => item.id !== id)); }}
@@ -13412,6 +13425,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
             preparingInspirationRef.current = true; setPreparingInspiration(true);
             try {
               if (!await composerDraft.discard() || composerEpoch.current !== epoch) return false;
+              dictation.discardSavedClip();
               draftRef.current = ''; setMouthNote(''); setMouthOpen(false); viewNavigationRef.current.closeToHome();
               return true;
             } finally {
