@@ -111,10 +111,10 @@ it('left unanswered, it is first on three days and then lets home say what is so
   world.unmount(); localStorage.setItem(key, JSON.stringify([[lineMark('import-ask'), [day(5), day(3), day(1)]]]));
   world = await mountWorld(FACTS); await settle();
   /* one is held, on every day; with more, a day with nothing new is said to be one */
-  expect(bubble()).not.toContain(ASK); expect(bubble()).not.toContain('Nothing to say today'); expect(bubble().replace(/\s+/g, ' ')).toContain('It’s safe with me');
+  expect(bubble()).not.toContain(ASK); expect(bubble()).not.toContain('Nothing new today'); expect(bubble().replace(/\s+/g, ' ')).toContain('It’s safe with me');
   world.unmount(); FACTS.inspirations = [ONE, { ...ONE, id: `${ONE.id}-two` }];
   world = await mountWorld(FACTS); await settle();
-  expect(bubble()).not.toContain(ASK); expect(bubble()).toContain('Nothing to say today');
+  expect(bubble()).not.toContain(ASK); expect(bubble()).toContain('Nothing new today');
 });
 it('makes one save per picked photo, each with its own upload, and lands them all', async () => {
   world = await mountWorld(FACTS); await settle();
@@ -256,7 +256,7 @@ it('never stands in front of a pattern the bubble is already asking about', asyn
 });
 
 /* Answered, the ask took its place with not a word to the answer (2026-12-29). */
-it.each([['Yes', 'Good to know. I’ll remember.'], ['Not really', 'Got it. Not you, then.']])('answers %s before it asks for anything else', async (answer, goodbye) => {
+it.each([['Yes', 'I’ll remember.'], ['Not really', 'Not you, then.']])('answers %s before it asks for anything else', async (answer, goodbye) => {
   vi.mocked(listClaims).mockImplementation(async () => ({ more: false, claims: [{
     id: 'claim-1', statement: 'You keep saving rooms with one big window.', status: 'emerging', confidence: 24, evidenceCount: 1,
     lastEvidenceAt: '2026-10-01T00:00:00.000Z', locked: false, unsupported: false, sharedGroupIds: [], createdAt: '2026-10-01T00:00:00.000Z',

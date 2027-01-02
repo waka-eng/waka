@@ -68,8 +68,8 @@ describe("every speech bubble reads one shared spec", () => {
       "--bubble-act": "var(--t-body)",
       "--bubble-act-h": "var(--waka-corner)",
       "--bubble-max": "min(320px, 100% - var(--sp-32))",
-      "--bubble-pad-y": "var(--sp-12)",
-      "--bubble-pad-x": "var(--sp-18)",
+      "--bubble-pad-y": "var(--sp-10)",
+      "--bubble-pad-x": "var(--sp-16)",
     };
     for (const [name, value] of Object.entries(want)) {
       expect(system.match(new RegExp(`${name}:\\s*([^;]+);`))?.[1]?.trim(), name).toBe(value);

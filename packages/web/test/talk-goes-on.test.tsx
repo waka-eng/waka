@@ -104,7 +104,7 @@ it('with something saved, no thought yet and no talk before, says so and hands i
   await arrive(null, false);
   expect(fetchLastTalk, 'it asked for a talk that is known not to be there').not.toHaveBeenCalled();
   await chat();
-  expect(says()).toBe('I haven’t found anything to say yet. Would you start?');
+  expect(says()).toBe('Nothing yet. You go first?');
   expect(ways()).toHaveLength(0);
 });
 
