@@ -77,11 +77,8 @@ it("keeps a recorder failure beside a failed read, and Try again and Delete stay
   expect(document.querySelector('[aria-label="Delete"]')).not.toBeNull();
 });
 
-it('keeps Escape available when the only note action is temporarily disabled', async () => {
+it('keeps the direct Delete disabled if the only note action is temporarily disabled', async () => {
   await bar({ readFailed: 'Couldn’t open this inspiration.', eraseDisabled: true });
-  await openNoteActions();
-  const menu = document.querySelector<HTMLElement>('[role="menu"]')!;
-  expect(document.activeElement).toBe(menu);
-  await act(async () => menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+  expect(document.querySelector<HTMLButtonElement>('[aria-label="Delete"]')?.disabled).toBe(true);
   expect(document.querySelector('[role="menu"]')).toBeNull();
 });

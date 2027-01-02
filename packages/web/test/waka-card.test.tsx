@@ -91,7 +91,7 @@ describe("what goes on it", () => {
   });
   it("stands when they come again, to hand over in one press or to change", async () => {
     await open(); await press(LINES[1]!, LINES[0]!); await open();
-    expect(host.querySelector("h1")!.textContent).toBe("내 카드");
+    expect(host.querySelector("h1")!.textContent).toBe("대화 카드");
     await press("바꾸기"); expect(lit()).toEqual([LINES[1], LINES[0]]);
     for (const other of LINES.slice(2)) expect(host.textContent, "one press laid out the rest").not.toContain(other);
     await press("다른 줄 보기"); expect([...host.querySelectorAll("li")].map(one => one.textContent)).toEqual([LINES[1], LINES[0], LINES[2], LINES[3]]);
@@ -157,9 +157,9 @@ describe("while somebody else has the phone", () => {
   it("goes from 끝 to the card's own page, and from there home only by the button they see", async () => {
     await handed(LINES[0]!, LINES[1]!); await press("똑바로", "끝"); await rest(80);
     const own = () => [host.querySelector("h1")?.textContent, location.pathname, host.textContent!.includes("내 영감 전부")];
-    for (let i = 0; i < 3; i += 1) { await act(async () => window.history.back()); await rest(60); expect(own()).toEqual(["내 카드", "/card", false]); }
-    await press("바꾸기"); await act(async () => window.history.back()); await rest(60); expect(own()).toEqual(["내 카드", "/card", false]);
-    await close(); window.history.replaceState(null, "", "/?open=saves"); await open("/?open=saves"); expect(own()).toEqual(["내 카드", "/card", false]);
+    for (let i = 0; i < 3; i += 1) { await act(async () => window.history.back()); await rest(60); expect(own()).toEqual(["대화 카드", "/card", false]); }
+    await press("바꾸기"); await act(async () => window.history.back()); await rest(60); expect(own()).toEqual(["대화 카드", "/card", false]);
+    await close(); window.history.replaceState(null, "", "/?open=saves"); await open("/?open=saves"); expect(own()).toEqual(["대화 카드", "/card", false]);
     await act(async () => host.querySelector<HTMLElement>(".waka-back")!.click()); await rest(60);
     expect([location.pathname, host.textContent, cardHands(SCOPE)]).toEqual(["/", "내 영감 전부", null]);
   });
@@ -172,7 +172,7 @@ describe("while somebody else has the phone", () => {
     await close(); window.history.replaceState(null, "", "/?open=saves"); await open("/?open=saves");
     expect([faces(), host.textContent!.includes("내 영감 전부")]).toEqual(["them", false]);
     await press("똑바로", "끝"); await rest(60);
-    expect([cardHands(SCOPE), host.querySelector("h1")!.textContent, host.textContent!.includes(LINES[2]!)]).toEqual(["back", "내 카드", false]);
+    expect([cardHands(SCOPE), host.querySelector("h1")!.textContent, host.textContent!.includes(LINES[2]!)]).toEqual(["back", "대화 카드", false]);
   });
   it("begins nothing from the phone's edge", async () => {
     await handed(LINES[0]!);

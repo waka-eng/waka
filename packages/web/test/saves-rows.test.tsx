@@ -330,6 +330,7 @@ it("TRB-02: a delete the server refuses says so where the list begins, with the 
   await press(host!.querySelector('[data-save="words"]'));
   await openNoteActions();
   await press(document.querySelector('[aria-label="삭제"]'));
+  await act(async () => document.querySelector<HTMLButtonElement>(".waka-dock-tool--erase")!.click());
   /* The server is told with the press (2026-12-28), so a refusal is known at once. */
   await settle();
   expect(state.deleted).toEqual(["words"]);

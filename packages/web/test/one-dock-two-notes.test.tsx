@@ -161,22 +161,22 @@ async function settle(): Promise<void> {
  * for a saved note — so one selector reads both without either page having
  * to be named here.
  *
- * READ BY ACCESSIBLE NAME AND BY CLASS, not by position alone. The name is
- * what a person using voice or a screen reader actually says, and it is the
- * half that caught the difference below; the class is what decides the
- * appearance, which is the half the founder sees. `disabled` is in because
+ * READ BY ACCESSIBLE NAME AND ICON, not by position alone. The name is
+ * what a person using voice or a screen reader actually says; the icon is
+ * the recognizable action they see. `disabled` is in because
  * the two pages were gated by two different Save predicates, and "the same
  * act lights the same control" is the only form of that question a test can
  * ask from out here.
  */
-function dockPresses(): Array<{ label: string; className: string; disabled: boolean }> {
+function dockPresses(): Array<{ label: string; visible: string; disabled: boolean; icon: string | null }> {
   /* The notepad's presses are in its note bar (design E3); a saved note's
      are still in the dock's making-slot. */
   const slot = world!.container.querySelector(".waka-note-bar-row, .waka-dock-making");
   if (!slot) throw new Error("the dock is not showing its making-slot, so neither note page has a bar");
   return [...slot.querySelectorAll("button")].map((button) => ({
     label: (button.getAttribute("aria-label") ?? button.textContent ?? "").trim(),
-    className: button.className,
+    visible: button.textContent?.trim() ?? "",
+    icon: button.querySelector("[data-home-action-icon]")?.getAttribute("data-home-action-icon") ?? null,
     disabled: button.disabled,
   }));
 }
@@ -337,7 +337,7 @@ it("gives a new note and a saved one the same row of presses, bar what is writte
 
   /* THE ONE-SIDED PRESS IS ASSERTED BEFORE IT IS SET ASIDE, so removing it
      cannot be the thing that makes this pass. */
-  expect(keptRow.map((press) => press.label), "destructive actions stay in the note header").not.toContain("Delete");
+  expect(keptRow.map((press) => press.label), "direct Delete belongs to a saved note").toContain("Delete");
   expect(freshRow.map((press) => press.label), "a note that was never kept offers to delete it").not.toContain("Delete");
 
   const fresh = comparable(freshRow);
@@ -353,13 +353,14 @@ it("gives a new note and a saved one the same row of presses, bar what is writte
      went last time — `NoteTools` makes that argument at its own Save. */
   expect(kept.length, "the two bars hold a different number of presses").toBe(fresh.length);
 
-  // New captures give Save a visible label. Both notes keep the same
-  // accessible action and enabled/disabled rules.
-  /* The writing page's `waka-compose-*` classes only place a press at its
-     width (desk or phone) and draw the page's Save pebble; the shared
-     classes must still agree (2026-11-30). */
-  const shared = (name: string) => name.replace(/\s*waka-compose-\S+/g, "");
-  expect(kept.map((press) => shared(press.className))).toEqual(fresh.map((press) => shared(press.className)));
+  // Shared actions must carry the same icon or visible word; wrappers and
+  // placement classes are an implementation detail, not an action contract.
+  for (const presses of [fresh, kept]) {
+    expect(presses.find(press => press.label === "Add photo")).toMatchObject({ icon: "photo", disabled: false });
+    expect(presses.find(press => press.label === "Add file")).toMatchObject({ icon: null, visible: "File", disabled: false });
+  }
+  expect(kept.map(press => press.icon)).toEqual(fresh.map(press => press.icon));
+  expect(kept.map(press => press.visible)).toEqual(fresh.map(press => press.visible));
 
   /* AND THE SAME ACT LIGHTS THE SAME CONTROLS. Both pages were given the
      same words to keep, so every press is pressable on both or on neither —

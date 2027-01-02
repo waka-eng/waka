@@ -157,13 +157,11 @@ it('gives a saved note open in the archive the same direct presses, and attaches
   await chooseFromMenu(world.container, 'Inspirations'); await settle();
   await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-list-row')!.click()); await settle();
   const lent = () => world.container.querySelector<HTMLElement>('.waka-note-bar--saved');
-  /* Its one menu is the ⋯ about the note (share, download, delete), in the
-     bar beside Back since 2026-11-30; nothing else there opens one. */
-  expect(lent()?.querySelector('button[aria-haspopup="menu"]:not(.jar-note-actions-trigger)'), 'the saved note still has a ＋ menu').toBeNull();
+  expect(lent()?.querySelector('button[aria-haspopup="menu"]'), 'the saved note still has a menu').toBeNull();
   /* Looked at first (2026-12-30): the tools come with a press into its words. */
   await write();
   expect(lent()?.querySelector('button[aria-label="Add photo"] [data-home-action-icon="photo"]'), 'the saved note has no Add photo').toBeTruthy();
-  expect(lent()?.querySelector('button[aria-label="Add file"]')?.textContent, 'the saved note has no Add file').toBe('File');
+  expect(lent()?.querySelector('button[aria-label="Add file"]')?.textContent, 'the saved note has no direct File label').toBe('File');
   await choose(accept => accept.includes('application/pdf'), new File(['plain words'], 'notes.md', { type: '' }));
   /* A `.md` arrives with no type; the verdict's type is the one sent. */
   expect(vi.mocked(presignAttachment).mock.calls[0]![0]).toMatchObject({ filename: 'notes.md', contentType: 'text/markdown' });

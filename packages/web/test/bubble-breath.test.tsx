@@ -147,10 +147,10 @@ it('under reduced motion it still goes and comes, as a shorter soft fade', async
   } finally { reduced.mockRestore(); }
 });
 
-/* THE DAYS CARD (2026-11-30): it grows out of what opened it, once, and
-   shrinks back into it on the way out; it leaves when that motion ENDS, and
-   under reduced motion it only fades. jsdom has no Web Animations, so a
-   recording stand-in plays the part and the test ends each motion itself. */
+/* The archive is no longer grown out of its opener. It fades without
+   geometry changes and closes only when the departure finishes; reduced
+   motion remains immediate. jsdom has no Web Animations, so record the
+   actual keyframes and finish each animation ourselves. */
 type Played = { node: Element; frames: Keyframe[]; finish: () => void };
 function recordAnimations(): { played: Played[]; restore: () => void } {
   const played: Played[] = [];
@@ -167,24 +167,23 @@ function recordAnimations(): { played: Played[]; restore: () => void } {
 }
 const card = () => world.container.querySelector<HTMLElement>('.waka-days-card');
 
-it('the days card grows from the handle once, and leaves only when its shrink back ends', async () => {
+it('the days card fades without zooming and leaves only when its departure ends', async () => {
   world = await mountWorld(FACTS);
   await arrive();
   const motion = recordAnimations();
   try {
     await openSavesSheet(world.container);
-    const grow = motion.played.filter(one => one.node === card() && one.frames.some(frame => 'transform' in frame));
-    expect(grow, 'it did not grow out of the handle that opened it').toHaveLength(1);
-    expect(String(grow[0]!.frames[0]!.transform)).toMatch(/^translate\(.*\) scale\(/);
-    expect(String(grow[0]!.frames.at(-1)!.transform)).toBe('none');
+    const arrival = motion.played.filter(one => one.node === card());
+    expect(arrival).toHaveLength(1);
+    expect(arrival[0]!.frames).toEqual([{ opacity: 0 }, { opacity: 1 }]);
 
     motion.played.length = 0;
     await act(async () => { world.container.querySelector<HTMLButtonElement>('.waka-days-card .waka-surface-back')!.click(); });
-    expect(card()?.dataset.leaving, 'it vanished before moving back').toBe('1');
-    const shrink = motion.played.find(one => one.node === card() && one.frames.some(frame => 'transform' in frame));
-    expect(String(shrink?.frames.at(-1)?.transform), 'it did not go back into what opened it').toMatch(/^translate\(/);
-    const fade = motion.played.find(one => one.node === card() && !one.frames.some(frame => 'transform' in frame))!;
-    await act(async () => { fade.finish(); });
+    expect(card()?.dataset.leaving, 'it vanished before the departure completed').toBe('1');
+    const departure = motion.played.filter(one => one.node === card());
+    expect(departure).toHaveLength(1);
+    expect(departure[0]!.frames).toEqual([{ opacity: 1 }, { opacity: 0 }]);
+    await act(async () => { departure[0]!.finish(); });
     expect(card()).toBeNull();
   } finally { motion.restore(); }
 });

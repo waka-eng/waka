@@ -95,6 +95,7 @@ it.each([0, 60])('keeps Saves reachable through archive deletion and restore, wi
     await openNoteActions(world.container);
     const deleteButton = world.container.querySelector<HTMLButtonElement>('[aria-label="Delete"]')!;
     await act(async () => deleteButton.click());
+  await act(async () => document.querySelector<HTMLButtonElement>(".waka-dock-tool--erase")!.click());
     /* With the press, not six seconds after it: there is no Undo to wait for (2026-12-28). */
     expect(deleteMock).toHaveBeenCalledTimes(1);
     await navigate('/');

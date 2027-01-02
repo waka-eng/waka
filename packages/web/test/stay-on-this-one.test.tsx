@@ -440,8 +440,7 @@ describe('and not by a late answer to what they did before', () => {
     HAS.answered = new Promise(() => undefined); await corrects(); await write('I leave when I am full.'); await send(); await settle(2);
     const row = () => [...document.querySelectorAll<HTMLButtonElement>('.waka-over button, .waka-over a')].find(one => one.textContent!.includes('Something 2'));
     await pressHomeBar(world.container, 'Inspirations'); await until(row); await act(async () => row()!.click()); await until(() => document.querySelector('.waka-note-open')); await settle(6);
-    await act(async () => document.querySelector<HTMLButtonElement>('.waka-over .jar-note-actions-trigger')!.click()); await settle(4);
-    await act(async () => [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(one => one.textContent === en.worldReadingNotQuite)!.click()); await settle(6); expect(field()).toBeTruthy();
+    await act(async () => [...document.querySelectorAll<HTMLButtonElement>('.waka-note-bar--saved button')].find(one => one.textContent === en.worldReadingNotQuite)!.click()); await settle(6); expect(field()).toBeTruthy();
     await write('I keep people late.'); await send(); await settle(6); expect(says().words).toContain('I keep people late.');
     expect(dots().length, 'the first is at no dot').toBeGreaterThan(1); await press(1); expect(says().words).toContain(en.worldReadingRethinking.replace('…', '')); expect(says().words).toContain(GUESS);
   });

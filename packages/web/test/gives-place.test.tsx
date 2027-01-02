@@ -61,9 +61,11 @@ it('what gives its place is neither seen nor pressed, and a light takes no press
 it('with larger text on a short window what is said stays off the dots', () => {
   expect(sheet('under-waka.css')).toMatch(/@media \(max-height: 610px\) \{ :is\(\.waka-home-bar-notice, \.waka-home-bar-notice-open\)[^{]* \{ font-size: min\(var\(--t-ui\), 15px\); \} \}/);
 });
-it('an opened inspiration’s menu stands over the button that waits at its foot', () => {
+it('an opened inspiration keeps the direct note bar clear of the reading’s action', () => {
   const opened = sheet('opened.css');
-  const waits = /\.waka-became-says:not\(\.waka-became-helps\) > \.jar-char-bubble-acts \{ position: sticky; z-index: (\d+)/.exec(opened)?.[1];
-  const open = /\.waka-note-row:has\(\[aria-expanded="true"\]\) \{ z-index: (\d+); \}/.exec(opened)?.[1];
-  expect(Number(waits)).toBeGreaterThan(0); expect(Number(open), '"Add file" was under it, and it took the press').toBeGreaterThan(Number(waits));
+  // The old More menu and competing sticky action have both gone. Keep the
+  // reading’s action in document flow and the note bar reachable at the foot.
+  expect(opened).not.toMatch(/\.waka-became-says:not\(\.waka-became-helps\) > \.jar-char-bubble-acts \{[^}]*position: sticky/);
+  expect(opened).toMatch(/\.waka-became-says:not\(\.waka-became-helps\) > \.jar-char-bubble-acts \{[^}]*flex: none;[^}]*margin-bottom: var\(--sp-10\)/);
+  expect(sheet('claims.css')).toMatch(/\.waka-over--note \.waka-over-one > \.waka-note-row \{ position: sticky; bottom: var\(--bar-bottom\);[^}]*z-index: 3; \}/);
 });

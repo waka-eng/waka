@@ -26,29 +26,7 @@ export const HOLD_MS = 280;
 export const BACK_HOLD_MS = 90;
 const LOOK_MS = 12;
 
-const idIs = (mark: string, id: string) => `[${mark}="${typeof CSS !== "undefined" && CSS.escape ? CSS.escape(id) : id}"]`;
-const cardsOf = (id: string) => ["data-save", "data-ground-save", "data-linked-save"].map(mark => `${idIs(mark, id)}:not(${idIs("data-note", id)} *)`).join(", ");
-const pageOf = (id: string) => document.querySelector<HTMLElement>(idIs("data-note", id));
-
-function onScreen(node: Element | null | undefined): node is HTMLElement {
-  if (!(node instanceof HTMLElement)) return false;
-  const box = node.getBoundingClientRect();
-  return box.width > 0 && box.height > 0 && box.bottom > 0 && box.top < window.innerHeight && box.right > 0 && box.left < window.innerWidth;
-}
-const firstOnScreen = (nodes: Iterable<Element>) => { for (const node of nodes) if (onScreen(node)) return node; return null; };
-
-/** What of a card and of its page is the same thing: its picture where both
-    show one, else its words. */
 type Same = { picture: HTMLElement | null; words: HTMLElement | null };
-function sameIn(node: HTMLElement | null, pictures: string, words: string): Same {
-  return { picture: node ? firstOnScreen(node.querySelectorAll(pictures)) : null, words: node ? firstOnScreen(node.querySelectorAll(words)) : null };
-}
-const inCard = (id: string) => sameIn(firstOnScreen(document.querySelectorAll(cardsOf(id))), ".waka-saved-photo", ".waka-list-lead, .jar-char-bubble-close-to-words");
-const inPage = (id: string) => sameIn(pageOf(id), ".waka-note-picture-open", ".waka-note-page");
-
-/** Its picture, where it has one, has come: an empty frame is not the picture. */
-const drawn = (of: Element) => { const frame = of.querySelector(".waka-note-picture-open, .waka-saved-photo"), image = frame?.querySelector("img");
-  return !frame || Boolean(image?.complete && image.naturalWidth); };
 
 let running: ViewTransition | null = null;
 
@@ -92,14 +70,18 @@ function cross(change: () => void, ready: () => boolean, before: Same, after: ()
   void transition.finished.catch(() => undefined).then(() => { clear(); if (running === transition) running = null; });
 }
 
-/** A save opened from any card that stands for it. */
-export function carryToSave(id: string, change: () => void): void {
-  cross(change, () => { const page = pageOf(id); return Boolean(page && !page.querySelector(".waka-note-loading") && drawn(page)); }, inCard(id), () => inPage(id));
+/** Reading is navigation, not a thumbnail zoom. A new page displays its
+    own stable frame immediately and owns loading, so do not hold a screenshot
+    of the previous page or carry its private pixels through a transition. */
+export function carryToSave(_id: string, change: () => void): void {
+  running?.skipTransition();
+  change();
 }
 
-/** An open save put down, onto the card it was opened from when that shows. */
-export function carryFromSave(id: string, change: () => void): void {
-  cross(change, () => { const card = document.querySelector(cardsOf(id)); return !pageOf(id) && Boolean(card && drawn(card)); }, inPage(id), () => { const card = inCard(id); /* nothing travels into an empty frame */ return card.picture && !drawn(card.picture.parentElement ?? card.picture) ? { ...card, picture: null } : card; }, undefined, BACK_HOLD_MS);
+/** Back returns to the list's existing scroll memory, without a reverse zoom. */
+export function carryFromSave(_id: string, change: () => void): void {
+  running?.skipTransition();
+  change();
 }
 
 /** The saves, raised out of the control that opened them: home stays until

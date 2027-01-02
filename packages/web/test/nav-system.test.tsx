@@ -184,7 +184,7 @@ describe('a saved note', () => {
     expect(back!.parentElement!.firstElementChild, 'Back is not first on the bar\'s row').toBe(back);
     /* Save joins it with the first change (2026-12-28). */
     expect(back!.parentElement!.querySelector('.waka-note-bar--saved .waka-dock-save'), 'a dim Save on a save opened to read').toBeNull();
-    expect(c().querySelector('.waka-note-bar--saved .waka-note-bar-tools .jar-note-actions-trigger'), 'the ⋯ is not among the tools').not.toBeNull();
+    expect(c().querySelector('.waka-note-bar--saved .waka-note-bar-tools .jar-note-actions-trigger'), 'the generic More returned').toBeNull();
     expect(c().querySelector('.waka-page-back, .waka-stream-home, .waka-page-aside, .waka-sheet-back'), 'an old way back came back').toBeNull();
     expect(c().querySelector('.waka-corners'), 'the corners stand over a saved note').toBeNull();
     expect(c().querySelector('.waka-home-bar'), 'the home bar stands on a saved note').toBeNull();

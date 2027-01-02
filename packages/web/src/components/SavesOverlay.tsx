@@ -57,7 +57,7 @@ import { AttachmentPreview, httpUrl } from "./AttachmentPreview";
 import { InspirationAttachments } from "./InspirationAttachments";
 import { shownAttachmentLabel } from "../lib/attachment-label";
 import { NotePicture } from "./NotePicture";
-import { carryToSave, lowerSheet } from "../lib/carry";
+import { carryToSave } from "../lib/carry";
 import { downloadOriginal } from "../lib/picture-download";
 import { NoteTools } from "./NoteTools";
 import {
@@ -103,7 +103,7 @@ import { useListFilters, useListScroll, useNothingFound, type ListViewState } fr
 import { forgetFilmPick, useFilmIsThere } from '../lib/season-film';
 import { forgetCardLine } from '../lib/waka-card';
 import { useArchiveSearch } from '../lib/use-archive-search';
-import { SaveBecame, type Has } from "./SaveBecame";
+import { SaveBecame } from "./SaveBecame";
 
 type Phase = "loading" | "ready" | "failed";
 /** How long a note's full-text read may take before it is a failed read. */
@@ -112,23 +112,6 @@ const NOTE_READ_LIMIT_MS = 20_000;
 /** How long "Couldn't download the picture." stays in the bar. */
 const DOWNLOAD_SAID_MS = 5000;
 
-/* ═══ IT OPENS OUT OF WHAT OPENED IT, AND GOES BACK INTO IT ═════════════
-   Founder law: motion explains, never decorates. The card grows from the
-   control that was pressed (the bar's handle, a reading's "From N
-   inspirations") so the motion says where it came from, and on the way out
-   it shrinks back there, so the motion says where you are going. With no
-   press to come from (a cold link) it only clears into view. Under reduced
-   motion it is simply there, and simply gone. The world stays behind it,
-   dimmed, so the days fade in over home rather than cutting to black. */
-/** The offset and scale that put `card` over `from`, for a transform. */
-function towards(card: HTMLElement, from: DOMRect): string {
-  const to = card.getBoundingClientRect();
-  if (!to.width || !to.height) return "none";
-  const dx = from.left + from.width / 2 - (to.left + to.width / 2);
-  const dy = from.top + from.height / 2 - (to.top + to.height / 2);
-  const scale = Math.min(1, Math.max(0.06, Math.max(from.width / to.width, from.height / to.height)));
-  return `translate(${Math.round(dx)}px, ${Math.round(dy)}px) scale(${scale.toFixed(3)})`;
-}
 /** The fallback if a leave's animation never reports its end (a tab in the
     background, an engine that skips it). */
 const LEAVE_SLACK_MS = 120;
@@ -152,10 +135,7 @@ export interface SavesPrograms {
 const OWN = "";
 const BACK_HERE = { fromPlace: true };
 
-/** How long a picture waits to know its room, and what an older one and a thought of two lines each take of it. */
-const SPACE_WAIT_MS = 700, SPACE_FOR_WAKA = 340, SPACE_FOR_WORDS = 64;
-
-export function SavesOverlay({ cohort, programs, returned = false, canReview, onRelevanceChanged, onArchiveChanged, onNoteEdited, locale, profileId, scope = null, ownerName, title, onNoteOpen, onBack, gesture = null, note: noteAddress, onNoteAddress, viewState, topRequest, onNewSave, onFilm, onCard, onWaka }: {
+export function SavesOverlay({ cohort, programs, returned = false, canReview, onRelevanceChanged, onArchiveChanged, onNoteEdited, locale, profileId, scope = null, ownerName, title, onNoteOpen, onBack, gesture = null, note: noteAddress, onNoteAddress, viewState, topRequest, onNewSave, onFilm, onWaka }: {
   /** The person's cohort seats, on their own archive only: an opened inspiration can be put in any cohort or taken out. */
   cohort?: { seat: CohortSeat; seats?: CohortSeat[]; scope: ProfileStorageScope };
   programs?: SavesPrograms;
@@ -175,8 +155,6 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
       Absent for a list that is not the reader's own to add to. */
   /** Their season, watched back: a word on the list's own line. Only on the person's own, and only where it is open. */
   onFilm?: () => void;
-  /** Their card, to hand to somebody: a word on the same line. */
-  onCard?: () => void;
   onNewSave?: (/** What they searched for and did not find: written in, so it is not typed twice. */ words?: string) => void;
   viewState?: ListViewState;
   /**
@@ -268,11 +246,6 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
     const held = typeof document === "undefined" ? null : document.activeElement;
     return held && held !== document.body ? held : null;
   });
-  const openerRect = useRef<DOMRect | null>(null);
-  if (openerRect.current === null && opener?.isConnected && typeof opener.getBoundingClientRect === "function") {
-    const rect = opener.getBoundingClientRect();
-    if (rect.width || rect.height) openerRect.current = rect;
-  }
   useLayoutEffect(() => () => {
     /* After the commit that removed the card, so "where focus is" is read
        once the card is gone rather than while it is going. */
@@ -308,9 +281,7 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
     if (typeof card.animate !== "function") return;
     /* Under reduced motion it is simply there (founder, 2026-11-30). */
     if (prefersStillness()) return;
-    const from = openerRect.current;
     card.animate([{ opacity: 0 }, { opacity: 1 }], { duration: DUR.fade, easing: scriptEasing("settle") });
-    if (from) card.animate([{ transform: towards(card, from) }, { transform: "none" }], { duration: DUR.glide, easing: scriptEasing("float") });
   });
   /* Trash entered from the list's own last word: its "<", Escape and the
      system's back all return to the list, not out of the sheet (DEL-01). */
@@ -348,13 +319,7 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
       return;
     }
     const ms = DUR.close;
-    const from = opener?.isConnected ? opener.getBoundingClientRect() : openerRect.current;
-    /* Home is there under it as it goes, where the platform can (`lib/carry`). */
-    if (lowerSheet(card, from && (from.width || from.height) ? towards(card, from) : "none", leave)) return;
     const fade = card.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms, easing: scriptEasing("settle"), fill: "forwards" });
-    if (from && (from.width || from.height)) {
-      card.animate([{ transform: "none" }, { transform: towards(card, from) }], { duration: ms, easing: scriptEasing("settle"), fill: "forwards" });
-    }
     scrim.current?.animate?.([{ opacity: 1 }, { opacity: 0 }], { duration: ms, easing: scriptEasing("settle"), fill: "forwards" });
     fade.addEventListener?.("finish", leave);
     leaveTimer.current = window.setTimeout(leave, ms + LEAVE_SLACK_MS);
@@ -1304,49 +1269,7 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
     && open!.attachments.every(item => item.type === "link" && Boolean(httpUrl(item.url)));
   const wordless = (stored?.failed ? open?.preview === inspirationPreview("", open?.attachments) : looking && !draft.trim()) && Boolean(open?.attachments.length);
   const write = () => { if (!open) return; flushSync(() => setWriting(open.id)); const field = page.current; field?.focus(); field?.setSelectionRange(field.value.length, field.value.length); };
-  /* A few words stand at the middle, as everything on WAKA's night does; a longer text is read from its
-     edge. By what is kept, never by what is being typed: nothing moves under the caret. */
-  const brief = (stored?.text ?? open?.preview ?? "").length <= 140;
-  /* And as WAKA's words are, their lines are even, until a letter is changed: then they stay where they are typed. */
-  const even = brief && (!loaded || draft === stored?.text);
-  /* THE ROOM A PICTURE HAS is known before it is drawn, and never changes under it: what WAKA has
-     to say of it is read beside it, and is given a second; later than that, its room is kept free. */
-  const openIs = open?.id ?? null;
-  const [read, setRead] = useState<{ id: string; has: Has } | null>(null);
-  const [space, setSpace] = useState<{ id: string; has: Has | "late" } | null>(null);
-  const spaceRead = useCallback((has: Has) => { if (openIs) setRead({ id: openIs, has }); }, [openIs]);
-  /* From the press, whatever is slow: their words, or what WAKA has to say. And a picture that stands is never taken away
-     again: not when the words are read a second time, nor when they could not be read at all (2026-12-30). */
-  useEffect(() => {
-    if (!openIs) return;
-    const late = window.setTimeout(() => setSpace(was => was?.id === openIs ? was : { id: openIs, has: "late" }), SPACE_WAIT_MS);
-    return () => { window.clearTimeout(late); setSpace(null); setRead(null); };
-  }, [openIs]);
-  const known = stored?.failed ? "none" as const : loaded && read?.id === openIs ? read?.has : undefined;
-  if (openIs && known && space?.id !== openIs) setSpace({ id: openIs, has: known });
-  const article = useRef<HTMLElement>(null), pictured = openPictures.length === 1;
-  const spaceIs = space?.id === openIs ? space?.has : undefined;
-  const [across, setAcross] = useState(() => window.innerWidth);
-  useEffect(() => {
-    const turned = () => setAcross(window.innerWidth);
-    window.addEventListener("resize", turned);
-    return () => window.removeEventListener("resize", turned);
-  }, []);
-  /* Measured before it is seen, and again only when the phone is turned: a word added or the
-     close ones opened leave the picture as it was. */
-  useLayoutEffect(() => {
-    const page = article.current, picture = page?.querySelector<HTMLElement>(".waka-note-seen > .waka-note-picture");
-    if (!page || !picture || !spaceIs || !pictured) return;
-    /* The close ones are out while it is measured, and a page that short goes to its top. */
-    const scroller = page.closest<HTMLElement>(".waka-over--note"), at = scroller?.scrollTop ?? 0;
-    page.dataset.measuring = "";
-    const left = picture.getBoundingClientRect().height - (spaceIs !== "late" ? 0 : loaded || !open?.preview.trim() ? SPACE_FOR_WAKA : SPACE_FOR_WAKA + SPACE_FOR_WORDS);
-    delete page.dataset.measuring;
-    /* With no room left at all it is as small as it goes: unset, it was as large as with nothing under it (MEASURED at 320x568). */
-    page.style.setProperty("--held", `${Math.max(0, Math.floor(left))}px`);
-    if (scroller && at) scroller.scrollTop = at;
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once: their words arriving later leave it as it stands
-  }, [spaceIs, pictured, across, openIs]);
+  const [relatedTarget, setRelatedTarget] = useState<HTMLSpanElement | null>(null);
   const page = useRef<HTMLTextAreaElement>(null);
   const pageWords = !open ? "" : resting ? besideAddress(draft) : loaded ? draft : calledOnList(locale, open, true);
   /* A moment of a talk has no words of its own: its page says which moment it is (2026-12-31; it said only what it lacked). */
@@ -1776,7 +1699,6 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
   );
   /* The words on the top's line: they stay while the field is open at the foot. */
   const topWords = <>
-    {onCard ? <button type="button" className="waka-days-trash" data-act="card" onClick={onCard}>{say("handCardOpen")}</button> : null}
     {filmThere ? <button type="button" className="waka-days-trash" data-act="film" onClick={onFilm}>{say("filmOpen")}</button> : null}
     {trashHolds ? <button type="button" className="waka-days-trash" onClick={() => setInTrash(true)}>{say("worldDeletedShelf")}</button> : null}
   </>;
@@ -1836,6 +1758,7 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
             /* A page, reached from a bar that stays: Tab walks out into it
                (see `DialogSurface`'s header). */
             modal={false}
+            focusFirst={false}
             escapeLeavesAsModal={false}
             onClose={onBack}
           >
@@ -1868,9 +1791,8 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
                name. If the write fails the surface says so and keeps you on
                the note with your words — see `saveFailed`.
 
-               DELETE IS ONE PRESS, and a month in Trash (`eraseOpen`). It used
-               to ask first, because it could not be taken back; it can now. */}
-            <article key={open.id} ref={article} className="waka-over-one" data-note={open.id} data-brief={brief ? (even ? "even" : "") : undefined} data-has={spaceIs} data-beside={open.attachments.some(item => item.type === "image") ? "" : undefined}>
+               DELETE ASKS ONCE before moving to the thirty-day Trash (`eraseOpen`). */}
+            <article key={open.id} className="waka-over-one" data-note={open.id} data-beside={open.attachments.some(item => item.type === "image") ? "" : undefined}>
               {/* ═══ THE SAME PAGE A NEW NOTE IS ═════════════════════════════
                   Founder: "when clicking on a saved inspiration, it should go
                   to the same exact UI as when I'm creating a new inspiration
@@ -1885,9 +1807,7 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
                     article rather than on the note — so an opened note read as
                     a page of the list instead of as a note.
 
-                    WHEN IT IS, which was left-aligned in a row shared with
-                    Delete. It is centred now, which is where the page the
-                    founder prefers puts it.
+                    WHEN IT IS, aligned with the note’s own written words.
 
                     THE ATTACH CORNER, which is the half of this that was an
                     actual bug. The notepad's mic-and-photo pair moved into the
@@ -1975,7 +1895,7 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
                     only while no unsaved word could be left behind. Its reads
                     begin with the press; it stands once the words do. What it said of
                     the old words goes when the new ones are saved, and is asked again. */}
-                {!stored?.failed ? <SaveBecame key={`became-${open.id}-${rewritten.times}`} saved={rewritten.visit === opened.current} waits={saveWaits ? draft : undefined} onSomebody={saveWaits ? helpOver : onWaka?.somebody} onSaid={setWakaSays} onRead={spaceRead} stands={loaded} theirs={stored?.text ?? open.preview} id={open.id} profileId={profileId ?? null} locale={locale}
+                {!stored?.failed ? <SaveBecame key={`became-${open.id}-${rewritten.times}`} saved={rewritten.visit === opened.current} waits={saveWaits ? draft : undefined} onSomebody={saveWaits ? helpOver : onWaka?.somebody} onSaid={setWakaSays} relatedTarget={relatedTarget} stands={loaded} theirs={stored?.text ?? open.preview} id={open.id} profileId={profileId ?? null} locale={locale}
                   onAsk={onWaka?.ask ? (sentence, asks) => onWaka.ask?.({ id: open.id, text: (stored?.text ?? "").trim(), sentence, asks }) : undefined}
                   onOpen={saving || draft.trim() !== (stored?.text ?? "").trim() ? undefined : toConnected} /> : null}
                 </div>
@@ -1988,7 +1908,12 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
               </NotePage>
               {/* THE NOTE BAR, THE SAME PILL THE NOTEPAD AND A CHAT WRITE INTO
                   (nav system R7): `NoteTools` renders `NoteBar`. */}
-              <NoteTools
+              <NoteTools key={open.id}
+            relatedSlot={setRelatedTarget}
+            shareWord={say("worldShare")}
+            eraseQuestion={say("worldNoteMoveToTrash")}
+            eraseConfirmLabel={say("worldDelete")}
+            cancelEraseLabel={say("worldCancel")}
             looking={looking ? { label: say(draft.trim() ? "worldEditWording" : "worldAddAWord"), write } : undefined}
             /* Back, the one way out, in the bar as on the save page */
             backLabel={say("worldGoBack")}
@@ -2054,6 +1979,7 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
             onShare={() => setShareOf(inspirationShareTarget(locale, { text: draft.trim(), capturedMs: open.capturedMs, attachments: open.attachments }))}
             /* The original of each picture it holds, untrimmed. */
             downloadLabel={openPictures.length === 1 ? say("worldPictureDownload") : undefined}
+            downloadWord={say("worldNoteDownload")}
             onDownload={() => downloadPicture(open)}
             onFile={(file, door) => void attach(file, door)}
               />
@@ -2124,7 +2050,7 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
               <div ref={setHeldTop} className={`waka-days-top${pinned ? " waka-days-pin" : held ? " waka-days-top--held" : ""}`}>
                 {nothingYet ? null : shelf !== OWN ? (
                   <span className="waka-days-tools" aria-hidden="true" />
-                ) : findOpen ? <>{findField}{pinned && (onCard || filmThere || trashHolds) ? <span className="waka-days-tools">{topWords}</span> : null}</> : (
+                ) : findOpen ? <>{findField}{pinned && (filmThere || trashHolds) ? <span className="waka-days-tools">{topWords}</span> : null}</> : (
                   <span className="waka-days-tools">
                   {/* WHERE A DELETED SAVE WENT, SAID ON THE LINE A DELETE COMES BACK
                       TO (2026-12-28). It was the list's last word (audit DEL-01,

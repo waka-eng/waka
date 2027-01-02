@@ -105,8 +105,12 @@ it('and goes by itself if home’s own never says so', async () => {
 /* jsdom lays nothing out: what holds the page still is written in the sheets, and was measured on film. */
 const css = (name: string) => readFileSync(resolve(__dirname, `../src/styles/${name}.css`), 'utf8');
 it('nothing already there moves for it', () => {
-  expect(css('opened'), 'their words went up 200px beside a picture').toMatch(/\[data-beside\]\[data-has="late"\] > \.waka-note-two \{ align-items: start; \}/);
-  expect(css('opened'), 'and 190px under one, as it was shown').toMatch(/\[data-beside\]:not\(\[data-has\]\) \.waka-note-page \{ visibility: hidden; \}/);
+  const opened = css('opened');
+  // The stable reserved frame replaced the old data-has gate, which hid
+  // existing content until unrelated AI or text responded.
+  expect(opened, 'their words must remain at the top beside a picture').toMatch(/\[data-beside\] > \.waka-note-two \{ align-items: start; \}/);
+  expect(opened, 'the picture or words must not disappear while a response is pending').not.toMatch(/\[data-(?:has|measuring)\][^{]*\{[^}]*visibility:\s*hidden/);
+  expect(opened, 'decoded pixels must not resize or animate the reserved frame').toMatch(/\.waka-note-picture-open > img \{[^}]*position: absolute;[^}]*width: 100%; height: 100%;[^}]*transition: none;/);
   const photos = [...css('chat').matchAll(/\.chat-attachment-photos(?:\[data-cols="\d"\])? \{([^}]*)\}/g)].map(rule => rule[1]!.replace(/\/\*[\s\S]*?\*\//g, ''));
   expect(photos.length).toBeGreaterThan(3);
   for (const rule of photos) expect(rule, 'a picture not there yet takes no room').not.toMatch(/(?<!-)width:[^;]*%/);

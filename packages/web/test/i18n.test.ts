@@ -130,6 +130,8 @@ describe("i18n catalog", () => {
       ...Object.fromEntries(["worldMenuField", "worldBarSaves"].map((key) => [key, "내 영감"])),
       /* "Maybe it's like something that can better indicate like from these inspirations" (founder, 2026-12-30) */
       lineCameFrom: "이런 영감에서 나왔어요",
+      // The direct saved-reading control names related inspirations as such.
+      worldNoteRelated: "관련 영감",
     };
     const offenders: string[] = [];
     for (const locale of supportedLocaleValues) {

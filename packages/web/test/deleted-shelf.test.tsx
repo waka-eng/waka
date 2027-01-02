@@ -85,12 +85,13 @@ const rowAct = async (which: 'restore' | 'forget') => {
 };
 const trashRows = () => [...host!.querySelectorAll('[data-trash-row]')].map(node => node.textContent);
 
-it("deletes on one press, with no Undo line and no Deleted tab", async () => {
+it("confirms the move to Trash, with no Undo line and no Deleted tab", async () => {
   await mount();
   expect(leads()).toEqual(["Second thing", "First thing"]);
   await press(host!.querySelector(".waka-list-row"));
   await openNoteActions();
   await press(document.querySelector('[aria-label="Delete"]'));
+  await act(async () => document.querySelector<HTMLButtonElement>(".waka-dock-tool--erase")!.click());
   expect(leads()).toEqual(["First thing"]);
   expect(host!.querySelector(".waka-over-undo"), "an Undo line came back").toBeNull();
   expect(byText(".waka-tab", "Deleted") ?? byText(".waka-tab", "Trash"), "Trash came back as a tab").toBeUndefined();
@@ -101,6 +102,7 @@ it("tells the server when the page is left before Undo's moment passes", async (
   await press(host!.querySelector(".waka-list-row"));
   await openNoteActions();
   await press(document.querySelector('[aria-label="Delete"]'));
+  await act(async () => document.querySelector<HTMLButtonElement>(".waka-dock-tool--erase")!.click());
   await act(async () => { root!.unmount(); });
   root = null;
   expect(calls.deleted).toEqual(["b"]);

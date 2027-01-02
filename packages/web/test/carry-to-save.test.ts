@@ -70,51 +70,27 @@ describe("a save opened from a card", () => {
     expect(pictures).toHaveLength(0);
   });
 
-  it("carries the card's words to the page's words, and the same back", async () => {
+  it("opens then returns immediately without a named snapshot, even on a supporting browser", () => {
     platform();
     document.body.innerHTML = CARD;
     carryToSave("one", show(NOTE));
-    await last;
-    expect(pictures[0]).toEqual({ before: { "waka-words": "waka-list-lead" }, after: { "waka-words": "waka-note-page" } });
+    expect(document.querySelector('[data-note="one"]')).not.toBeNull();
     expect(named()).toEqual({});
     carryFromSave("one", show(CARD));
-    await last;
-    expect(pictures[1]).toEqual({ before: { "waka-words": "waka-note-page" }, after: { "waka-words": "waka-list-lead" } });
-    expect(named()).toEqual({});
+    expect(document.querySelector('[data-save="one"]')).not.toBeNull();
+    expect(pictures).toEqual([]);
   });
 
-  it("another save's page is not taken for this one's", async () => {
+  it("does not wait for text or photo bytes, and never snapshots a previous item", () => {
     platform();
     document.body.innerHTML = CARD;
-    carryToSave("one", show(NOTE.replace("one", "two")));
-    await last;
-    expect(pictures[0]!.after).toEqual({});
-  });
-
-  it("waits for the page's words, never past the hold", async () => {
-    platform();
-    document.body.innerHTML = CARD;
-    const began = Date.now();
-    carryToSave("one", show(`<article data-note="one"><p class="waka-note-loading"></p></article>`));
-    await last;
-    const took = Date.now() - began;
-    expect(took).toBeGreaterThanOrEqual(HOLD_MS - 20);
-    expect(document.querySelector("[data-note]")).not.toBeNull();
-  });
-});
-
-describe("the way back", () => {
-  const NOTE_PIC = `<article data-note="one"><button class="waka-note-picture-open"><img></button></article>`;
-  const CARD_PIC = `<button data-save="one"><span class="waka-saved-photo"></span></button>`;
-  it("never waits for a picture the list is asking for again, and carries nothing into its empty frame", async () => {
-    platform();
-    document.body.innerHTML = NOTE_PIC;
-    const began = Date.now();
-    carryFromSave("one", show(CARD_PIC));
-    await last;
-    expect(Date.now() - began).toBeLessThan(HOLD_MS);
-    expect(BACK_HOLD_MS).toBeLessThan(HOLD_MS / 2);
-    expect(pictures[0]).toEqual({ before: { "waka-picture": "waka-note-picture-open" }, after: {} });
+    const change = show(`<article data-note="one"><p class="waka-note-loading"></p><button class="waka-note-picture-open"></button></article>`);
+    carryToSave("one", change);
+    expect(document.querySelector('.waka-note-loading')).not.toBeNull();
+    expect(pictures).toHaveLength(0);
+    carryFromSave("one", show(CARD));
+    expect(document.querySelector('[data-save]')).not.toBeNull();
+    expect(pictures).toHaveLength(0);
   });
 });
 

@@ -39,7 +39,7 @@ export async function freshPictureUrl(id: string, signal?: AbortSignal, read: ty
   const at = Date.now();
   const url = await read(id, signal);
   /* A photo's JPEG is to look at; the download never takes it for the original. */
-  if (!url.endsWith(NOT_THE_ORIGINAL)) urls.set(id, { url, at });
+  if (!signal?.aborted && !url.endsWith(NOT_THE_ORIGINAL)) urls.set(id, { url, at });
   return url;
 }
 function knownUrl(id: string, now: number): string | null {

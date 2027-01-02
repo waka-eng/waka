@@ -286,6 +286,25 @@ it('comes back from the page it leads to, and from any other (founder, 2026-12-3
   expect(bubble(), 'another page closed threw them to the first line').toBe(REACTION);
 });
 
+/** Delete is a direct note-bar action now. Opening confirmation must not
+ * mutate the archive or change its owner; only its confirming press may. */
+async function deleteFromOpenedNote(id: string) {
+  const opened = () => document.querySelector<HTMLElement>('.waka-over--note [data-note]');
+  expect(opened()?.dataset.note).toBe(id);
+  const bar = () => opened()?.querySelector<HTMLElement>('.waka-note-bar--saved');
+  expect(bar()?.querySelector('.jar-note-actions-trigger')).toBeNull();
+  const remove = bar()?.querySelector<HTMLButtonElement>('[aria-label="Delete"]');
+  expect(remove).toBeTruthy();
+  const count = vi.mocked(deleteInspiration).mock.calls.length;
+  await act(async () => remove!.click()); await settle();
+  expect(opened()?.dataset.note).toBe(id);
+  expect(vi.mocked(deleteInspiration).mock.calls).toHaveLength(count);
+  const confirm = bar()?.querySelector<HTMLButtonElement>('.waka-dock-tool--erase');
+  expect(confirm).toBeTruthy();
+  await act(async () => confirm!.click()); await settle();
+  expect(vi.mocked(deleteInspiration).mock.calls.slice(count)).toEqual([[id, { profile: "profile-viewer", keepalive: true }]]);
+}
+
 /* From its own page either of the two can be opened and deleted: a line about a save that is gone is not said. */
 it.each(['new-save', 'kept'])('goes with a save it is about: %s deleted from its page', async gone => {
   world = await mountWorld(FACTS, { routerTools: <Address /> }); await settle();
@@ -293,15 +312,14 @@ it.each(['new-save', 'kept'])('goes with a save it is about: %s deleted from its
   await settle(400, 6);
   await openPage();
   if (gone === 'new-save') FACTS.inspirations.push({ id: gone, text: 'Sat by the water.', daysAgo: 0 });
-  await act(async () => page()!.querySelector<HTMLButtonElement>(`[data-ground-save="${gone}"]`)!.click()); await settle();
-  const named = (name: string) => [...document.querySelectorAll<HTMLElement>('button, [role="menuitem"]')].filter(one => (one.getAttribute('aria-label') || one.textContent) === name).at(-1);
-  await act(async () => named('More')!.click()); await settle();
-  await act(async () => named('Delete')!.click()); await settle();
-  expect(vi.mocked(deleteInspiration).mock.calls.map(call => call[0])).toEqual([gone]);
-  for (let tries = 0; tries < 4 && new URLSearchParams(address).get('open'); tries += 1) { await closeOverlay(world.container); await settle(); }
-  expect(new URLSearchParams(address).get('open')).toBeNull();
-  expect(bubble()).toBeTruthy(); expect(bubble()).not.toBe(REACTION);
-  FACTS.inspirations.splice(4);
+  try {
+    await act(async () => page()!.querySelector<HTMLButtonElement>(`[data-ground-save="${gone}"]`)!.click()); await settle();
+    await deleteFromOpenedNote(gone);
+    expect(vi.mocked(deleteInspiration).mock.calls.map(call => call[0])).toEqual([gone]);
+    for (let tries = 0; tries < 4 && new URLSearchParams(address).get('open'); tries += 1) { await closeOverlay(world.container); await settle(); }
+    expect(new URLSearchParams(address).get('open')).toBeNull();
+    expect(bubble()).toBeTruthy(); expect(bubble()).not.toBe(REACTION);
+  } finally { FACTS.inspirations.splice(4); }
 });
 
 it('comes back from the chat it opened', async () => {
@@ -1019,9 +1037,7 @@ it('a line that lands after the chosen one is gone does not come up without a pr
   FACTS.inspirations.push({ id: 'new-save', text: 'Sat by the water.', daysAgo: 0 });
   try {
     await act(async () => page()!.querySelector<HTMLButtonElement>('[data-ground-save="new-save"]')!.click()); await settle();
-    const named = (name: string) => [...document.querySelectorAll<HTMLElement>('button, [role="menuitem"]')].filter(one => (one.getAttribute('aria-label') || one.textContent) === name).at(-1);
-    await act(async () => named('More')!.click()); await settle();
-    await act(async () => named('Delete')!.click()); await settle();
+    await deleteFromOpenedNote('new-save');
     let answer: (late: unknown) => void = () => {};
     vi.mocked(fetchUnsaidReaction).mockReturnValueOnce(new Promise(done => { answer = done as never; }));
     for (let tries = 0; tries < 4 && new URLSearchParams(address).get('open'); tries += 1) { await closeOverlay(world.container); await settle(); }

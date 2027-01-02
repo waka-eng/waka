@@ -184,8 +184,7 @@ describe('the picture is the page', () => {
     await renderList();
     await act(async () => host.querySelector<HTMLButtonElement>('.waka-list-row')!.click()); await settle();
     await openNoteActions();
-    expect(document.querySelector('[aria-label="Download original"][role="menuitem"]'), 'two pictures: one per press, in each whole view').toBeNull();
-    await act(async () => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    expect(document.querySelector('button[aria-label="Download original"]'), 'two pictures: one per press, in each whole view').toBeNull();
     const image = host.querySelector<HTMLImageElement>('.waka-note-picture img')!;
     await act(async () => { image.dispatchEvent(new Event('load')); });
     await act(async () => host.querySelector<HTMLButtonElement>('.waka-note-picture-open')!.click());
@@ -263,7 +262,7 @@ describe('the picture is the page', () => {
       await renderList();
       await act(async () => host.querySelector<HTMLButtonElement>('.waka-list-row')!.click()); await settle();
       await openNoteActions();
-      await act(async () => document.querySelector<HTMLButtonElement>('[role="menuitem"][aria-label="Download original"]')!.click());
+      await act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="Download original"]')!.click());
       await settle();
       const said = () => document.querySelector('.waka-dock-state[role="alert"]')?.textContent ?? '';
       expect(said()).toBe('Couldn’t download the picture.');
@@ -293,11 +292,11 @@ describe('the picture is the page', () => {
     expect(host.querySelector('.waka-note-picture img')!.hasAttribute('crossorigin'), 'no second try with CORS').toBe(false);
   });
 
-  it('downloads the original from the ⋯', async () => {
+  it('downloads the original from the bar', async () => {
     await renderList();
     await open('The smaller step');
     await openNoteActions();
-    const item = document.querySelector<HTMLButtonElement>('[role="menuitem"][aria-label="Download original"]')!;
+    const item = document.querySelector<HTMLButtonElement>('button[aria-label="Download original"]')!;
     expect(item).not.toBeNull();
     await act(async () => item.click());
     expect(state.downloads).toEqual([['pic-read', 'IMG_0012.PNG']]);
