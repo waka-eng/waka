@@ -195,7 +195,7 @@ describe("signed-in devices (SET-04)", () => {
   });
   it.each([
     ["en-US", ["PhoneUsed today", "Another deviceUsed this week", "Old desktopNot used in a while"], "Sign out everywhere else"],
-    ["ko-KR", ["Phone오늘 썼어요", "다른 기기이번 주에 썼어요", "Old desktop한동안 안 썼어요"], "다른 기기에서 모두 로그아웃"],
+    ["ko-KR", ["Phone오늘 사용", "다른 기기최근 일주일 사용", "Old desktop최근 사용 안 함"], "다른 기기에서 모두 로그아웃"],
   ] as const)("in %s the rows are one group, say states and no numeral, and the page's act is the last row", async (locale, rows, last) => {
     await openTo(locale, "account", "sessions");
     expect(host.querySelectorAll(".waka-settings-block > .waka-settings-list").length).toBe(1);

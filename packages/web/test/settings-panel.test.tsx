@@ -307,11 +307,12 @@ it("is the person, three groups with no headings and four quiet words, and keeps
       await render({ locale, bringIn, activeProfileId: "p" });
       expect(host.querySelectorAll("h3").length, "a heading is back").toBe(0);
       expect(host.querySelector("h2")?.textContent).toBe("Someone");
+      expect(host.querySelector("[data-settings-name]")?.textContent).toBe(locale === "ko-KR" ? "이름 수정" : "Edit name");
       expect(host.querySelector(".waka-settings-line")?.textContent).toBe("someone@example.test");
       const words = (node: Element) => { const copy = node.cloneNode(true) as Element; copy.querySelector("select")?.remove(); return copy.textContent; };
       expect([...host.querySelectorAll(".waka-settings-list")].map((list) => [...list.children].map(words))).toEqual(locale === "en-US"
         ? [["LanguageEnglish", "Account"], ["Import multiple items", "Connect AI tools", "TrashEmpty", "Download my data"], ["Sign out"]]
-        : [["언어한국어", "계정"], ["여러 항목 가져오기", "AI 도구 연결", "휴지통비어 있어요", "내 데이터 받기"], ["로그아웃"]]);
+        : [["언어한국어", "계정"], ["한꺼번에 가져오기", "AI 도구 연결", "휴지통비어 있어요", "내 데이터 다운로드"], ["로그아웃"]]);
       expect([...host.querySelectorAll(".waka-settings-foot > button")].map((b) => b.textContent)).toEqual(locale === "en-US"
         ? ["How it works", "Terms", "Privacy"] : ["사용법", "이용약관", "개인정보 처리방침"]);
       expect(host.querySelectorAll(".waka-settings-list p").length, "a paragraph stands among the rows").toBe(0);

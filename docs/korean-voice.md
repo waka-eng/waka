@@ -49,9 +49,10 @@ office. Every product they like speaks 해요체. Inside 해요체:
 is one clause, two at most. If a line only says what the screen already
 shows, remove it (six-laws, Law 4).
 
-**How it names things.** The everyday word first (찾다, 빼다, 넣다, 고치다,
-쓰다, 멈추다) over the 한자어 (발견, 제외, 포함, 수정, 작성, 중단). 삭제,
-저장, 검색, 설정, 로그인 stay: those are the words on every phone.
+**How it names things.** The everyday word first (찾다, 빼다, 넣다, 쓰다, 멈추다) over unfamiliar or
+formal 한자어 (발견, 제외, 포함, 작성, 중단). Familiar phone controls use
+standard labels: 이름 수정 (founder, 2027-01-03), 삭제, 저장, 검색, 설정, 로그인,
+홈 화면에 추가. The companion can still say 고치다 in ordinary conversation.
 
 ## The glossary: one word per thing
 
