@@ -79,7 +79,8 @@ export async function noteWhoElseShown(db: Executor, input: { profileId: string;
  */
 export async function countDecline(db: Executor, code: string): Promise<boolean> {
   const result = await db.execute(sql`INSERT INTO group_tallies (group_id, kind, count)
-    SELECT g.id, 'declined', 1 FROM groups g WHERE g.join_code = ${code.trim().toUpperCase()} AND g.kind = 'cohort'
+    SELECT g.id, 'declined', 1 FROM groups g
+    WHERE g.join_code = ${code.trim().toUpperCase()} AND g.kind = 'cohort' AND g.join_closed_at IS NULL
     ON CONFLICT ON CONSTRAINT group_tallies_pk DO UPDATE SET count = group_tallies.count + 1
     RETURNING group_id`);
   return (Array.isArray(result) ? result : (result as { rows?: unknown[] }).rows ?? []).length > 0;

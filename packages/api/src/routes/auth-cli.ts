@@ -245,7 +245,7 @@ function renderConsentPage(input: {
       const label = profile.name.trim() || (profile.type === "human" ? "You" : "Agent");
       const hint =
         profile.type === "human"
-          ? "Your personal memory. This connection has full account access and settings."
+          ? "Your personal memory. Read and save your memory without account, password, or admin settings."
           : "Agent profile: read and write only this profile’s memory. No access to your personal memory or other agents’ memory.";
       return `
         <label class="choice">
@@ -659,6 +659,7 @@ cliAuthRoutes.post("/exchange", async (c) => {
   const token = await signSessionToken({
     profileId: profile.id,
     email: profile.email,
+    cli: true,
   });
   await createSessionRow({
     profileId: profile.id,

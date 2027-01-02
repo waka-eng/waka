@@ -7,7 +7,7 @@ import { drainAttachmentObjects, attachmentKeyHash, prepareAttachmentObjectClean
 import { sweepDeletedShelf } from './deleted-shelf.js';
 import { sweepStaleStagedAttachments } from './conversation-attachments.js';
 import { eraseAccount } from './account-erasure.js';
-import { recordAttachmentUpload, recordAttachmentObjectCreated, ATTACHMENT_UPLOAD_HOUR_LIMITS, AttachmentUploadCapacityError, UPLOAD_FINALIZATION_GRACE_MS } from './attachment-uploads.js';
+import { recordAttachmentUpload, recordAttachmentObjectCreated, ATTACHMENT_UPLOAD_HOUR_LIMITS, AttachmentUploadCapacityError, GUEST_MAX_ATTACHMENT_PRESIGNS, UPLOAD_FINALIZATION_GRACE_MS } from './attachment-uploads.js';
 import { assertAttachmentKeysUnused } from './inspiration-attachments.js';
 import { createAttachmentRoutes } from '../routes/attachments.js';
 
@@ -253,4 +253,34 @@ it('does not clobber a same-timestamp completion delivered during DELETE, on poo
   expect(new Date(pending.due_at).getTime()).toBe(now.getTime());
   await drainAttachmentObjects(t.db as never,{keys:[f.key],storageScope:scope,now,deleteObjects:async()=>[]});
   expect((await t.sql`SELECT key FROM attachment_objects WHERE key_hash=${attachmentKeyHash(f.key)}`)[0].key).toBeNull();
+});
+
+it('caps lifetime presigned uploads for guest sessions (H8)', async () => {
+  const f = await fixture();
+  for (let i = 0; i < GUEST_MAX_ATTACHMENT_PRESIGNS; i += 1) {
+    expect(
+      await recordAttachmentUpload(t.db as never, {
+        key: `profiles/${f.profile}/attachments/guest-${i}.png`,
+        accountId: f.account,
+        profileId: f.profile,
+        size: 16,
+        expiresAt: new Date(now.getTime() + 300_000),
+        now,
+        storageScope: scope,
+        guest: true,
+      }),
+    ).toBe(true);
+  }
+  await expect(
+    recordAttachmentUpload(t.db as never, {
+      key: `profiles/${f.profile}/attachments/guest-over.png`,
+      accountId: f.account,
+      profileId: f.profile,
+      size: 16,
+      expiresAt: new Date(now.getTime() + 300_000),
+      now,
+      storageScope: scope,
+      guest: true,
+    }),
+  ).rejects.toBeInstanceOf(AttachmentUploadCapacityError);
 });

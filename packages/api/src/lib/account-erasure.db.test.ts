@@ -708,3 +708,108 @@ it('erases stored files retained on every owned profile’s deleted shelf',async
   expect(sweep).toHaveBeenCalledExactlyOnceWith(expect.arrayContaining(['recovery/human','recovery/noah']));
   expect(await t.sql`SELECT id FROM deleted_inspirations`).toHaveLength(0);
 });
+
+describe("erasing an account with mixed-action FK tables and launch-era state (H13)", () => {
+  it("completes without FK violation and leaves zero account/profile rows or dangling attachment issuers", async () => {
+    const who = await seedPerson("FullStack");
+    const [sess] = await t.sql`
+      INSERT INTO sessions (profile_id, token_hash, expires_at)
+      VALUES (${who.profileId}, ${`sess-${randomUUID()}`}, now() + interval '1 day') RETURNING id`;
+    const [exp] = await t.sql`
+      INSERT INTO experiences (profile_id, name) VALUES (${who.profileId}, 'Seoul week') RETURNING id`;
+    const [insp] = await t.sql`
+      INSERT INTO inspirations (profile_id, text, experience_id)
+      VALUES (${who.profileId}, 'Mixed-action save', ${exp!.id}) RETURNING id`;
+    const [sig] = await t.sql`
+      INSERT INTO signals (profile_id, statement, status, confidence)
+      VALUES (${who.profileId}, 'Mixed-action pattern', 'emerging', 0) RETURNING id`;
+    const [refl] = await t.sql`
+      INSERT INTO reflections (profile_id, inspiration_id, question, answer)
+      VALUES (${who.profileId}, ${insp!.id}, 'Why?', 'Because.') RETURNING id`;
+    await t.sql`
+      INSERT INTO signal_evidence (profile_id, signal_id, owner_profile_id, inspiration_id, quote, quote_source, quote_reflection_id, quote_source_hash)
+      VALUES (${who.profileId}, ${sig!.id}, ${who.profileId}, ${insp!.id}, 'Because.', 'own', ${refl!.id}, 'hash-1')`;
+    const [job] = await t.sql`
+      INSERT INTO background_jobs (profile_id, type, payload)
+      VALUES (${who.profileId}, 'derive_signals', '{}'::jsonb) RETURNING id`;
+    await t.sql`
+      INSERT INTO inspiration_processing (profile_id, owner_profile_id, inspiration_id, material_revision, derivation_job_id, derivation_request_version)
+      VALUES (${who.profileId}, ${who.profileId}, ${insp!.id}, 1, ${job!.id}, 1)`;
+    await t.sql`
+      INSERT INTO harvest_candidates (profile_id, status, inspiration_id)
+      VALUES (${who.profileId}, 'kept', ${insp!.id})`;
+    const convId = randomUUID();
+    const msgId = randomUUID();
+    await t.sql`
+      INSERT INTO conversations (id, profile_id, initial_inspiration_id)
+      VALUES (${convId}, ${who.profileId}, ${insp!.id})`;
+    await t.sql`
+      INSERT INTO conversation_messages (id, profile_id, conversation_id, position, role, content)
+      VALUES (${msgId}, ${who.profileId}, ${convId}, 1, 'user', 'Hello')`;
+    await t.sql`
+      INSERT INTO conversation_reply_requests (id, profile_id, conversation_id, user_message_id, job_id, conversation_revision, context_hash, status)
+      VALUES (${randomUUID()}, ${who.profileId}, ${convId}, ${msgId}, ${job!.id}, 0, 'h', 'ready')`;
+    await t.sql`
+      INSERT INTO inspiration_conversation_origins (inspiration_id, profile_id, conversation_id, message_id, authorship)
+      VALUES (${insp!.id}, ${who.profileId}, ${convId}, ${msgId}, 'user')`;
+    await t.sql`
+      INSERT INTO consultations (profile_id, session_id, reader_profile_id, surface)
+      VALUES (${who.profileId}, ${sess!.id}, ${who.profileId}, 'signals')`;
+    await t.sql`
+      INSERT INTO suppressions (profile_id, anchor_signal_id, anchor_statement, inspiration_id, candidate_statement, similarity)
+      VALUES (${who.profileId}, ${sig!.id}, 'anchor', ${insp!.id}, 'candidate', 0.9)`;
+    const keyHash = `kh-${randomUUID()}`;
+    await t.sql`
+      INSERT INTO attachment_objects (key_hash, key, storage_scope, issued_profile_id)
+      VALUES (${keyHash}, ${`profiles/${who.profileId}/attachments/a.png`}, 'synthetic', ${who.profileId})`;
+    const [oauthClient] = await t.sql`
+      INSERT INTO oauth_clients (client_name, client_host, redirect_uris)
+      VALUES ('EraseTool', 'erase.example', ARRAY['https://erase.example/cb']::text[]) RETURNING id`;
+    const [grant] = await t.sql`
+      INSERT INTO oauth_grants (profile_id, client_id, client_name, client_host, access, resource)
+      VALUES (${who.profileId}, ${oauthClient!.id}, 'EraseTool', 'erase.example', 'read_only', 'https://waka.im/mcp') RETURNING id`;
+    await t.sql`
+      INSERT INTO oauth_tokens (grant_id, kind, token_hash, resource, expires_at)
+      VALUES (${grant!.id}, 'access', ${`ot-${randomUUID()}`}, 'https://waka.im/mcp', now() + interval '1 hour')`;
+    await t.sql`
+      INSERT INTO oauth_codes (code_hash, grant_id, client_id, redirect_uri, code_challenge, resource, expires_at)
+      VALUES (${`oc-${randomUUID()}`}, ${grant!.id}, ${oauthClient!.id}, 'https://erase.example/cb', ${'c'.repeat(43)}, 'https://waka.im/mcp', now() + interval '5 minutes')`;
+    await t.sql`
+      INSERT INTO push_devices (installation_id, profile_id, session_id, platform, token)
+      VALUES (${randomUUID()}, ${who.profileId}, ${sess!.id}, 'ios', ${'a'.repeat(64)})`;
+    await t.sql`
+      INSERT INTO people_devices (installation_id, profile_id, session_id, platform, token)
+      VALUES (${randomUUID()}, ${who.profileId}, ${sess!.id}, 'ios', ${`people-tok-${randomUUID()}`})`;
+    await t.sql`
+      INSERT INTO account_model_spend (account_id, month, micros)
+      VALUES (${who.accountId}, '2027-01-01', 5000)`;
+    await t.sql`
+      INSERT INTO account_action_limits (account_id, action, window_started_at, window_count, day_started_at, day_count)
+      VALUES (${who.accountId}, 'principle_declare', now(), 1, now(), 1)`;
+    await t.sql`
+      INSERT INTO account_transcription_limits (account_id, seconds)
+      VALUES (${who.accountId}, 60)`;
+    const [blist] = await t.sql`
+      INSERT INTO broadcast_lists (audience, created_by_profile_id, title, status, published_at)
+      VALUES ('everyone', ${who.profileId}, 'Dismiss list', 'published', now()) RETURNING id`;
+    const [bitem] = await t.sql`
+      INSERT INTO broadcast_items (list_id, position, kind, body)
+      VALUES (${blist!.id}, 0, 'text', 'Dismissed line') RETURNING id`;
+    await t.sql`
+      INSERT INTO broadcast_item_dismissals (profile_id, item_id)
+      VALUES (${who.profileId}, ${bitem!.id})`;
+
+    await erase(who.accountId);
+
+    expect(await t.sql`SELECT id FROM accounts WHERE id = ${who.accountId}`).toHaveLength(0);
+    expect(await t.sql`SELECT id FROM oauth_grants WHERE profile_id = ${who.profileId}`).toHaveLength(0);
+    expect(await t.sql`SELECT installation_id FROM push_devices WHERE profile_id = ${who.profileId}`).toHaveLength(0);
+    expect(await t.sql`SELECT installation_id FROM people_devices WHERE profile_id = ${who.profileId}`).toHaveLength(0);
+    expect(await t.sql`SELECT account_id FROM account_model_spend WHERE account_id = ${who.accountId}`).toHaveLength(0);
+    expect(await t.sql`SELECT account_id FROM account_action_limits WHERE account_id = ${who.accountId}`).toHaveLength(0);
+    expect(await t.sql`SELECT account_id FROM account_transcription_limits WHERE account_id = ${who.accountId}`).toHaveLength(0);
+    expect(await t.sql`SELECT item_id FROM broadcast_item_dismissals WHERE profile_id = ${who.profileId}`).toHaveLength(0);
+    const [obj] = await t.sql`SELECT issued_profile_id FROM attachment_objects WHERE key_hash = ${keyHash}`;
+    expect(obj?.issued_profile_id).toBeNull();
+  });
+});

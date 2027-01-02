@@ -102,6 +102,7 @@ function fakeDatabase(
   };
 
   const tx = {
+    execute: async () => [{ account_id: accountId }],
     select: () => ({ from: () => ({ where: () => ({ limit: async () => [] }) }) }),
     insert: (table: unknown) => ({
       values: (values: any) => ({
@@ -135,6 +136,7 @@ function fakeDatabase(
   };
 
   const db: any = {
+    execute: async () => [{ account_id: accountId }],
     select: () => selectChain,
     transaction: async (fn: (t: unknown) => Promise<unknown>) => fn(tx),
   };

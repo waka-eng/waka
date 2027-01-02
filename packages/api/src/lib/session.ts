@@ -156,6 +156,8 @@ export interface AuthenticatedSession {
   keyScoped?: true;
   /** Only keeper-key lookup supplies this database-backed capability. */
   keeperAccess?: "read_capture" | "read_only" | "share";
+  /** Set when the session JWT carries `cli: true` (minted via `/api/auth/cli/exchange`). */
+  cliScoped?: true;
   /**
    * A FIRST VISIT NOT YET KEPT (`accounts.guest_expires_at`). Such a session
    * may save, hear the reaction, and keep, and nothing else: the positive

@@ -6,7 +6,7 @@
  * served when `WAKA_COHORTS=1`; draft, taken-down, global, or unseated cohort
  * lists always return 404.
  */
-import { Hono, type MiddlewareHandler } from 'hono';
+import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { z } from 'zod';
 
 import {
@@ -19,9 +19,11 @@ import {
   readProgramLinesForProfile,
   undismissBroadcastItem,
 } from '../lib/broadcast-lists.js';
+import { noteWhoElseShown } from '../lib/cohort-sharing-record.js';
 import { cohortsAvailable } from '../lib/cohorts.js';
 import { getDb } from '../lib/db.js';
 import { humanSessionsOnly, requireAuth, type AuthEnv } from '../lib/middleware.js';
+import { LIST_READ_DOORS, readLedger } from '../lib/read-ledger.js';
 
 const uuid = z.string().uuid();
 const NOT_FOUND = { error: 'List not found' } as const;
@@ -44,6 +46,11 @@ export function createListRoutes(deps: ListRouteDependencies = {}): Hono<AuthEnv
   });
   routes.use('*', auth);
   routes.use('*', humanSessionsOnly);
+  routes.use('*', readLedger({
+    getDatabase,
+    readerOf: (c) => (c as Context<AuthEnv>).get('session')?.profile.id ?? null,
+    doors: LIST_READ_DOORS,
+  }));
 
   routes.get('/', async (c) => {
     const profileId = c.get('session').profile.id;
@@ -88,12 +95,20 @@ export function createListRoutes(deps: ListRouteDependencies = {}): Hono<AuthEnv
     const parsed = uuid.safeParse(c.req.param('id'));
     if (!parsed.success) return c.json(NOT_FOUND, 404);
     const profileId = c.get('session').profile.id;
-    const list = await readListDetailForProfile(getDatabase(), {
+    const db = getDatabase();
+    const list = await readListDetailForProfile(db, {
       profileId,
       listId: parsed.data,
       cohortsOn: cohortsOn(),
     });
-    return list ? c.json({ list }) : c.json(NOT_FOUND, 404);
+    if (!list) return c.json(NOT_FOUND, 404);
+    const shownInspirationIds = list.items.flatMap((item) =>
+      item.saved && item.saved.whoElse.length > 0 ? [item.saved.inspirationId] : [],
+    );
+    if (shownInspirationIds.length > 0 && list.groupId) {
+      await noteWhoElseShown(db, { profileId, inspirationIds: shownInspirationIds, groupId: list.groupId });
+    }
+    return c.json({ list });
   });
 
   routes.put('/:id/opened', async (c) => {

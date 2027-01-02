@@ -47,11 +47,21 @@ import { and, asc, eq, inArray, isNotNull } from "drizzle-orm";
 import {
   accounts,
   attachmentObjects,
+  attachments,
   backgroundJobs,
   broadcastItemSaves,
+  consultations,
+  conversationReplyRequests,
+  conversations,
   deletedInspirations,
-  attachments,
+  harvestCandidates,
+  inspirationConversationOrigins,
+  inspirationProcessing,
+  inspirations,
   profiles,
+  reviewAnswerProcessing,
+  signalEvidence,
+  suppressions,
   topOfMindEntries,
   topOfMindEntrySignals,
   topOfMinds,
@@ -161,11 +171,52 @@ export async function eraseAccount(
       await tx
         .delete(topOfMindEntrySignals)
         .where(inArray(topOfMindEntrySignals.entryId, ownBoardEntryIds));
-      /* Pre-clear broadcast_item_saves for the same mixed-action reason:
-         profile CASCADE + (profile_id, inspiration_id) SET NULL (inspiration_id). */
+      /* Pre-clear mixed-action FK tables owned by the erased profiles
+         (security review, 2027-01-02, H13): whenever a child carries both
+         ON DELETE CASCADE (e.g. from profiles/inspirations) and ON DELETE SET
+         NULL on another parent also dying in the same account cascade, Postgres
+         can fire the SET NULL update after the cascade parent is gone and
+         abort the entire account erasure with a 23503 FK violation. Removing
+         these owned rows and clearing experience/issuer links explicitly keeps
+         the final `DELETE FROM accounts` deterministic and complete. */
       await tx
         .delete(broadcastItemSaves)
         .where(inArray(broadcastItemSaves.profileId, profileIds));
+      await tx
+        .delete(harvestCandidates)
+        .where(inArray(harvestCandidates.profileId, profileIds));
+      await tx
+        .delete(inspirationConversationOrigins)
+        .where(inArray(inspirationConversationOrigins.profileId, profileIds));
+      await tx
+        .delete(conversationReplyRequests)
+        .where(inArray(conversationReplyRequests.profileId, profileIds));
+      await tx
+        .delete(conversations)
+        .where(inArray(conversations.profileId, profileIds));
+      await tx
+        .delete(consultations)
+        .where(inArray(consultations.profileId, profileIds));
+      await tx
+        .delete(suppressions)
+        .where(inArray(suppressions.profileId, profileIds));
+      await tx
+        .delete(inspirationProcessing)
+        .where(inArray(inspirationProcessing.profileId, profileIds));
+      await tx
+        .delete(reviewAnswerProcessing)
+        .where(inArray(reviewAnswerProcessing.profileId, profileIds));
+      await tx
+        .delete(signalEvidence)
+        .where(inArray(signalEvidence.profileId, profileIds));
+      await tx
+        .update(inspirations)
+        .set({ experienceId: null })
+        .where(and(inArray(inspirations.profileId, profileIds), isNotNull(inspirations.experienceId)));
+      await tx
+        .update(attachmentObjects)
+        .set({ issuedProfileId: null })
+        .where(inArray(attachmentObjects.issuedProfileId, profileIds));
     }
 
     if (profileIds.length) {

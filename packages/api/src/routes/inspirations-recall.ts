@@ -202,8 +202,9 @@ export function registerRecallRoutes(
       total:(first?sql<number|null>`cast(count(*) over() as int)`:sql<number|null>`NULL::int`).as('total')}).from(inspirations)
       .innerJoin(matched,eq(matched.id,inspirations.id))
       .where(and(...filters)).orderBy(asc(matched.found),desc(inspirations.createdAt),desc(inspirations.id)).limit(limit).as('matched_inspirations'):null;
-    /* A first page asks for everything it needs that is not about its own rows in one trip. */
-    const mayAskMeaning=Boolean(page)&&first&&!query.data.category&&query.data.experience===undefined
+    /* A first page asks for everything it needs that is not about its own rows in one trip.
+       Guest sessions never trigger paid query-embedding fallback (security review, H10). */
+    const mayAskMeaning=Boolean(page)&&first&&!session.guest&&!query.data.category&&query.data.experience===undefined
       /* A time alone is not something to be near to. */
       &&!(query.data.when&&!query.data.beside);
     const readRows=async()=>page?await db.select({...selection,total:page.total,found:sql<number|null>`${page.found}`}).from(page)

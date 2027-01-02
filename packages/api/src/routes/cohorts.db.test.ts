@@ -328,5 +328,13 @@ describe('nobody joins nameless', () => {
     expect((await appFor(chosen).request('/api/groups/join', json({ code: cohort.joinCode, noticeVersion: COHORT_NOTICE_VERSION, name: 'Other' }))).status).toBe(200);
     const [kept] = await t.sql`SELECT name FROM profiles WHERE id = ${chosen.profileId}`;
     expect(kept!.name).toBe('Sam 샘');
+
+    // Invalid join code must not mutate a nameless profile's name (security review, M5).
+    const invalidAttempt = await seedPerson('');
+    expect(
+      (await appFor(invalidAttempt).request('/api/groups/join', json({ code: 'NOSUCHCODE', noticeVersion: COHORT_NOTICE_VERSION, name: 'ShouldNotStick' }))).status,
+    ).toBe(404);
+    const [unchanged] = await t.sql`SELECT name FROM profiles WHERE id = ${invalidAttempt.profileId}`;
+    expect(unchanged!.name).toBe('');
   });
 });

@@ -1224,9 +1224,18 @@ function isBackgroundWorkerProcess(): boolean {
  * Postgres, so a wake-up that never lands costs latency (until the daily
  * sweep) and never work. That is why this can never throw into a user's write.
  */
+/** Coalesce redundant bare worker wakes from one warm API container (security review, H9). */
+const BARE_WAKE_COALESCE_MS = 1_500;
+let lastBareWakeAt = 0;
+export function resetWorkerWakeCoalesceForTests(): void {
+  lastBareWakeAt = 0;
+}
+
 async function wakeBackgroundWorker(wakes: BackgroundJobWakeReference[] = []): Promise<void> {
   const functionName = process.env.WAKA_BACKGROUND_WORKER_FUNCTION;
   if (!functionName || isBackgroundWorkerProcess()) return;
+  const now = Date.now();
+  if (wakes.length === 0 && now - lastBareWakeAt < BARE_WAKE_COALESCE_MS) return;
 
   try {
     const { InvokeCommand, LambdaClient } = await import("@aws-sdk/client-lambda");
@@ -1234,6 +1243,7 @@ async function wakeBackgroundWorker(wakes: BackgroundJobWakeReference[] = []): P
     await lambdaClient.send(
       new InvokeCommand({ FunctionName: functionName, InvocationType: "Event", Payload: new TextEncoder().encode(JSON.stringify({ mode: 'enqueue', ...(wakes.length?{wakes}: {}) })) }),
     );
+    if (wakes.length === 0) lastBareWakeAt = now;
   } catch (err) {
     recordOperationalFault('worker_wake');
     console.warn("[background-jobs] could not wake the worker; the sweep will catch it", {
