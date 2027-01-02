@@ -35,7 +35,7 @@ it('runs the database separation check using only step-scoped database bindings'
     DB_CONNECTION_URL: 'postgres://fixture@production.example.test/waka',
   };
   const environment = Object.fromEntries(Object.entries(step.env).map(([name, expression]) =>
-    [name, evaluate(expression, { secrets: fixtureSecrets })]));
+    [name, evaluate(expression, { secrets: fixtureSecrets, vars: { PRODUCTION_DB_TARGET_SHA256: '' } })]));
   const result = spawnSync(process.execPath, [resolve(root, 'scripts/check-deployment-databases.mjs')], {
     env: environment,
     encoding: 'utf8',
@@ -44,7 +44,8 @@ it('runs the database separation check using only step-scoped database bindings'
   expect(result.stdout).toContain('database endpoints differ');
   expect(step.env).toEqual({
     DB_CONNECTION_URL: '${{ secrets.DB_CONNECTION_URL_DEV }}',
-    PRODUCTION_DB_CONNECTION_URL: '${{ secrets.DB_CONNECTION_URL }}',
+    PRODUCTION_DB_TARGET_SHA256: '${{ vars.PRODUCTION_DB_TARGET_SHA256 }}',
+    PRODUCTION_DB_CONNECTION_URL: "${{ vars.PRODUCTION_DB_TARGET_SHA256 == '' && secrets.DB_CONNECTION_URL || '' }}",
   });
   expect(dev.env.DB_CONNECTION_URL).toBeUndefined();
   expect(dev.jobs.deploy.env?.DB_CONNECTION_URL).toBeUndefined();

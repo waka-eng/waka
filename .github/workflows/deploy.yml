@@ -60,6 +60,8 @@ jobs:
       WAKA_ALERT_SNS_TOPIC_ARN: ${{ vars.WAKA_ALERT_SNS_TOPIC_ARN_PRODUCTION }}
       WAKA_ADMIN_HUB: ${{ vars.WAKA_ADMIN_HUB_PRODUCTION }}
       WAKA_COHORTS: ${{ vars.WAKA_COHORTS_PRODUCTION }}
+      WAKA_TRUSTED_PROXY_HOPS: ${{ vars.WAKA_TRUSTED_PROXY_HOPS_PRODUCTION }}
+      WAKA_WAF_ENABLED: ${{ vars.WAKA_WAF_ENABLED_PRODUCTION }}
     name: SST deploy waka.im
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -176,6 +178,7 @@ jobs:
         env:
           DB_CONNECTION_URL: ${{ secrets.DB_CONNECTION_URL_DEV }}
           PRODUCTION_DB_CONNECTION_URL: ${{ secrets.DB_CONNECTION_URL }}
+          PRINT_PRODUCTION_DB_TARGET_SHA256: "1"
         run: node scripts/check-deployment-databases.mjs
 
       - name: Preserve current heartbeat action state before infrastructure update

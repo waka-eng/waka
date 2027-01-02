@@ -36,6 +36,7 @@ import { HTTPException } from "hono/http-exception";
 import { safeErrorDiagnostic } from "./lib/error-diagnostics.js";
 import { handle } from "hono/aws-lambda";
 import { mobileCors } from './lib/mobile-cors.js';
+import { edgeOriginLock } from './lib/edge-origin-lock.js';
 import { smallerAnswers } from './lib/smaller-answers.js';
 import { recordOperationalFault } from './lib/operational-fault.js';
 
@@ -118,6 +119,7 @@ app.onError((error, c) => {
  * could perform here that would establish who is asking. `Vary` is belt and
  * braces for a cache that ignores `Cache-Control` but honours a vary key.
  */
+app.use("*", edgeOriginLock);
 app.use("*", async (c, next) => {
   await next();
   /* A save that could not be kept is named apart from any other failure: it
@@ -125,6 +127,9 @@ app.use("*", async (c, next) => {
   if (c.res.status >= 500) recordOperationalFault(c.req.method === 'POST' && (c.req.path === '/api/inspirations' || c.req.path === '/api/share-door') ? 'save_failed' : 'api_5xx');
   c.header("Cache-Control", "no-store, private");
   c.header("Vary", "Authorization, Cookie, Origin, Accept-Encoding");
+  if (!c.res.headers.has("X-Content-Type-Options")) c.header("X-Content-Type-Options", "nosniff");
+  if (!c.res.headers.has("X-Frame-Options")) c.header("X-Frame-Options", "DENY");
+  if (!c.res.headers.has("Referrer-Policy")) c.header("Referrer-Policy", "strict-origin-when-cross-origin");
 });
 app.use('/api/*', smallerAnswers);
 app.use('/api/*', mobileCors);

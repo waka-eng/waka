@@ -28,7 +28,7 @@ public class SecureStoragePlugin extends Plugin {
         if (key == null || !key.matches("[A-Za-z0-9_.:-]{1,128}")) { call.reject("Invalid secure storage key."); return null; }
         return key;
     }
-    private SecretKey protectedKey() throws Exception {
+    private synchronized SecretKey protectedKey() throws Exception {
         KeyStore store = KeyStore.getInstance("AndroidKeyStore"); store.load(null);
         SecretKey key = (SecretKey) store.getKey(ALIAS, null);
         if (key != null) return key;

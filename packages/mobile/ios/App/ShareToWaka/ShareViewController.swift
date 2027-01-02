@@ -86,7 +86,10 @@ final class ShareViewController: UIViewController {
                 guard let file, let size = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > 0 else { answer.resume(returning: .missed); return }
                 guard size <= SharedStore.largestPicture else { answer.resume(returning: .large); return }
                 guard size <= room else { answer.resume(returning: .full); return }
-                do { try FileManager.default.copyItem(at: file, to: place) } catch { answer.resume(returning: .missed); return }
+                do {
+                    try FileManager.default.copyItem(at: file, to: place)
+                    try? FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: place.path)
+                } catch { answer.resume(returning: .missed); return }
                 answer.resume(returning: .came(SharedStore.Picture(file: place.lastPathComponent, name: name, type: UTType(kind)?.preferredMIMEType ?? "image/jpeg")))
             }
         }

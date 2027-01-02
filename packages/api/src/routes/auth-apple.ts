@@ -30,13 +30,13 @@
  * 404 and the web hides the button.
  */
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { and, eq, inArray, lte } from 'drizzle-orm';
+import { and, eq, inArray, isNull, lte } from 'drizzle-orm';
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { z } from 'zod';
 
-import { accounts, profiles, sessions } from '../db/index.js';
+import { accounts, oauthCodes, oauthGrants, oauthTokens, profiles, sessions } from '../db/index.js';
 import { appleConfiguration, appleAccountEmail, appleDisplayName, appleLinkableEmail, AppleTokenError, APPLE_AUTHORIZE_URL, APPLE_NONCE_SHAPE,
   appleNonceClaim, issueAppleNonce, readAppleNonce, useAppleNonce, verifyAppleIdentityToken, verifyAppleNotice, type AppleIdentity, type AppleNotice } from '../lib/apple-sign-in.js';
 import { resolveProviderAccount, type ProviderIdentity, type ProviderResolution } from '../lib/provider-account.js';
@@ -167,13 +167,13 @@ appleAuthRoutes.post('/callback', formLimit, async (c) => {
   const fields = await readForm(c);
   const scriptNonce = randomBytes(16).toString('base64');
   const inputs = Object.entries(fields).map(([name, value]) => `<input type="hidden" name="${name}" value="${escapeHtml(value!)}">`).join('');
-  c.header('Content-Security-Policy', `default-src 'none'; script-src 'nonce-${scriptNonce}'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`);
+  c.header('Content-Security-Policy', `default-src 'none'; script-src 'nonce-${scriptNonce}'; style-src 'nonce-${scriptNonce}'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`);
   /* same-origin, not no-referrer: a form post under no-referrer sends
      `Origin: null`, and /finish checks the Origin */
   c.header('Referrer-Policy', 'same-origin');
   c.header('X-Content-Type-Options', 'nosniff');
-  return c.html(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WAKA</title></head>`
-    + `<body style="background:#0e121e;color:#f2ece1;font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0">`
+  return c.html(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WAKA</title><style nonce="${scriptNonce}">body{background:#0e121e;color:#f2ece1;font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0}</style></head>`
+    + `<body>`
     + `<form id="apple" method="post" action="/api/auth/apple/finish">${inputs}<noscript><button type="submit">Continue</button></noscript></form>`
     + `<script nonce="${scriptNonce}">document.getElementById('apple').submit()</script></body></html>`);
 });
@@ -428,9 +428,20 @@ appleAuthRoutes.post('/notifications', small, async (c) => {
   }
   if (notice?.kind === 'consent-revoked' || notice?.kind === 'account-deleted') {
     const db = getDb();
+    const now = new Date();
     const theirs = db.select({ id: profiles.id }).from(profiles).innerJoin(accounts, eq(accounts.id, profiles.accountId)).where(eq(accounts.appleSub, notice.sub));
     const ended = await db.delete(sessions).where(and(inArray(sessions.profileId, theirs), lte(sessions.createdAt, notice.at))).returning({ id: sessions.id });
-    console.info('[apple-notice]', JSON.stringify({ kind: notice.kind, ended: ended.length }));
+    const revokedGrants = await db
+      .update(oauthGrants)
+      .set({ revokedAt: now })
+      .where(and(inArray(oauthGrants.profileId, theirs), lte(oauthGrants.createdAt, notice.at), isNull(oauthGrants.revokedAt)))
+      .returning({ id: oauthGrants.id });
+    if (revokedGrants.length > 0) {
+      const grantIds = revokedGrants.map((g) => g.id);
+      await db.update(oauthTokens).set({ revokedAt: now }).where(and(inArray(oauthTokens.grantId, grantIds), isNull(oauthTokens.revokedAt)));
+      await db.delete(oauthCodes).where(inArray(oauthCodes.grantId, grantIds));
+    }
+    console.info('[apple-notice]', JSON.stringify({ kind: notice.kind, ended: ended.length, revokedGrants: revokedGrants.length }));
   }
   /* the same answer whether or not anybody here is meant */
   return c.json({ ok: true });

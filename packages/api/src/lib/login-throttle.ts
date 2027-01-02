@@ -143,6 +143,7 @@ import type { Context } from "hono";
 
 import { loginFailures } from "../db/index.js";
 import { getDb } from "./db.js";
+import { EDGE_VIEWER_IP_HEADER } from "./edge-origin-lock.js";
 
 type WakaDb = ReturnType<typeof getDb>;
 
@@ -245,6 +246,9 @@ export interface RequestOrigin {
   attestedAddress: string | null;
   /** the X-Forwarded-For header verbatim, which a caller may well have written */
   forwardedFor: string | null;
+  /** the CloudFront-attested viewer IP (`x-waka-viewer-ip`), trusted only when
+   *  `WAKA_EDGE_ORIGIN_LOCK=1` proves the request came through our CloudFront */
+  viewerAddress?: string | null;
 }
 
 /**
@@ -276,6 +280,7 @@ export function readRequestOrigin(c: Context): RequestOrigin {
   return {
     attestedAddress: typeof attested === "string" && attested.length > 0 ? attested : null,
     forwardedFor,
+    viewerAddress: c.req.header(EDGE_VIEWER_IP_HEADER) ?? null,
   };
 }
 
@@ -307,6 +312,9 @@ export function resolveLoginSource(origin: RequestOrigin): string | null {
   const hops = trustedProxyHops();
   if (hops === null) return null;
   if (hops === 0) return origin.attestedAddress ? sourceBucket(origin.attestedAddress) : null;
+  if (process.env.WAKA_EDGE_ORIGIN_LOCK === "1" && origin.viewerAddress?.trim()) {
+    return sourceBucket(origin.viewerAddress);
+  }
 
   const chain = (origin.forwardedFor ?? "")
     .split(",")

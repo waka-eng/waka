@@ -1,6 +1,6 @@
 /** Stage configuration inventory. Secrets are accepted only from that stage;
  * neither the report nor the approved-default map contains secret values. */
-export const STAGE_OPTION_KEYS=['WAKA_OPENROUTER_DATA_COLLECTION','WAKA_OPENROUTER_REQUIRE_ZDR','WAKA_OPERATIONS_ALERT_TOPIC_ARN','WAKA_ALERT_SNS_TOPIC_ARN','WAKA_TRUSTED_PROXY_HOPS','WAKA_APPLE_CLIENT_IDS','WAKA_COHORTS','WAKA_COHORT_ORGANIZERS','WAKA_TIRO','WAKA_APNS','WAKA_APNS_KEY_ID','WAKA_APNS_TEAM_ID','WAKA_APNS_BUNDLE_ID','WAKA_APNS_SANDBOX','WAKA_FCM'];
+export const STAGE_OPTION_KEYS=['WAKA_OPENROUTER_DATA_COLLECTION','WAKA_OPENROUTER_REQUIRE_ZDR','WAKA_OPERATIONS_ALERT_TOPIC_ARN','WAKA_ALERT_SNS_TOPIC_ARN','WAKA_TRUSTED_PROXY_HOPS','WAKA_WAF_ENABLED','WAKA_APPLE_CLIENT_IDS','WAKA_COHORTS','WAKA_COHORT_ORGANIZERS','WAKA_TIRO','WAKA_APNS','WAKA_APNS_KEY_ID','WAKA_APNS_TEAM_ID','WAKA_APNS_BUNDLE_ID','WAKA_APNS_SANDBOX','WAKA_FCM'];
 export function stageDefaults(stage) {
   if(!['production','development'].includes(stage))throw Error('Choose production or development');
   const origin=stage==='production'?'https://waka.im':'https://dev.waka.im';
@@ -54,17 +54,13 @@ export function validateStageOptions(env) {
   if(env.WAKA_APNS_SANDBOX&&!['0','1'].includes(env.WAKA_APNS_SANDBOX))throw Error('Invalid WAKA_APNS_SANDBOX');
   if(env.WAKA_FCM&&env.WAKA_FCM!=='on')throw Error('Invalid WAKA_FCM');
   if(env.WAKA_FCM==='on'&&!(env.FCM_SERVICE_ACCOUNT_JSON??'').trim())throw Error('WAKA_FCM is on, and FCM_SERVICE_ACCOUNT_JSON is missing.');
-  // Topology remains deliberately unattested; do not synthesize a hop count.
-  // WAKA_TRUSTED_PROXY_HOPS IS REFUSED ON EVERY DEPLOYED STAGE FOR NOW: the
-  // API's Function URL is publicly reachable, so a caller going around
-  // CloudFront writes the very X-Forwarded-For a hop count would trust. To
-  // enable it later: (1) give the Function URL AWS_IAM auth, (2) put
-  // CloudFront Origin Access Control in front of it, (3) restrict the
-  // function's resource policy so lambda:InvokeFunctionUrl is allowed only
-  // for that distribution (aws:SourceArn), then (4) lift this refusal and the
-  // production release audit's (checks.proxyHopsUnset) in the same change.
-  // The full prerequisite: docs/operations/first-visit-origin.md.
-  if(env.WAKA_TRUSTED_PROXY_HOPS)throw Error(/^\d+$/.test(env.WAKA_TRUSTED_PROXY_HOPS)?'WAKA_TRUSTED_PROXY_HOPS is refused on deployed stages until the API origin is private (see stage-env-policy.mjs)':'Invalid WAKA_TRUSTED_PROXY_HOPS');
+  if(env.WAKA_WAF_ENABLED&&!['0','1'].includes(env.WAKA_WAF_ENABLED))throw Error('Invalid WAKA_WAF_ENABLED');
+  // The API Function URL is locked to CloudFront (`WAKA_EDGE_ORIGIN_LOCK=1`
+  // via `x-waka-edge-verify` origin custom headers and `event.viewer.ip`
+  // stamping, see docs/operations/first-visit-origin.md). Deployed stages
+  // default to 1 trusted CloudFront hop unless explicitly set to `off` (e.g.
+  // during a single-NAT venue Wi-Fi cohort event).
+  if(env.WAKA_TRUSTED_PROXY_HOPS&&!['1','off'].includes(env.WAKA_TRUSTED_PROXY_HOPS))throw Error('Invalid WAKA_TRUSTED_PROXY_HOPS');
 }
 export function redactedStageInventory(stage,current,additions={}) {
   const values={...current,...additions};
