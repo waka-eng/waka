@@ -387,7 +387,7 @@ describe('OAuth 2.1 + Hosted Remote MCP integration', () => {
     });
     expect(reg.status).toBe(201);
     const { client_id: clientId } = (await reg.json()) as { client_id: string };
-    await t.sql`UPDATE oauth_clients SET client_host = 'spoofed.example' WHERE client_id = ${clientId}`;
+    await t.sql`UPDATE oauth_clients SET client_host = 'spoofed.example' WHERE id = ${clientId}`;
 
     const pkce = makePkcePair();
     const authzUrl = new URL('https://waka.im/api/oauth/authorize');
