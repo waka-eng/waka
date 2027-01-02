@@ -54,6 +54,8 @@ const net = vi.hoisted(() => ({
   many: false,
   gone: false,
   hold: null as null | Promise<void>,
+  afterEmpty: false,
+  fieldForbidden: false,
 }));
 
 const save = (id: string, text: string, name: string, mine = false, kind: 'image' | null = null) => ({
@@ -76,17 +78,18 @@ vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
           { profileId: 'p-b', name: '학생 B', hue: 200, organizer: !net.organizer, me: false },
         ],
   listCohortSaves: async (_g: string, momentId: string) => {
+    if (net.fieldForbidden) { const { ApiError } = await import("../src/lib/api/http"); throw new ApiError({ status: 403, message: "forbidden" }); }
     if (net.gone) throw new TypeError('Failed to fetch');
-    if (net.hold) await net.hold;
-    if (net.placed.length) return net.placed.map((id) => save(id, '', '지민 Jimin', true));
-    return net.many
+    const answer = net.placed.length ? net.placed.map((id) => save(id, '', '지민 Jimin', true)) : net.many
       ? ['하나 one', '둘 two', '셋 three', '넷 four', '다섯 five'].map((text, at) => save(`s-${at}`, text, '학생 B'))
       : net.empty.includes(momentId)
         ? []
         : [save('s-b', '학생 B: small teams 같은 생각', '학생 B'), save('s-mine', '내 것, in the cohort', '지민 Jimin', true)];
+    if (net.hold) await net.hold;
+    return answer;
   },
   readCohortAfter: async (_groupId: string, momentId: string) =>
-    momentId === 'm-1'
+    momentId === 'm-1' && !net.afterEmpty
       ? {
           ended: true,
           mine: [
@@ -177,6 +180,8 @@ beforeEach(() => {
     empty: [],
     many: false,
     hold: null,
+    afterEmpty: false,
+    fieldForbidden: false,
     gone: false,
   });
   left = 0;
@@ -196,7 +201,7 @@ const settle = async () => { for (let i = 0; i < 20; i += 1) await act(async () 
 const click = async (el: Element | null) => { await act(async () => (el as HTMLElement).click()); await settle(); };
 const texts = (selector: string) => [...host.querySelectorAll(selector)].map((el) => el.textContent);
 
-const openTalk = async (moment = m1) => {
+const openTalk = async (moment = m1, scope = { accountId: 'a-1', profileId: 'p-a' }) => {
   await act(async () =>
     root.render(
       <MemoryRouter>
@@ -205,7 +210,7 @@ const openTalk = async (moment = m1) => {
           moment={moment}
           timezone="Asia/Seoul"
           locale="ko-KR"
-          scope={{ accountId: 'a-1', profileId: 'p-a' }}
+          scope={scope}
           onBack={() => undefined}
         />
       </MemoryRouter>,
@@ -282,6 +287,34 @@ it('CohortTalk folds classmates saves after 3 behind More, distinguishes unread 
   await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
   await settle();
   expect(host.querySelector('[data-talk-empty]')?.textContent).toBe('이 강연에서 공개한 게 아직 없어요.');
+});
+
+it('a delayed visibility read cannot put the previous session’s private notes in a new session', async () => {
+  await openTalk(m1); expect(host.textContent).toContain('small teams learn faster');
+  let release!: () => void; net.hold = new Promise<void>((resolve) => { release = resolve; });
+  await act(async () => { document.dispatchEvent(new Event('visibilitychange')); }); await settle();
+  net.hold = null; net.empty = ['m-2']; await openTalk(m2);
+  expect(host.textContent).not.toContain('small teams learn faster'); expect(host.querySelector('[data-mine]')).toBeNull();
+  await act(async () => release()); await settle();
+  expect(host.textContent).not.toContain('small teams learn faster'); expect(host.querySelector('[data-mine]')).toBeNull();
+});
+it('an owner change on the same session clears old private notes before a delayed read lands', async () => {
+  await openTalk(m1); expect(host.querySelector('[data-mine]')).not.toBeNull();
+  let release!: () => void; net.hold = new Promise<void>((resolve) => { release = resolve; });
+  await act(async () => { document.dispatchEvent(new Event('visibilitychange')); }); await settle();
+  net.hold = null; net.afterEmpty = true; net.empty = ['m-1']; await openTalk(m1, { accountId: 'a-2', profileId: 'p-other' });
+  expect(host.querySelector('[data-mine]')).toBeNull(); await act(async () => release()); await settle();
+  expect(host.querySelector('[data-mine]')).toBeNull(); expect(host.textContent).not.toContain('small teams learn faster');
+});
+it('a newer same-session refresh wins over a delayed older answer, and a permission refusal clears both sources', async () => {
+  await openTalk(m2); expect(host.querySelector('[data-others]')).not.toBeNull();
+  let release!: () => void; net.hold = new Promise<void>((resolve) => { release = resolve; });
+  await act(async () => { document.dispatchEvent(new Event('visibilitychange')); }); await settle();
+  net.hold = null; net.empty = ['m-2']; await act(async () => { document.dispatchEvent(new Event('visibilitychange')); }); await settle();
+  expect(host.querySelector('[data-others]')).toBeNull(); await act(async () => release()); await settle(); expect(host.querySelector('[data-others]')).toBeNull();
+  await openTalk(m1); expect(host.textContent).toContain('small teams learn faster'); net.fieldForbidden = true;
+  await act(async () => { document.dispatchEvent(new Event('visibilitychange')); }); await settle();
+  expect(host.querySelector('[data-mine]')).toBeNull(); expect(host.querySelector('[data-others]')).toBeNull();
 });
 
 it('CohortPeople shows names open by default (never counted), plain pod explanation, pod controls, meetings, and 2-press Leave', async () => {
