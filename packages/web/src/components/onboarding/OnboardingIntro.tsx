@@ -27,8 +27,8 @@
  * THE PLATE IS 390 WIDE and is scaled to the room there is. The scale is
  * OBSERVED (`ResizeObserver`), never read once.
  *
- * Signed out (`welcome`), the first beat is also the hello: the creature says
- * who it is, and the quiet line holds the way to sign in and the other
+ * Signed out (`welcome`), the first beat is also the hello: the creature voices the familiar thought before the title contrasts it with
+ * what actually happened; the quiet line holds the way to sign in and the other
  * language. On the beats after it that line is Skip. The buttons stand where
  * the next page's do, and before that page comes the creature hops to its place.
  */
@@ -86,13 +86,14 @@ const CREATURE: Array<SlotLook & { left: number; top: number }> = [
    THE PILE RECEDES INTO THE DARK (founder, 2026-12-10): the newest nearest and
    brightest, the older ones smaller and dimmer above it: time going back.
    Dim is not gone (fading never deletes); nothing moves until Next. */
-interface Card { top: number; w: number; h: number; r: string; dim: number; glyph: "write" | "photo" | "voice"; line: MessageKey }
+type SavedFrom = "linkedin" | "x" | "note" | "screenshot" | "video";
+interface Card { top: number; w: number; h: number; r: string; dim: number; source: SavedFrom; line: MessageKey }
 const CARDS: Card[] = [
-  { top: 256, w: 318, h: 58, r: "-1deg", dim: 0.9, glyph: "write", line: "onboardingPileLine" },
-  { top: 204, w: 284, h: 52, r: "1.5deg", dim: 0.62, glyph: "photo", line: "onboardingPileLight" },
-  { top: 158, w: 250, h: 46, r: "-1.5deg", dim: 0.42, glyph: "write", line: "onboardingPileRead" },
-  { top: 118, w: 218, h: 40, r: "1deg", dim: 0.27, glyph: "voice", line: "onboardingPileWalk" },
-  { top: 84, w: 188, h: 34, r: "-0.5deg", dim: 0.16, glyph: "photo", line: "onboardingPilePlace" },
+  { top: 256, w: 318, h: 58, r: "-1deg", dim: 1, source: "linkedin", line: "onboardingPileLine" },
+  { top: 204, w: 284, h: 52, r: "1.5deg", dim: 0.88, source: "x", line: "onboardingPileLight" },
+  { top: 158, w: 250, h: 46, r: "-1.5deg", dim: 0.76, source: "note", line: "onboardingPileRead" },
+  { top: 118, w: 218, h: 40, r: "1deg", dim: 0.65, source: "screenshot", line: "onboardingPileWalk" },
+  { top: 84, w: 188, h: 34, r: "-0.5deg", dim: 0.52, source: "video", line: "onboardingPilePlace" },
 ];
 /** After a prop has travelled to its new place, that beat's own motion starts. */
 const SETTLE = 0.6;
@@ -134,15 +135,27 @@ function prop(card: Card, index: number, beat: number): CSSProperties {
     ["--dx" as string]: light.dx ?? "0px", ["--d" as string]: light.d ?? "0px" };
 }
 
-const TEXT: Array<{ top: number; title: MessageKey; body?: MessageKey }> = [
+const TEXT: Array<{ top: number; title: MessageKey }> = [
   { top: 540, title: "onboardingPileTitle" },
-  { top: 300, title: "onboardingTapTitle", body: "onboardingTapBody" },
+  { top: 300, title: "onboardingTapTitle" },
   { top: 470, title: "onboardingReadTitle" },
   { top: 470, title: "onboardingPeopleTitle" },
 ];
-const WAYS: Array<{ glyph: Card["glyph"]; word: MessageKey }> = [
+const WAYS: Array<{ glyph: "write" | "photo" | "voice"; word: MessageKey }> = [
   { glyph: "write", word: "onboardingTapThought" }, { glyph: "photo", word: "onboardingTapScreenshot" }, { glyph: "voice", word: "onboardingTapVoice" },
 ];
+
+/** A found thing looks like the place it came from. These invented examples
+ * use small, monochrome source marks, only as part of the illustration. */
+function SourceMark({ source }: { source: SavedFrom }): JSX.Element {
+  if (source === "note") return <Glyph kind="write" size={24} />;
+  if (source === "screenshot") return <Glyph kind="photo" size={24} />;
+  return <svg width={24} height={24} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">
+    {source === "linkedin" ? <path fillRule="evenodd" d="M3 1.5h18A1.5 1.5 0 0 1 22.5 3v18a1.5 1.5 0 0 1-1.5 1.5H3A1.5 1.5 0 0 1 1.5 21V3A1.5 1.5 0 0 1 3 1.5Zm2 7v11h3.3v-11H5Zm1.65-4.3a1.9 1.9 0 1 0 0 3.8 1.9 1.9 0 0 0 0-3.8ZM10.5 8.5v11h3.3v-6c0-1.55.6-2.25 1.7-2.25s1.6.7 1.6 2.25v6h3.4v-6.8c0-2.8-1.5-4.4-3.9-4.4-1.5 0-2.5.65-3 1.5V8.5h-3.1Z"/> : null}
+    {source === "x" ? <path d="M3 2h5.6l4.7 6.5L19 2h2.5l-7 8.3L22 22h-5.5l-5.3-7.8L4.5 22H2l8-9.5L3 2Zm4.1 2 10.5 16h1.5L8.5 4H7.1Z"/> : null}
+    {source === "video" ? <path fillRule="evenodd" d="M3 5h18a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Zm7 3v8l6-4-6-4Z"/> : null}
+  </svg>;
+}
 
 /** What was pressed, and the lights in its place while what it opens is coming. */
 function Heard({ waits, children }: { waits: boolean; children: string }): JSX.Element {
@@ -200,11 +213,11 @@ export function OnboardingIntro({ locale, onDone, welcome, waitsFor = null, trou
             <div className="onb-props" aria-hidden="true">
               {CARDS.map((card, index) => (
                 <div key={index} className="onb-bit" style={prop(card, index, beat)}>
-                  <div className="onb-bit-face"><Glyph kind={card.glyph} size={16} /><p style={{ fontSize: `${1 - index * 0.07}em` }}>{say(card.line)}</p></div>
+                  <div className="onb-bit-face"><SourceMark source={card.source} /><p style={{ fontSize: `${1 - index * 0.07}em` }}>{say(card.line)}</p></div>
                 </div>
               ))}
             </div>
-            {welcome && first ? <div className="onb-hello"><SayBubble say={`hello-${locale}`}><p>{say("onboardingHello")}</p></SayBubble></div> : null}
+            {first ? <div className="onb-hello"><SayBubble say={`hello-${locale}`}><p>{say("onboardingHello")}</p></SayBubble></div> : null}
             {leaving ? null : <CreatureSlot size={here.size} eyes={here.eyes} motion={here.motion} place={beat} style={{ position: "absolute", left: here.left, top: here.top }} />}
             {last && !leaving ? (
               <span className="onb-walker"><span className="onb-creature-real"><Suspense fallback={null}>
@@ -219,7 +232,6 @@ export function OnboardingIntro({ locale, onDone, welcome, waitsFor = null, trou
             <div className="onb-words" aria-live="polite" style={{ top: beat === 0 ? `calc(${words.top}px + max(0, 0.75 - var(--onb-fit, 1)) * 250px)` : words.top }}>
               <div key={`${beat}-${trouble}`} className="onb-beat-words">
                 <h1 className="onb-title">{trouble ? <span role="alert">{say("notReached")}</span> : say(words.title)}</h1>
-                {words.body && !trouble ? <p className="onb-sub">{say(words.body)}</p> : null}
               </div>
             </div>
           </div>

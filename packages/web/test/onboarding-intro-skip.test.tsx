@@ -43,6 +43,7 @@ it.each([["en-US", en], ["ko-KR", ko]] as const)("says the four things, one at a
   for (let at = 0; at < 4; at += 1) {
     expect([...host.querySelectorAll("h1")].map((one) => one.textContent)).toEqual([titles[at]]);
     expect(act1().textContent).toBe(acts[at]);
+    if (at === 0) expect(host.querySelector(".onb-say")?.textContent).toBe(words.onboardingHello);
     expect([...host.querySelectorAll(".onb-dot")].map((dot) => dot.classList.contains("onb-dot--on"))).toEqual([0, 1, 2, 3].map((dot) => dot === at));
     expect(done).not.toHaveBeenCalled();
     await press(act1());
@@ -52,7 +53,7 @@ it.each([["en-US", en], ["ko-KR", ko]] as const)("says the four things, one at a
   expect(done, "Start did not go on, or went on twice").toHaveBeenCalledTimes(1);
 });
 
-it("shows what was saved and forgotten first, and WAKA says who it is", async () => {
+it("contrasts the familiar saving thought with what actually happened", async () => {
   await act(async () => root.render(<OnboardingIntro locale="ko-KR" onDone={() => undefined} welcome={welcome} />));
   expect([...host.querySelectorAll(".onb-bit p")].map((one) => one.textContent)).toEqual([ko.onboardingPileLine, ko.onboardingPileLight, ko.onboardingPileRead, ko.onboardingPileWalk, ko.onboardingPilePlace]);
   expect(host.querySelector(".onb-say")!.textContent).toBe(ko.onboardingHello);

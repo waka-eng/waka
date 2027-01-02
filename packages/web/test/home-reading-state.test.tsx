@@ -14,15 +14,17 @@ import {profileStorageKey} from '../src/lib/profile-storage';
 import {t} from '../src/lib/i18n';
 import {rememberImportAnswer} from '../src/lib/day-one-import';
 const facts=vi.hoisted(()=>({inspirations:[{id:'source-one',text:'A synthetic source',daysAgo:0}],groups:[]}));
-const reads=vi.hoisted(()=>({owner:'profile-viewer',requests:[] as Array<{profile?:string;signal?:AbortSignal;resolve:(value:TopOfMind|null)=>void;reject:(reason:Error)=>void}>}));
+const reads=vi.hoisted(()=>({owner:'profile-viewer',datedAt:null as number|null,requests:[] as Array<{profile?:string;signal?:AbortSignal;resolve:(value:TopOfMind|null)=>void;reject:(reason:Error)=>void}>}));
 vi.mock('../src/lib/api',async original=>({...await original<typeof import('../src/lib/api')>(),...apiMockFrom(facts),refreshTopOfMind:vi.fn(),fetchInspirationProcessing:vi.fn(),fetchPrincipleStatus:vi.fn()}));
 vi.mock('../src/lib/auth-context',async original=>({...await original<typeof import('../src/lib/auth-context')>(),useOptionalAuth:()=>({status:'authenticated',account:{id:'owner',email:'owner@example.test'},profile:{id:reads.owner,name:'Owner',type:'human'},profiles:[]})}));
-vi.mock('../src/lib/data',async original=>({...await original<typeof import('../src/lib/data')>(),...dataMockFrom(facts),
-  loadTopOfMind:(profile?:string,signal?:AbortSignal)=>new Promise<TopOfMind|null>((resolve,reject)=>reads.requests.push({profile,signal,resolve,reject}))}));
+vi.mock('../src/lib/data',async original=>{const fixture=dataMockFrom(facts);return {...await original<typeof import('../src/lib/data')>(),...fixture,
+  // The shared fixture is deliberately historical; the processing matrix asks about actual today/yesterday.
+  loadInspirations:async()=>{const result=await fixture.loadInspirations();const at=reads.datedAt;return at===null?result:{...result,inspirations:result.inspirations.map(row=>{const days=facts.inspirations.find(one=>one.id===row.id)?.daysAgo??0;return {...row,capturedMs:at-days*86400000,updatedMs:at-days*86400000};})};},
+  loadTopOfMind:(profile?:string,signal?:AbortSignal)=>new Promise<TopOfMind|null>((resolve,reject)=>reads.requests.push({profile,signal,resolve,reject}))};});
 import {refreshTopOfMind,fetchInspirationProcessing,fetchPrincipleStatus} from '../src/lib/api';
 let world:MountedWorld|undefined;
 beforeAll(()=>{installCanvasStub();setViewport(1280,900);(globalThis as {IS_REACT_ACT_ENVIRONMENT?:boolean}).IS_REACT_ACT_ENVIRONMENT=true;});
-beforeEach(()=>{reads.owner=VIEWER_ID;reads.requests=[];facts.inspirations=[{id:'source-one',text:'A synthetic source',daysAgo:0}];localStorage.clear();sessionStorage.clear();vi.mocked(refreshTopOfMind).mockClear();vi.mocked(fetchInspirationProcessing).mockReset();vi.mocked(fetchPrincipleStatus).mockReset().mockResolvedValue({phase:'ready',eligible:true,signalCount:3,topOfMindCount:1,readingPaused:false});});
+beforeEach(()=>{reads.owner=VIEWER_ID;reads.requests=[];reads.datedAt=null;facts.inspirations=[{id:'source-one',text:'A synthetic source',daysAgo:0}];localStorage.clear();sessionStorage.clear();vi.mocked(refreshTopOfMind).mockClear();vi.mocked(fetchInspirationProcessing).mockReset();vi.mocked(fetchPrincipleStatus).mockReset().mockResolvedValue({phase:'ready',eligible:true,signalCount:3,topOfMindCount:1,readingPaused:false});});
 afterEach(()=>{world?.unmount();world=undefined;vi.useRealTimers();});
 const board=(body='Leave room for a small experiment.',profileId=reads.owner):TopOfMind=>({id:'reading-'+profileId,profileId,version:1,reason:'regenerated',createdMs:Date.now(),
   entries:[{id:'entry-one',type:'hypothesis',body,belief:null,prompt:null,locked:false,pinned:false,dismissed:false,sortOrder:0,citedSignals:[],createdMs:Date.now()}]});
@@ -98,7 +100,7 @@ it.each([
   ['two, while one is read',two,'processing','I’m looking at how these connect.'],
 ] as const)('with no reading yet it says only what is so: %s',async(_name,inspirations,phase,said)=>{
   rememberImportAnswer({accountId:'owner',profileId:VIEWER_ID},'not_now');
-  facts.inspirations=[...inspirations];if(phase)work(phase);
+  facts.inspirations=[...inspirations];reads.datedAt=Date.now();if(phase)work(phase);
   world=await mountWorld(facts);
   for(let n=0;n<2;n+=1){await act(async()=>reads.requests.at(-1)!.resolve(null));await world.step(4);}
   expect(settled()?.textContent).toContain(said);

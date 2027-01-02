@@ -182,13 +182,13 @@ afterEach(() => {
 describe("a signed-out visitor", () => {
   it("lands on onboarding's first screen, which carries the only sign-in line", async () => {
     const page = await render("/");
-    expect(page.textContent).toContain("How many things have you saved and never looked at again?");
-    expect(page.textContent).toContain("How many things have you saved and never looked at again?");
+    expect(page.textContent).toContain("But I never did.");
+    expect(page.textContent).toContain("But I never did.");
     expect(button("Begin")).toBeDefined();
     expect(button("Sign in")).toBeDefined();
     expect(page.textContent).not.toContain("Create account");
-    expect(page.querySelector(".onb-say")?.textContent).toBe("Hi. I’m WAKA.");
-    expect(page.querySelector("h1")?.textContent).toBe("How many things have you saved and never looked at again?");
+    expect(page.querySelector(".onb-say")?.textContent).toBe("I’ll look at it later.");
+    expect(page.querySelector("h1")?.textContent).toBe("But I never did.");
     expect(page.querySelector(".onb-say .onb-say-note")).toBeNull();
     expect(page.querySelectorAll("h1")).toHaveLength(1);
     expect(page.querySelector("[data-skip]"), "Skip beside Sign in").toBeNull();
@@ -208,14 +208,14 @@ describe("a signed-out visitor", () => {
     expect([...page.querySelectorAll(".onb-foot-line button")].map((choice) => choice.textContent)).toEqual(["Use email", "I’m new here"]);
     expect(page.querySelector(".waka-surface-back"), "a back arrow came back to the corner").toBeNull();
     await press("I’m new here");
-    expect(page.textContent).toContain("How many things have you saved and never looked at again?");
+    expect(page.textContent).toContain("But I never did.");
 
     await toSignIn();
     /* nobody has signed in on this browser (2026-12-28) */
     expect(page.querySelector("h1")?.textContent).toBe("Welcome.");
     await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); });
     await flush();
-    expect(page.textContent).toContain("How many things have you saved and never looked at again?");
+    expect(page.textContent).toContain("But I never did.");
   });
 
   it("keeps nothing in a corner: Sign in and the other language share one line under Begin", async () => {
@@ -264,7 +264,7 @@ describe("a signed-out visitor", () => {
     expect(backs()).toEqual(["Use email", "Back"]);
     await press("Back");
     await settle(300);
-    expect(page.textContent).toContain("How many things have you saved and never looked at again?");
+    expect(page.textContent).toContain("But I never did.");
   });
 });
 
@@ -288,7 +288,7 @@ describe("making the account, then home", () => {
     expect(currentKeep()).toBeNull();
     expect(page.querySelector("#onboarding-title")?.textContent).toBe("What should I call you?");
     await name(page);
-    expect(page.textContent).not.toContain("How many things have you saved and never looked at again?");
+    expect(page.textContent).not.toContain("But I never did.");
     expect(page.querySelector("textarea"), "a question came back").toBeNull();
     await until(atHome);
     expect(page.textContent).toContain("HOME");
@@ -319,7 +319,7 @@ describe("making the account, then home", () => {
     const page = await render("/onboarding");
     expect(page.querySelector("#onboarding-title")?.textContent).toBe("What should I call you?");
     await name(page);
-    expect(page.textContent).toContain("How many things have you saved and never looked at again?");
+    expect(page.textContent).toContain("But I never did.");
     expect(updateAuthProfile).not.toHaveBeenCalledWith(expect.objectContaining({ completeOnboarding: true }), "prof-1");
     await passIntro("Next");
     await until(atHome);
@@ -478,7 +478,7 @@ describe("an account made but not yet answering", () => {
     await press("Start over");
     await settle(200);
     expect(currentKeep()).toBeNull();
-    expect(page.textContent).toContain("How many things have you saved and never looked at again?");
+    expect(page.textContent).toContain("But I never did.");
   });
 });
 
@@ -543,7 +543,7 @@ describe("Escape on the sign-in beat", () => {
 
     await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); });
     await flush();
-    expect(page.textContent).toContain("How many things have you saved and never looked at again?");
+    expect(page.textContent).toContain("But I never did.");
     await toSignIn();
     await press("Use email");
     /* nobody has signed in on this browser (2026-12-28) */
