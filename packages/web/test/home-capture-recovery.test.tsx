@@ -411,7 +411,7 @@ it('refuses a fresh photo when the previous draft could not be durably set aside
   await vi.waitFor(async()=>{await act(async()=>{});expect(storage.writeEntered).toBe(true);});
   await act(async()=>{await new Promise(r=>setTimeout(r,30));field().dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));});
   await vi.waitFor(async()=>{await act(async()=>{});expect(field()).toBeNull();});
-  const input=world.container.querySelector<HTMLInputElement>('.waka-home-bar input[type="file"]')!;
+  const input=world.container.querySelector<HTMLInputElement>('input[data-capture-door="photos"]')!;
   const photo=new File([new Uint8Array([137,80,78,71])],'new.png',{type:'image/png'});
   await act(async()=>{Object.defineProperty(input,'files',{value:[photo],configurable:true});input.dispatchEvent(new Event('change',{bubbles:true}));});
   await act(async()=>{await new Promise(r=>setTimeout(r,60));});

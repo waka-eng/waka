@@ -38,7 +38,7 @@ const base: SettingsPanelProps = {
   locale: "ko-KR", email: "someone@example.test", name: "Someone", onName: () => undefined, onLocale: () => undefined,
   nameBusy: false, localeBusy: false, failed: false, onSignOut: () => undefined, onDeleteAccount: async () => undefined, onClose: closed,
   activeProfileId: "p", onArchiveChanged: changed, onSaveOne: saveOne,
-  bringIn: { state: "idle", trouble: [], onPhotos: () => undefined, onFiles: () => undefined, onWords: async () => undefined, onSaves: () => undefined },
+  bringIn: { state: "idle", trouble: [], onPhotos: () => undefined, onFiles: () => undefined, onSingle: async () => undefined, onSaves: () => undefined },
 };
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

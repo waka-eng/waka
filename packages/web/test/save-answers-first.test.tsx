@@ -131,8 +131,12 @@ const DOORS: Record<string, (text: string) => Promise<void>> = {
     Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: async () => ({ getTracks: () => [Object.assign(new EventTarget(), { stop: () => undefined })] }) } });
     await pressHomeBar(world.container, 'New inspiration'); await settle(3); await act(async () => all('.waka-note-bar [aria-label="Your voice"]')[0]!.click()); await settle(6); expect(all('.waka-listening'), 'it is not listening').toHaveLength(1);
     looks(); await act(async () => all('.waka-listening-done')[0]!.click()); },
-  'of one picture': async () => { const input = world.container.querySelector<HTMLInputElement>('input[data-import-door="photos"]')!; looks();
-    await act(async () => { Object.defineProperty(input, 'files', { configurable: true, value: [new File([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])], 'a.png', { type: 'image/png' })] }); input.dispatchEvent(new Event('change', { bubbles: true })); }); },
+  'of one picture': async () => { const input = world.container.querySelector<HTMLInputElement>('input[data-import-door="photos"]')!;
+    await act(async () => { Object.defineProperty(input, 'files', { configurable: true, value: [new File([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])], 'a.png', { type: 'image/png' })] }); input.dispatchEvent(new Event('change', { bubbles: true })); });
+    await settle(8);
+    expect(HAS.saves, 'choosing a picture must not commit it').toBe(0);
+    expect((all('.waka-compose-save')[0] as HTMLButtonElement)?.disabled).toBe(false);
+    await presses(); },
   'shared in from another app': async text => { sessionStorage.setItem(SHARED_KEY, JSON.stringify([{ id: 's1', title: '', text, url: '', via: 'bookmarklet', at: Date.now() }])); world.unmount(); world = await mount(); await settle(16);
     await act(async () => all('button').find(one => one.textContent === en.worldShareAddNote)!.click()); await settle(6); await presses(); },
   'written, and its page closed while it is sent': async text => { HAS.goes = after(4_000); await save(text); await settle(2); await closeOverlay(world.container); },

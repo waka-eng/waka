@@ -8,7 +8,7 @@
  * on the import ask and reach the question by a tap on the creature. Now
  * the question is the first and only thing said: one sentence that names
  * what a first-year already has (a screenshot, something someone said), with
- * the bar's photo button lit as the import ask's Photos door. The import ask
+ * the bar's ordinary photo button lit as the same capture door. The import ask
  * waits for the first save.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): `lib/api`, `lib/api/principles` and
@@ -17,9 +17,11 @@
  * `helpers/canvas-stub` mount the real home over a stubbed canvas, as every
  * home suite does. `Element.prototype.animate` is given to jsdom, which has
  * no animation engine, because the dissolve only waits where one exists.
- * Timers are faked so the dissolve can be stepped.
+ * Timers are faked so the dissolve can be stepped. fake-indexeddb supplies
+ * `indexedDB` for the shared capture picker to exercise the real draft store.
  */
 import { act } from 'react';
+import { IDBFactory } from 'fake-indexeddb';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { mountWorld, dataMockFrom, apiMockFrom, VIEWER_ID, type MountedWorld } from './helpers/render-home';
@@ -57,7 +59,7 @@ beforeAll(() => {
 });
 afterAll(() => { if (!hadAnimate) delete (Element.prototype as unknown as { animate?: unknown }).animate; });
 beforeEach(() => { localStorage.clear(); vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); });
-afterEach(() => { world?.unmount(); vi.useRealTimers(); forgetChatStands(); });
+afterEach(() => { world?.unmount(); vi.useRealTimers(); vi.unstubAllGlobals(); forgetChatStands(); });
 
 const jar = () => world.container.querySelector<HTMLElement>('.jar')!;
 const bubbles = () => [...world.container.querySelectorAll<HTMLElement>('.jar .jar-char-bubble')];
@@ -78,7 +80,7 @@ it('asks for the first save first, glasses on, in one sentence, with the bar and
   /* Every bubble says what kind it is, and holds only what is said (founder, 2026-12-30). */
   expect(jar().querySelector('.jar-char-bubble .jar-char-bubble-of')?.textContent).toBe('WAKA asks');
   expect(jar().querySelector('.jar-char-bubble button')).toBeNull();
-  expect([...jar().querySelectorAll('.waka-under .jar-char-bubble-acts button')].map(act => act.textContent)).toEqual(['Pick my last screenshot']);
+  expect([...jar().querySelectorAll('.waka-under .jar-char-bubble-acts button')].map(act => act.textContent)).toEqual(['Choose a screenshot']);
   expect(jar().querySelector('.jar-char-bubble[data-invites="save"]'), 'the ask does not point at the bar').not.toBeNull();
   expect(world.container.querySelector('.waka-home-bar-glyph--lit'), 'the sentence names a screenshot and the photo button is not lit').not.toBeNull();
   const think = vi.spyOn(sim(), 'think');
@@ -91,19 +93,25 @@ it('asks for the first save first, glasses on, in one sentence, with the bar and
 });
 
 it('opens their photos in the press, asks for one heard word when the picker is closed empty, and then opens the page to write on', async () => {
+  vi.stubGlobal('indexedDB', new IDBFactory());
   world = await mountWorld(FACTS);
   await arrive();
-  const picker = document.querySelector<HTMLInputElement>('input[data-import-door="photos"]')!;
+  const picker = document.querySelector<HTMLInputElement>('input[data-capture-door="photos"]')!;
   const opened = vi.spyOn(picker, 'click').mockImplementation(() => undefined);
   const theAct = () => jar().querySelector<HTMLButtonElement>('.waka-under .jar-char-bubble-acts button')!;
   await act(async () => theAct().click());
   expect(opened, 'the act led to a page instead of their photos').toHaveBeenCalledTimes(1);
+  const importPicker = document.querySelector<HTMLInputElement>('input[data-import-door="photos"]')!;
+  const importOpened = vi.spyOn(importPicker, 'click').mockImplementation(() => undefined);
+  await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-home-bar-glyph--lit')!.click());
+  expect(opened, 'the dock must open exactly the same picker').toHaveBeenCalledTimes(2);
+  expect(importOpened, 'ordinary capture must not enter bulk import').not.toHaveBeenCalled();
   await act(async () => { picker.dispatchEvent(new Event('cancel')); });
   await wait(DUR.dissolve + 400);
   expect(said()).toBe('Then something you heard today.\nOne word is enough.');
   expect(Object.keys(localStorage).some(key => /import/i.test(key)), 'a closed picker was taken for an answer').toBe(false);
   await act(async () => theAct().click()); await wait(400);
-  expect(opened).toHaveBeenCalledTimes(1);
+  expect(opened).toHaveBeenCalledTimes(2);
   expect(world.container.querySelector('textarea.jar-composer-text'), 'the act did not open the page to write on').not.toBeNull();
 });
 

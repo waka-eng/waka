@@ -4,9 +4,10 @@
  * The empty home said one sentence ("A screenshot, something someone said:
  * save just one?") and lit the bar. That is right for someone who has a thing
  * in mind. Someone who has not is being asked to choose, and choosing is the
- * hard part. So under the sentence stands one act that chooses for them: the
- * last screenshot they took. It opens their photos in that press, and picking
- * one saves it: no page, no second press.
+ * hard part. So under the sentence stands one act that chooses for them: a
+ * screenshot they took. It opens the ordinary capture picker in that press,
+ * with the same notepad, draft and explicit Save as the dock. There is no
+ * surprise import or second way to save a single picture.
  *
  * CLOSED WITH NOTHING PICKED, it does not ask the same again. It asks for the
  * other thing everyone has: something they heard today, one word of it, and
@@ -23,10 +24,11 @@ import { useEffect, useState, type RefObject } from 'react';
 import { t, type SupportedLocale } from '../lib/locales';
 import { BreathWords } from './BreathWords';
 
-export function FirstAsk({ locale, photos, onWrite }: {
+export function FirstAsk({ locale, photos, photoDisabled, onWrite }: {
   locale: SupportedLocale;
-  /** The page's own photo picker (`ImportPickers`), clicked inside the press. */
+  /** The ordinary capture picker shared with the home bar, clicked in the press. */
   photos: RefObject<HTMLInputElement>;
+  photoDisabled?: boolean;
   onWrite: () => void;
 }): JSX.Element {
   const [closedEmpty, setClosedEmpty] = useState(false);
@@ -43,7 +45,7 @@ export function FirstAsk({ locale, photos, onWrite }: {
     <span className="jar-char-bubble-of">{t(locale, 'kindAsks')}</span>
     <span className="jar-char-bubble-reading"><BreathWords key={closedEmpty ? 'heard' : 'ask'} text={t(locale, closedEmpty ? 'worldFirstHeard' : 'worldEmptyAsk')} /></span>
     <BubbleActs>
-      <button type="button" className="jar-char-bubble-act" onClick={() => closedEmpty ? onWrite() : photos.current?.click()}>
+      <button type="button" className="jar-char-bubble-act" disabled={!closedEmpty && photoDisabled} onClick={() => closedEmpty ? onWrite() : photos.current?.click()}>
         {t(locale, closedEmpty ? 'worldFirstHeardWrite' : 'worldFirstLastScreenshot')}
       </button>
     </BubbleActs>

@@ -61,7 +61,7 @@
  * Inspirations; past chats are reached from the chat page, through Chat.
  */
 import { useGivesPlace } from '../lib/gives-place';
-import { useRef, useState } from 'react';
+import { useRef, useState, type RefObject } from 'react';
 
 import { PHOTO_ACCEPT } from '../lib/inspiration-photo';
 import { t, type SupportedLocale } from '../lib/locales';
@@ -76,6 +76,9 @@ export function HomeBar(props: {
         where words go into the talk's note and the bar holds photo + mic. */
     onWrite?: () => void;
     onPhotos: (files: File[]) => void;
+    /** Home keeps its ordinary capture picker mounted outside the bar, so the
+        first-save suggestion and the dock use the very same picker. */
+    photoPicker?: RefObject<HTMLInputElement>;
     onSay: () => void;
     /** False when this browser can neither transcribe nor record. */
     canSay: boolean;
@@ -120,7 +123,8 @@ export function HomeBar(props: {
   dropping?: boolean;
 }): JSX.Element {
   const say = (key: Parameters<typeof t>[1]) => t(props.locale, key);
-  const photos = useRef<HTMLInputElement>(null);
+  const ownPhotos = useRef<HTMLInputElement>(null);
+  const photos = props.save?.photoPicker ?? ownPhotos;
   const save = props.save;
   const said = useRef<HTMLDivElement>(null);
   /* A light has no words to be read: it stands clear of the button, and hides nothing. */
@@ -202,9 +206,9 @@ export function HomeBar(props: {
             <button type="button" className="waka-home-bar-door waka-home-bar-glyph" aria-label={say('worldBarKeepVoice')} title={say('worldBarKeepVoice')} disabled={!save.canSay} onClick={save.onSay}>
               <HomeActionIcon kind="record" />
             </button>
-            <input ref={photos} type="file" hidden multiple accept={PHOTO_ACCEPT}
+            {save.photoPicker ? null : <input ref={photos} type="file" hidden multiple accept={PHOTO_ACCEPT}
               onChange={(event) => { const picked = [...event.target.files ?? []]; event.target.value = '';
-                if (picked.length) save.onPhotos(picked); }} />
+                if (picked.length) save.onPhotos(picked); }} />}
           </nav>
         ) : null}
         {/* NOTHING SAVED AND NO EARLIER CHAT, NOTHING TO CHAT ABOUT (founder,

@@ -1,8 +1,8 @@
 /**
  * WHAT IS ON HOME THE MOMENT SOMETHING OF THEIRS IS IN, on their first three
  * (`lib/own-words`). Their words are lit over the bubble, once (`SaidWhole`);
- * the bubble never says them again. It says that WAKA heard, or what it has gone
- * to do with them; while it does, WAKA chews (`SimApi.read`).
+ * the bubble never says them again. It confirms the save, or what WAKA has gone
+ * to do with it; while it does, WAKA chews (`SimApi.read`).
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ApiAttachmentSummary } from '../lib/api';
@@ -17,12 +17,6 @@ export const readingOf = (attachments: Kinds): MessageKey => {
   const has = (type: string) => attachments.some(item => item.type === type);
   return has('image') ? 'worldBubbleReadingFirst' : has('link') ? 'saidBackReading' : has('audio') ? 'saidBackListening' : 'worldBubbleReadingFirst';
 };
-/** With no words of theirs, it is named by what it is. */
-const inHere = (attachments: Kinds): MessageKey => {
-  const [first] = attachments;
-  return first?.type === 'image' ? 'saidBackPhoto' : first?.type === 'audio' ? 'saidBackRecording' : first?.type === 'link' ? 'saidBackLink' : 'saidBackHere';
-};
-
 /** The first one's own sentence is read before anything follows it. */
 export const HEARD_READ_MS = 6_000;
 
@@ -31,10 +25,11 @@ export function SaidBack({ words, first, attachments, doing, came, quiet = false
   /** The quiet days (`lib/still-days`): nothing is announced. */ quiet?: boolean; locale: SupportedLocale;
 }): JSX.Element {
   const say = (key: MessageKey) => t(locale, key);
-  const wait = doing === 'comparing' ? say('worldBubbleComparing') : doing === 'reading' ? say(readingOf(attachments)) : doing === 'thinking' ? say('savedThinking') : null;
+  const saved = say('worldBubbleKept');
+  const wait = quiet ? null : doing === 'comparing' ? say('worldBubbleComparing') : doing === 'reading' ? say(readingOf(attachments)) : doing === 'thinking' ? say('savedThinking') : null;
   /* THE FIRST ONE IS TOLD THAT SOMETHING IS COMING (2026-12-30, a hall of 150). Its thought can take
-     half a minute, and "I heard you" alone reads as the end of it: they put the phone away. Once that
-     has been read, and only while the thought is being written, the second line says so. */
+     half a minute. Show the factual receipt immediately, then only while the thought is still being
+     written add what WAKA is doing. No second line merely promising to keep an already saved item. */
   const mayTell = words && first && !came && !quiet && (doing === 'thinking' || doing === 'comparing');
   const [told, setTold] = useState(false);
   useEffect(() => {
@@ -44,14 +39,15 @@ export function SaidBack({ words, first, attachments, doing, came, quiet = false
   }, [mayTell]);
   const heard = words && first && !came && doing !== 'reading';
   const line = came ? say('worldSavedAfterWait')
-    : words ? wait ?? say('saidBackHere')
+    : words ? wait ?? saved
     /* a photo and a recording say first that they are in, as they always did */
-    : !wait ? say(inHere(attachments)) : wait === say('saidBackReading') ? wait : `${say('worldBubbleKept')}.\n${wait}`;
+    : !wait ? saved : wait === say('saidBackReading') ? wait : `${saved}.\n${wait}`;
   if (!heard) return <span className="jar-char-bubble-reading waka-said-back">{line}</span>;
-  /* `data-next` keeps the room of the longer sentence, so the bubble is one size before and after. */
+  /* Reserve width only if there really is a next sentence. At rest the receipt
+     needs just one line; actual ongoing work can add a meaningful second line. */
   const next = say('savedThinking'), saysNext = told && mayTell;
-  return <span className="jar-char-bubble-reading waka-said-back" data-next={quiet ? undefined : next}>
-    {say('saidBackHeard')}{'\n'}<span key={saysNext ? 'next' : 'here'} className={saysNext ? 'waka-said-next' : undefined}>{saysNext ? next : say('saidBackHere')}</span>
+  return <span className="jar-char-bubble-reading waka-said-back" data-next={mayTell ? next : undefined}>
+    {saved}{saysNext ? <>.{'\n'}<span className="waka-said-next">{next}</span></> : null}
   </span>;
 }
 

@@ -33,7 +33,7 @@ import en from "../src/lib/i18n/messages/en-US.json";
 import ko from "../src/lib/i18n/messages/ko-KR.json";
 
 const src = (path: string) => readFileSync(resolve(__dirname, "../src", path), "utf8");
-const FIRST_RUN_KEYS = ["onboardingPileTitle", "onboardingTapTitle", "onboardingReadTitle", "onboardingPeopleTitle", "onboardingHello", "onboardingBegin", "worldEmptyAsk", "saidBackHere", "saidBackHeard", "saidBackReading", "worldImportAsk"] as const;
+const FIRST_RUN_KEYS = ["onboardingPileTitle", "onboardingTapTitle", "onboardingReadTitle", "onboardingPeopleTitle", "onboardingHello", "onboardingBegin", "worldEmptyAsk", "worldBubbleKept", "savedThinking", "saidBackReading", "worldImportAsk"] as const;
 
 let host: HTMLDivElement;
 let root: Root;

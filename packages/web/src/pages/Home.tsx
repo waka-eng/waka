@@ -337,7 +337,8 @@ import {
   ApiError,
   type ApiInspiration,
 } from "../lib/api";
-import { FEW_SAVES, bringInImports, bringInWords, importAnswered, rememberImportAnswer, siftNotes, type ImportDoor } from "../lib/day-one-import";
+import { aiChatText } from "../lib/ai-chat-share";
+import { FEW_SAVES, bringInImports, importAnswered, rememberImportAnswer, siftNotes, type ImportDoor } from "../lib/day-one-import";
 import { pairLast, readBrought } from "../lib/many-notes";
 import { BringNotes, type NotesToBring } from "../components/BringNotes";
 import { ImportAsk, ImportPickers } from "../components/ImportAsk";
@@ -6629,8 +6630,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /* ═══ BRING THEM IN ON DAY ONE (founder, 2026-11-27, flow A) ═══════════
      A new person (fewer than `FEW_SAVES`) is asked once, in the bubble, for
      what they already saved elsewhere: Photos, Files, Not now. Any answer is
-     remembered per profile; after it the bar's photo button is the door.
-     Each picked item becomes its own save (`bringInImports`), and as each
+     remembered per profile; Settings retains the bulk door after it.
+     Each item of a multiple pick becomes its own save (`bringInImports`), and as each
      lands a light rises from the bar into the creature and the save is born
      on the field, which is what grows its glow (`born` flares it, and the
      aura's reach is `savingLight` over your saves). Then the usual reading:
@@ -6661,6 +6662,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
      while it is open (a hunch lands, the connection drops); an input that
      unmounted with it would drop the pick on the floor. Here, a pick always
      lands. */
+  const inspirationPhotosRef = useRef<HTMLInputElement>(null);
   const importPhotosRef = useRef<HTMLInputElement>(null);
   const importFilesRef = useRef<HTMLInputElement>(null);
   useEffect(() => () => { importAbort.current?.abort(); importTimers.current.forEach(id => window.clearTimeout(id)); }, []);
@@ -6688,7 +6690,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
        first save only after answering it: two things to read before one
        save. With nothing saved the creature says ONE sentence, which names
        what a first-year already has (a screenshot, something someone said),
-       and the bar's photo button is lit as this ask's Photos door. Bringing
+       and the ordinary photo button is lit as the same capture door. Bringing
        in is asked once there is a save of theirs. REPLACES "a new person is
        asked on landing" (2026-11-27, flow A) for a home with nothing saved. */
     !lead && !hunch && savedCount > 0 && hunchAsked &&
@@ -6927,10 +6929,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
     });
   };
   /* THE SAME DOORS, FROM SETTINGS, WHERE THEY ARE FINISHED (`SettingsBringIn`):
-     the pickers above, and words or a link pasted there as one save. One
-     request id per text, so Save pressed again after a lost answer is the
-     same save. */
-  const pastedSave = useRef<{ words: string; id: string } | null>(null);
+     the bulk pickers above. One pasted item opens the ordinary notepad;
+     many go to the selection review. */
   /* ═══ MANY NOTES AT ONCE (2026-12-29, `BringNotes`) ═══ Three doors, one
      page: a paste in Settings, a file, and a paste in the ordinary note. What
      is chosen joins the line on this device in one write and home says the
@@ -6949,12 +6949,57 @@ const RETRY_READ_LIMIT_MS = 20_000;
     else if (note) await leaveForTheLine({ id: note.id, revision: note.revision }, note.text, []);
     else setMenuRound(was => ({ n: was.n + 1 }));
   };
+  /* One inspiration has one composing and committing path, regardless of
+     which picker it arrived from. Do not set an unfinished draft aside if
+     it could not be stored, and never quietly add to that draft instead. */
+  type OneImported = { words: string } | { file: File; door: ImportDoor };
+  const openImportedOne = (one: OneImported) => {
+    if (!composerDraft.ready || preparingInspirationRef.current || mouthOpen || viewNavigationRef.current.view?.compose ||
+        ('file' in one && !composerDraft.available)) throw new Error("A draft is in use or unavailable");
+    if (!freshNoteFromHome()) throw new Error("The previous draft could not be set aside");
+    const current = composerDraft.current.current;
+    if (current.text.trim() || current.linkText?.trim() || current.media.length || current.recordingCandidate || draftRef.current.trim()) {
+      freshUnderway.current = false;
+      throw new Error("The previous draft could not be set aside");
+    }
+    if ('words' in one) {
+      const chat = aiChatText(one.words);
+      startNewInspiration(chat ?? one.words);
+      if (chat) setChatPasted(true);
+    } else {
+      startNewInspiration();
+      void addInspirationFiles([one.file], one.door === 'photos' ? 'photo' : 'file');
+    }
+  };
+  // Text-file classification is asynchronous: check the current draft and
+  // navigation, not the state at the moment the system picker was opened.
+  const openImportedOneRef = useRef(openImportedOne);
+  openImportedOneRef.current = openImportedOne;
+  const openOneFromPicker = (one: OneImported) => {
+    try {
+      openImportedOneRef.current(one);
+      setImportNotice(null);
+      setMenuRound(was => ({ n: was.n + 1 }));
+    } catch {
+      setImportNotice(['settingsBringOpenFileFailed']);
+    }
+  };
   const pickImports = (files: File[], door: ImportDoor, letGo?: { x: number; y: number }) => {
     const since = sinceNow();
-    if (door === 'photos') { startImport(files, door, since, letGo); return; }
+    if (door === 'photos') {
+      if (files.length === 1) openOneFromPicker({ file: files[0]!, door });
+      else startImport(files, door, since, letGo);
+      return;
+    }
     setImportNotice(null); // what the last file could not do is not said over this one
-    void siftNotes(files, myName).then(({ rest, notes, others, nothing, unread, ...how }) => {
+    void siftNotes(files, myName).then(({ rest, notes, others, nothing, unread, singleText, ...how }) => {
       if (!readingMountedRef.current) return;
+      // A file is inspected for chat exports and multiple notes before it
+      // can be a singleton. ZIPs and uncertain ownership retain review.
+      if (files.length === 1 && rest.length === 1 && !notes.length && !others && !nothing && !unread) {
+        openOneFromPicker(singleText === undefined ? { file: rest[0]!, door } : { words: singleText });
+        return;
+      }
       if (rest.length) startImport(rest, door, since, letGo);
       if (notes.length) setToBring({ notes, ...how });
       if (others || nothing || unread) {
@@ -6963,7 +7008,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         setImportNotice(said);
         importTimers.current.push(window.setTimeout(() => setImportNotice(now => now === said ? null : now), IMPORT_NOTICE_MS));
       }
-    });
+    }).catch(() => { if (readingMountedRef.current) setImportNotice(['settingsBringOpenFileFailed']); });
   };
   /* The bar's photo button is not on the bring page; its two doors are. */
   const importTrouble = useMemo(() => (importNotice ?? []).filter(key => key !== 'worldImportTryPhotoButton' && key !== IMPORT_ALL_IN), [importNotice]);
@@ -6980,12 +7025,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
       myName, onSeveral: setToBring, onShareButton: () => navigate('/share-setup'),
       onPhotos: () => importPhotosRef.current?.click(),
       onFiles: () => importFilesRef.current?.click(),
-      onWords: async (words: string) => {
-        if (pastedSave.current?.words !== words) pastedSave.current = { words, id: crypto.randomUUID() };
-        landImported(await bringInWords(words, { profile: storageScope.profileId, requestId: pastedSave.current.id }));
-        pastedSave.current = null;
-        if (!lead) pollHunch(newestHunch.current);
-      },
+      // Bulk import is for many existing items. One item goes through the same
+      // composer as every other inspiration, with its draft and safety checks.
+      onSingle: async (words: string) => openImportedOne({ words }),
       onSaves: () => openOverHome('saves'),
     } : undefined,
   };
@@ -12938,11 +12980,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
                           <SecretAsk locale={locale} going={secret.going} onSee={secret.see} shape={kind => simApiRef.current?.shape(kind)}
                             alone={cohort.asked && cohort.seats.length === 0} onWrite={() => { secret.end(); startNewInspiration(); }} onLater={secret.end} />
                         ) : asksForFirst && !offline && storageScope ? (
-                          <FirstAsk locale={locale} photos={importPhotosRef} onWrite={startNewInspiration} />
+                          <FirstAsk locale={locale} photos={inspirationPhotosRef} photoDisabled={!composerDraft.available} onWrite={startNewInspiration} />
                         ) : restsQuiet ? <>
                           <span className="jar-char-bubble-reading"><BreathWords text={say('worldNothingToSayToday')} /></span>
                           <BubbleActs>
-                            <button type="button" className="jar-char-bubble-act" onClick={() => importPhotosRef.current?.click()}>{say('worldFirstLastScreenshot')}</button>
+                            <button type="button" className="jar-char-bubble-act" disabled={!composerDraft.available} onClick={() => inspirationPhotosRef.current?.click()}>{say('worldFirstLastScreenshot')}</button>
                           </BubbleActs>
                         </> : <>
                           <span className="jar-char-bubble-reading"><BreathWords text={restingWord} /></span>
@@ -14667,15 +14709,16 @@ const RETRY_READ_LIMIT_MS = 20_000;
                the bar; a picture and the microphone land in the notepad too,
                on a fresh page, as they always have. */
             onPhotos: screenshotIntoNewNote,
+            photoPicker: inspirationPhotosRef,
             onSay: () => sayIntoNewNote(),
             /* The notepad's own mic is dim while its draft store cannot take
                words (`composerDraft.available`); Say it, which starts that mic,
                is dim for the same reason (code review, 2026-11-08). */
             canSay: composerDraft.available && (dictationAvailable() || Boolean(supportedRecordingType())),
             photoDisabled: !composerDraft.available,
-            /* While the creature asks for photos, the bar's photo button is
-               lit: it is the same door once the ask is answered. */
-            photoLit: askToImport || asksForFirst,
+            /* The first-save suggestion and dock now open the same picker.
+               A bulk import is different: do not light the ordinary photo button. */
+            photoLit: asksForFirst,
           }}
           /* NO ROUND CHAT WITH NOTHING SAVED (founder, 2026-12-26: "Every
              single text and design component must earn its place"): there is
@@ -14720,6 +14763,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
       ) : null}
       {/* THE DAY ONE ASK'S TWO PICKERS, mounted with the page rather than
           the bubble (see `importPhotosRef`). */}
+      {/* The normal photo picker belongs to home, not to a temporary bubble
+          or bar. Every single-photo suggestion uses the normal draft path. */}
+      <input ref={inspirationPhotosRef} type="file" hidden multiple accept={PHOTO_ACCEPT} data-capture-door="photos"
+        onChange={event => { const picked = [...event.target.files ?? []]; event.target.value = '';
+          if (picked.length) screenshotIntoNewNote(picked); }} />
       {storageScope ? <ImportPickers photos={importPhotosRef} files={importFilesRef} onPick={pickImports} /> : null}
       {toBring ? <BringNotes found={toBring} locale={locale} onSave={bringNotes} onBack={() => setToBring(null)} /> : null}
       {/* Every line the bubble says, said aloud as it changes; it stands for good. */}

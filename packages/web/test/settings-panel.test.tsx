@@ -300,7 +300,7 @@ it("names nothing with the words it already shows, on the overview or the accoun
    2026-12-27). What that case held is held still: no heading, every control
    there, no paragraph among the rows. */
 it("is the person, three groups with no headings and four quiet words, and keeps every control", async () => {
-  const bringIn = { state: "idle" as const, trouble: [], onPhotos: () => undefined, onFiles: () => undefined, onWords: async () => undefined, onSaves: () => undefined };
+  const bringIn = { state: "idle" as const, trouble: [], onPhotos: () => undefined, onFiles: () => undefined, onSingle: async () => undefined, onSaves: () => undefined };
   vi.stubGlobal("fetch", vi.fn(async () => Response.json({ deleted: [], passkeys: [] })));
   try {
     for (const locale of ["en-US", "ko-KR"] as const) {
@@ -310,8 +310,8 @@ it("is the person, three groups with no headings and four quiet words, and keeps
       expect(host.querySelector(".waka-settings-line")?.textContent).toBe("someone@example.test");
       const words = (node: Element) => { const copy = node.cloneNode(true) as Element; copy.querySelector("select")?.remove(); return copy.textContent; };
       expect([...host.querySelectorAll(".waka-settings-list")].map((list) => [...list.children].map(words))).toEqual(locale === "en-US"
-        ? [["LanguageEnglish", "Account"], ["Bring in from other apps", "Connect AI tools", "TrashEmpty", "Download my data"], ["Sign out"]]
-        : [["언어한국어", "계정"], ["다른 앱에서 가져오기", "AI 도구 연결", "휴지통비어 있어요", "내 데이터 받기"], ["로그아웃"]]);
+        ? [["LanguageEnglish", "Account"], ["Import multiple items", "Connect AI tools", "TrashEmpty", "Download my data"], ["Sign out"]]
+        : [["언어한국어", "계정"], ["여러 항목 가져오기", "AI 도구 연결", "휴지통비어 있어요", "내 데이터 받기"], ["로그아웃"]]);
       expect([...host.querySelectorAll(".waka-settings-foot > button")].map((b) => b.textContent)).toEqual(locale === "en-US"
         ? ["How it works", "Terms", "Privacy"] : ["사용법", "이용약관", "개인정보 처리방침"]);
       expect(host.querySelectorAll(".waka-settings-list p").length, "a paragraph stands among the rows").toBe(0);

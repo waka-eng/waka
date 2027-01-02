@@ -224,9 +224,9 @@ const TWO = '한봄 님과 카카오톡 대화\n\n2026년 3월 1일 오후 3:05,
 it('a chat with somebody else in it is refused kindly, never offered or put on the device, and the import is one press away', async () => {
   share(TWO); world = await mountWorld(FACTS); await settle();
   expect(bubbleText()).toContain('A chat with someone else’s words in it stays out. Your chat with yourself is fine.');
-  expect(controls()).toEqual(['Bring in from other apps', 'Close']);
+  expect(controls()).toEqual(['Import multiple items', 'Close']);
   expect(onDevice() + document.body.textContent).not.toMatch(/도윤|잠이 안 와/u);
-  await press('Bring in from other apps');
+  await press('Import multiple items');
   expect(document.querySelector('[data-bring="files"]'), 'the page that says what may come in').not.toBeNull();
   expect(bubbleText()).not.toContain('stays out');
   expect(created.calls).toEqual([]);

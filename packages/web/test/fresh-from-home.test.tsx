@@ -42,7 +42,7 @@ afterEach(() => { world?.unmount(); world = undefined; vi.unstubAllGlobals(); })
 it('keeps a screenshot from home on a blank note, never in the draft set aside, however slow its check', async () => {
   await writeInspirationDraft(scope, { ...newInspirationDraft(), revision: 1, text: 'Yesterday\'s half thought.' }, 0);
   world = await mountWorld(facts);
-  const picker = () => world!.container.querySelector<HTMLInputElement>('.waka-home-bar input[type="file"]');
+  const picker = () => world!.container.querySelector<HTMLInputElement>('input[data-capture-door="photos"]');
   await vi.waitFor(async () => { await act(async () => {}); expect(picker()).toBeTruthy(); });
   /* let home take up the waiting draft first, as it does on arrival */
   for (let turn = 0; turn < 10; turn += 1) await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)); });
@@ -63,7 +63,7 @@ it.each(['legacy', 'bound'])('does not carry an unresolved %s recording onto a f
   await writeInspirationDraft(scope, previous, 0);
   await putDictationClip(scope, { id: 'previous-clip', surface: kind === 'legacy' ? 'notepad' : `notepad:${previous.id}`, blob: new Blob(['earlier words'], { type: 'audio/webm' }) as unknown as globalThis.Blob, mimeType: 'audio/webm', createdAt: Date.now() });
   world = await mountWorld(facts);
-  const picker = () => world!.container.querySelector<HTMLInputElement>('.waka-home-bar input[type="file"]');
+  const picker = () => world!.container.querySelector<HTMLInputElement>('input[data-capture-door="photos"]');
   await vi.waitFor(async () => { await act(async () => {}); expect(picker()).toBeTruthy(); });
   for (let turn = 0; turn < 10; turn += 1) await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)); });
   const shot = new File([new Uint8Array([137, 80, 78, 71])], 'shot.png', { type: 'image/png' });
