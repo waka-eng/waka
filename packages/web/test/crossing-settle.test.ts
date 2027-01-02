@@ -109,7 +109,7 @@ describe("the world takes the creature back at rest and lets its idle return", (
     /* the lean */
     expect(sim).toMatch(/thinkLean\) \* settle;/);
     /* the aura and what comes off it */
-    expect(sim).toMatch(/lerp\(0\.1, 0\.55, lit\) \* \(0\.55 - i \* 0\.08\) \* strength/);
+    expect(sim).toMatch(/lerp\(0\.07, 0\.32, lit\) \* \(0\.55 - i \* 0\.08\) \* strength/);
     expect(sim).toMatch(/paintAura\(charSX, cyC, settle\)/);
     expect(sim).toMatch(/upA\[i\] \* 0\.5 \* settle/);
     /* its own light: fully lit, the way the walk drew it, down to its tier */

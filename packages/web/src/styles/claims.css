@@ -5471,8 +5471,8 @@ body:has(> .waka-page > .waka-over--line) :is(.waka-cohort-week, .waka-together-
   gap: var(--sp-12);
   box-sizing: border-box;
   width: 100%;
-  min-height: var(--sp-56);
-  padding: 0;
+  min-height: var(--sp-48);
+  padding: var(--sp-8) 0;
   border: 0;
   background: none;
   color: var(--ink);
@@ -5523,7 +5523,7 @@ body:has(> .waka-page > .waka-over--line) :is(.waka-cohort-week, .waka-together-
 .waka-connect-tools > .waka-connect-tool + .waka-connect-tool { border-top: 1px solid var(--line); }
 .waka-connect-tool { border-radius: var(--list-group-r); background: var(--list-group-fill); overflow: hidden; }
 .waka-connect-tool-head {
-  display: flex; align-items: center; gap: var(--sp-12); width: 100%; min-height: var(--sp-56);
+  display: flex; align-items: center; gap: var(--sp-12); width: 100%; min-height: var(--sp-48);
   padding: var(--sp-6) var(--sp-14); border: 0; background: none; color: var(--ink);
   font: inherit; text-align: start; cursor: pointer;
 }
@@ -5614,7 +5614,7 @@ body:has(> .waka-page > .waka-over--line) :is(.waka-cohort-week, .waka-together-
    the input or the picker with no box of its own, on the rows' edge. The
    row lights while the caret is in it, as a row does under a pointer. */
 .waka-account .waka-settings-block .waka-settings-list > .waka-settings-field {
-  box-sizing: border-box; min-height: var(--sp-56);
+  box-sizing: border-box; min-height: var(--sp-48);
   margin: 0; padding: var(--sp-6) var(--list-row-pad); gap: 0; align-content: center;
 }
 .waka-account .waka-settings-block .waka-settings-list > .waka-settings-field :is(input, select) {
@@ -5646,7 +5646,11 @@ body:has(> .waka-page > .waka-over--line) :is(.waka-cohort-week, .waka-together-
 /* "One quiet word at the very foot" (2026-12-26), the 13px grey door to
    what a developer connects, is a row of the list since 2026-12-27. */
 /* WHAT A ROW SAYS AT ITS END: the state of what it opens, a step quieter. */
-.waka-settings-state { flex: none; color: var(--muted); font-size: var(--t-ui); }
+/* A long state (for example a program name) must not squeeze the
+   label into individual characters; both remain readable at large text. */
+.waka-settings-row > span:first-child:not(.waka-settings-state) { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.waka-settings-state { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; color: var(--muted); font-size: var(--t-ui); }
+.waka-settings-row > .waka-settings-state:not(:only-child) { max-width: 58%; text-align: end; }
 .waka-settings-one-line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* A thing that opens in its place: its hairline is inside its row's height. */
 .waka-account .waka-settings-list > .waka-settings-opens:not(:first-child) { border-top: 0; }
@@ -5665,7 +5669,9 @@ body:has(> .waka-page > .waka-over--line) :is(.waka-cohort-week, .waka-together-
    Quiet words on the rows' inset, each 44px to a thumb, wrapping where a
    language is long. */
 .waka-settings-foot { display: flex; flex-wrap: wrap; column-gap: var(--sp-20); margin-top: calc(-1 * var(--sp-4)); padding-inline: var(--list-row-pad); }
-.waka-account .waka-settings-foot-word { min-height: var(--sp-44); padding: 0; background: none; color: var(--muted); font-size: var(--t-ui); }
+.waka-account .waka-settings-foot-word { min-height: var(--sp-44); min-width: var(--sp-44); padding: 0; background: none; color: var(--muted); font-size: var(--t-ui); text-align: start; }
+/* Four quiet links fit at 320 in Korean without a lonely second row beside Back. Longer or larger text can still wrap. */
+@media (max-width: 359px) { .waka-settings-foot { column-gap: var(--sp-8); } }
 .waka-account .waka-settings-foot-word:is(:hover, :focus-visible) { background: none; color: var(--ink); }
 /* WORDS PASTED IN: the field is the row, as tall as three lines. */
 .waka-account .waka-settings-block .waka-settings-list > .waka-settings-field textarea {
@@ -6562,9 +6568,13 @@ body:has(> .waka-page > .waka-over--line) :is(.waka-cohort-week, .waka-together-
 /* ═══ THE OUTER TWO ARE DRAWN (founder, 2026-12-31: "I want very left and very right buttons to have icons") ═══
    Two equal circles hold the pill on WAKA's own line. */
 .waka-home-bar:not(.waka-home-bar--page) { container: home-bar / inline-size; }
-/* A mark alone in a round is larger than two in a pill: at their 20 it was lost in the middle of 64. The line is as heavy as
-   theirs, so it is thinner on its own grid. Tried at 28, where the chat was the first thing seen in the bar. */
-.waka-home-bar-round:has(> .waka-home-bar-says) > svg { width: var(--sp-26); height: var(--sp-26); stroke-width: 1.3; }
+/* Home is a compact launcher, not a row of three large containers.
+   Keep the shared bottom line and 44px touch targets. Page bars stay as they were. */
+.waka-home-bar:not(.waka-home-bar--page):not(.waka-picture-bar) { --bar-height: var(--sp-48); }
+.waka-home-bar:not(.waka-home-bar--page):not(.waka-picture-bar) .waka-home-bar-pill { padding-block: var(--sp-2); }
+.waka-home-bar:not(.waka-home-bar--page):not(.waka-picture-bar) .waka-home-bar-door { height: var(--sp-44); }
+/* The outer glyphs are just one step larger than the two in the pill. */
+.waka-home-bar-round:has(> .waka-home-bar-says) > svg { width: var(--sp-22); height: var(--sp-22); stroke-width: 1.55; }
 /* ITS WORD, FOR A POINTER AND FOR THE KEYBOARD: over the circle while it is pointed at or stood on, and never on a phone,
    where a finger would leave it standing. A browser's own tooltip answers to a pointer alone. */
 @media (hover: hover) and (pointer: fine) {
@@ -6609,7 +6619,7 @@ body:has(> .waka-page > .waka-over--line) :is(.waka-cohort-week, .waka-together-
 @media (max-width: 359px) {
   .waka-home-bar .waka-home-bar-row { gap: var(--sp-4); }
   .waka-home-bar .waka-home-bar-pill { padding-inline: 0; }
-  .waka-home-bar .waka-home-bar-row > .waka-home-bar-round { width: var(--sp-56); height: var(--sp-56); }
+  .waka-home-bar .waka-home-bar-row > .waka-home-bar-round { width: min(var(--sp-56), var(--bar-height)); height: min(var(--sp-56), var(--bar-height)); }
 }
 /* MEASURED 2026-12-29 at 300, 260 and 195 (390 zoomed to 130, 150 and 200
    percent; no phone is this narrow): "저…". The glyphs come in to 36, which is
@@ -7909,13 +7919,13 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
    glow step with how much was saved that day. The strip of thirty such
    dots above each month is gone (founder, 2026-12-26: "Every single text
    and design component must earn its place"); the thread says it once. */
-.waka-days-light--0 { --dot: 6px; --dot-ink: color-mix(in srgb, var(--ink) 12%, transparent); --dot-glow: none; }
-.waka-days-light--1 { --dot: 8px; --dot-ink: color-mix(in srgb, var(--ink) 86%, transparent); --dot-glow: 0 0 8px color-mix(in srgb, var(--mat-warm) 45%, transparent); }
-.waka-days-light--2 { --dot: 10px; --dot-ink: var(--ink); --dot-glow: 0 0 11px color-mix(in srgb, var(--mat-warm) 60%, transparent); }
-.waka-days-light--3 { --dot: 12px; --dot-ink: color-mix(in srgb, var(--ink) 70%, white); --dot-glow: 0 0 15px color-mix(in srgb, var(--mat-warm) 78%, transparent); }
+.waka-days-light--0 { --dot: 5px; --dot-ink: color-mix(in srgb, var(--ink) 12%, transparent); --dot-glow: none; }
+.waka-days-light--1 { --dot: 6px; --dot-ink: color-mix(in srgb, var(--ink) 86%, transparent); --dot-glow: 0 0 4px color-mix(in srgb, var(--mat-warm) 20%, transparent); }
+.waka-days-light--2 { --dot: 8px; --dot-ink: var(--ink); --dot-glow: 0 0 6px color-mix(in srgb, var(--mat-warm) 28%, transparent); }
+.waka-days-light--3 { --dot: 10px; --dot-ink: color-mix(in srgb, var(--ink) 70%, white); --dot-glow: 0 0 8px color-mix(in srgb, var(--mat-warm) 36%, transparent); }
 /* Today is the largest. */
-.waka-days-light--today { --dot: 14px; }
-.waka-days-light--today:not(.waka-days-light--0) { --dot-ink: color-mix(in srgb, var(--ink) 60%, white); --dot-glow: 0 0 18px color-mix(in srgb, var(--mat-warm) 82%, transparent); }
+.waka-days-light--today { --dot: 12px; }
+.waka-days-light--today:not(.waka-days-light--0) { --dot-ink: color-mix(in srgb, var(--ink) 60%, white); --dot-glow: 0 0 10px color-mix(in srgb, var(--mat-warm) 42%, transparent); }
 .waka-days-knot {
   content: ""; display: block; flex: none;
   width: var(--dot); height: var(--dot); border-radius: 50%;
@@ -7924,6 +7934,7 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
 
 /* THE THREAD. Date, a light on a fading line, then the day's saves. */
 .waka-days-thread { position: relative; padding: 0 var(--days-gutter) var(--sp-8); }
+.waka-days-card .waka-days-thread { container: archive-thread / inline-size; }
 /* ═══ THE LINE RUNS FROM ONE DAY'S LIGHT TO THE NEXT (2026-12-27) ═══ It
    was one line the height of the whole thread, so under the last day it ran
    on past the last row and stopped in mid-air (38px of it under three
@@ -7941,7 +7952,7 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   scroll-margin-top: var(--days-month-h, 0px);
   position: relative;
   display: grid; --days-date: min(5.25rem, 140px); grid-template-columns: var(--days-date) 24px minmax(0, 1fr);
-  padding-bottom: var(--sp-30);
+  padding-bottom: var(--sp-24);
 }
 .waka-days-date {
   margin: 0; padding-top: var(--sp-6); outline: none;
@@ -7965,8 +7976,8 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   align-self: start; justify-self: center; margin-top: var(--sp-10);
 }
 .waka-days-saves {
-  display: flex; flex-direction: column; gap: var(--sp-14);
-  min-width: 0; margin: 0; padding: 0 0 0 var(--sp-24); list-style: none;
+  display: flex; flex-direction: column; gap: var(--sp-8);
+  min-width: 0; margin: 0; padding: 0 0 0 var(--sp-16); list-style: none;
 }
 .waka-days-saves > li { display: flex; }
 /* ═══ ONE ROW (founder, 2026-12-26) ═══════════════════════════════════════
@@ -7996,8 +8007,19 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
    2026-11-30: the same tile a save wears on home. This replaces, for the
    chats list, "HAIRLINES, AND NO SHAPE AROUND THEM" at `.waka-list-rows`,
    which still rules the lists that are not a thread: Trash, and search.) */
+/* The dated archive and chat history are a quiet, compact thread. The
+   lighter tiles give content priority; their tap targets and three-line
+   previews remain intact. Other saved-card surfaces keep their own size. */
+:is(.waka-days-card, .waka-over--chats) {
+  --save-card-r: var(--sp-14);
+  --save-card-pad-y: var(--sp-10);
+  --save-card-pad-x: var(--sp-12);
+  --save-card-pad: var(--save-card-pad-y) var(--save-card-pad-x);
+  --save-card-fill: color-mix(in srgb, currentColor 5%, transparent);
+  --save-card-fill-lit: color-mix(in srgb, currentColor 10%, transparent);
+}
 .waka-list-row.waka-thread-row {
-  box-sizing: border-box; flex: 1 1 auto; width: 100%; min-width: 0; margin: 0; padding: var(--save-card-pad);
+  box-sizing: border-box; flex: 1 1 auto; width: 100%; min-width: 0; min-height: var(--sp-44); margin: 0; padding: var(--save-card-pad);
   border-radius: var(--save-card-r); background: var(--save-card-fill);
 }
 .waka-list-row.waka-thread-row:is(:hover, :focus-visible, :active) { background: var(--save-card-fill-lit); }
@@ -8008,7 +8030,7 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
 }
 .waka-list-lead.waka-thread-words {
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3;
-  min-width: 0; overflow: hidden; white-space: pre-line; text-overflow: ellipsis;
+  min-width: 0; overflow: hidden; white-space: pre-line; overflow-wrap: anywhere; text-overflow: ellipsis;
   font-size: var(--t-input); font-weight: 400; line-height: 1.55;
   color: color-mix(in srgb, var(--ink) 88%, transparent);
   transition: color 280ms var(--ease-settle), text-shadow 280ms var(--ease-settle);
@@ -8205,11 +8227,11 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
      broke in two in the 52px column while "17일 (목)" beside it did not. "Yesterday" is 57px and ran into its
      dot (2026-12-28), so the column is one step wider. */
   /* and it grows with the date in it (2026-12-29): 62px is 3.875rem */
-  .waka-days-day { --days-date: min(3.875rem, 104px); grid-template-columns: var(--days-date) 18px minmax(0, 1fr); padding-bottom: var(--sp-26); scroll-margin-top: var(--sp-8); }
+  .waka-days-day { --days-date: min(3.875rem, 104px); grid-template-columns: var(--days-date) 18px minmax(0, 1fr); padding-bottom: var(--sp-20); scroll-margin-top: var(--sp-8); }
   .waka-days-date { padding-top: var(--sp-2); font-size: var(--t-ui); white-space: nowrap; }
   .waka-days-knot { top: calc(env(safe-area-inset-top) + var(--days-top-h, 0px) + var(--sp-6)); margin-top: var(--sp-6); }
   .waka-days-day:not(:last-child)::before { left: calc(var(--days-date) + 9px); --thread-light: var(--sp-10); }
-  .waka-days-saves { gap: var(--sp-18); padding-left: var(--sp-14); }
+  .waka-days-saves { gap: var(--sp-8); padding-left: var(--sp-8); }
   .waka-days-card .waka-list-row.waka-days-save, .waka-days-saves > li > .waka-list-row.waka-days-save--picture { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: var(--sp-10); width: auto; }
   /* a phone's row of pictures scrolls sideways, so it holds them all */
   .waka-days-card .waka-days-frame:nth-child(n + 4) { display: block; }
@@ -8222,6 +8244,11 @@ body:has([aria-modal="true"], .waka-account, [role="menu"]) .waka-surface-strip 
   .waka-days-frame { flex: none; width: 88px; height: 112px; border-radius: var(--sp-12); scroll-snap-align: start; }
   .waka-days-frame + .waka-days-frame { width: 70px; }
   .waka-days-frame[data-tall] > .waka-days-photo > img { object-position: center; }
+  /* One picture with words is a thumbnail, not a nearly empty card.
+     Picture-only and multiple-picture saves keep their generous scroll row. */
+  .waka-days-card .waka-days-save--picture:has(> .waka-days-pictures > .waka-days-frame:only-child):has(> .waka-days-words) { flex-direction: row; align-items: center; }
+  .waka-days-card .waka-days-save--picture:has(> .waka-days-pictures > .waka-days-frame:only-child):has(> .waka-days-words) .waka-days-frame { width: var(--sp-64); height: var(--sp-72); border-radius: var(--sp-10); }
+  .waka-days-card .waka-days-save--picture:has(> .waka-days-pictures > .waka-days-frame:only-child):has(> .waka-days-words) .waka-days-words { flex: 1 1 0; min-width: 0; }
   /* On a phone a card is the column's width, whatever it holds. */
   .waka-list-lead.waka-thread-words { font-size: var(--t-body); }
   .waka-days-card .waka-list-lead.waka-days-words,
@@ -9296,7 +9323,7 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   /* THE ROUND "<" OF EVERY PAGE HERE TOO (2026-12-30): it was a bare mark 10px further left than the same one on the page
      before. The empty column across from it goes, so the pill is wider than it was. */
   .chat-bar:is(.waka-compose-row, .waka-note-row) { grid-template-columns: var(--bar-height) minmax(0, 1fr); column-gap: var(--bar-gap); }
-  .chat-bar:is(.waka-compose-row, .waka-note-row) > .chat-back-now.waka-back.waka-compose-back:is(.waka-back, #waka-back) { width: var(--bar-height); border-radius: 50%; background: var(--waka-raised); color: var(--ink); }
+  .chat-bar:is(.waka-compose-row, .waka-note-row) > .chat-back-now.waka-back.waka-compose-back:is(.waka-back, #waka-back) { width: var(--bar-height); border-radius: 50%; background: var(--mat-raised); box-shadow: var(--mat-raised-shadow); color: var(--ink); }
   .jar-seek.jar-inspiration-composer .jar-composer-body > .waka-compose-row > .waka-note-bar,
   .waka-over--note .waka-over-one > .waka-note-row > .waka-note-bar--saved { padding: 0 var(--sp-6); }
 }
@@ -9377,6 +9404,12 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 .chat-bar.chat-list-bar > .chat-back-now:is(.waka-back, #waka-back) {
   width: var(--bar-height); height: var(--bar-height); border-radius: 50%; background: var(--waka-raised); color: var(--ink);
 }
+/* The archive and settings use the same quiet 48px mobile door as home. */
+:is(.waka-account, .waka-days-card) .waka-surface-foot { --bar-height: var(--sp-48); }
+:is(.waka-account, .waka-days-card) .waka-surface-foot .waka-bar-line > .waka-back:only-child:is(.waka-back, #waka-back) {
+  background: var(--mat-raised); box-shadow: var(--mat-raised-shadow);
+}
+
 }
 
 @layer chrome {
@@ -9974,7 +10007,7 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
    REPLACES, on a phone, "the month and the search glyph share the first row"
    (2026-11-30). */
 @media (max-width: 899px) {
-  .waka-over:is(.waka-days-card, .waka-over--chats) { --find-foot: var(--bar-bottom); --find-side: var(--sp-16); --find-end: var(--find-side); }
+  .waka-over:is(.waka-days-card, .waka-over--chats) { --bar-height: var(--sp-48); --find-foot: var(--bar-bottom); --find-side: var(--sp-16); --find-end: var(--find-side); }
   /* a new chat keeps the line's end, and the line is the bar's own width */
   .waka-over.waka-over--chats.waka-over--chats { --find-side: calc((100% - var(--bar-width)) / 2); --find-end: calc(var(--find-side) + var(--new-chat) + var(--sp-8)); }
   .waka-over:is(.waka-days-card, .waka-over--chats)[data-keyboard] { --find-foot: calc(100% - var(--dialog-visible-top) - var(--dialog-visible-height) + var(--bar-bottom-keyboard)); }
@@ -9986,11 +10019,12 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   :is(.waka-days-pin, .chat-list-head) > .waka-over-find.waka-over-find {
     position: fixed; z-index: 3; bottom: var(--find-foot); inset-inline-end: var(--find-end); margin: 0; box-sizing: border-box; height: var(--bar-height); min-height: var(--bar-height);
   }
-  :is(.waka-days-pin > .waka-days-tools, .chat-list-head) > .waka-days-find-open.waka-days-find-open { place-content: center; justify-content: center; width: var(--bar-height); border-radius: 50%; background: var(--waka-raised); color: var(--ink); }
+  :is(.waka-days-pin > .waka-days-tools, .chat-list-head) > .waka-days-find-open.waka-days-find-open { place-content: center; justify-content: center; width: var(--bar-height); border-radius: 50%; background: var(--mat-raised); box-shadow: var(--mat-raised-shadow); color: var(--ink); }
   :is(.waka-days-pin > .waka-days-tools, .chat-list-head) > .waka-days-find-open > svg { width: var(--sp-20); height: var(--sp-20); }
   /* Only words are left up there, and they end where the list under them ends. */
   .waka-days-pin > .waka-days-tools { margin-inline-end: 0; }
-  :is(.waka-days-pin, .chat-list-head) > .waka-over-find.waka-over-find { width: min(360px, calc(100% - var(--find-side) - var(--bar-height) - var(--sp-8) - var(--find-end))); border-radius: var(--r-pill); background: var(--waka-raised); }
+  :is(.waka-days-pin, .chat-list-head) > .waka-over-find.waka-over-find { width: min(360px, calc(100% - var(--find-side) - var(--bar-height) - var(--sp-8) - var(--find-end))); border-radius: var(--r-pill); background: var(--mat-raised); box-shadow: var(--mat-raised-shadow); }
+  .chat-bar.chat-list-bar > .chat-back-now:is(.waka-back, #waka-back) { background: var(--mat-raised); box-shadow: var(--mat-raised-shadow); }
 }
 }
 
@@ -10040,6 +10074,20 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   .waka-days-day > .waka-days-knot { display: none; }
   .waka-days-day:not(:last-child)::before { content: none; }
   .waka-days-day > .waka-days-saves { padding-left: 0; }
+  .waka-days-card .waka-days-save--picture:has(> .waka-days-pictures > .waka-days-frame:only-child):has(> .waka-days-words) { flex-direction: column; align-items: stretch; }
+  .waka-days-card .waka-days-save--picture:has(> .waka-days-pictures > .waka-days-frame:only-child):has(> .waka-days-words) .waka-days-words { flex: none; }
+}
+/* Text zoom can also make the same physical phone's reading column too
+   narrow. Only the archive thread is a query container: its words get their
+   full column and a single picture sits above them again. */
+@container archive-thread (max-width: 12rem) {
+  .waka-days-day, .waka-days-day:is(.waka-days-day) { grid-template-columns: minmax(0, 1fr); row-gap: var(--sp-8); }
+  .waka-days-day > .waka-days-date { position: static; }
+  .waka-days-day > .waka-days-knot { display: none; }
+  .waka-days-day:not(:last-child)::before { content: none; }
+  .waka-days-day > .waka-days-saves { padding-left: 0; }
+  .waka-days-card .waka-days-save--picture:has(> .waka-days-pictures > .waka-days-frame:only-child):has(> .waka-days-words) { flex-direction: column; align-items: stretch; }
+  .waka-days-card .waka-days-save--picture:has(> .waka-days-pictures > .waka-days-frame:only-child):has(> .waka-days-words) .waka-days-words { flex: none; }
 }
 /* HOME AT TWICE THE SIZE. MEASURED at 195x332: 68px stood between the top of
    the page and WAKA, which holds a label and a row and no sentence. There the

@@ -257,7 +257,9 @@ describe('the bubble is painted from what the browser computed', () => {
       if (name === 'clip-path') expect(clipOf(value, { x: 0, y: 0, w: 16, h: 16 }), value).not.toBeNull();
       if (name === 'mix-blend-mode') expect(value).toBe('normal');
     }
-    expect([gradients >= 2, shadows >= 9], 'nothing was read').toEqual([true, true]);
+    // The simplified bubble deliberately has one fill, three outer shadows and one fine inset rim.
+    // Keep checking every paint form above; do not restore discarded effects just to meet the old count.
+    expect([gradients, shadows], 'the quiet bubble paint was not fully read').toEqual([1, 4]);
   });
 });
 

@@ -1023,6 +1023,10 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
      THE ANCHOR IS THE CURRENT DRAFT, read through a ref so a sentence
      spoken over one already typed joins it rather than replacing it. */
   const dictation=useDictation(()=>draftRef.current?.content??'',(text)=>edit(text),locale);
+  /* Autofocus belongs to the first opening, not the field remount after
+     listening. Let ListeningView restore the mic (or the field if the mic
+     has given way to Send), rather than opening the phone keyboard again. */
+  const openedListening=useRef(false);
   const first=conversation?.initialPrinciple??(unheard?null:focusPrinciple),canCompose=!id||Boolean(conversation);
   useLongWords(editor,draft?.pending?'':draft?.content??'',canCompose&&!dictation.active);
   useFieldGrows(editor,draft?.pending?'':draft?.content??'',canCompose&&!dictation.active);
@@ -1080,7 +1084,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
         className="waka-dock-tool chat-dictate"
         aria-label={say('worldComposerDictate')} title={say('worldComposerDictate')}
         disabled={busy||draft?.pending}
-        onClick={()=>dictation.start()}>
+        onClick={()=>{openedListening.current=true;dictation.start();}}>
         <HomeActionIcon kind="record"/></button>;
   const micInSendsPlace=mobile&&dictationAvailable()&&whyNoSend==='worldConversationNeedsWords'&&!draft?.pending&&!(replyPending&&!openerPending);
   /* PHOTOS, VOICE, FILE (2026-11-30): the save page's order, on the
@@ -1691,7 +1695,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
                   typed (six lines, then they scroll). Only where there is
                   something to write into: loading, unreadable or gone, the
                   row is Back and the notice, with no field. */}
-              {canCompose?<label className="chat-input-label"><span>{say('worldConversationMessage')}</span><textarea ref={editor} autoFocus={!mobile||requestedOpener?.empty&&!requestedOpener.greets/* what WAKA says would be under the keyboard */} dir="auto" lang={textLang(draft?.content)} rows={1} aria-label={say('worldConversationMessage')} placeholder={say('worldConversationWriteHere')} value={draft?.pending?'':draft?.content??''} disabled={busy||draft?.pending} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.altKey&&(!mobile||event.metaKey||event.ctrlKey)&&!event.nativeEvent.isComposing&&event.nativeEvent.keyCode!==229&&!event.repeat){event.preventDefault();void save();}}} onChange={event=>edit(event.target.value)}/></label>:null}
+              {canCompose?<label className="chat-input-label"><span>{say('worldConversationMessage')}</span><textarea ref={editor} autoFocus={!openedListening.current&&(!mobile||requestedOpener?.empty&&!requestedOpener.greets)/* what WAKA says would be under the keyboard */} dir="auto" lang={textLang(draft?.content)} rows={1} aria-label={say('worldConversationMessage')} placeholder={say('worldConversationWriteHere')} value={draft?.pending?'':draft?.content??''} disabled={busy||draft?.pending} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.altKey&&(!mobile||event.metaKey||event.ctrlKey)&&!event.nativeEvent.isComposing&&event.nativeEvent.keyCode!==229&&!event.repeat){event.preventDefault();void save();}}} onChange={event=>edit(event.target.value)}/></label>:null}
           </ChatBar>}
         {/* "CHECK IF IT WAS SENT" WENT (founder, 2026-11-12: "never write
             that"). A save that was not confirmed is read back by the chat

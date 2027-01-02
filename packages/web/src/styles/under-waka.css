@@ -7,14 +7,14 @@
  * (`--jar-char-mid`). Beside WAKA is nothing: that place is the star's.
  */
 @layer chrome {
-.waka-face { display: block; width: var(--sp-40); height: var(--sp-40); overflow: visible; fill: none; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 6px color-mix(in srgb, var(--moon-warm) 18%, transparent)); }
+.waka-face { display: block; width: var(--sp-26); height: var(--sp-26); overflow: visible; fill: none; stroke-linecap: round; stroke-linejoin: round; filter: none; }
 
 .waka-under { --smile: min(54px, 16vw); --lift: 0px; position: absolute; left: 50%; top: var(--jar-char-mid, 50%); width: 0; height: 0; pointer-events: none; font-family: var(--waka-face); }
 .jar--agent-asking .waka-under { opacity: 0; visibility: hidden; }
 
 .waka-feel-one, .waka-felt { appearance: none; -webkit-appearance: none; position: absolute; box-sizing: border-box; display: grid; justify-items: center; align-content: start; gap: var(--sp-4); min-height: var(--sp-44); margin: 0; padding: var(--sp-6) 0; border: 0; border-radius: var(--save-card-r); background: none; color: color-mix(in srgb, var(--jar-live) 80%, var(--jar-deep)); font: inherit; font-size: var(--t-ui); line-height: 1.25; text-align: center; cursor: pointer; pointer-events: auto; }
-/* The face has its own room above and below: the word stands where it stood under a smaller one. */
-.waka-feel-one { gap: 0; padding-top: var(--sp-2); }
+/* The glyph is small, its touch target is not. The labels remain visible. */
+.waka-feel-one { gap: var(--sp-2); padding-top: var(--sp-6); font-size: min(var(--t-ui), 15px); }
 .waka-feel-one > small { font-size: inherit; color: color-mix(in srgb, var(--ink) 66%, transparent); }
 :is(.waka-feel-one, .waka-felt):focus-visible { outline: 2px solid currentColor !important; outline-offset: -2px; }
 
@@ -41,10 +41,10 @@
 
 /* What they felt, on the corner of what is said: WAKA's face and its word on a small piece of the night, so they are
    read both on the bubble and off it. MEASURED: it ends 8px into the bubble, over the line that says its kind. */
-.waka-felt { top: -28px; inset-inline-end: -16px; z-index: 2; display: flex; align-items: center; gap: var(--sp-4); height: var(--sp-44); padding: 0 var(--sp-14) 0 var(--sp-12); color: var(--jar-live); white-space: nowrap; }
-.waka-felt > small { position: relative; font-size: var(--t-ui); }
-.waka-felt::before { content: ""; position: absolute; inset: 4px; border-radius: var(--sp-20); background: var(--jar-deep); box-shadow: 0 0 0 1px color-mix(in srgb, var(--jar-live) 22%, transparent); }
-.waka-felt > .waka-face { position: relative; width: var(--sp-24); height: var(--sp-24); filter: drop-shadow(0 0 5px color-mix(in srgb, var(--moon-warm) 55%, transparent)); }
+.waka-felt { top: -28px; inset-inline-end: -16px; z-index: 2; display: flex; align-items: center; gap: var(--sp-4); height: var(--sp-44); padding: 0 var(--sp-12); color: var(--jar-live); white-space: nowrap; }
+.waka-felt > small { position: relative; font-size: min(var(--t-ui), 15px); }
+.waka-felt::before { content: ""; position: absolute; inset: var(--sp-8) var(--sp-4); border-radius: var(--sp-20); background: var(--jar-deep); box-shadow: 0 0 0 1px color-mix(in srgb, var(--jar-live) 13%, transparent); }
+.waka-felt > .waka-face { position: relative; width: var(--sp-18); height: var(--sp-18); filter: none; }
 /* Its ground and its word come as the face gets there, and never before it: an empty dark pill stood on the corner. */
 .waka-felt[data-flew] > small, .waka-felt[data-flew]::before { animation: waka-feel-said 180ms var(--ease-settle) 860ms backwards; }
 .waka-felt:active > .waka-face { scale: 0.9; }

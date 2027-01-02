@@ -385,8 +385,8 @@
   --ask-pad: var(--sp-10) var(--sp-16);
   --bubble-act-h: var(--waka-corner);
   --bubble-max: min(320px, 100% - var(--sp-32));
-  --bubble-pad-y: var(--sp-12);
-  --bubble-pad-x: var(--sp-18);
+  --bubble-pad-y: var(--sp-10);
+  --bubble-pad-x: var(--sp-16);
   --bubble-pad: var(--bubble-pad-y) var(--bubble-pad-x);
 
   /* -----------------------------------------------------------------------

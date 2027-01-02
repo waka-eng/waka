@@ -129,9 +129,8 @@
 }
 
 /* ═══ a. THE BUBBLE, MADE OF THE CREATURE'S LIGHT ═══════════════════════
-   An ivory drop: a radial fill brighter where the light falls, a 1px
-   feathered edge, three halos, a highlight near the top and a tail that is
-   a drop of light with a smaller one under it, falling toward the creature.
+   An ivory drop: a quiet tonal fill, a fine edge, a small halo and a
+   single tail pointing towards the creature.
    It wells up from the tail with a touch of overshoot, its words come into
    focus phrase by phrase, and on a tap it dissolves back into the creature. */
 /* THE EMPTY CHAT'S "What's on your mind?" IS THE SAME LIGHT (design audit,
@@ -141,18 +140,17 @@
 .chat-page[data-paper] .chat-creature-says {
   border-radius: 26px 26px 26px 26px / 24px 24px 28px 28px;
   --bubble-fill: color-mix(in srgb, var(--jar-live) 83%, var(--jar-deep));
+  /* Ivory, not a lamp: light is brightest on the creature, not at the
+     edge of its speech. Keep a slight tonal change rather than a glossy rim. */
   background: radial-gradient(120% 95% at 50% 28%,
-    color-mix(in srgb, var(--jar-live) 92.5%, var(--jar-deep)) 0%,
-    color-mix(in srgb, var(--jar-live) 90%, var(--jar-deep)) 30%,
-    color-mix(in srgb, var(--jar-live) 87.5%, var(--jar-deep)) 58%,
-    color-mix(in srgb, var(--jar-live) 82.5%, var(--jar-deep)) 100%);
+    color-mix(in srgb, var(--jar-live) 87%, var(--jar-deep)) 0%,
+    color-mix(in srgb, var(--jar-live) 86%, var(--jar-deep)) 30%,
+    color-mix(in srgb, var(--jar-live) 84%, var(--jar-deep)) 58%,
+    color-mix(in srgb, var(--jar-live) 83%, var(--jar-deep)) 100%);
   box-shadow:
-    0 0 1.5px 1px color-mix(in srgb, color-mix(in srgb, var(--jar-live) 88.5%, var(--jar-deep)) 85%, transparent),
-    0 0 14px color-mix(in srgb, var(--jar-live) 30%, transparent),
-    0 0 40px color-mix(in srgb, var(--jar-live) 14%, transparent),
-    0 0 96px color-mix(in srgb, var(--jar-live) 7%, transparent),
-    inset 0 1px 12px color-mix(in srgb, color-mix(in srgb, var(--jar-live) 40%, white) 55%, transparent),
-    inset 0 -8px 16px color-mix(in srgb, color-mix(in srgb, var(--jar-live) 55%, var(--jar-deep)) 10%, transparent);
+    0 0 1px 1px color-mix(in srgb, var(--jar-live) 28%, transparent),
+    0 0 12px color-mix(in srgb, var(--jar-live) 12%, transparent),
+    0 0 28px color-mix(in srgb, var(--jar-live) 4%, transparent);
   transform-origin: 50% calc(100% + 18px);
   /* What arrives on its own (a reading from the server, an offer, a return
      from an overlay) only fades in, briefly: no blur, no scale. Nothing
@@ -172,36 +170,25 @@
    so the page's own `opacity: 0` keeps it unseen. */
 .waka-ground-bubble.jar-char-bubble-body { animation: jar-bubble-arrive 240ms var(--ease-settle) backwards, jar-bubble-well var(--dur-well) var(--ease-float) backwards, jar-bubble-wake 300ms var(--ease-settle) backwards; }
 .waka-page--crossing .waka-ground-bubble.jar-char-bubble-body { animation: none; }
-/* The highlight, where the grain was: light caught near the top. */
+/* A faint, even edge instead of an artificial glossy highlight. */
 .jar-char-bubble-body::before,
 .chat-page[data-paper] .chat-creature-says::before {
   mix-blend-mode: normal;
-  background-image: radial-gradient(58% 42% at 46% 10%,
-    color-mix(in srgb, white 55%, transparent),
-    color-mix(in srgb, white 30%, transparent) 28%,
-    color-mix(in srgb, white 12%, transparent) 55%,
-    transparent 75%);
-  background-size: auto;
-  background-repeat: no-repeat;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, color-mix(in srgb, var(--jar-live) 30%, white) 35%, transparent);
+  background-image: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--jar-live) 12%, transparent);
   opacity: 1;
 }
-/* The tail: a drop of the same light, and a smaller drop beneath it. */
+/* One small drop points toward the creature without a second ornament. */
 .jar-char-bubble-body::after,
 .chat-page[data-paper] .chat-creature-says::after {
-  bottom: -8px;
-  width: 16px;
-  height: 16px;
-  margin-left: -8px;
+  bottom: -5px;
+  width: 12px;
+  height: 12px;
+  margin-left: -6px;
   transform: none;
   border-radius: 50% 50% 50% 50% / 42% 42% 58% 58%;
-  /* Only what hangs below the bubble's edge is drawn: the drop's other half
-     lay on the bubble as a second, paler circle (2026-12-28). */
-  clip-path: inset(8px -24px -40px -24px);
-  box-shadow:
-    0 0 1px 1px color-mix(in srgb, var(--bubble-fill) 80%, transparent),
-    0 15.5px 0 -4.5px color-mix(in srgb, var(--jar-live) 88%, var(--jar-deep)),
-    0 15.5px 8px -4.5px color-mix(in srgb, var(--jar-live) 50%, transparent);
+  clip-path: inset(7px -12px -12px -12px);
+  box-shadow: none;
 }
 /* The words come into focus a phrase at a time (`BreathWords`), then the
    row of acts under them: only within a breath. A sentence that changes on
@@ -234,7 +221,7 @@
   border-radius: 50%;
   pointer-events: none;
   filter: blur(4px);
-  opacity: 0.55;
+  opacity: 0.2;
   background: radial-gradient(closest-side,
     color-mix(in srgb, var(--jar-live) 24%, transparent),
     color-mix(in srgb, var(--jar-live) 14%, transparent) 30%,
@@ -292,8 +279,8 @@
 @keyframes jar-bubble-focus { from { opacity: 0; filter: blur(5px); } to { opacity: 1; filter: none; } }
 @keyframes jar-bubble-sink { to { transform: translateY(34px) scale(0.3); } }
 @keyframes jar-bubble-fade { to { opacity: 0; filter: blur(8px); } }
-@keyframes jar-bubble-bridge { 0% { opacity: 0.15; } 28% { opacity: 1; } 100% { opacity: 0.55; } }
-@keyframes jar-bubble-bridge-b { 0% { opacity: 0.15; } 28% { opacity: 1; } 100% { opacity: 0.55; } }
+@keyframes jar-bubble-bridge { 0% { opacity: 0.08; } 28% { opacity: 0.4; } 100% { opacity: 0.2; } }
+@keyframes jar-bubble-bridge-b { 0% { opacity: 0.08; } 28% { opacity: 0.4; } 100% { opacity: 0.2; } }
 @keyframes jar-bubble-bridge-out { to { opacity: 0; } }
 /* The bubble's words, softened: the board's 1.5 leading, balanced lines. */
 .jar-char-bubble-reading,
@@ -399,6 +386,18 @@
   background: var(--mat-catch-light);
   box-shadow: var(--mat-rim);
   pointer-events: none;
+}
+/* A single quiet control material for home and the places it opens to
+   write. No bevels, highlights or outer shadow on the resting dock. */
+.waka-home-bar:not(.waka-home-bar--page):not(.waka-picture-bar),
+.chat-bar:is(.waka-compose-row, .waka-note-row),
+.chat-page .chat-bar,
+:is(.waka-account, .waka-days-card) .waka-surface-foot,
+.waka-over:is(.waka-days-card, .waka-over--chats) {
+  --mat-raised: color-mix(in srgb, var(--mat-night) 94%, transparent);
+  --mat-raised-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mat-warm) 13%, transparent);
+  --mat-catch-light: none;
+  --mat-rim: none;
 }
 .waka-home-bar-door,
 .waka-home-bar-round { color: var(--ink-soft); text-shadow: 0 0 12px color-mix(in srgb, var(--mat-warm) 18%, transparent); }

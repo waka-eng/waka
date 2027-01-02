@@ -116,7 +116,7 @@ it("the frame's lines are fixed heights, so the first card begins at one place, 
   /* 2026-12-29: 2.75rem is 44 and 1.25rem is 20 at the browser's own text size; larger text gets taller lines, and a long address a second one */
   expect(rule(".waka-account .waka-settings-frame > .waka-surface-head:is(.waka-surface-head, #waka-surface-head)")).toMatch(/[^-]height: max\(var\(--sp-44\), 2\.75rem\); min-height: 0;/);
   expect(rule(".waka-settings-line")).toMatch(/\smin-height: 1\.25rem/);
-  for (const row of [".waka-settings-row", ".waka-connect-tool-head", ".waka-account .waka-settings-block .waka-settings-list > .waka-settings-field"]) expect(rule(row), row).toMatch(/min-height: var\(--sp-56\)/);
+  for (const row of [".waka-settings-row", ".waka-connect-tool-head", ".waka-account .waka-settings-block .waka-settings-list > .waka-settings-field"]) expect(rule(row), row).toMatch(/min-height: var\(--sp-48\)/);
 });
 
 it.each([["a phone", true], ["a computer", false]] as const)("every row leads somewhere with an act on it, on %s", async (_where, finger) => {
