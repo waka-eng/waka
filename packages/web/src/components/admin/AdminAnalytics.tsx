@@ -3,14 +3,18 @@
  * the programs and shared lists while they are on, then how WAKA itself is
  * running. Exact counts of groups, never a person.
  */
+import { lazy, Suspense } from "react";
 import { Link } from "react-router-dom";
 
 import type { AnalyticsCount, ApiAdminAnalytics, FailedJobKind, NeedsLookReason } from "../../lib/api/admin-analytics";
 import { formatMessage, t, type SupportedLocale } from "../../lib/i18n";
 import { textLang } from "../../lib/text-lang";
-import { formatDuration, LatencyWhisker, LineResonanceChart, MeterBar, pctOf, type AdminTone } from "./AdminCharts";
+import { SurfaceBoundary } from "../SurfaceBoundary";
+import { formatDuration, LatencyWhisker, MeterBar, pctOf, type AdminTone } from "./AdminChartPrimitives";
 import { AdminOverview } from "./AdminOverview";
 import { CardQuery, type CardQueries } from "./AdminQuery";
+
+const LineResonanceChart = lazy(() => import("./AdminCharts").then((m) => ({ default: m.LineResonanceChart })));
 
 function formatUsd(value: number): string {
   return Number.isInteger(value) ? String(value) : value.toFixed(2);
@@ -243,7 +247,11 @@ export function AdminAnalyticsBody({
                           <span className="waka-adm-card-meta">
                             {formatMessage(locale, "adminChartSaversPerLine", { count: list.lines.length })}
                           </span>
-                          <LineResonanceChart lines={list.lines} locale={locale} />
+                          <SurfaceBoundary surface="line chart">
+                            <Suspense fallback={<div className="waka-adm-chart-mini" style={{ minHeight: 80 }} aria-busy="true" />}>
+                              <LineResonanceChart lines={list.lines} locale={locale} />
+                            </Suspense>
+                          </SurfaceBoundary>
                         </div>
                       ) : null}
                     </article>

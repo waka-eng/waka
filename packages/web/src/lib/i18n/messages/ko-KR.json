@@ -1679,6 +1679,7 @@
   "adminExtractTiroNotFound": "이 Tiro 녹음을 찾을 수 없어요.",
   "adminExtractTiroUnavailable": "지금은 Tiro에 연결할 수 없어요. 잠시 후 다시 시도해 주세요.",
   "adminExtractTiroDurationMin": "{count}분",
+  "adminExtractTiroFilteredCount": "{count, plural, =0 {일치하는 녹음이 없어요} other {일치하는 녹음 #개}}",
   "adminKpiTotalUsers": "전체 사용자",
   "adminKpiSavedInspirations": "저장한 메모",
   "adminKpiActiveMonth": "최근 네 주",
@@ -2362,5 +2363,6 @@
   "adminPushPreviewNow": "지금",
   "adminPushHistoryHeading": "최근 발송 기록",
   "adminPushHistoryEmpty": "아직 보낸 푸시 알림이 없어요.",
-  "adminPushHistoryDelivered": "{targeted}대 중 {delivered}대 전송"
+  "adminPushHistoryDelivered": "{targeted}대 중 {delivered}대 전송",
+  "adminSkipToMain": "본문으로 건너뛰기"
 }

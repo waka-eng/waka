@@ -1679,6 +1679,7 @@
   "adminExtractTiroNotFound": "This Tiro recording couldn't be found.",
   "adminExtractTiroUnavailable": "Couldn't reach Tiro right now. Try again in a moment.",
   "adminExtractTiroDurationMin": "{count}m",
+  "adminExtractTiroFilteredCount": "{count, plural, =0 {No matching recordings} one {1 matching recording} other {# matching recordings}}",
   "adminKpiTotalUsers": "Total users",
   "adminKpiSavedInspirations": "Saved inspirations",
   "adminKpiActiveMonth": "Last 4 weeks",
@@ -2362,5 +2363,6 @@
   "adminPushPreviewNow": "Now",
   "adminPushHistoryHeading": "Recent sends",
   "adminPushHistoryEmpty": "No push notifications sent yet.",
-  "adminPushHistoryDelivered": "{delivered}/{targeted} delivered"
+  "adminPushHistoryDelivered": "{delivered}/{targeted} delivered",
+  "adminSkipToMain": "Skip to main content"
 }

@@ -6,13 +6,16 @@
  * Everybody, whatever is chosen for the charts between the two (`AdminOverview`).
  * Each card has the query that counted it.
  */
-import type { ReactNode } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
 
 import { allOf, answersIn, groupOf, share } from "../../lib/admin-journey";
 import type { AnalyticsCount, ApiAdminJourney, ApiAdminTotals, ApiAnalyticsAsked } from "../../lib/api/admin-analytics";
 import { formatMessage, t, type SupportedLocale } from "../../lib/i18n";
-import { ADM_DOT_CLASS, ActivityChart, MeterBar, type AdminTone } from "./AdminCharts";
+import { SurfaceBoundary } from "../SurfaceBoundary";
+import { ADM_DOT_CLASS, MeterBar, type AdminTone } from "./AdminChartPrimitives";
 import { CardQuery, type CardQueries } from "./AdminQuery";
+
+const ActivityChart = lazy(() => import("./AdminCharts").then((m) => ({ default: m.ActivityChart })));
 
 type Words = Parameters<typeof t>[1];
 type Totals = ApiAdminTotals & ApiAnalyticsAsked;
@@ -123,7 +126,11 @@ export function AdminPulse({ totals, days, locale }: { totals: Totals; days: { f
       <div className="waka-adm-grid-2">
         <PulseCard id="activity" locale={locale} title={say("adminTrendTitle")}
           query={{ title: "adminTrendTitle", how: "adminHowTrend", from: [totals], asks: [["activity", "adminTrendTitle"]] }}>
-          <ActivityChart daily={totals.daily} weekly={totals.weekly} since={since} sinceNote={sinceNote} locale={locale} />
+          <SurfaceBoundary surface="activity chart">
+            <Suspense fallback={<div className="waka-adm-trend-box" style={{ minHeight: 204 }} aria-busy="true" />}>
+              <ActivityChart daily={totals.daily} weekly={totals.weekly} since={since} sinceNote={sinceNote} locale={locale} />
+            </Suspense>
+          </SurfaceBoundary>
         </PulseCard>
         <PulseCard id="layers" locale={locale} title={say("adminLayersTitle")}
           query={{ title: "adminLayersTitle", how: "adminHowLayers", from: [totals], asks: [["layers", "adminLayersTitle"], ["mcp", "adminLayerMcp"]] }}>

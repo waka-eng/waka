@@ -247,6 +247,9 @@ afterEach(async () => {
 });
 
 const settle = async () => {
+  for (let wait = 0; wait < 200 && host.querySelector('.waka-companion'); wait += 1) {
+    await act(async () => { await new Promise((done) => setTimeout(done, 10)); });
+  }
   for (let i = 0; i < 15; i += 1) await act(async () => { await Promise.resolve(); });
 };
 const open = async (path = '/cohort-console') => {

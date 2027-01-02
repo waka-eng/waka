@@ -8,7 +8,8 @@
  * choices above them, who and how far back, change all of them; what they cannot
  * change stands in the sections before and after.
  */
-import { useState, type MouseEvent, type PointerEvent, type ReactNode } from "react";
+import { useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from "react";
+import { useSearchParams } from "react-router-dom";
 
 import {
   allOf, answersIn, busiestPart, FEW, flowOf, FOLLOWED, goodOf, groupOf, habitsOf, HELD_AGAINST, isShare, KINDS, lastWeeks, metricAt, METRICS, SAID,
@@ -17,7 +18,7 @@ import {
 import type { AnswerAbout, AnswerSaid, ApiAdminAnalytics, ApiAdminJourney, ApiAdminTotals, ApiAnalyticsAsked, JourneyHabit, JourneyWay } from "../../lib/api/admin-analytics";
 import { formatMessage, t, type SupportedLocale } from "../../lib/i18n";
 import { dayIn, shortDateIn } from "../../lib/words";
-import { formatDuration } from "./AdminCharts";
+import { formatDuration } from "./AdminChartPrimitives";
 import {
   asShare, BarRows, Columns, DayBars, FlowChart, GrowthBars, HabitDots, HeatGrid, LandBars, Legend, MainChart, StayCurve, TrendLine, type Mark,
 } from "./AdminJourneyCharts";
@@ -261,14 +262,51 @@ function WorkTiles({ totals, speak, open }: { totals: ApiAdminTotals; speak: Spe
 
 export type Section<T> = (T & ApiAnalyticsAsked) | null;
 
+const VALID_WHO: readonly Who[] = ["all", "program", "other"];
+const DEFAULT_WHO: Who = "all";
+const DEFAULT_SPAN: Span = 8;
+const DEFAULT_METRIC: Metric = "part";
+
+function parseWho(raw: string | null, programsOn: boolean): Who {
+  if (!programsOn || !raw) return DEFAULT_WHO;
+  return VALID_WHO.includes(raw as Who) ? (raw as Who) : DEFAULT_WHO;
+}
+
+function parseSpan(raw: string | null): Span {
+  const num = Number(raw);
+  return SPANS.includes(num as Span) ? (num as Span) : DEFAULT_SPAN;
+}
+
+function parseMetric(raw: string | null): Metric {
+  return raw && METRICS.includes(raw as Metric) ? (raw as Metric) : DEFAULT_METRIC;
+}
+
 export function AdminOverview({ data, locale }: { data: ApiAdminAnalytics; locale: SupportedLocale }): JSX.Element {
   const speak = speaker(locale), { say, fill } = speak;
   const journey: Section<ApiAdminJourney> = data.journey.state === "ok" ? data.journey : null;
   const totals: Section<ApiAdminTotals> = data.totals.state === "ok" ? data.totals : null;
   const programsOn = data.programs.state !== "off";
-  const [who, setWho] = useState<Who>("all");
-  const [span, setSpan] = useState<Span>(8);
-  const [metric, setMetric] = useState<Metric>("part");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const renderedParamsKey = searchParams.toString();
+  const lastParamsKeyRef = useRef(renderedParamsKey);
+  const pendingParamsRef = useRef<URLSearchParams | null>(null);
+  if (lastParamsKeyRef.current !== renderedParamsKey) {
+    lastParamsKeyRef.current = renderedParamsKey;
+    pendingParamsRef.current = null;
+  }
+  const who = parseWho(searchParams.get("who"), programsOn);
+  const span = parseSpan(searchParams.get("span"));
+  const metric = parseMetric(searchParams.get("metric"));
+  const updateParam = (key: "who" | "span" | "metric", value: string, fallback: string) => {
+    const next = new URLSearchParams(pendingParamsRef.current ?? searchParams);
+    if (value === fallback) next.delete(key);
+    else next.set(key, value);
+    pendingParamsRef.current = next;
+    setSearchParams(next, { replace: true });
+  };
+  const setWho = (next: Who) => updateParam("who", next, DEFAULT_WHO);
+  const setSpan = (next: Span) => updateParam("span", String(next), String(DEFAULT_SPAN));
+  const setMetric = (next: Metric) => updateParam("metric", next, DEFAULT_METRIC);
   const [opened, setOpened] = useState<string | null>(null);
   const [pointed, setPointed] = useState<{ text: string; x: number; y: number } | null>(null);
 

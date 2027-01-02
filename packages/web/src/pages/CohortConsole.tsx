@@ -20,23 +20,28 @@
  * WAKA's home. Talks, groupings, meetings, pods and numbers now also answer at
  * `/admin/c/:id/…`, inside the menu (`console-base.ts`).
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router-dom";
 
-import { BroadcastComposer } from "../components/BroadcastComposer";
 import { AdminRail, useConsoleBase } from "../components/console/console-base";
 import { ConsoleFrame } from "../components/console/ConsoleFrame";
-import { ConsoleGroupings } from "../components/console/ConsoleGroupings";
-import { ConsoleHome } from "../components/console/ConsoleHome";
-import { ConsoleMeetings } from "../components/console/ConsoleMeetings";
-import { ConsoleNumbers } from "../components/console/ConsoleNumbers";
-import { ConsolePaste } from "../components/console/ConsolePaste";
-import { ConsolePeople } from "../components/console/ConsolePeople";
-import { ConsolePods } from "../components/console/ConsolePods";
-import { ConsoleTalk } from "../components/console/ConsoleTalk";
-import { ConsoleTalks } from "../components/console/ConsoleTalks";
 import { Door } from "../components/Door";
+import { LoadingHome } from "../components/LoadingHome";
 import { NotReached } from "../components/RequireAuth";
+import { SurfaceBoundary } from "../components/SurfaceBoundary";
+
+// Split every console sub-view into its own lazy chunk so opening one program
+// page never pulls the talks editor, pods workflow, meetings, or composer.
+const BroadcastComposer = lazy(() => import("../components/BroadcastComposer").then((m) => ({ default: m.BroadcastComposer })));
+const ConsoleGroupings = lazy(() => import("../components/console/ConsoleGroupings").then((m) => ({ default: m.ConsoleGroupings })));
+const ConsoleHome = lazy(() => import("../components/console/ConsoleHome").then((m) => ({ default: m.ConsoleHome })));
+const ConsoleMeetings = lazy(() => import("../components/console/ConsoleMeetings").then((m) => ({ default: m.ConsoleMeetings })));
+const ConsoleNumbers = lazy(() => import("../components/console/ConsoleNumbers").then((m) => ({ default: m.ConsoleNumbers })));
+const ConsolePaste = lazy(() => import("../components/console/ConsolePaste").then((m) => ({ default: m.ConsolePaste })));
+const ConsolePeople = lazy(() => import("../components/console/ConsolePeople").then((m) => ({ default: m.ConsolePeople })));
+const ConsolePods = lazy(() => import("../components/console/ConsolePods").then((m) => ({ default: m.ConsolePods })));
+const ConsoleTalk = lazy(() => import("../components/console/ConsoleTalk").then((m) => ({ default: m.ConsoleTalk })));
+const ConsoleTalks = lazy(() => import("../components/console/ConsoleTalks").then((m) => ({ default: m.ConsoleTalks })));
 import { useAgainByItself } from "../lib/again-by-itself";
 import {
   createCohort,
@@ -223,6 +228,7 @@ function ConsolePages({ view }: { view: ConsoleView }): JSX.Element {
   const [owned, setOwned] = useState<OwnedProgram[]>([]);
   const [made, setMade] = useState({ name: "", timezone: "Asia/Seoul" });
   const [makingBusy, setMakingBusy] = useState(false);
+  const makingBusyRef = useRef(false);
   const [makeAgain, setMakeAgain] = useState<"" | "again" | "timezone">("");
 
   const notAdmin = account?.isAdmin === false;
@@ -254,9 +260,10 @@ function ConsolePages({ view }: { view: ConsoleView }): JSX.Element {
   useAgainByItself(state === "unreached", ask);
 
   const make = async () => {
-    if (!made.name.trim() || makingBusy) return;
+    if (!made.name.trim() || makingBusyRef.current) return;
     const timezone = made.timezone.trim() || "Asia/Seoul";
     if (!isTimeZone(timezone)) return setMakeAgain("timezone");
+    makingBusyRef.current = true;
     setMakingBusy(true);
     setMakeAgain("");
     try {
@@ -275,6 +282,7 @@ function ConsolePages({ view }: { view: ConsoleView }): JSX.Element {
       if (saysNotOrganizer(error)) setState("not-organizer");
       else setMakeAgain(error instanceof ApiError && error.status === 400 ? "timezone" : "again");
     } finally {
+      makingBusyRef.current = false;
       setMakingBusy(false);
     }
   };
@@ -314,7 +322,10 @@ function ConsolePages({ view }: { view: ConsoleView }): JSX.Element {
             value={made.name}
             placeholder={say("consoleName")}
             lang={textLang(made.name)}
-            onChange={(event) => setMade((prev) => ({ ...prev, name: event.target.value }))}
+            onChange={(event) => {
+              setMade((prev) => ({ ...prev, name: event.target.value }));
+              if (makeAgain) setMakeAgain("");
+            }}
           />
         </label>
         <label className="waka-console-field">
@@ -323,7 +334,10 @@ function ConsolePages({ view }: { view: ConsoleView }): JSX.Element {
             className="field-input"
             value={made.timezone}
             placeholder={say("consoleTimezone")}
-            onChange={(event) => setMade((prev) => ({ ...prev, timezone: event.target.value }))}
+            onChange={(event) => {
+              setMade((prev) => ({ ...prev, timezone: event.target.value }));
+              if (makeAgain) setMakeAgain("");
+            }}
           />
         </label>
         <div className="waka-console-row">
@@ -331,6 +345,7 @@ function ConsolePages({ view }: { view: ConsoleView }): JSX.Element {
             type="button"
             className="waka-console-button"
             data-act="make"
+            aria-busy={makingBusy || undefined}
             disabled={makingBusy || !made.name.trim()}
             onClick={() => void make()}
           >
@@ -393,8 +408,9 @@ function ConsolePages({ view }: { view: ConsoleView }): JSX.Element {
   const hubPath = base;
   const otherPrograms = owned.filter((program) => program.id !== active.id);
 
+  let page: JSX.Element;
   if (view === "home") {
-    return (
+    page = (
       <ConsoleHome
         cohortId={active.id}
         cohortName={active.name}
@@ -403,10 +419,8 @@ function ConsolePages({ view }: { view: ConsoleView }): JSX.Element {
         onBack={() => navigate(owned.length > 1 ? "/cohort-console" : "/")}
       />
     );
-  }
-
-  if (view === "talks") {
-    return (
+  } else if (view === "talks") {
+    page = (
       <ConsoleTalks
         cohortId={active.id}
         programName={active.name}
@@ -415,10 +429,8 @@ function ConsolePages({ view }: { view: ConsoleView }): JSX.Element {
         onBack={() => navigate(hubPath)}
       />
     );
-  }
-
-  if (view === "talk-new" && new URLSearchParams(search).has("paste")) {
-    return (
+  } else if (view === "talk-new" && new URLSearchParams(search).has("paste")) {
+    page = (
       <ConsolePaste
         cohortId={active.id}
         programName={active.name}
@@ -428,10 +440,8 @@ function ConsolePages({ view }: { view: ConsoleView }): JSX.Element {
         onDone={() => navigate(`${hubPath}/talks`, { replace: true })}
       />
     );
-  }
-
-  if (view === "talk-new") {
-    return (
+  } else if (view === "talk-new") {
+    page = (
       <ConsoleTalk
         scope={scope}
         cohortId={active.id}
@@ -442,10 +452,8 @@ function ConsolePages({ view }: { view: ConsoleView }): JSX.Element {
         onDone={() => navigate(`${hubPath}/talks`, { replace: true })}
       />
     );
-  }
-
-  if (view === "talk") {
-    return (
+  } else if (view === "talk") {
+    page = (
       <ConsoleTalk
         scope={scope}
         cohortId={active.id}
@@ -457,10 +465,8 @@ function ConsolePages({ view }: { view: ConsoleView }): JSX.Element {
         onDone={() => navigate(`${hubPath}/talks`, { replace: true })}
       />
     );
-  }
-
-  if (view === "groupings") {
-    return (
+  } else if (view === "groupings") {
+    page = (
       <ConsoleGroupings
         cohortId={active.id}
         programName={active.name}
@@ -468,10 +474,8 @@ function ConsolePages({ view }: { view: ConsoleView }): JSX.Element {
         onBack={() => navigate(hubPath)}
       />
     );
-  }
-
-  if (view === "lists") {
-    return (
+  } else if (view === "lists") {
+    page = (
       <ConsoleListsPage
         cohortId={active.id}
         programName={active.name}
@@ -484,10 +488,8 @@ function ConsolePages({ view }: { view: ConsoleView }): JSX.Element {
         }
       />
     );
-  }
-
-  if (view === "people") {
-    return (
+  } else if (view === "people") {
+    page = (
       <ConsolePeople
         cohortId={active.id}
         programName={active.name}
@@ -495,10 +497,8 @@ function ConsolePages({ view }: { view: ConsoleView }): JSX.Element {
         onBack={() => navigate(hubPath)}
       />
     );
-  }
-
-  if (view === "meetings") {
-    return (
+  } else if (view === "meetings") {
+    page = (
       <ConsoleMeetings
         cohortId={active.id}
         programName={active.name}
@@ -506,11 +506,18 @@ function ConsolePages({ view }: { view: ConsoleView }): JSX.Element {
         onBack={() => navigate(hubPath)}
       />
     );
-  }
-
-  if (view === "pods") {
-    return (
+  } else if (view === "pods") {
+    page = (
       <ConsolePods
+        cohortId={active.id}
+        programName={active.name}
+        locale={locale}
+        onBack={() => navigate(hubPath)}
+      />
+    );
+  } else {
+    page = (
+      <ConsoleNumbers
         cohortId={active.id}
         programName={active.name}
         locale={locale}
@@ -520,11 +527,8 @@ function ConsolePages({ view }: { view: ConsoleView }): JSX.Element {
   }
 
   return (
-    <ConsoleNumbers
-      cohortId={active.id}
-      programName={active.name}
-      locale={locale}
-      onBack={() => navigate(hubPath)}
-    />
+    <SurfaceBoundary key={view} surface="console">
+      <Suspense fallback={<LoadingHome />}>{page}</Suspense>
+    </SurfaceBoundary>
   );
 }

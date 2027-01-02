@@ -10,13 +10,14 @@
  * Nobody is named: a reader decides on what was said. To anybody who may not read
  * these the server says there is no such page, and so does this.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { ApiError } from "../../lib/api/http";
 import { dealWithPeopleReport, fetchPeopleReports, type ApiPeopleReport, type PeopleReportAct } from "../../lib/api/people-reports";
 import { t, type SupportedLocale } from "../../lib/i18n";
 import { textLang } from "../../lib/text-lang";
+import { useDelayedPending } from "../../lib/use-delayed-pending";
 import { noteStamp } from "../../lib/words";
 import { Door } from "../Door";
 import { SurfaceHeader } from "../SurfaceHeader";
@@ -33,19 +34,24 @@ function Report({ report, locale, onDealt, onGone }: { report: ApiPeopleReport; 
   const say = (key: Key) => t(locale, key), who = (by: "reported" | "reporter") => say(by === "reported" ? "reportsReported" : "reportsReporter");
   const [asked, setAsked] = useState<PeopleReportAct | null>(null);
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   const [failed, setFailed] = useState(false);
   const { copy } = report;
   const deal = async (act: PeopleReportAct) => {
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
     setFailed(false);
     try {
       await dealWithPeopleReport(report.id, act);
       onDealt();
     } catch (error) {
-      setBusy(false);
       /* Dealt with by the other reader, or not as it was when this was read: the list says how it is now. */
       if (error instanceof ApiError && (error.status === 409 || error.status === 404)) onGone();
       else setFailed(true);
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
     }
   };
   return (
@@ -66,7 +72,7 @@ function Report({ report, locale, onDealt, onGone }: { report: ApiPeopleReport; 
         <div className="waka-bc-confirm" role="status" data-report-sure={asked}>
           <p className="waka-bc-error">{say(ACTS[asked].sure)}</p>
           <div className="waka-console-row">
-            <button type="button" className="waka-console-button" data-act="report-sure" disabled={busy} onClick={() => void deal(asked)}>{say(ACTS[asked].press)}</button>
+            <button type="button" className="waka-console-button" data-act="report-sure" aria-busy={busy || undefined} disabled={busy} onClick={() => void deal(asked)}>{say(ACTS[asked].press)}</button>
             <button type="button" className="waka-console-button" disabled={busy} onClick={() => { setAsked(null); setFailed(false); }}>{say("broadcastCancelEdit")}</button>
           </div>
           {failed ? <p className="waka-bc-error" role="alert">{say("worldPressAgain")}</p> : null}
@@ -93,6 +99,7 @@ export function AdminReports({ locale, onBack }: { locale: SupportedLocale; onBa
   const [more, setMore] = useState(false);
   const [unreadable, setUnreadable] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const showLoading = useDelayedPending(phase === "loading", 200);
   useEffect(() => {
     const controller = new AbortController();
     void fetchPeopleReports(controller.signal)
@@ -119,6 +126,11 @@ export function AdminReports({ locale, onBack }: { locale: SupportedLocale; onBa
     <main className="waka-page waka-console" data-admin-reports data-held-scroller>
       <SurfaceHeader locale={locale} back={{ kind: "back", onBack }} gesture="/admin/reports" />
       <h1 className="waka-console-title">{say("reportsTitle")}</h1>
+      {phase === "loading" ? (
+        <p className={showLoading ? "waka-cohort-saver" : "sr-only"} role="status" data-admin-reports-loading>
+          {say("worldStillTrying")}
+        </p>
+      ) : null}
       {phase === "unread" ? (
         <>
           <p className="waka-cohort-saver" role="status">{say("notReached")}</p>

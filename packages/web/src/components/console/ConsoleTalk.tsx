@@ -8,7 +8,7 @@
  * - Save re-reads the schedule first so talks added on other devices survive.
  * - Existing talks also show `TalkRecording` inline and a two-press Remove.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { mayGoYet, useAgainByItself } from "../../lib/again-by-itself";
 import { listCohortMoments, readGroupingTotals, type ApiCohortMoment, type ApiGroupingTotal } from "../../lib/api/cohorts";
@@ -94,6 +94,7 @@ export function ConsoleTalk({
   });
   const [groupings, setGroupings] = useState<ApiGroupingTotal[] | null>(null);
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   const [status, setStatus] = useState<"" | "saved" | "not-saved" | "again" | "gone" | "held">("");
   const [confirmRemove, setConfirmRemove] = useState(false);
 
@@ -192,7 +193,7 @@ export function ConsoleTalk({
   };
 
   const save = async () => {
-    if (busy) return;
+    if (busyRef.current) return;
     const title = fields.title.trim();
     const startsMs = instantOfWallTime(fields.starts, timezone);
     const endsMs = instantOfWallTime(fields.ends, timezone);
@@ -200,6 +201,7 @@ export function ConsoleTalk({
       setStatus("not-saved");
       return;
     }
+    busyRef.current = true;
     setBusy(true);
     setStatus("");
     try {
@@ -235,12 +237,14 @@ export function ConsoleTalk({
     } catch (error) {
       setStatus(mayGoYet(error) ? "again" : "not-saved");
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };
 
   const remove = async () => {
-    if (!momentId || busy) return;
+    if (!momentId || busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
     setStatus("");
     try {
@@ -256,6 +260,7 @@ export function ConsoleTalk({
       setConfirmRemove(false);
       setStatus("again");
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };
@@ -341,6 +346,7 @@ export function ConsoleTalk({
                 type="button"
                 className="waka-console-button"
                 data-act="save-talk"
+                aria-busy={busy || undefined}
                 disabled={busy || (!isNew && !dirty)}
                 onClick={() => void save()}
               >
@@ -387,6 +393,7 @@ export function ConsoleTalk({
                       type="button"
                       className="waka-console-button"
                       data-act="confirm-remove-talk"
+                      aria-busy={busy || undefined}
                       disabled={busy}
                       onClick={() => void remove()}
                     >

@@ -7,7 +7,7 @@
  * nobody, so there is nothing here to show it. Until the program's notice names
  * these, the server takes none: the page says that in one line, without a field.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { mayGoYet, useAgainByItself } from "../../lib/again-by-itself";
@@ -39,6 +39,7 @@ export function ConsoleGroupings({ cohortId, programName, locale, onBack }: { co
   const [typed, setTyped] = useState<Record<ApiGroupingKind, string>>({ team: "", bus: "", tour: "" });
   const [open, setOpen] = useState<{ id: string; label: string; removing: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   /** what did not go, and beside what: a kind's field, or the opened name */
   const [trouble, setTrouble] = useState<{ at: string; key: MessageKey } | null>(null);
 
@@ -58,7 +59,8 @@ export function ConsoleGroupings({ cohortId, programName, locale, onBack }: { co
   useAgainByItself(unread, () => load());
 
   const change = async (at: string, work: () => Promise<GroupingsChanged>, done: () => void) => {
-    if (busy) return;
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusy(true); setTrouble(null);
     try {
       const result = await work();
@@ -67,7 +69,7 @@ export function ConsoleGroupings({ cohortId, programName, locale, onBack }: { co
       if (result.reason === "gone" || result.reason === "held") await load();
       if (result.reason === "gone") { setOpen(null); setTrouble({ at: "page", key: WHY_NOT.gone }); }
     } catch (error) { setTrouble({ at, key: mayGoYet(error) ? "worldPressAgain" : "consoleGroupingGone" }); if (!mayGoYet(error)) await load(); }
-    finally { setBusy(false); }
+    finally { busyRef.current = false; setBusy(false); }
   };
   const troubleAt = (at: string) => trouble?.at === at ? <p className="waka-cohort-saver" role="alert" data-trouble>{say(trouble.key)}</p> : null;
   const momentsOf = (id: string) => moments.filter((moment) => moment.groupingId === id);
@@ -124,11 +126,11 @@ export function ConsoleGroupings({ cohortId, programName, locale, onBack }: { co
                       {inTheWay ? null : troubleAt(one.id)}
                       <div className="waka-console-row">
                         {open.removing ? null : (
-                          <button type="button" className="waka-console-button" data-act="rename" disabled={busy || !open.label.trim() || open.label.trim() === one.label}
+                          <button type="button" className="waka-console-button" data-act="rename" aria-busy={busy || undefined} disabled={busy || !open.label.trim() || open.label.trim() === one.label}
                             onClick={() => void change(one.id, () => renameGrouping(cohortId, one.id, open.label), () => setOpen(null))}>{say("consoleTalkSave")}</button>
                         )}
                         {inTheWay ? null : (
-                          <button type="button" className="waka-console-button" data-act={open.removing ? "confirm-remove" : "remove"} disabled={busy}
+                          <button type="button" className="waka-console-button" data-act={open.removing ? "confirm-remove" : "remove"} aria-busy={open.removing && busy ? true : undefined} disabled={busy}
                             onClick={() => (open.removing ? void change(one.id, () => removeGrouping(cohortId, one.id), () => setOpen(null)) : setOpen({ ...open, removing: true }))}>{say("consoleGroupingRemove")}</button>
                         )}
                         <button type="button" className="waka-console-button" data-act="close" disabled={busy} onClick={() => { setTrouble(null); setOpen(null); }}>{say("broadcastCancelEdit")}</button>
@@ -142,7 +144,7 @@ export function ConsoleGroupings({ cohortId, programName, locale, onBack }: { co
             {mayAdd ? <form className="waka-grouping-add" onSubmit={(event) => { event.preventDefault(); void change(kind, () => addGroupings(cohortId, kind, typed[kind]), () => setTyped((was) => ({ ...was, [kind]: "" }))); }}>
               <textarea className="field-input" data-paste={kind} rows={Math.min(6, Math.max(1, typed[kind].split("\n").length))} value={typed[kind]} aria-label={say(paste)} placeholder={say(paste)}
                 lang={textLang(typed[kind])} onChange={(event) => { setTrouble(null); setTyped((was) => ({ ...was, [kind]: event.target.value })); }} />
-              <button type="submit" className="waka-console-button" data-act={`add-${kind}`} disabled={busy || !typed[kind].trim()}>{say("consoleGroupingAdd")}</button>
+              <button type="submit" className="waka-console-button" data-act={`add-${kind}`} aria-busy={busy || undefined} disabled={busy || !typed[kind].trim()}>{say("consoleGroupingAdd")}</button>
             </form> : null}
             {troubleAt(kind)}
           </section>

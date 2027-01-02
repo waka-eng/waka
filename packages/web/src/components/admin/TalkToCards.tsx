@@ -126,6 +126,7 @@ export function TalkToCards({
   const activeTabRef = useRef(isActiveTab);
   const hasExistingRef = useRef(hasExistingCards);
   const userTouchedFileRef = useRef(false);
+  const extractBusyRef = useRef(false);
   activeTabRef.current = isActiveTab;
   hasExistingRef.current = hasExistingCards;
 
@@ -301,7 +302,8 @@ export function TalkToCards({
     source: { kind: "text"; text: string; fileName?: string } | { kind: "tiro"; id: string; title?: string },
     by = speaker.trim(),
   ) => {
-    if (busy || disabled) return;
+    if (extractBusyRef.current || disabled) return;
+    extractBusyRef.current = true;
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
@@ -333,6 +335,7 @@ export function TalkToCards({
       if (abortRef.current === controller) {
         abortRef.current = null;
       }
+      extractBusyRef.current = false;
       setBusy(false);
     }
   };
@@ -360,6 +363,7 @@ export function TalkToCards({
   const cancelExtraction = () => {
     abortRef.current?.abort();
     abortRef.current = null;
+    extractBusyRef.current = false;
     setBusy(false);
   };
 
@@ -533,6 +537,10 @@ export function TalkToCards({
             <p className="waka-adm-card-meta" role="status" data-tiro-loading>
               {say("adminExtractTiroLoading")}
             </p>
+          ) : tiroFilter.trim() && !tiroError ? (
+            <p className="sr-only" role="status" aria-live="polite" data-tiro-filtered-count>
+              {formatMessage(locale, "adminExtractTiroFilteredCount", { count: filteredRecordings.length })}
+            </p>
           ) : null}
           {!tiroLoading && tiroError ? (
             <div className="waka-adm-tiro-err" role="alert" data-tiro-error>
@@ -594,6 +602,7 @@ export function TalkToCards({
                 type="button"
                 className="waka-adm-btn waka-adm-btn--sm"
                 data-act="tiro-load-more"
+                aria-busy={tiroLoadingMore || undefined}
                 disabled={tiroLoadingMore}
                 onClick={() => void loadMoreTiro()}
               >
@@ -695,6 +704,7 @@ export function TalkToCards({
               type="button"
               className="waka-adm-btn waka-adm-btn--primary"
               data-act="extract-run"
+              aria-busy={busy || undefined}
               disabled={!canRun}
               onClick={runExtraction}
             >

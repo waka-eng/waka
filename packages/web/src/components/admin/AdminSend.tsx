@@ -35,6 +35,7 @@ import {
 import { formatMessage, t, type SupportedLocale } from "../../lib/i18n";
 import type { ProfileStorageScope } from "../../lib/profile-storage";
 import { textLang } from "../../lib/text-lang";
+import { useDelayedPending } from "../../lib/use-delayed-pending";
 import {
   blankBroadcastEditor,
   BroadcastEditor,
@@ -133,6 +134,8 @@ export function AdminSend({
   const [confirmMode, setConfirmMode] = useState<"publish" | "draft" | null>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
+  const showLoadingSkeleton = useDelayedPending(phase === "loading", 200);
   const [errorText, setErrorText] = useState("");
   const [missingPrograms, setMissingPrograms] = useState(false);
   const [conflictGroups, setConflictGroups] = useState<Array<{ id: string; name: string }> | null>(null);
@@ -458,7 +461,8 @@ export function AdminSend({
   };
 
   const commitSend = async (payload: BroadcastToCohortsPayload) => {
-    if (busy) return;
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
     setErrorText("");
     setMissingPrograms(false);
@@ -526,6 +530,7 @@ export function AdminSend({
         setPendingPayload(payload);
       }
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };
@@ -770,7 +775,16 @@ export function AdminSend({
                 ) : null}
               </div>
 
-              {phase === "ready" && cohorts.length === 0 ? (
+              {phase === "loading" && cohorts.length === 0 ? (
+                <div className="waka-adm-skel-stack" role="status" data-send-programs-loading>
+                  <span className="sr-only">{say("worldStillTrying")}</span>
+                  {showLoadingSkeleton ? (
+                    <div className="waka-adm-skel waka-adm-skel--kpi" aria-hidden="true" />
+                  ) : (
+                    <div className="waka-adm-skel--kpi" style={{ visibility: "hidden" }} aria-hidden="true" />
+                  )}
+                </div>
+              ) : phase === "ready" && cohorts.length === 0 ? (
                 <div className="waka-adm-send-empty-programs">
                   <p className="waka-adm-card-meta">{say("adminProgramNone")}</p>
                   <Link to="/admin/programs" className="waka-adm-btn waka-adm-btn--sm">
@@ -987,6 +1001,7 @@ export function AdminSend({
                     type="button"
                     className="waka-adm-btn waka-adm-btn--primary"
                     data-act="retry-send"
+                    aria-busy={busy || undefined}
                     disabled={busy}
                     onClick={() => void commitSend(pendingPayload)}
                   >
@@ -1061,6 +1076,7 @@ export function AdminSend({
                     type="button"
                     className="waka-adm-btn waka-adm-btn--primary"
                     data-act="confirm-send"
+                    aria-busy={busy || undefined}
                     disabled={busy}
                     onClick={() => {
                       const payload = buildPayload(confirmMode === "publish");
@@ -1101,6 +1117,7 @@ export function AdminSend({
                     type="button"
                     className="waka-adm-btn waka-adm-btn--primary"
                     data-act="send-publish"
+                    aria-busy={busy || undefined}
                     disabled={busy || !readyToSend}
                     onClick={() => requestConfirm("publish")}
                   >
@@ -1110,6 +1127,7 @@ export function AdminSend({
                     type="button"
                     className="waka-adm-btn"
                     data-act="send-draft"
+                    aria-busy={busy || undefined}
                     disabled={busy || !readyToSend}
                     onClick={() => requestConfirm("draft")}
                   >

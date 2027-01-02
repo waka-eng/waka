@@ -42,6 +42,46 @@ button:disabled {
   opacity: 0.6;
 }
 
+button:focus-visible,
+select:focus-visible,
+a:focus-visible,
+.skip-link:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.skip-link {
+  background: #111827;
+  border-radius: 10px;
+  color: #ffffff;
+  font-weight: 700;
+  left: 1rem;
+  padding: 0.6rem 0.9rem;
+  position: fixed;
+  text-decoration: none;
+  top: 1rem;
+  transform: translateY(-200%);
+  z-index: 50;
+}
+
+.skip-link:focus-visible {
+  transform: translateY(0);
+}
+
+.notice-retry {
+  margin-left: 0.75rem;
+  padding: 0.35rem 0.7rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
 button.secondary {
   background: #fee2e2;
   color: #991b1b;

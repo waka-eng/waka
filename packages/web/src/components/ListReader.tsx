@@ -358,6 +358,7 @@ export function ListReader({
                     type="submit"
                     className="waka-bl-save-btn"
                     data-act="save-with-note"
+                    aria-busy={isBusy || undefined}
                     disabled={isBusy}
                   >
                     {isBusy ? say("listSavingItem") : noteText.trim() ? say("listSaveWithNote") : say("listSaveItem")}
@@ -381,6 +382,7 @@ export function ListReader({
                   type="button"
                   className="waka-bl-save-btn"
                   data-act="save-item"
+                  aria-busy={isBusy || undefined}
                   disabled={isBusy}
                   onClick={() => void handleSave(currentItem)}
                 >
@@ -399,6 +401,7 @@ export function ListReader({
                   type="button"
                   className="waka-bl-pass-btn"
                   data-act="pass-item"
+                  aria-busy={isBusy || undefined}
                   disabled={isBusy}
                   onClick={() => void handlePass(currentItem)}
                 >

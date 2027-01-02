@@ -24,6 +24,7 @@ import {
 import { formatMessage, t, type SupportedLocale } from "../../lib/i18n";
 import type { ProfileStorageScope } from "../../lib/profile-storage";
 import { textLang } from "../../lib/text-lang";
+import { useDelayedPending } from "../../lib/use-delayed-pending";
 import { BroadcastComposer } from "../BroadcastComposer";
 import { JoinLink } from "../console/JoinLink";
 import { ProgramDoors } from "../console/ProgramDoors";
@@ -47,6 +48,7 @@ export function AdminProgram({
   const [cohorts, setCohorts] = useState<ApiAdminCohort[]>([]);
   const [phase, setPhase] = useState<"loading" | "ready" | "off" | "closed" | "unread">("loading");
   const [attempt, setAttempt] = useState(0);
+  const showLoadingSkeleton = useDelayedPending(phase === "loading", 200);
   const copiedBanner = (location.state as { copiedToName?: string } | null)?.copiedToName ?? "";
 
   useEffect(() => {
@@ -156,7 +158,21 @@ export function AdminProgram({
   }
 
   if (phase === "loading") {
-    return <AdminShell locale={locale} activeNav="programs" cohortsOn cohorts={cohorts} dataAttr={{ "data-admin-hub": true }}><></></AdminShell>;
+    return (
+      <AdminShell locale={locale} activeNav="programs" cohortsOn cohorts={cohorts} dataAttr={{ "data-admin-hub": true }}>
+        <div className="waka-adm-skel-stack" role="status" data-admin-program-loading>
+          <span className="sr-only">{say("worldStillTrying")}</span>
+          {showLoadingSkeleton ? (
+            <>
+              <div className="waka-adm-skel waka-adm-skel--kpi" aria-hidden="true" />
+              <div className="waka-adm-skel waka-adm-skel--trend" aria-hidden="true" />
+            </>
+          ) : (
+            <div className="waka-adm-skel--kpi" style={{ visibility: "hidden" }} aria-hidden="true" />
+          )}
+        </div>
+      </AdminShell>
+    );
   }
 
   if (!activeCohort) {

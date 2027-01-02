@@ -26,6 +26,7 @@
   background: var(--adm-rail);
   border-right: 1px solid var(--adm-border);
   overflow-y: auto;
+  overscroll-behavior: contain;
   box-sizing: border-box;
 }
 .waka-adm-brand {
@@ -135,9 +136,36 @@
 .waka-adm-grip:focus-visible,
 .waka-adm-pulse:focus-visible,
 .waka-adm-back:focus-visible,
-.waka-adm-select:focus-visible {
+.waka-adm-select:focus-visible,
+.waka-adm-checkbox:focus-visible,
+.waka-adm-tiro-row:focus-visible,
+.waka-adm-extract-source-btn:focus-visible,
+.waka-adm-extract-clear:focus-visible,
+.waka-adm-phone-outline-btn:focus-visible,
+.waka-adm-query-open:focus-visible,
+.waka-adm-skip:focus-visible,
+.waka-adm-send-cohort:has(input:focus-visible),
+.waka-adm-user-row:has(input:focus-visible) {
   outline: 2px solid var(--adm-blue);
   outline-offset: 2px;
+}
+.waka-adm-skip {
+  position: fixed;
+  top: var(--sp-12);
+  left: var(--sp-12);
+  z-index: 90;
+  padding: var(--sp-8) var(--sp-14);
+  border-radius: var(--sp-10);
+  background: var(--adm-card-elev);
+  border: 1px solid var(--adm-blue);
+  color: var(--adm-ink);
+  font-size: var(--t-ui);
+  font-weight: 500;
+  text-decoration: none;
+  transform: translateY(-200%);
+}
+.waka-adm-skip:focus-visible {
+  transform: translateY(0);
 }
 .waka-adm-nav-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .waka-adm-badge {
@@ -870,6 +898,11 @@
   box-sizing: border-box;
 }
 .waka-adm-input:focus { border-color: var(--adm-blue); outline: none; }
+.waka-adm-input:focus-visible {
+  border-color: var(--adm-blue);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--adm-blue) 45%, transparent);
+  outline: none;
+}
 .waka-adm-textarea {
   box-sizing: border-box;
   width: 100%;
@@ -885,6 +918,11 @@
   resize: vertical;
 }
 .waka-adm-textarea:focus { border-color: var(--adm-blue); outline: none; }
+.waka-adm-textarea:focus-visible {
+  border-color: var(--adm-blue);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--adm-blue) 45%, transparent);
+  outline: none;
+}
 .waka-adm-field { display: grid; gap: var(--sp-6); }
 .waka-adm-field-label {
   color: var(--adm-ink-soft);
@@ -944,11 +982,47 @@
 .waka-adm-checkbox { width: var(--sp-16); height: var(--sp-16); accent-color: var(--adm-blue); cursor: pointer; flex: none; }
 .waka-adm-scroll {
   flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: var(--sp-8) var(--sp-10) var(--sp-72);
   display: flex;
   flex-direction: column;
   gap: var(--sp-4);
+}
+.waka-adm-virtual-spacer {
+  position: relative;
+  width: 100%;
+  flex: none;
+}
+.waka-adm-virtual-item {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  padding-bottom: var(--sp-4);
+  box-sizing: border-box;
+}
+.waka-adm-skel-stack {
+  display: grid;
+  gap: var(--sp-16);
+}
+.waka-adm-skel-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--sp-14);
+}
+.waka-adm-skel {
+  border-radius: var(--sp-14);
+  border: 1px solid var(--adm-border);
+  background: var(--adm-card-elev);
+  animation: waka-adm-skel-pulse 1.4s var(--ease-float) infinite alternate;
+}
+.waka-adm-skel--kpi { min-height: 112px; }
+.waka-adm-skel--trend { min-height: 224px; }
+@keyframes waka-adm-skel-pulse {
+  from { opacity: 0.5; }
+  to { opacity: 0.9; }
 }
 .waka-adm-user-row {
   display: grid;
@@ -1147,6 +1221,7 @@
   gap: var(--sp-10);
   max-height: 240px;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .waka-adm-send-cohort {
   display: flex;
@@ -1334,6 +1409,7 @@
   gap: var(--sp-6);
   max-height: 240px;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .waka-adm-tiro-row {
   width: 100%;
@@ -1586,6 +1662,7 @@
   gap: var(--sp-6);
   max-height: 220px;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .waka-adm-phone-outline-btn {
   width: 100%;
@@ -1810,6 +1887,13 @@
   touch-action: manipulation;
 }
 @media (prefers-reduced-motion: reduce) {
+  .waka-adm-shell *,
+  .waka-adm-shell *::before,
+  .waka-adm-shell *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
   .waka-adm-btn:not(:disabled):active {
     transform: none;
   }

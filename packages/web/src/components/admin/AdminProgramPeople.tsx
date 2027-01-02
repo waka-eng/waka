@@ -10,7 +10,8 @@
  * and logs cohort reads on the read ledger).
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { useVirtualizer } from "@tanstack/react-virtual";
 import {
   DndContext,
   DragOverlay,
@@ -47,6 +48,20 @@ import { Door } from "../Door";
 import { AdminShell } from "./AdminShell";
 
 const BULK_CONFIRM_THRESHOLD = 10;
+const VIRTUALIZE_THRESHOLD = 40;
+const VIRTUAL_INITIAL_RECT = { width: 800, height: 600 };
+const VALID_DIR_FILTERS = new Set<ApiAdminDirectoryFilter>([
+  "not_in_cohort",
+  "unassigned",
+  "all",
+  "recent",
+  "unverified",
+]);
+function readInitialDirFilter(raw: string | null): ApiAdminDirectoryFilter {
+  return raw && VALID_DIR_FILTERS.has(raw as ApiAdminDirectoryFilter)
+    ? (raw as ApiAdminDirectoryFilter)
+    : "not_in_cohort";
+}
 /** WHETHER THEY AGREED, NOT HOW THEY CAME (2026-12-30): the row said "Joined via link" of
     anybody with a yes, so one an admin put in who agreed later was said to have come by it. */
 const saidYes = (member: ApiAdminCohortMember) => member.role === "owner" || member.consented;
@@ -239,6 +254,7 @@ export function AdminProgramPeople({
 }): JSX.Element {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const [cohorts, setCohorts] = useState<ApiAdminCohort[]>([]);
   const [cohortsPhase, setCohortsPhase] = useState<"loading" | "ready" | "off" | "closed" | "unread">("loading");
@@ -257,9 +273,9 @@ export function AdminProgramPeople({
   const [dirNextCursor, setDirNextCursor] = useState<string | null>(null);
   const [dirLoading, setDirLoading] = useState(false);
   const [dirError, setDirError] = useState(false);
-  const [dirQuery, setDirQuery] = useState("");
-  const [debouncedQuery, setDebouncedQuery] = useState("");
-  const [dirFilter, setDirFilter] = useState<ApiAdminDirectoryFilter>("not_in_cohort");
+  const [dirQuery, setDirQuery] = useState(() => searchParams.get("q") ?? "");
+  const [debouncedQuery, setDebouncedQuery] = useState(() => (searchParams.get("q") ?? "").trim());
+  const [dirFilter, setDirFilter] = useState<ApiAdminDirectoryFilter>(() => readInitialDirFilter(searchParams.get("filter")));
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [batchTargetId, setBatchTargetId] = useState<string>(initialGroupId ?? "");
   const [confirmLargeBatch, setConfirmLargeBatch] = useState<{ targetGroupId: string; profileIds: string[] } | null>(null);
@@ -279,8 +295,8 @@ export function AdminProgramPeople({
   const [copiedUnmatched, setCopiedUnmatched] = useState(false);
 
   // Roster filter, join-link copy, remove & toast state
-  const [rosterSearch, setRosterSearch] = useState("");
-  const [onlyWaiting, setOnlyWaiting] = useState(false);
+  const [rosterSearch, setRosterSearch] = useState(() => searchParams.get("roster") ?? "");
+  const [onlyWaiting, setOnlyWaiting] = useState(() => searchParams.get("waiting") === "1");
   const [copiedWaiting, setCopiedWaiting] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
@@ -294,8 +310,14 @@ export function AdminProgramPeople({
   const removeBtnRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
   const toastTimerRef = useRef<number | null>(null);
   const copiedTimerRef = useRef<number | null>(null);
+  const copiedWaitingTimerRef = useRef<number | null>(null);
+  const copiedLinkTimerRef = useRef<number | null>(null);
+  const mutatingRef = useRef(false);
+  const removingRef = useRef(false);
   const activeGroupIdRef = useRef<string | null>(activeGroupId);
   activeGroupIdRef.current = activeGroupId;
+  const [dirScrollEl, setDirScrollEl] = useState<HTMLDivElement | null>(null);
+  const [rosterScrollEl, setRosterScrollEl] = useState<HTMLDivElement | null>(null);
   const rosterReqSeqRef = useRef(0);
   const dirReqSeqRef = useRef(0);
   const dirAbortRef = useRef<AbortController | null>(null);
@@ -320,10 +342,30 @@ export function AdminProgramPeople({
     () => () => {
       if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
       if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current);
+      if (copiedWaitingTimerRef.current !== null) window.clearTimeout(copiedWaitingTimerRef.current);
+      if (copiedLinkTimerRef.current !== null) window.clearTimeout(copiedLinkTimerRef.current);
       dirAbortRef.current?.abort();
     },
     [],
   );
+
+  // Sync directory/roster filter state into URL search params without clobbering defaults.
+  useEffect(() => {
+    const next = new URLSearchParams(searchParams);
+    if (dirFilter !== "not_in_cohort") next.set("filter", dirFilter);
+    else next.delete("filter");
+    const trimmedQ = dirQuery.trim();
+    if (trimmedQ) next.set("q", trimmedQ);
+    else next.delete("q");
+    const trimmedRoster = rosterSearch.trim();
+    if (trimmedRoster) next.set("roster", trimmedRoster);
+    else next.delete("roster");
+    if (onlyWaiting) next.set("waiting", "1");
+    else next.delete("waiting");
+    if (next.toString() !== searchParams.toString()) {
+      setSearchParams(next, { replace: true });
+    }
+  }, [dirFilter, dirQuery, rosterSearch, onlyWaiting, searchParams, setSearchParams]);
 
   // Sync activeGroupId when route param changes
   useEffect(() => {
@@ -548,7 +590,8 @@ export function AdminProgramPeople({
   };
 
   const commitPlaceProfileIds = async (targetGroupId: string, profileIds: readonly string[]) => {
-    if (busy || profileIds.length === 0) return;
+    if (mutatingRef.current || busy || profileIds.length === 0) return;
+    mutatingRef.current = true;
     setBusy(true);
     setConfirmLargeBatch(null);
     setErrorText("");
@@ -593,6 +636,7 @@ export function AdminProgramPeople({
       else if (access === "seat_required") setErrorText(say("adminMembersSeatRequired"));
       else setErrorText(say("adminMembersAddFailed"));
     } finally {
+      mutatingRef.current = false;
       setBusy(false);
     }
   };
@@ -709,8 +753,9 @@ export function AdminProgramPeople({
   const handleRemove = async (profileId: string) => {
     // Always delete from the cohort whose roster is actually displayed (prevents race-condition delete against another program).
     const displayedCohortId = cohort?.id;
-    if (!displayedCohortId || displayedCohortId !== activeGroupId || removingId) return;
+    if (!displayedCohortId || displayedCohortId !== activeGroupId || removingRef.current || removingId) return;
     const person = members.find((m) => m.profileId === profileId);
+    removingRef.current = true;
     setRemovingId(profileId);
     setRemoveError("");
     try {
@@ -738,6 +783,7 @@ export function AdminProgramPeople({
         else setRemoveError(say("adminMembersRemoveFailed"));
       }
     } finally {
+      removingRef.current = false;
       setRemovingId(null);
     }
   };
@@ -762,7 +808,8 @@ export function AdminProgramPeople({
     try {
       await navigator.clipboard.writeText(waiting.map((one) => one.email).join("\n"));
       setCopiedWaiting(true);
-      window.setTimeout(() => setCopiedWaiting(false), 2500);
+      if (copiedWaitingTimerRef.current !== null) window.clearTimeout(copiedWaitingTimerRef.current);
+      copiedWaitingTimerRef.current = window.setTimeout(() => setCopiedWaiting(false), 2500);
     } catch {
       setCopiedWaiting(false);
     }
@@ -774,7 +821,8 @@ export function AdminProgramPeople({
       const url = `${window.location.origin}/join/${cohort.joinCode}`;
       await navigator.clipboard.writeText(url);
       setCopiedLink(true);
-      window.setTimeout(() => setCopiedLink(false), 2500);
+      if (copiedLinkTimerRef.current !== null) window.clearTimeout(copiedLinkTimerRef.current);
+      copiedLinkTimerRef.current = window.setTimeout(() => setCopiedLink(false), 2500);
     } catch {
       setCopiedLink(false);
     }
@@ -784,9 +832,27 @@ export function AdminProgramPeople({
     const q = rosterSearch.trim().toLowerCase();
     return members.filter((m) => (!onlyWaiting || !saidYes(m)) && (!q || `${m.name} ${m.email}`.toLowerCase().includes(q)));
   }, [members, rosterSearch, onlyWaiting]);
+  const virtualizeDir = dirUsers.length > VIRTUALIZE_THRESHOLD;
+  const virtualizeRoster = filteredMembers.length > VIRTUALIZE_THRESHOLD;
+  const dirVirtualizer = useVirtualizer({
+    count: virtualizeDir ? dirUsers.length : 0,
+    getScrollElement: () => dirScrollEl,
+    estimateSize: () => 62,
+    measureElement: (el) => (el as HTMLElement).offsetHeight || 62,
+    overscan: 6,
+    initialRect: VIRTUAL_INITIAL_RECT,
+  });
+  const rosterVirtualizer = useVirtualizer({
+    count: virtualizeRoster ? filteredMembers.length : 0,
+    getScrollElement: () => rosterScrollEl,
+    estimateSize: () => 64,
+    measureElement: (el) => (el as HTMLElement).offsetHeight || 64,
+    overscan: 6,
+    initialRect: VIRTUAL_INITIAL_RECT,
+  });
   /** Put in by an admin, and yet to agree to the notice: the link takes them to it, open or closed. */
   const waiting = useMemo(() => members.filter((m) => !saidYes(m)), [members]);
-  useEffect(() => { if (waiting.length === 0) setOnlyWaiting(false); }, [waiting.length]);
+  useEffect(() => { if (rosterPhase === "ready" && waiting.length === 0) setOnlyWaiting(false); }, [rosterPhase, waiting.length]);
 
   const draggedSingleUser = dragIds.length === 1 ? dirUsers.find((u) => u.profileId === dragIds[0]) : null;
   const activeCohortMeta = cohort ?? cohorts.find((c) => c.id === activeGroupId) ?? null;
@@ -982,6 +1048,7 @@ export function AdminProgramPeople({
                 type="button"
                 className="waka-adm-btn waka-adm-btn--primary"
                 data-act="confirm-large-batch"
+                aria-busy={busy || undefined}
                 disabled={busy}
                 onClick={() => void commitPlaceProfileIds(confirmLargeBatch.targetGroupId, confirmLargeBatch.profileIds)}
               >
@@ -1094,7 +1161,7 @@ export function AdminProgramPeople({
                 <div className="waka-adm-pane-row">
                   <div>
                     <strong className="waka-adm-bucket-name">{say("adminPeopleDirectoryHeading")}</strong>{" "}
-                    <span className="waka-adm-card-meta">
+                    <span className="waka-adm-card-meta" aria-live="polite">
                       {formatMessage(locale, "adminPeopleDirectoryShown", { shown: dirUsers.length, total: dirTotal })}
                     </span>
                   </div>
@@ -1249,7 +1316,7 @@ export function AdminProgramPeople({
                 <span className="waka-adm-by-mouse">{say("adminPeopleShiftTip")}</span>
               </div>
 
-              <div className="waka-adm-scroll" data-directory-list>
+              <div ref={setDirScrollEl} className="waka-adm-scroll" data-directory-list>
                 {dirError ? (
                   <div className="waka-adm-well">
                     <p className="waka-cohort-saver">{say("notReached")}</p>
@@ -1261,18 +1328,49 @@ export function AdminProgramPeople({
                   <p className="waka-cohort-saver">{say("adminPeopleEmptyDirectory")}</p>
                 ) : (
                   <>
-                    {dirUsers.map((user, idx) => (
-                      <DraggableUserRow
-                        key={user.profileId}
-                        user={user}
-                        index={idx}
-                        selected={selectedIds.has(user.profileId)}
-                        isPartOfDrag={dragIds.includes(user.profileId)}
-                        activeCohortId={activeGroupId}
-                        locale={locale}
-                        onToggleSelect={handleToggleUser}
-                      />
-                    ))}
+                    {virtualizeDir ? (
+                      <div
+                        className="waka-adm-virtual-spacer"
+                        style={{ height: `${dirVirtualizer.getTotalSize()}px` }}
+                        data-directory-virtual
+                      >
+                        {dirVirtualizer.getVirtualItems().map((virtualRow) => {
+                          const user = dirUsers[virtualRow.index]!;
+                          return (
+                            <div
+                              key={user.profileId}
+                              ref={dirVirtualizer.measureElement}
+                              data-index={virtualRow.index}
+                              className="waka-adm-virtual-item"
+                              style={{ transform: `translateY(${virtualRow.start}px)` }}
+                            >
+                              <DraggableUserRow
+                                user={user}
+                                index={virtualRow.index}
+                                selected={selectedIds.has(user.profileId)}
+                                isPartOfDrag={dragIds.includes(user.profileId)}
+                                activeCohortId={activeGroupId}
+                                locale={locale}
+                                onToggleSelect={handleToggleUser}
+                              />
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      dirUsers.map((user, idx) => (
+                        <DraggableUserRow
+                          key={user.profileId}
+                          user={user}
+                          index={idx}
+                          selected={selectedIds.has(user.profileId)}
+                          isPartOfDrag={dragIds.includes(user.profileId)}
+                          activeCohortId={activeGroupId}
+                          locale={locale}
+                          onToggleSelect={handleToggleUser}
+                        />
+                      ))
+                    )}
                     {dirNextCursor ? (
                       <button
                         type="button"
@@ -1292,7 +1390,7 @@ export function AdminProgramPeople({
               {selectedIds.size > 0 ? (
                 <div className="waka-adm-select-bar" data-selection-bar>
                   <div className="waka-adm-actions">
-                    <strong>{formatMessage(locale, "adminPeopleSelectedCount", { count: selectedIds.size })}</strong>
+                    <strong aria-live="polite">{formatMessage(locale, "adminPeopleSelectedCount", { count: selectedIds.size })}</strong>
                     {selectionOverLimit ? (
                       <span className="waka-bc-error" data-selection-over-limit>
                         {formatMessage(locale, "adminPeopleSelectionLimit", { limit: ADMIN_BULK_ADD_MAX_EMAILS })}
@@ -1325,6 +1423,7 @@ export function AdminProgramPeople({
                       type="button"
                       className="waka-adm-btn waka-adm-btn--primary"
                       data-act="add-selected-users"
+                      aria-busy={busy || undefined}
                       disabled={busy || !effectiveTargetId || selectionOverLimit}
                       onClick={() => requestPlaceProfileIds(effectiveTargetId, Array.from(selectedIds))}
                     >
@@ -1351,7 +1450,7 @@ export function AdminProgramPeople({
                       {say("adminMembersCurrentHeading")}
                     </strong>{" "}
                     {activeCohortMeta ? (
-                      <span className="waka-adm-card-meta">{formatPeople(activeCohortMeta.people)}</span>
+                      <span className="waka-adm-card-meta" aria-live="polite">{formatPeople(activeCohortMeta.people)}</span>
                     ) : null}
                   </div>
                   {cohort?.joinCode && cohort.joinOpen === false && !onlyWaiting ? (
@@ -1388,7 +1487,7 @@ export function AdminProgramPeople({
                 {onlyWaiting ? <p className="waka-adm-card-meta">{say("adminPeopleWaitingNote")}</p> : null}
               </div>
 
-              <div className="waka-adm-scroll" data-program-members>
+              <div ref={setRosterScrollEl} className="waka-adm-scroll" data-program-members>
                 {refreshError ? (
                   <div className="waka-bc-confirm" role="alert" data-refresh-error>
                     <p className="waka-bc-error">{say("adminMembersRefreshFailed")}</p>
@@ -1411,88 +1510,116 @@ export function AdminProgramPeople({
                 ) : null}
                 {filteredMembers.length === 0 ? (
                   <p className="waka-cohort-saver" data-roster-empty>{say(members.length > 0 ? "adminPeopleRosterNoMatch" : "adminPeopleRosterEmpty")}</p>
-                ) : (
-                  <div className="waka-adm-stack-sm" data-member-list>
-                    {filteredMembers.map((member) => {
-                      const confirming = confirmRemoveId === member.profileId;
-                      const removing = removingId === member.profileId;
-                      const displayName = member.name.trim() || member.email;
-                      const metaParts = [member.email];
-                      if (member.role !== "owner") {
-                        metaParts.push(formatMessage(locale, "adminPeopleJoinedOn", { date: shortDateIn(Date.parse(member.joinedAt), activeCohortMeta?.timezone ?? "Asia/Seoul", locale) }));
-                      }
-                      if (!member.verified) metaParts.push(say("adminMembersUnverified"));
-                      if (!member.name.trim()) metaParts.push(say("adminMembersNoName"));
-                      return (
-                        <div key={member.profileId} className="waka-adm-roster-row" data-member-row={member.profileId}>
-                          <div className="waka-adm-roster-left">
-                            <span className="waka-adm-avatar" aria-hidden="true">
-                              {initialsOf(member.name, member.email)}
+                ) : (() => {
+                  const renderMemberRow = (member: ApiAdminCohortMember) => {
+                    const confirming = confirmRemoveId === member.profileId;
+                    const removing = removingId === member.profileId;
+                    const displayName = member.name.trim() || member.email;
+                    const metaParts = [member.email];
+                    if (member.role !== "owner") {
+                      metaParts.push(formatMessage(locale, "adminPeopleJoinedOn", { date: shortDateIn(Date.parse(member.joinedAt), activeCohortMeta?.timezone ?? "Asia/Seoul", locale) }));
+                    }
+                    if (!member.verified) metaParts.push(say("adminMembersUnverified"));
+                    if (!member.name.trim()) metaParts.push(say("adminMembersNoName"));
+                    return (
+                      <div key={member.profileId} className="waka-adm-roster-row" data-member-row={member.profileId}>
+                        <div className="waka-adm-roster-left">
+                          <span className="waka-adm-avatar" aria-hidden="true">
+                            {initialsOf(member.name, member.email)}
+                          </span>
+                          <div className="waka-adm-user-main">
+                            <span className="waka-adm-user-name">
+                              <span lang={textLang(displayName)}>{displayName}</span>
+                              {member.role === "owner" ? (
+                                <span className="waka-adm-pill waka-adm-pill--warm">{say("adminMembersOwnerBadge")}</span>
+                              ) : saidYes(member) ? null : (
+                                <span className="waka-adm-pill" data-waiting>{say("adminPeopleWaiting")}</span>
+                              )}
                             </span>
-                            <div className="waka-adm-user-main">
-                              <span className="waka-adm-user-name">
-                                <span lang={textLang(displayName)}>{displayName}</span>
-                                {member.role === "owner" ? (
-                                  <span className="waka-adm-pill waka-adm-pill--warm">{say("adminMembersOwnerBadge")}</span>
-                                ) : saidYes(member) ? null : (
-                                  <span className="waka-adm-pill" data-waiting>{say("adminPeopleWaiting")}</span>
-                                )}
-                              </span>
-                              <span className="waka-adm-user-email">{metaParts.join(" · ")}</span>
-                            </div>
+                            <span className="waka-adm-user-email">{metaParts.join(" · ")}</span>
                           </div>
+                        </div>
 
-                          {member.role !== "owner" ? (
-                            <div className="waka-adm-actions">
-                              {confirming ? (
-                                <>
-                                  <button
-                                    ref={confirmRemoveBtnRef}
-                                    type="button"
-                                    className="waka-adm-btn waka-adm-btn--danger"
-                                    data-act="confirm-remove-member"
-                                    aria-label={formatMessage(locale, "adminMembersConfirmRemovePersonLabel", { person: displayName })}
-                                    disabled={removing}
-                                    onClick={() => void handleRemove(member.profileId)}
-                                  >
-                                    {say("adminMembersConfirmRemove")}
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="waka-adm-btn waka-adm-btn--ghost"
-                                    data-act="cancel-remove-member"
-                                    disabled={removing}
-                                    onClick={() => handleCancelRemove(member.profileId)}
-                                  >
-                                    {say("broadcastCancelEdit")}
-                                  </button>
-                                </>
-                              ) : (
+                        {member.role !== "owner" ? (
+                          <div className="waka-adm-actions">
+                            {confirming ? (
+                              <>
                                 <button
-                                  ref={(node) => {
-                                    if (node) removeBtnRefs.current.set(member.profileId, node);
-                                    else removeBtnRefs.current.delete(member.profileId);
-                                  }}
+                                  ref={confirmRemoveBtnRef}
+                                  type="button"
+                                  className="waka-adm-btn waka-adm-btn--danger"
+                                  data-act="confirm-remove-member"
+                                  aria-label={formatMessage(locale, "adminMembersConfirmRemovePersonLabel", { person: displayName })}
+                                  disabled={removing}
+                                  onClick={() => void handleRemove(member.profileId)}
+                                >
+                                  {say("adminMembersConfirmRemove")}
+                                </button>
+                                <button
                                   type="button"
                                   className="waka-adm-btn waka-adm-btn--ghost"
-                                  data-act="remove-member"
-                                  aria-label={formatMessage(locale, "adminMembersRemovePersonLabel", { person: displayName })}
-                                  disabled={Boolean(removingId)}
-                                  onClick={() => {
-                                    setRemoveError("");
-                                    setConfirmRemoveId(member.profileId);
-                                  }}
+                                  data-act="cancel-remove-member"
+                                  disabled={removing}
+                                  onClick={() => handleCancelRemove(member.profileId)}
                                 >
-                                  {say("adminMembersRemove")}
+                                  {say("broadcastCancelEdit")}
                                 </button>
-                              )}
+                              </>
+                            ) : (
+                              <button
+                                ref={(node) => {
+                                  if (node) removeBtnRefs.current.set(member.profileId, node);
+                                  else removeBtnRefs.current.delete(member.profileId);
+                                }}
+                                type="button"
+                                className="waka-adm-btn waka-adm-btn--ghost"
+                                data-act="remove-member"
+                                aria-label={formatMessage(locale, "adminMembersRemovePersonLabel", { person: displayName })}
+                                disabled={Boolean(removingId)}
+                                onClick={() => {
+                                  setRemoveError("");
+                                  setConfirmRemoveId(member.profileId);
+                                }}
+                              >
+                                {say("adminMembersRemove")}
+                              </button>
+                            )}
+                          </div>
+                        ) : null}
+                      </div>
+                    );
+                  };
+                  if (virtualizeRoster) {
+                    return (
+                      <div
+                        className="waka-adm-virtual-spacer"
+                        style={{ height: `${rosterVirtualizer.getTotalSize()}px` }}
+                        data-member-list
+                        data-member-virtual
+                      >
+                        {rosterVirtualizer.getVirtualItems().map((virtualRow) => {
+                          const member = filteredMembers[virtualRow.index]!;
+                          return (
+                            <div
+                              key={member.profileId}
+                              ref={rosterVirtualizer.measureElement}
+                              data-index={virtualRow.index}
+                              className="waka-adm-virtual-item"
+                              style={{ transform: `translateY(${virtualRow.start}px)` }}
+                            >
+                              {renderMemberRow(member)}
                             </div>
-                          ) : null}
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
+                          );
+                        })}
+                      </div>
+                    );
+                  }
+                  return (
+                    <div className="waka-adm-stack-sm" data-member-list>
+                      {filteredMembers.map(renderMemberRow)}
+                    </div>
+                  );
+                })()}
               </div>
             </RosterDropPane> : <div className="waka-adm-pane waka-adm-pane--roster"><div className="waka-adm-pane-head"><p className="waka-cohort-saver" data-roster-empty>{say("adminPeopleChooseProgram")}</p></div></div>}
           </div>
@@ -1507,6 +1634,7 @@ export function AdminProgramPeople({
                 type="button"
                 className="waka-adm-btn"
                 data-act="undo-placement"
+                aria-busy={busy || undefined}
                 disabled={busy}
                 onClick={() => void handleUndoToast()}
               >

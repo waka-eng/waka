@@ -16,7 +16,7 @@ import {
 import type { AnswerAbout, ApiAdminAnalytics, ApiAdminJourney, ApiAdminTotals, JourneyGroup, JourneyHabit } from "../../lib/api/admin-analytics";
 import { DialogSurface } from "../DialogSurface";
 import { SurfaceHeader } from "../SurfaceHeader";
-import { formatDuration } from "./AdminCharts";
+import { formatDuration } from "./AdminChartPrimitives";
 import { asShare } from "./AdminJourneyCharts";
 import {
   HABIT_WORDS, KIND_WORDS, METRIC_WORDS, SAID_WORDS, STEP_WORDS, STOP_WORDS, WAY_WORDS, WORK_WORDS, workNumbers,
