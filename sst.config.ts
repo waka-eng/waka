@@ -454,30 +454,13 @@ export default $config({
             // Hono owns the exact native-origin policy on the shared domain.
             // Function URL's default wildcard appends a second allow-origin
             // header, which browsers reject even when both layers allow it.
-            // Keep sandbox cross-origin web hosting unchanged below.
+            // Do NOT attach `router` inside `Function.url`: SST overrides
+            // `api.url` with the Router's own domain when `url.router` is set,
+            // which causes additional `router.route(..., api.url)` calls (/mcp,
+            // /.well-known/oauth-*) to loop back into CloudFront (403). Keep
+            // `api.url` as the raw Lambda Function URL and register all four
+            // API prefixes via `router.route(...)` below.
             cors: false,
-            router: {
-              instance: router,
-              path: "/api",
-              /**
-               * Never cache an API response at the edge.
-               *
-               * Every response is scoped to one session's profile, so two
-               * callers asking the same URL are owed different answers. The
-               * default distribution behaviour keys on the URL and does not
-               * vary on `Authorization`, which on the deployed stage served a
-               * non-member's 404 for a group wall back to that group's owner
-               * — and would, in the other order, have served a member's wall
-               * to someone who never joined.
-               *
-               * The API also sends `Cache-Control: no-store`; this is the
-               * half that does not depend on the distribution choosing to
-               * honour an origin header.
-               *
-               * `4135ea2d-…` is AWS's managed **CachingDisabled** policy.
-               */
-              cachePolicy: "4135ea2d-6df8-44a3-9df3-4b5a84be39ad",
-            },
           }
         : true,
       link: runtimeLinks,
@@ -542,11 +525,13 @@ export default $config({
       timeout: "60 seconds",
     });
 
-    // Hosted Remote MCP (/mcp) and OAuth 2.1 discovery metadata (RFC 9728 &
-    // RFC 8414). Route only these exact prefixes — never wildcard /.well-known
-    // — so StaticSite keeps /.well-known/apple-app-site-association and
+    // Route /api, Hosted Remote MCP (/mcp), and OAuth 2.1 discovery metadata
+    // (RFC 9728 & RFC 8414) directly to the raw Lambda Function URL (`api.url`).
+    // Route only these exact prefixes — never wildcard /.well-known — so
+    // StaticSite keeps /.well-known/apple-app-site-association and
     // assetlinks.json free for mobile universal/app links.
     if (router) {
+      router.route("/api", api.url, { readTimeout: "60 seconds" });
       router.route("/mcp", api.url, { readTimeout: "60 seconds" });
       router.route("/.well-known/oauth-protected-resource", api.url);
       router.route("/.well-known/oauth-authorization-server", api.url);
@@ -906,7 +891,7 @@ export default $config({
       apiFunctionName: api.name,
       backgroundWorkerFunctionName: backgroundWorker.name,
       principleRefreshFunctionName: principleRefresh.nodes.function.name,
-      apiUrl: api.url,
+      apiUrl: publicApiUrl ? `${publicApiUrl}/api` : api.url,
       webUrl: web.url,
       attachmentsBucket: attachmentsBucket.name,
       vaultBucket: vaultBucket.name,
