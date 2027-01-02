@@ -334,7 +334,7 @@ it('configures fresh-empty-human enrollment on the API for supported deployed st
 
 
 it('keeps challenge configuration conditional and API-only, production closed by default',()=>{
- const shared=sstConfig.slice(sstConfig.indexOf('const runtimeEnvironment'),sstConfig.indexOf('const router'));
+ const shared=sstConfig.slice(sstConfig.indexOf('const runtimeEnvironment'),sstConfig.indexOf('const jobWakeGroup'));
  const worker=sstConfig.slice(sstConfig.indexOf('const backgroundWorker ='),sstConfig.indexOf('const api ='));
  const api=sstConfig.slice(sstConfig.indexOf('const api ='),sstConfig.indexOf('const principleRefresh ='));
  expect(sstConfig).toContain('signupAdmissionMode === "turnstile" ? new sst.Secret("TurnstileSecret") : undefined');
@@ -345,32 +345,65 @@ it('keeps challenge configuration conditional and API-only, production closed by
 
 it("adds a host-only security policy to the public router without changing its origin or cache policy", () => {
   const start = sstConfig.indexOf("    const responseHeaders = publicDomain");
-  const end = sstConfig.indexOf("\n    /**", start);
+  const end = sstConfig.indexOf("\n    // Route /api,", start);
   expect(start).toBeGreaterThan(0);
   expect(end).toBeGreaterThan(start);
 
-  const evaluate = new Function("publicDomain", "aws", "sst", "$util", "WAKA_CERT_ARN", "SHARE_IN_INJECTION",
+  const evaluate = new Function("publicDomain", "aws", "sst", "$util", "WAKA_CERT_ARN", "SHARE_IN_INJECTION", "mcpAuthChallengeCode", "api",
     sstConfig.slice(start, end) + "\nreturn router;");
   const resources: string[] = [];
-  const aws = { cloudfront: { ResponseHeadersPolicy: class {
-    id = "header-policy";
-    constructor(name: string, public args: any) { resources.push(name); }
-  } } };
+  const aws = {
+    cloudfront: {
+      ResponseHeadersPolicy: class {
+        id = "header-policy";
+        constructor(name: string, public args: any) { resources.push(name); }
+      },
+      Function: class {
+        arn = "arn:aws:cloudfront::123:function/McpAuthChallenge";
+        constructor(name: string, public args: any) { resources.push(name); }
+      },
+    },
+  };
   const sst = { aws: { Router: class {
     constructor(name: string, public args: any) { resources.push(name); }
   } } };
   const util = { all: (values: unknown[]) => ({ apply: (read: (input: unknown[]) => unknown) => read(values) }) };
-  expect(evaluate(undefined, aws, sst, util, "cert", "share rule")).toBeUndefined();
+  const mcpStub = (domain: string) => `function handler(event){return "${domain}";}`;
+  const fakeApi = { url: "https://abc123.lambda-url.us-west-2.on.aws/" };
+  expect(evaluate(undefined, aws, sst, util, "cert", "share rule", mcpStub, fakeApi)).toBeUndefined();
   expect(resources).toEqual([]);
 
-  const router = evaluate("waka.im", aws, sst, util, "cert", "share rule");
-  expect(router.args.edge).toEqual({ viewerRequest: { injection: "share rule" } });
-  expect(resources).toEqual(["PublicResponseHeaders", "Router"]);
-  const cdn = { defaultCacheBehavior: { targetOriginId: "existing", cachePolicyId: "existing-cache" } };
+  const router = evaluate("waka.im", aws, sst, util, "cert", "share rule", mcpStub, fakeApi);
+  expect(router.args.edge.viewerRequest).toEqual({ injection: "share rule" });
+  expect(router.args.edge.viewerResponse).toBeUndefined();
+  expect(resources).toEqual(["PublicResponseHeaders", "McpAuthChallenge", "Router"]);
+  const cdn: Record<string, any> = {
+    defaultCacheBehavior: { targetOriginId: "existing", cachePolicyId: "existing-cache" },
+    origins: [{ originId: "default", domainName: "placeholder.sst.dev", customOriginConfig: { originReadTimeout: 20 } }],
+  };
   router.args.transform.cdn(cdn);
   expect(cdn.defaultCacheBehavior).toEqual({
     targetOriginId: "existing", cachePolicyId: "existing-cache", responseHeadersPolicyId: "header-policy",
   });
+  expect(cdn.origins).toEqual([
+    { originId: "default", domainName: "placeholder.sst.dev", customOriginConfig: { originReadTimeout: 60 } },
+    {
+      originId: "mcp-api",
+      domainName: "abc123.lambda-url.us-west-2.on.aws",
+      customOriginConfig: { httpPort: 80, httpsPort: 443, originProtocolPolicy: "https-only", originReadTimeout: 60, originSslProtocols: ["TLSv1.2"] },
+    },
+  ]);
+  expect(cdn.orderedCacheBehaviors).toHaveLength(2);
+  expect(cdn.orderedCacheBehaviors[0]).toMatchObject({
+    "pathPattern": "/mcp",
+    targetOriginId: "mcp-api",
+    compress: false,
+    cachePolicyId: "4135ea2d-6df8-44a3-9df3-4b5a84be39ad",
+    originRequestPolicyId: "b689b0a8-53d0-40ab-baf2-68738e2966ac",
+    responseHeadersPolicyId: "header-policy",
+    functionAssociations: [{ eventType: "viewer-request", functionArn: "arn:aws:cloudfront::123:function/McpAuthChallenge" }],
+  });
+  expect(cdn.orderedCacheBehaviors[1]?.["pathPattern"]).toBe("/mcp/*");
   expect(sstConfig.slice(start, end)).toContain("includeSubdomains: false");
   expect(sstConfig.slice(start, end)).toContain("preload: false");
 });
@@ -381,7 +414,7 @@ it('never forwards a proxy hop count to a deployed function (refused until the A
 });
 
 it('keeps WAKA_ADMIN_HUB and WAKA_ADMIN_EMAILS conditional and API-only', () => {
- const shared = sstConfig.slice(sstConfig.indexOf('const runtimeEnvironment'), sstConfig.indexOf('const router'));
+ const shared = sstConfig.slice(sstConfig.indexOf('const runtimeEnvironment'), sstConfig.indexOf('const jobWakeGroup'));
  const worker = sstConfig.slice(sstConfig.indexOf('const backgroundWorker ='), sstConfig.indexOf('const api ='));
  const api = sstConfig.slice(sstConfig.indexOf('const api ='), sstConfig.indexOf('const principleRefresh ='));
  expect(api).toContain('process.env.WAKA_ADMIN_HUB ? { WAKA_ADMIN_HUB: process.env.WAKA_ADMIN_HUB } : {}');
@@ -393,10 +426,20 @@ it('keeps WAKA_ADMIN_HUB and WAKA_ADMIN_EMAILS conditional and API-only', () => 
 /* REPLACES "never wires WAKA_COHORTS" (2026-12-30): turning a program on took a change to this file on
    the day. It is wired now and OFF: only the founder's own setting, the exact word "1", turns it on. */
 it('a program is off unless it is set to "1", and off it names nobody', () => {
- const shared = sstConfig.slice(sstConfig.indexOf('const runtimeEnvironment'), sstConfig.indexOf('const router'));
+ const shared = sstConfig.slice(sstConfig.indexOf('const runtimeEnvironment'), sstConfig.indexOf('const jobWakeGroup'));
  const line = shared.match(/\.\.\.\((process\.env\.WAKA_COHORTS .*)\),\n/)![1]!;
  const given = (env: Record<string, string>) => new Function('process', `return (${line})`)({ env }) as Record<string, string>;
  for (const off of [undefined, '', '0', 'true', 'on', ' 1']) expect(given({ WAKA_COHORT_ORGANIZERS: 'runner@example.test', ...(off === undefined ? {} : { WAKA_COHORTS: off }) }), String(off)).toEqual({});
  expect(given({ WAKA_COHORTS: '1', WAKA_COHORT_ORGANIZERS: 'runner@example.test' })).toEqual({ WAKA_COHORTS: '1', WAKA_COHORT_ORGANIZERS: 'runner@example.test' });
  expect(sstConfig.match(/WAKA_COHORTS: /g), 'given to the server and the worker from one place').toHaveLength(1);
+});
+
+it('routes /api, hosted MCP, and OAuth discovery directly to the raw Lambda Function URL without CloudFront loops or hijacking /.well-known deep links', () => {
+ const apiFn = sstConfig.match(/new sst\.aws\.Function\("Api", \{([\s\S]*?)\n    \}\);/)?.[1] ?? '';
+ expect(apiFn).not.toMatch(/url:\s*router[\s\S]*?router:\s*\{/);
+ expect(sstConfig).toContain('router.route("/api", api.url, { readTimeout: "60 seconds" });');
+ expect(sstConfig).toContain('router.route("/mcp", api.url, { readTimeout: "60 seconds" });');
+ expect(sstConfig).toContain('router.route("/.well-known/oauth-protected-resource", api.url);');
+ expect(sstConfig).toContain('router.route("/.well-known/oauth-authorization-server", api.url);');
+ expect(sstConfig).not.toContain('router.route("/.well-known",');
 });

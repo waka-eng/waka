@@ -156,7 +156,7 @@ describe("the onboarding gate", () => {
     await act(async () => { page.querySelector("form")!.requestSubmit(); });
     await flush();
     expect(vi.mocked(updateAuthProfile).mock.calls[0]![0]).toEqual({ name: "Mina", preferredLocale: "en-US" });
-    expect(page.textContent).toContain("How many things have you saved and never looked at again?");
+    expect(page.textContent).toContain("But I never did.");
     expect(completions()).toHaveLength(0);
     await passIntro();
     await until(atHome);
@@ -200,7 +200,7 @@ describe("resuming", () => {
   it("opens on the intro when the name was confirmed but the intro not seen", async () => {
     window.localStorage.setItem("waka.onboarding:acc-1", JSON.stringify({ named: true }));
     const page = await render();
-    expect(page.textContent).toContain("How many things have you saved and never looked at again?");
+    expect(page.textContent).toContain("But I never did.");
     expect(page.querySelector('input[name="name"]')).toBeNull();
     expect(completions()).toHaveLength(0);
   });

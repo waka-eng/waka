@@ -138,7 +138,7 @@ export const ON_THIS_DEVICE: Readonly<Record<string, 'goes' | 'unsent stays' | '
   /* Saved already: only its place on a talk's page is still asked for (`talk-owed`). */
   talksOwed: 'goes',
   weekOutbox: 'stays', cohortPresses: 'stays', cohortPlacements: 'stays', cohortChoices: 'stays',
-  'pendingSave:': 'stays', 'unrecoveredSave:': 'stays', archiveClips: 'stays',
+  'pendingSave:': 'stays', 'unrecoveredSave:': 'stays', archiveClips: 'stays', dictationClips: 'stays',
   /* Ids, times and yes-or-no marks. */
   'pending-inspiration-deletes': 'stays', sourceProcessing: 'stays', readingRefresh: 'stays', noSmallPicture: 'stays', 'pairs-found': 'stays',
   /* That WAKA's secret was told here, once. */

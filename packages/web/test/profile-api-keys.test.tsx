@@ -40,6 +40,8 @@ beforeEach(() => {
       id: 'sibling-session', profile: another, deviceLabel: 'Other client', current: false,
       createdAt: '2026-10-23T00:00:00Z', lastSeenAt: '2026-10-23T00:00:00Z', expiresAt: '2099-01-01T00:00:00Z',
     }] });
+    if (url.endsWith('/oauth/grants')) return Response.json({ grants: [] });
+    if (url.includes('/mcp-reads')) return Response.json({ reads: [] });
     if (url.includes('/agent-keys') || url.includes('/keeper-keys')) {
       if (fail === method) return Response.json({ error: 'Unavailable' }, { status: 500 });
       if (method === 'GET') return Response.json({ keys });
@@ -67,11 +69,11 @@ it('shows one card per tool, then a card for every other live personal key, and 
   /* 2026-12-26 (founder: "Every single text and design component must earn
      its place"): the page is Settings' Developer row now, named for it, and
      its small heading is the tools' group name for a screen reader only. */
-  expect(host.querySelector('h2')?.textContent).toBe('Developer');
+  expect(host.querySelector('h2')?.textContent).toBe('Connect AI tools');
   expect(host.querySelector('.waka-settings-heading')).toBeNull();
   expect(host.querySelector('section[aria-label="Let your AI tools know you"]')).not.toBeNull();
   expect([...host.querySelectorAll('section.waka-connect-tool')].map(node => node.getAttribute('aria-label')))
-    .toEqual(['Claude Code', 'Codex', 'Personal laptop', 'Browser button']);
+    .toEqual(['Claude', 'ChatGPT', 'Claude Code', 'Cursor', 'Codex', 'Personal laptop', 'Other tools', 'Browser button']);
   /* A key made before Connect, by any name, stays in sight and can be cut off. */
   expect(card('Personal laptop').classList.contains('waka-connect-tool--on')).toBe(true);
   for (const hidden of ['Old personal key', 'Noah laptop', 'Another laptop']) expect(host.textContent).not.toContain(hidden);
@@ -82,13 +84,14 @@ it('shows one card per tool, then a card for every other live personal key, and 
   expect(closed, 'Close on Connect did not close it').toBe(1);
 });
 
-it('copies a profile-bound setup message that never carries a secret and points back to Connect', async () => {
+it('copies a profile-bound setup message that never carries a secret and respects read_only by default', async () => {
   await openPersonal();
   await openCard('Codex');
+  await click('Use a personal key instead');
   await click('Copy the message');
   const prompt = copied.at(-1)!;
   const details = JSON.parse(/```json\n([\s\S]*?)\n```/.exec(prompt)![1]!);
-  expect(details).toMatchObject({ profileId: personal.id, profileType: 'human', serverName: `waka-${personal.id}`, scope: 'current project only' });
+  expect(details).toMatchObject({ profileId: personal.id, profileType: 'human', serverName: `waka-${personal.id}`, scope: 'current project only', memoryAccess: 'read_only' });
   expect(prompt).toContain('Codex');
   expect(prompt).toContain('under Connect (the linked rings');
   expect(prompt).not.toContain('Settings →');
@@ -121,6 +124,7 @@ it('retries a failed personal profile load and speaks Korean', async () => {
   await act(async () => host.querySelector<HTMLButtonElement>('[role="alert"] button')!.click());
   expect(host.querySelector('section[aria-label="AI 도구에 WAKA 연결하기"] .waka-connect-tool')).not.toBeNull();
   await openCard('Claude Code');
+  await click('대신 개인 키로 연결하기');
   await click('메시지 복사');
   expect(copied.at(-1)).toContain('브라우저 로그인이나 에이전트 프로필 생성을 사용하지 마세요');
   expect(copied.at(-1)).toContain(personal.id);
@@ -137,6 +141,7 @@ it('does not fall back to an agent when the personal profile is unavailable', as
 it('does not display a returned key bound to a different profile', async () => {
   await openPersonal();
   await openCard('Claude Code');
+  await click('Use a personal key instead');
   const original = vi.mocked(fetch).getMockImplementation()!;
   vi.mocked(fetch).mockImplementation((...args) => args[1]?.method === 'POST'
     ? Promise.resolve(Response.json({ key: { ...key('wrong-profile'), secret } })) : original(...args));
@@ -157,6 +162,7 @@ it('says keys could not load, and Try again recovers', async () => {
 it('keeps the setup message copyable by hand if clipboard access fails', async () => {
   await openPersonal();
   await openCard('Claude Code');
+  await click('Use a personal key instead');
   Object.defineProperty(navigator,'clipboard',{configurable:true,value:undefined});
   await click('Copy the message');
   expect(host.textContent).toContain('Select the text and copy it yourself');
@@ -167,7 +173,7 @@ it('keeps the setup message copyable by hand if clipboard access fails', async (
 /* Use WAKA in Claude Code or Codex lives on Connect, a home door of its own
    (founder, 2026-11-27), not inside Settings. */
 let closed = 0;
-const CONNECT_READS = () => ['/api/profiles', '/api/keeper-keys', `/api/mcp-reads?profile=${personal.id}`];
+const CONNECT_READS = () => ['/api/profiles', '/api/keeper-keys', '/api/oauth/grants', `/api/mcp-reads?profile=${personal.id}`];
 async function openPersonal(locale: SettingsPanelProps['locale'] = 'en-US') {
   closed = 0;
   await act(async () => root.render(<ConnectPanel locale={locale} onClose={() => { closed += 1; }} />));
@@ -180,6 +186,7 @@ it('connects a tool in plain words: a key named after it lights its card, and Di
   expect(card('Claude Code').textContent).toContain('Not connected');
   expect(host.querySelector('.waka-connect-tools')?.textContent, 'the cards speak plumbing').not.toMatch(/MCP|API/);
   await act(async () => card('Claude Code').querySelector<HTMLButtonElement>('.waka-connect-tool-head')!.click());
+  await click('Use a personal key instead');
   await click('Make the key');
   expect(calls.find(c => c.method === 'POST')).toEqual({ path: '/api/keeper-keys', method: 'POST', body: { label: 'Claude Code', access: 'read_only' } });
   expect(host.textContent).toContain(secret);

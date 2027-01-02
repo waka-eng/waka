@@ -61,6 +61,7 @@ beforeEach(() => {
     if (path.endsWith("/sessions")) return Response.json({ sessions: [["here", true], ["other", false]].map(([id, current]) => ({ id, deviceLabel: id, current, profile: { id: "p", name: "n", type: "human" }, createdAt: "2026-12-01T00:00:00Z", lastSeenAt: "2026-12-01T00:00:00Z", expiresAt: "2099-01-01T00:00:00Z" })) });
     if (path.endsWith("/profiles")) return Response.json({ profiles: [{ id: "p", accountId: "a", type: "human", name: "Someone" }] });
     if (path.endsWith("/keeper-keys")) return Response.json({ keys: [] });
+    if (path.endsWith("/oauth/grants")) return Response.json({ grants: [] });
     if (path.includes("/mcp-reads")) return Response.json({ reads: [] });
     return Response.json({ inspiration: { id: "gone" }, ok: true });
   }));
@@ -167,13 +168,15 @@ it("Trash gives a thing back, and deletes for good only after asking", async () 
   expect(host.querySelector("[data-trash-row]")).toBeNull();
 });
 
-it("a phone is told where connecting is done and is never handed a step it cannot finish", async () => {
+it("a phone shows everyday mobile-ready tools and never hands a terminal-only step it cannot finish", async () => {
   await start(); await press('button[data-settings-target="developer"]');
-  expect(host.querySelector(".waka-connect-tool"), "a tool is offered that cannot be connected here").toBeNull();
+  const phoneTools = [...host.querySelectorAll(".waka-connect-tool")].map((node) => node.getAttribute("aria-label"));
+  expect(phoneTools).toEqual(["Claude", "ChatGPT"]);
   expect(host.textContent).toContain("컴퓨터에서 연결해요");
   touch = false;
   await start(); await press('button[data-settings-target="developer"]');
-  expect(host.querySelectorAll(".waka-connect-tool").length).toBe(3);
+  const desktopTools = [...host.querySelectorAll(".waka-connect-tool")].map((node) => node.getAttribute("aria-label"));
+  expect(desktopTools).toEqual(["Claude", "ChatGPT", "Claude Code", "Cursor", "Codex", "다른 도구", "브라우저 버튼"]);
 });
 
 it("the English text and the other document open in place, and Back returns the way it came", async () => {

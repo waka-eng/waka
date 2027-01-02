@@ -91,3 +91,4 @@ export * from './schema-broadcasts';
 export * from './schema-brought-back';
 export * from './schema-admin-analytics';
 export * from './schema-push';
+export * from './schema-oauth';

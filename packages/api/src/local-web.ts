@@ -11,7 +11,13 @@ export function defaultWebDistDir(): string {
 }
 
 export function isApiRoute(pathname: string): boolean {
-  return pathname === API_ROUTE_PREFIX || pathname.startsWith(`${API_ROUTE_PREFIX}/`);
+  return (
+    pathname === API_ROUTE_PREFIX ||
+    pathname.startsWith(`${API_ROUTE_PREFIX}/`) ||
+    pathname === "/mcp" ||
+    pathname.startsWith("/mcp/") ||
+    pathname.startsWith("/.well-known/oauth-")
+  );
 }
 
 export function createLocalWebApp<E extends Env>(apiApp: Hono<E>, distDir: string): Hono<E> {

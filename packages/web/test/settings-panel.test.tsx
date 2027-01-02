@@ -310,10 +310,10 @@ it("is the person, three groups with no headings and four quiet words, and keeps
       expect(host.querySelector(".waka-settings-line")?.textContent).toBe("someone@example.test");
       const words = (node: Element) => { const copy = node.cloneNode(true) as Element; copy.querySelector("select")?.remove(); return copy.textContent; };
       expect([...host.querySelectorAll(".waka-settings-list")].map((list) => [...list.children].map(words))).toEqual(locale === "en-US"
-        ? [["LanguageEnglish", "Account"], ["Bring in from other apps", "TrashEmpty", "Download my data"], ["Sign out"]]
-        : [["언어한국어", "계정"], ["다른 앱에서 가져오기", "휴지통비어 있어요", "내 데이터 받기"], ["로그아웃"]]);
+        ? [["LanguageEnglish", "Account"], ["Bring in from other apps", "Connect AI tools", "TrashEmpty", "Download my data"], ["Sign out"]]
+        : [["언어한국어", "계정"], ["다른 앱에서 가져오기", "AI 도구 연결", "휴지통비어 있어요", "내 데이터 받기"], ["로그아웃"]]);
       expect([...host.querySelectorAll(".waka-settings-foot > button")].map((b) => b.textContent)).toEqual(locale === "en-US"
-        ? ["How it works", "Terms", "Privacy", "Developer"] : ["사용법", "이용약관", "개인정보 처리방침", "개발자"]);
+        ? ["How it works", "Terms", "Privacy"] : ["사용법", "이용약관", "개인정보 처리방침"]);
       expect(host.querySelectorAll(".waka-settings-list p").length, "a paragraph stands among the rows").toBe(0);
     }
   } finally { vi.unstubAllGlobals(); }

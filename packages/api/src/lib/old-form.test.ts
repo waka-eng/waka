@@ -20,6 +20,13 @@ it('the first line that states keeps its place, and one they pinned is first', (
   expect([...butTheFirst(rows, new Set(['a', 'b']))]).toEqual(['b']);
   expect([...butTheFirst([...rows, row('c', 'Rain keeps a plant.', new Date(0))], new Set(['a', 'b']))]).toEqual(['a', 'b']);
 });
-it('nor is the example on our own front page one', () => {
-  for (const said of [ko.onboardingHello, en.onboardingHello]) { expect(said.length).toBeGreaterThan(10); expect(notBehind(said), said).toBe(false); }
+it('nor is the thought on the third welcome step one', () => {
+  // The first bubble is now an intention, not a generated thought. The third step is the thought.
+  for (const said of [ko.onboardingReadTitle, en.onboardingReadTitle]) { expect(said.length).toBeGreaterThan(10); expect(notBehind(said), said).toBe(false); }
+});
+it('the first welcome step contrasts an intention with what happened, without hedging', () => {
+  for (const words of [ko, en]) {
+    expect(words.onboardingHello).not.toBe(words.onboardingPileTitle);
+    for (const said of [words.onboardingHello, words.onboardingPileTitle]) { expect(said.trim()).not.toBe(''); expect(notBehind(said), said).toBe(false); }
+  }
 });

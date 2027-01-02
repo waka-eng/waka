@@ -78,7 +78,7 @@ const PARENT: Partial<Record<Page, Page>> = { password: "account", sessions: "ac
 const TITLE: Record<Exclude<Page, "people">, MessageKey> = {
   account: "settingsGroupAccount", sessions: "profileSessionsTitle", password: "profileChangePassword", danger: "profileDelete",
   intro: "settingsIntroductions", bring: "settingsBringIn", trash: "worldDeletedShelf", data: "profileExportPrepare",
-  info: "worldHowItWorksTitle", terms: "legalTermsLink", privacy: "legalPrivacyLink", developer: "settingsDeveloper",
+  info: "worldHowItWorksTitle", terms: "legalTermsLink", privacy: "legalPrivacyLink", developer: "settingsConnectAi",
 };
 
 /* ═══ ONE FRAME, AND EVERY ROW LEADS TO SOMETHING THAT CAN BE FINISHED
@@ -218,6 +218,7 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
         </SettingsGroup>
         <SettingsGroup label={say("settingsThings")}>
           {props.bringIn ? row("bring", say("settingsBringIn")) : null}
+          {row("developer", say("settingsConnectAi"))}
           {props.onHomeScreen ? <button type="button" className="waka-settings-row" data-settings-home-screen onClick={props.onHomeScreen}><span>{say("homeScreenPut")}</span></button> : null}
           {isMobileBuild ? <NoticesRow locale={locale} /> : null}
           {/* EMPTY IS SAID ON THE ROW, and then there is nowhere to go. */}
@@ -246,7 +247,7 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
           </button>
         </SettingsGroup>
         <nav className="waka-settings-foot" aria-label={say("settingsMore")}>
-          {([["info", "settingsHelp"], ["terms", "settingsTerms"], ["privacy", "settingsPrivacy"], ["developer", "settingsDeveloper"]] as const).map(([id, label]) => (
+          {([["info", "settingsHelp"], ["terms", "settingsTerms"], ["privacy", "settingsPrivacy"]] as const).map(([id, label]) => (
             <button key={id} type="button" className="waka-settings-foot-word" data-settings-target={id} onClick={() => go(id)}>{say(label)}</button>
           ))}
         </nav>
@@ -754,11 +755,11 @@ export function ConnectPanel({ locale, onClose, back = "close", titleRef }: {
   }, [attempt]);
   useAgainByItself(failed, () => setAttempt(n => n + 1));
   return (
-    <SettingsFrame locale={locale} back={{ kind: back, onBack: onClose }} titleRef={titleRef} title={say("settingsDeveloper")}>
+    <SettingsFrame locale={locale} back={{ kind: back, onBack: onClose }} titleRef={titleRef} title={say("settingsConnectAi")}>
         {/* NO HEADINGS (2026-12-26): a tool's name and whether it is
             connected say what its row is; a line above them said it again. */}
         <section className="waka-settings-section" aria-label={say("connectToolsHeading")}>
-          {profile ? <ConnectTools key={profile.id} locale={locale} profile={profile} connectedOnly={onPhone} />
+          {profile ? <ConnectTools key={profile.id} locale={locale} profile={profile} onPhone={onPhone} />
             /* TROUBLE IS ONE LINE, TRY AGAIN A WORD INSIDE IT (six-laws Law 5,
                "trouble has one place"; desktop audit 2026-12-27, SET-02: this
                one stood as a boxed button under its sentence). */
@@ -802,7 +803,7 @@ function OnAComputer({ locale }: { locale: SupportedLocale }): JSX.Element {
   };
   return (
     <SettingsGroup after={copied === "failed" ? <p className="waka-account-failed" role="alert">{t(locale, "profileConnectionCopyError")}</p> : null}>
-      <p className="waka-settings-note">{formatMessage(locale, "settingsDeveloperElsewhere", { site: site.replace(/^https?:\/\//, "") })}</p>
+      <p className="waka-settings-note">{formatMessage(locale, "connectComputerToolsNote", { site: site.replace(/^https?:\/\//, "") })}</p>
       <button type="button" className="waka-settings-row" data-settings-commit onClick={() => void copy()}>
         <span>{t(locale, "settingsDeveloperCopy")}</span>{copied === "done" ? <RowState live>{t(locale, "profileConnectionCopied")}</RowState> : null}
       </button>
