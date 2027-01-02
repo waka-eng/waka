@@ -337,7 +337,7 @@ describe.each([ENGLISH, KOREAN])("the whole journey, $locale", (who) => {
 
     /* ── the person ── */
     const signup = await app.request("/api/auth/signup", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: `${randomUUID()}@example.test`, password: "synthetic-password", name: who.name, preferredLocale: who.locale }) });
+      body: JSON.stringify({ email: `${randomUUID()}@example.test`, password: "synthetic-password", name: who.name, preferredLocale: who.locale, agreedToTerms: true, attestedAdult: true }) });
     expect(signup.status).toBe(201);
     const me = await signup.json() as { profile: { id: string }; token: string };
     const profileId = me.profile.id;

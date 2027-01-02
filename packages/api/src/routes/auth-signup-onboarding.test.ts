@@ -50,14 +50,18 @@ beforeEach(() => { inserted.rows = []; });
 it.each([
   ['with a name', { name: 'Mina', preferredLocale: 'ko-KR' }],
   ['without a name', {}],
-])('leaves onboarding open for a new account %s', async (_label, extra) => {
+])('leaves onboarding open and records legal consent for a new account %s', async (_label, extra) => {
   const response = await app.request('/signup', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: 'new@example.test', password: 'correct horse battery', ...extra }),
+    body: JSON.stringify({ email: 'new@example.test', password: 'correct horse battery', agreedToTerms: true, attestedAdult: true, ...extra }),
   });
   expect(response.status).toBe(201);
   const account = inserted.rows.find((row) => 'email' in row)!;
   expect(account.onboardingCompletedAt).toBeNull();
+  expect(account.termsVersion).toBe('2027-01-02');
+  expect(account.privacyVersion).toBe('2027-01-02');
+  expect(account.legalAgreedAt).toBeInstanceOf(Date);
+  expect(account.ageAttestedAt).toBeInstanceOf(Date);
   const body = await response.json() as { account: { onboardingCompletedAt: string | null } };
   expect(body.account.onboardingCompletedAt).toBeNull();
 });

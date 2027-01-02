@@ -50,7 +50,7 @@ it('each of them answers, and changes nothing',async()=>{
 });
 /* Asked again only after the host's own 429, where the first wrote nothing (the web's `once-more.test.ts`). */
 it('home’s two that leave a line leave that one alone, ask no model, and are not among those above',async()=>{
-  const made=await (await app.request('/api/auth/signup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:randomUUID()+'@example.test',password:'synthetic-password',name:'Fixture',preferredLocale:'en-US'})})).json() as any;
+  const made=await (await app.request('/api/auth/signup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:randomUUID()+'@example.test',password:'synthetic-password',name:'Fixture',preferredLocale:'en-US',agreedToTerms:true,attestedAdult:true})})).json() as any;
   expect(ONCE_MORE_IF_UNHEARD).toEqual(['/top-of-mind','/signals']);called.mockClear();
   for(const path of ONCE_MORE_IF_UNHEARD){
     asked=[];const answer=await app.request('/api'+path+'?profile='+made.profile.id,{headers:{Authorization:`Bearer ${made.token}`}});

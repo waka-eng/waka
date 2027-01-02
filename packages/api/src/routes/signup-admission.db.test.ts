@@ -60,9 +60,12 @@ async function verify(flow:'password'|'google',n:Awaited<ReturnType<typeof nonce
 async function grant(flow:'password'|'google'){
  const n=await nonce(flow),v=await verify(flow,n);expect(v.response.status).toBe(200);return {cookie:v.cookie,n,token:v.token};
 }
-const signup=(cookie:string,email=randomUUID()+'@example.test')=>request('signup',cookie,{email,password:'synthetic-password-123',name:'Synthetic human'});
+const signup=(cookie:string,email=randomUUID()+'@example.test')=>request('signup',cookie,{email,password:'synthetic-password-123',name:'Synthetic human',agreedToTerms:true,attestedAdult:true});
 async function googleStart(cookie='',mobile=false,returnTo=''){
- const r=await request('google/login'+(mobile?'?mobile=1':returnTo?'?returnTo='+encodeURIComponent(returnTo):''),cookie);expect(r.status).toBe(302);return {cookie:jar(r,cookie),state:new URL(r.headers.get('location')!).searchParams.get('state')!};
+ const params=new URLSearchParams({legalAccepted:'1'});
+ if(mobile)params.set('mobile','1');
+ if(returnTo)params.set('returnTo',returnTo);
+ const r=await request('google/login?'+params.toString(),cookie);expect(r.status).toBe(302);return {cookie:jar(r,cookie),state:new URL(r.headers.get('location')!).searchParams.get('state')!};
 }
 const callback=(s:Awaited<ReturnType<typeof googleStart>>)=>request('callback/google?code=synthetic-code&state='+encodeURIComponent(s.state),s.cookie);
 

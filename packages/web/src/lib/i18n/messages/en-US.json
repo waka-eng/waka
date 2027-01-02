@@ -1103,6 +1103,8 @@
   "legalTranslationNote": "This is a Korean translation of the English text. Where they differ, the English text governs.",
   "legalTranslationOriginal": "Read the English text",
   "legalLastUpdated": "Last updated",
+  "signupLegalAgree": "I’m 18 or older and agree to the Terms and Privacy Policy",
+  "signupLegalRequired": "Confirm you’re 18 or older and agree to the Terms and Privacy Policy.",
   "cohortJoinLoading": "Opening the link…",
   "cohortJoinClosed": "This link isn't open.",
   "cohortJoinInvited": "You're invited to join",

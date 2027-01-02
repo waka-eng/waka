@@ -40,6 +40,7 @@ import { accounts, profiles } from '../db/index.js';
 import { applyReproof } from './account-reproof.js';
 import type { getDb } from './db.js';
 import { databaseConstraint, databaseSqlState } from './error-diagnostics.js';
+import type { LegalConsentRecord } from './legal-consent.js';
 import type { SupportedLocale } from './locales.js';
 import { withoutNul } from './storable-text.js';
 import { insertHumanProfile } from './new-human-profile.js';
@@ -68,8 +69,11 @@ export interface ProviderIdentity {
   admission: () => SignupGrant | null;
   /** the code of the program link they came with (`program-invite.ts`) */
   invite?: string | null;
+  /** explicit Terms/Privacy agreement and 18+ confirmation required only when
+      creating a brand-new account (returning sign-ins never need it). */
+  legalConsent?: LegalConsentRecord | null;
 }
-export type ProviderRefusal = 'account_conflict' | 'upsert_failed' | 'signup_verification_required' | SignupAdmissionError['code'];
+export type ProviderRefusal = 'account_conflict' | 'upsert_failed' | 'legal_consent_required' | 'signup_verification_required' | SignupAdmissionError['code'];
 /** The account at a proven address whose password nobody proved, as it was
     read under its lock. Nothing was changed (`lib/password-first.ts`). */
 export interface HeldForPassword {
@@ -174,6 +178,10 @@ export async function resolveProviderAccount(db: Db, given: ProviderIdentity): P
   }
 
   /* 3. a new account, admitted */
+  if (!identity.legalConsent) {
+    return { ok: false, reason: 'legal_consent_required' };
+  }
+  const legalConsent = identity.legalConsent;
   let admission: SignupGrant | null;
   try {
     admission = identity.admission();
@@ -188,6 +196,10 @@ export async function resolveProviderAccount(db: Db, given: ProviderIdentity): P
       passwordHash: null,
       [field]: identity.sub,
       emailVerifiedAt: email.verified ? new Date() : null,
+      termsVersion: legalConsent.termsVersion,
+      privacyVersion: legalConsent.privacyVersion,
+      legalAgreedAt: legalConsent.legalAgreedAt,
+      ageAttestedAt: legalConsent.ageAttestedAt,
     }).returning({ id: accounts.id, email: accounts.email });
     const profile = await insertHumanProfile(tx, { accountId: account!.id, name: identity.name, avatarUrl: identity.avatarUrl ?? null, preferredLocale: identity.preferredLocale });
     return { accountId: account!.id, email: account!.email, profileId: profile!.id };

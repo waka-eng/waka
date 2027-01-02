@@ -447,7 +447,7 @@ describe("the account holder is not the one who pays", () => {
     const created = await app().request("/api/auth/signup", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: newcomer.email, password: newcomer.password }),
+      body: JSON.stringify({ email: newcomer.email, password: newcomer.password, agreedToTerms: true, attestedAdult: true }),
     });
     expect(created.status).toBe(201);
     const signupBrowser = deviceCookie(created);

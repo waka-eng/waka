@@ -76,7 +76,7 @@ async function google(browser: Browser, email: string, { sub = `google-${email}`
 }
 async function signUp(email = `${randomUUID()}@example.test`, password = PASSWORD) {
   const browser = new Browser();
-  const made = await browser.send('POST', '/api/auth/signup', { email, password, name: 'Jiwon' });
+  const made = await browser.send('POST', '/api/auth/signup', { email, password, name: 'Jiwon', agreedToTerms: true, attestedAdult: true });
   expect(made.status).toBe(201);
   const signed = await body(made);
   return { email, browser, account: signed.account.id as string, profile: signed.profile.id as string };
