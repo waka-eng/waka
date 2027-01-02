@@ -30,13 +30,13 @@
  * 404 and the web hides the button.
  */
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { and, eq, inArray, lte } from 'drizzle-orm';
+import { and, eq, inArray, isNull, lte } from 'drizzle-orm';
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { z } from 'zod';
 
-import { accounts, profiles, sessions } from '../db/index.js';
+import { accounts, oauthCodes, oauthGrants, oauthTokens, profiles, sessions } from '../db/index.js';
 import { appleConfiguration, appleAccountEmail, appleDisplayName, appleLinkableEmail, AppleTokenError, APPLE_AUTHORIZE_URL, APPLE_NONCE_SHAPE,
   appleNonceClaim, issueAppleNonce, readAppleNonce, useAppleNonce, verifyAppleIdentityToken, verifyAppleNotice, type AppleIdentity, type AppleNotice } from '../lib/apple-sign-in.js';
 import { resolveProviderAccount, type ProviderIdentity, type ProviderResolution } from '../lib/provider-account.js';
@@ -44,6 +44,7 @@ import { dropWaiting, PASSWORD_FIRST_PATH, waitInApp, waitInBrowser } from '../l
 import type { SignupGrant } from '../lib/signup-admission.js';
 import { getJwtSecret, wantsSecureCookie } from '../lib/auth.js';
 import { getDb } from '../lib/db.js';
+import { bindOAuthLegalConsent, OAUTH_LEGAL_COOKIE_NAME, readOAuthLegalConsent, resolveLegalConsent, type LegalConsentRecord } from '../lib/legal-consent.js';
 import { databaseConstraint, databaseSqlState } from '../lib/error-diagnostics.js';
 import { applePlaceholderEmail, cookieSession, issueBrowserSession, keepGuestAccount, type KeepOutcome } from '../lib/first-visit.js';
 import { getOAuthRedirectOrigin } from '../lib/google-oauth.js';
@@ -63,7 +64,7 @@ const NONCE_COOKIE = 'waka_apple_nonce';
 const RETURN_TO_COOKIE = 'waka_apple_return_to';
 const LOCALE_COOKIE = 'waka_apple_locale';
 const KEEP_COOKIE = 'waka_apple_keep';
-const ROUND_TRIP_COOKIES = [STATE_COOKIE, NONCE_COOKIE, RETURN_TO_COOKIE, LOCALE_COOKIE, KEEP_COOKIE];
+const ROUND_TRIP_COOKIES = [STATE_COOKIE, NONCE_COOKIE, RETURN_TO_COOKIE, LOCALE_COOKIE, KEEP_COOKIE, OAUTH_LEGAL_COOKIE_NAME];
 const TTL_SECONDS = 10 * 60;
 
 const tempCookie = () => ({ httpOnly: true, sameSite: 'Lax' as const, path: '/', secure: wantsSecureCookie(), maxAge: TTL_SECONDS });
@@ -129,6 +130,7 @@ appleAuthRoutes.get('/login', async (c) => {
   /* a NEW account needs the same human check Google's does, bound to this round trip */
   await bindOAuthSignup(c, () => getDb(), 'apple', state, nonce);
   await bindAppleKeep(c, state);
+  bindOAuthLegalConsent(c, 'apple', state, tempCookie());
   setCookie(c, STATE_COOKIE, state, tempCookie());
   setCookie(c, NONCE_COOKIE, nonce, tempCookie());
   setCookie(c, RETURN_TO_COOKIE, safeReturnTo(c.req.query('returnTo')), tempCookie());
@@ -165,13 +167,13 @@ appleAuthRoutes.post('/callback', formLimit, async (c) => {
   const fields = await readForm(c);
   const scriptNonce = randomBytes(16).toString('base64');
   const inputs = Object.entries(fields).map(([name, value]) => `<input type="hidden" name="${name}" value="${escapeHtml(value!)}">`).join('');
-  c.header('Content-Security-Policy', `default-src 'none'; script-src 'nonce-${scriptNonce}'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`);
+  c.header('Content-Security-Policy', `default-src 'none'; script-src 'nonce-${scriptNonce}'; style-src 'nonce-${scriptNonce}'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`);
   /* same-origin, not no-referrer: a form post under no-referrer sends
      `Origin: null`, and /finish checks the Origin */
   c.header('Referrer-Policy', 'same-origin');
   c.header('X-Content-Type-Options', 'nosniff');
-  return c.html(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WAKA</title></head>`
-    + `<body style="background:#0e121e;color:#f2ece1;font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0">`
+  return c.html(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WAKA</title><style nonce="${scriptNonce}">body{background:#0e121e;color:#f2ece1;font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0}</style></head>`
+    + `<body>`
     + `<form id="apple" method="post" action="/api/auth/apple/finish">${inputs}<noscript><button type="submit">Continue</button></noscript></form>`
     + `<script nonce="${scriptNonce}">document.getElementById('apple').submit()</script></body></html>`);
 });
@@ -184,6 +186,7 @@ appleAuthRoutes.post('/finish', formLimit, async (c) => {
   const failTo = (reason: string) => {
     clearRoundTrip(c);
     const target = new URL('/login', webOrigin());
+    if (reason === 'legal_consent_required') target.searchParams.set('signup', '1');
     /* every Apple code says it is Apple's, so the door words it as Apple
        (and offers Apple's own human check), never as Google */
     target.searchParams.set('error', `apple_${reason}`);
@@ -214,6 +217,7 @@ appleAuthRoutes.post('/finish', formLimit, async (c) => {
 
   let signedIn: { profileId: string; email: string };
   const keeping = await readAppleKeep(c, state);
+  const legalConsent = readOAuthLegalConsent(c, 'apple', state);
   if (keeping) {
     /* Decided in the keep's own transaction, under its locks: which Apple
        ID or address another account already holds is said plainly, and a
@@ -227,7 +231,7 @@ appleAuthRoutes.post('/finish', formLimit, async (c) => {
       try {
         const outcome = await db.transaction(async (tx) => {
           const result = await keepGuestAccount(tx, { accountId: keeping.account.id, sessionId: keeping.sessionId,
-            email, appleSub: identity.sub, verified: email === address });
+            email, appleSub: identity.sub, verified: email === address, legalConsent });
           if (result.kept && name) await tx.update(profiles).set({ name, updatedAt: new Date() }).where(and(eq(profiles.id, result.profileId), eq(profiles.name, '')));
           return result;
         });
@@ -246,7 +250,7 @@ appleAuthRoutes.post('/finish', formLimit, async (c) => {
     signedIn = { profileId: kept.profileId, email: kept.email };
   } else {
     const resolved = await resolveProviderAccount(db, appleProviderIdentity(identity, { name, preferredLocale,
-      admission: () => readOAuthSignupGrant(c, 'apple', state, nonce), invite: inviteIn(returnTo) }));
+      admission: () => readOAuthSignupGrant(c, 'apple', state, nonce), invite: inviteIn(returnTo), legalConsent }));
     if (!resolved.ok && resolved.reason === 'password_first') {
       /* one page asks for the password it was made with (`lib/password-first.ts`) */
       clearRoundTrip(c);
@@ -282,7 +286,7 @@ function nameFromUser(raw: string | undefined): string {
  * account takes a placeholder instead. With nothing verified, a placeholder.
  */
 function appleProviderIdentity(identity: AppleIdentity,
-  input: { name: string; preferredLocale?: SupportedLocale; admission: () => SignupGrant | null; invite?: string | null }): ProviderIdentity {
+  input: { name: string; preferredLocale?: SupportedLocale; admission: () => SignupGrant | null; invite?: string | null; legalConsent?: LegalConsentRecord | null }): ProviderIdentity {
   const address = appleAccountEmail(identity);
   return {
     provider: 'apple' as const, sub: identity.sub,
@@ -291,7 +295,7 @@ function appleProviderIdentity(identity: AppleIdentity,
     /* a relay held by another account: decided by the insert, never linked */
     ...(address && identity.privateRelay ? { placeholderWhenHeld: applePlaceholderEmail() } : {}),
     reproveOnSubject: { sameAddress: identity.emailVerified ? identity.email : null },
-    name: input.name, preferredLocale: input.preferredLocale, admission: input.admission, invite: input.invite,
+    name: input.name, preferredLocale: input.preferredLocale, admission: input.admission, invite: input.invite, legalConsent: input.legalConsent,
   };
 }
 
@@ -320,6 +324,10 @@ const nativeSchema = z.object({
   givenName: z.string().max(100).nullish(),
   familyName: z.string().max(100).nullish(),
   preferredLocale: supportedLocaleSchema.optional(),
+  agreedToTerms: z.boolean().optional(),
+  attestedAdult: z.boolean().optional(),
+  termsVersion: z.string().trim().max(32).optional(),
+  privacyVersion: z.string().trim().max(32).optional(),
 }).strict();
 
 appleAuthRoutes.post('/native', small, async (c) => {
@@ -346,12 +354,22 @@ appleAuthRoutes.post('/native', small, async (c) => {
     }
     return failed('invalid_id_token');
   }
+  const legal = resolveLegalConsent({
+    agreedToTerms: input.agreedToTerms,
+    attestedAdult: input.attestedAdult,
+    termsVersion: input.termsVersion,
+    privacyVersion: input.privacyVersion,
+  });
+  if (!legal.ok && legal.code === 'legal_version_outdated') {
+    return c.json({ error: 'Please review and agree to the latest Terms of Service and Privacy Policy.', code: 'legal_version_outdated' }, 400);
+  }
   const db = getDb();
   if (!(await useAppleNonce(db, input.nonce, nonceExpiry))) return failed('state_expired');
 
   const resolved: ProviderResolution = await resolveProviderAccount(db, appleProviderIdentity(identity, {
     name: appleDisplayName(input.givenName, input.familyName),
     preferredLocale: input.preferredLocale,
+    legalConsent: legal.ok ? legal.consent : null,
     /* An installed app holds no browser grant: with signup admission on,
        a new account is made in the browser, as a password one is. */
     admission: () => {
@@ -365,6 +383,7 @@ appleAuthRoutes.post('/native', small, async (c) => {
     if (resolved.reason === 'password_first') return c.json({ error: 'You already have an account at this address, made with a password.',
       code: 'password_first', waiting: await waitInApp(resolved.held, app), email: resolved.held.row.email }, 409);
     if (resolved.reason === 'account_conflict') return c.json({ error: 'This Apple ID cannot sign in to that account. Sign in another way.', code: 'account_conflict' }, 409);
+    if (resolved.reason === 'legal_consent_required') return c.json({ error: 'Confirm you are 18 or older and agree to the Terms of Service and Privacy Policy.', code: 'legal_consent_required' }, 400);
     if (resolved.reason === 'upsert_failed') return failed('upsert_failed');
     return signupAdmissionResponse(c, new SignupAdmissionError(resolved.reason === 'signup_verification_required' ? 'signup_verify_required' : resolved.reason,
       resolved.reason === 'signup_capacity' || resolved.reason === 'signup_busy' ? 429 : resolved.reason === 'signup_outcome_unknown' ? 503 : 403));
@@ -409,9 +428,20 @@ appleAuthRoutes.post('/notifications', small, async (c) => {
   }
   if (notice?.kind === 'consent-revoked' || notice?.kind === 'account-deleted') {
     const db = getDb();
+    const now = new Date();
     const theirs = db.select({ id: profiles.id }).from(profiles).innerJoin(accounts, eq(accounts.id, profiles.accountId)).where(eq(accounts.appleSub, notice.sub));
     const ended = await db.delete(sessions).where(and(inArray(sessions.profileId, theirs), lte(sessions.createdAt, notice.at))).returning({ id: sessions.id });
-    console.info('[apple-notice]', JSON.stringify({ kind: notice.kind, ended: ended.length }));
+    const revokedGrants = await db
+      .update(oauthGrants)
+      .set({ revokedAt: now })
+      .where(and(inArray(oauthGrants.profileId, theirs), lte(oauthGrants.createdAt, notice.at), isNull(oauthGrants.revokedAt)))
+      .returning({ id: oauthGrants.id });
+    if (revokedGrants.length > 0) {
+      const grantIds = revokedGrants.map((g) => g.id);
+      await db.update(oauthTokens).set({ revokedAt: now }).where(and(inArray(oauthTokens.grantId, grantIds), isNull(oauthTokens.revokedAt)));
+      await db.delete(oauthCodes).where(inArray(oauthCodes.grantId, grantIds));
+    }
+    console.info('[apple-notice]', JSON.stringify({ kind: notice.kind, ended: ended.length, revokedGrants: revokedGrants.length }));
   }
   /* the same answer whether or not anybody here is meant */
   return c.json({ ok: true });

@@ -28,7 +28,7 @@ const request = (path: string, token?: string, body?: unknown) => app.request(pa
 });
 async function owner() {
   const email = `${randomUUID()}@example.test`;
-  const signed = await request('/api/auth/signup', undefined, { email, password: 'synthetic-password-123', name: 'Owner' });
+  const signed = await request('/api/auth/signup', undefined, { email, password: 'synthetic-password-123', name: 'Owner', agreedToTerms: true, attestedAdult: true });
   expect(signed.status).toBe(201);
   const { token } = await signed.json() as { token: string };
   const key = await (await request('/api/keeper-keys', token, { label: 'Before Google' })).json() as any;
@@ -41,15 +41,16 @@ async function owner() {
   const [profile] = await t.sql`SELECT p.id FROM profiles p JOIN accounts a ON a.id=p.account_id WHERE a.email=${email} AND p.type='human'`;
   return { email, token, profileId: profile.id as string, keeper: key.key.secret as string, agents };
 }
-async function link(email: string, oauth = { state: 'test-state', cookies: 'waka_oauth_state=test-state; waka_oauth_pkce=test-verifier' }) {
+async function link(email: string, oauth?: { state: string; cookies: string }) {
+  const resolvedOauth = oauth ?? await startGoogle('/api/auth/google/login?legalAccepted=1');
   const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
   const claims = { iss: 'https://accounts.google.com', aud: 'test-google-client', exp: Math.floor(Date.now() / 1000) + 60,
     sub: `google-${email}`, email, email_verified: true, name: 'Verified owner' };
   vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ id_token: `${encode({ alg: 'none' })}.${encode(claims)}.signature` }),
     { status: 200, headers: { 'Content-Type': 'application/json' } })));
-  const params = new URLSearchParams({ code: 'test-code', state: oauth.state });
+  const params = new URLSearchParams({ code: 'test-code', state: resolvedOauth.state });
   return app.request(`/api/auth/google/callback?${params}`, {
-    redirect: 'manual', headers: { Cookie: oauth.cookies },
+    redirect: 'manual', headers: { Cookie: resolvedOauth.cookies },
   });
 }
 
@@ -76,7 +77,7 @@ async function startGoogle(path: string, mobileCookie?: string) {
 
 it('applies only a verified web round-trip preference and keeps it on returning Google sign-in', async () => {
   const email = randomUUID() + '@example.test';
-  const korean = await startGoogle('/api/auth/google/login?preferredLocale=ko-KR');
+  const korean = await startGoogle('/api/auth/google/login?preferredLocale=ko-KR&legalAccepted=1');
   const response = await link(email, korean);
   expect(response.headers.get('Location')).toBe('http://localhost:5173/');
   expect(response.headers.getSetCookie()).toContainEqual(expect.stringMatching(/^waka_oauth_locale=;/));
@@ -88,8 +89,8 @@ it('applies only a verified web round-trip preference and keeps it on returning 
 
 it('ignores a stale locale cookie from a different OAuth state', async () => {
   const email = randomUUID() + '@example.test';
-  const old = await startGoogle('/api/auth/google/login?preferredLocale=ko-KR');
-  const current = await startGoogle('/api/auth/google/login?preferredLocale=unsupported');
+  const old = await startGoogle('/api/auth/google/login?preferredLocale=ko-KR&legalAccepted=1');
+  const current = await startGoogle('/api/auth/google/login?preferredLocale=unsupported&legalAccepted=1');
   const staleLocale = old.cookies.split('; ').find(cookie => cookie.startsWith('waka_oauth_locale='))!;
   const cookies = current.cookies.split('; ').filter(cookie => !cookie.startsWith('waka_oauth_locale=')).join('; ');
   expect((await link(email, { state: current.state, cookies: cookies + '; ' + staleLocale })).status).toBe(302);
@@ -100,12 +101,12 @@ it('ignores a stale locale cookie from a different OAuth state', async () => {
 it('carries Korean through the native browser start into a new Google profile', async () => {
   const email = randomUUID() + '@example.test';
   const params = new URLSearchParams({
-    appId: 'im.waka.app.dev', state: 'a'.repeat(43), challenge: 'b'.repeat(43), preferredLocale: 'ko-KR',
+    appId: 'im.waka.app.dev', state: 'a'.repeat(43), challenge: 'b'.repeat(43), preferredLocale: 'ko-KR', legalAccepted: '1',
   });
   const native = await app.request(`/api/auth/mobile/google?${params}`);
   expect(native.status).toBe(302);
   const startPath = native.headers.get('Location')!;
-  expect(startPath).toBe('/api/auth/google/login?mobile=1&preferredLocale=ko-KR');
+  expect(startPath).toBe('/api/auth/google/login?mobile=1&preferredLocale=ko-KR&legalAccepted=1');
   const binding = native.headers.getSetCookie()[0]!.split(';', 1)[0]!;
   const response = await link(email, await startGoogle(startPath, binding));
   expect(response.headers.get('Location')).toMatch(/^im\.waka\.app\.dev:\/\/auth\/callback\?code=/);
@@ -214,10 +215,11 @@ it.each(['profile', 'password'] as const)('holds an already-admitted %s request 
 it('keeps the configured web, Capacitor bearer and JSON nonbrowser password clients usable',async()=>{
   vi.stubEnv('PUBLIC_WEB_URL','https://waka.im');
   const email=randomUUID()+'@example.test',password='synthetic-password-123';
+  const signupBody=JSON.stringify({email,password,agreedToTerms:true,attestedAdult:true});
   const body=JSON.stringify({email,password});
   const content={'Content-Type':'application/json; charset=utf-8'};
   const signup=await app.request('https://waka.im/api/auth/signup', {
-    method:'POST',headers:{...content,Origin:'https://waka.im'},body,
+    method:'POST',headers:{...content,Origin:'https://waka.im'},body:signupBody,
   });
   expect(signup.status).toBe(201);
   const native=await app.request('https://waka.im/api/auth/login',{
@@ -238,7 +240,7 @@ it('omits bound query values and database detail from API logs and responses', a
   await t.sql`CREATE TRIGGER refuse_signup_test BEFORE INSERT ON accounts FOR EACH ROW EXECUTE FUNCTION refuse_signup_test()`;
   const log = vi.spyOn(console, 'error').mockImplementation(() => {});
   try {
-    const response = await request('/api/auth/signup', undefined, { email: marker+'@example.test', password: 'synthetic-password-123' });
+    const response = await request('/api/auth/signup', undefined, { email: marker+'@example.test', password: 'synthetic-password-123', agreedToTerms: true, attestedAdult: true });
     expect(response.status).toBe(500);
     expect(await response.text()).toBe('Internal Server Error');
     expect(response.headers.getSetCookie()).toHaveLength(0);
@@ -292,13 +294,13 @@ it('does not enroll an existing native Google login even with the future enrollm
 describe('where a Google sign in lands (security review of e647fd8a: open redirect)', () => {
   const hostile = ['/.//evil.com', '//evil.com', '/\\evil.com', '/%2F%2Fevil.com', '/%2e%2e//evil.com', '/%2F%2Fevil.com%', '/%252e%252e//evil.com', '/%09/evil.com', '\t//evil.com', 'https://evil.com'];
   it.each(hostile)('lands %j on the web origin home', async (returnTo) => {
-    const oauth = await startGoogle(`/api/auth/google/login?returnTo=${encodeURIComponent(returnTo)}`);
+    const oauth = await startGoogle(`/api/auth/google/login?returnTo=${encodeURIComponent(returnTo)}&legalAccepted=1`);
     const back = await link(`${randomUUID()}@example.test`, oauth);
     expect(back.status).toBe(302);
     expect(back.headers.get('Location')).toBe('http://localhost:5173/');
   });
   it.each(['/saves?x=1#y', '/tags/50%25off', '/s/100%'])('lands the in-app path %j unchanged', async (returnTo) => {
-    const oauth = await startGoogle(`/api/auth/google/login?returnTo=${encodeURIComponent(returnTo)}`);
+    const oauth = await startGoogle(`/api/auth/google/login?returnTo=${encodeURIComponent(returnTo)}&legalAccepted=1`);
     expect((await link(`${randomUUID()}@example.test`, oauth)).headers.get('Location')).toBe(`http://localhost:5173${returnTo}`);
   });
 });

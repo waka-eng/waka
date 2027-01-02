@@ -119,7 +119,8 @@ describe('/api/devices/push routes', () => {
 
   it('validates platform token formats, enforces bodyLimit, and caps per-profile devices', async () => {
     const txDeleteWhere = vi.fn().mockResolvedValue(undefined);
-    const txInsertOnConflict = vi.fn().mockResolvedValue(undefined);
+    const txInsertReturning = vi.fn().mockResolvedValue([{ installationId: INSTALL_ID }]);
+    const txInsertOnConflict = vi.fn(() => ({ returning: txInsertReturning }));
     const dbDeleteWhere = vi.fn().mockResolvedValue(undefined);
     let txSelectCall = 0;
     const fakeDb = {
@@ -152,6 +153,7 @@ describe('/api/devices/push routes', () => {
     const app = createPushDeviceRoutes({
       getDatabase: (() => fakeDb) as never,
       authMiddleware: authWith(makeSession()),
+      reserveDeviceWrite: async () => ({ allowed: true, retryAfter: 0 }),
     });
 
     // Rejects non-hex iOS token
@@ -185,6 +187,38 @@ describe('/api/devices/push routes', () => {
     expect(txInsertOnConflict).toHaveBeenCalledTimes(1);
     // 1 delete for duplicate token + 1 delete for excess device beyond MAX_DEVICES_PER_PROFILE
     expect(txDeleteWhere).toHaveBeenCalledTimes(2);
+
+    // Rejects active-installation hijack (0 rows returned from conditional upsert) with 409
+    txInsertReturning.mockResolvedValueOnce([]);
+    txSelectCall = 0;
+    const conflictRes = await app.request('/push', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        installation: INSTALL_ID,
+        platform: 'ios',
+        token: VALID_IOS_TOKEN,
+      }),
+    });
+    expect(conflictRes.status).toBe(409);
+
+    // Enforces per-account write rate limit with 429 + Retry-After
+    const limitedApp = createPushDeviceRoutes({
+      getDatabase: (() => fakeDb) as never,
+      authMiddleware: authWith(makeSession()),
+      reserveDeviceWrite: async () => ({ allowed: false, retryAfter: 90 }),
+    });
+    const rateRes = await limitedApp.request('/push', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        installation: INSTALL_ID,
+        platform: 'ios',
+        token: VALID_IOS_TOKEN,
+      }),
+    });
+    expect(rateRes.status).toBe(429);
+    expect(rateRes.headers.get('Retry-After')).toBe('90');
 
     const delRes = await app.request('/push', {
       method: 'DELETE',

@@ -9,7 +9,7 @@
  * its first card is actually shown, and the sitting checks once more before
  * saying "All caught up." so a broadcast arriving mid-sitting is included.
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 
 import { ListReader, type BroadcastReviewCard } from "../components/ListReader";
@@ -18,7 +18,7 @@ import { SurfaceHeader } from "../components/SurfaceHeader";
 import { mayGoYet, useAgainByItself } from "../lib/again-by-itself";
 import { fetchBroadcastFeed, markListOpened, type ApiReaderBroadcastFeedItem } from "../lib/api/lists";
 import { useAuth } from "../lib/auth-context";
-import { readStoredLocale, t } from "../lib/i18n";
+import { readStoredLocale, t, type SupportedLocale } from "../lib/i18n";
 import type { ProfileStorageScope } from "../lib/profile-storage";
 import { forgetTogetherLists } from "../lib/use-together-door";
 import { listItemsWaiting } from "../lib/week-outbox";
@@ -49,15 +49,16 @@ export default function BroadcastSitting(): JSX.Element {
   const [searchParams] = useSearchParams();
   const initialItemId = searchParams.get("item");
   const { account, profile } = useAuth();
+  const locale = profile?.preferredLocale ?? readStoredLocale();
+  if (!account || !profile) return <LoadingHome />;
+  const scope = { accountId: account.id, profileId: profile.id };
+  return <BroadcastSittingBody key={JSON.stringify([scope.accountId, scope.profileId, initialItemId])} scope={scope} locale={locale} initialItemId={initialItemId} />;
+}
+
+function BroadcastSittingBody({ scope, locale, initialItemId }: { scope: ProfileStorageScope; locale: SupportedLocale; initialItemId: string | null }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const locale = profile?.preferredLocale ?? readStoredLocale();
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
-
-  const scope = useMemo(
-    () => (account && profile ? { accountId: account.id, profileId: profile.id } : null),
-    [account?.id, profile?.id],
-  );
 
   const fromState = (location.state as { from?: string } | null)?.from;
   const [cards, setCards] = useState<BroadcastReviewCard[] | null>(null);
@@ -65,7 +66,6 @@ export default function BroadcastSitting(): JSX.Element {
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    if (!scope) return;
     const controller = new AbortController();
     setPhase("loading");
     void fetchBroadcastFeed(controller.signal)
@@ -109,7 +109,6 @@ export default function BroadcastSitting(): JSX.Element {
 
   const handleReach = useCallback(
     (listId: string) => {
-      if (!scope) return;
       forgetTogetherLists(scope.profileId);
       void markListOpened(listId).catch(() => undefined);
     },
@@ -117,12 +116,11 @@ export default function BroadcastSitting(): JSX.Element {
   );
 
   const handleEmpty = useCallback(async (): Promise<BroadcastReviewCard[]> => {
-    if (!scope) return [];
     const feed = await fetchBroadcastFeed();
     return feedToWaitingCards(feed.shared, scope);
   }, [scope]);
 
-  if (!scope || phase === "loading") return <LoadingHome />;
+  if (phase === "loading") return <LoadingHome />;
 
   if (phase === "unread") {
     return (

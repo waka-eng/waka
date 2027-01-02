@@ -109,7 +109,7 @@ export function ListeningView(props: {
   onMend?: (at: number | null) => void;
   /** Pause, Resume and Discard beside Done, where the session offers them. */
   dictation?: Pick<Dictation, 'held' | 'pause' | 'resume' | 'discard'> &
-    Partial<Pick<Dictation, 'transcribing' | 'seconds' | 'hasAudio' | 'activity' | 'error' | 'canRetry' | 'retry' | 'subscribeMeter' | 'getMeterSnapshot'>>;
+    Partial<Pick<Dictation, 'transcribing' | 'seconds' | 'hasAudio' | 'activity' | 'error' | 'canRetry' | 'retry' | 'keepAudio' | 'subscribeMeter' | 'getMeterSnapshot'>>;
 }): JSX.Element {
   const held = props.dictation?.held ?? false;
   const transcribing = props.dictation?.transcribing ?? false;
@@ -246,13 +246,55 @@ export function ListeningView(props: {
         {props.dictation ? <>
           <button type="button" className="waka-listening-act" onClick={props.dictation.discard}>{say('worldListeningDiscard')}</button>
           {canRetry && props.dictation.retry ? (
-            <button type="button" className="waka-listening-act" disabled={transcribing} onClick={props.dictation.retry}>{say('worldTranscriptRetry')}</button>
+            <>
+              <button type="button" className="waka-listening-act" disabled={transcribing} onClick={props.dictation.retry}>{say('worldTranscriptRetry')}</button>
+              {props.dictation.keepAudio ? (
+                <button type="button" className="waka-listening-act" disabled={transcribing} onClick={() => void props.dictation?.keepAudio?.()}>{say('worldListeningKeepAudio')}</button>
+              ) : null}
+            </>
           ) : (
             <button type="button" className="waka-listening-act" disabled={transcribing} onClick={held ? props.dictation.resume : props.dictation.pause}>{say(held ? 'worldListeningResume' : 'worldListeningPause')}</button>
           )}
         </> : null}
         <button ref={done} type="button" className="waka-listening-done" disabled={saveDisabled || undefined} onClick={props.onSave ?? props.onDone}>{say(props.onSave ? 'worldKeep' : 'worldComposerDictateStop')}</button>
       </div>
+    </div>
+  );
+}
+
+/** Quiet inline recovery bar shown when an un-transcribed spoken clip waits in
+    durable storage for the current surface (after reload, Escape, or refusal). */
+export function DictationRecoveryBar(props: {
+  locale: SupportedLocale;
+  dictation: Pick<Dictation, 'hasSavedClip' | 'transcribing' | 'retrySavedClip' | 'keepAudio' | 'discardSavedClip'>;
+}): JSX.Element | null {
+  if (!props.dictation.hasSavedClip) return null;
+  const say = (key: Parameters<typeof t>[1]) => t(props.locale, key);
+  return (
+    <div className="waka-dictation-recovery" role="status">
+      <span className="waka-dictation-recovery-label">{say('worldComposerDictateSavedWaiting')}</span>
+      <span className="waka-dictation-recovery-actions">
+        <button
+          type="button"
+          className="waka-dictation-recovery-act waka-dictation-recovery-act--primary"
+          disabled={props.dictation.transcribing}
+          onClick={() => props.dictation.retrySavedClip()}
+        >{say('worldTranscriptRetry')}</button>
+        {props.dictation.keepAudio ? (
+          <button
+            type="button"
+            className="waka-dictation-recovery-act"
+            disabled={props.dictation.transcribing}
+            onClick={() => void props.dictation.keepAudio?.()}
+          >{say('worldListeningKeepAudio')}</button>
+        ) : null}
+        <button
+          type="button"
+          className="waka-dictation-recovery-act"
+          disabled={props.dictation.transcribing}
+          onClick={() => props.dictation.discardSavedClip()}
+        >{say('worldListeningDiscard')}</button>
+      </span>
     </div>
   );
 }

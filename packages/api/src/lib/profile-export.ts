@@ -281,7 +281,7 @@ export const LEFT_OUT: Record<string, string> = {
   oauthClients: "OAuth 2.1 registered client metadata, not memory", oauthAuthRequests: "short-lived OAuth consent request state", oauthGrants: "OAuth connection grant, kept with keys and never memory", oauthCodes: "short-lived OAuth authorization code hash", oauthTokens: "OAuth access and refresh token hashes",
   guestStarts: "counts of first visits, no person", guestKeepAttempts: "a counter against misuse",
   /* counters and money */
-  accountAttachmentUploadLimits: "a counter against misuse", accountChatLimits: "a counter against misuse", accountMcpLimits: "a counter against misuse", accountReactionLimits: "a counter against misuse", accountRecallLimits: "a counter against misuse", accountTranscriptionLimits: "a counter against misuse", oauthRateLimits: "a counter against misuse, by a hash and no person", cohortModelSpend: "what WAKA paid, no words", programMonthOn: "a program's own counts, of nobody",
+  accountAttachmentUploadLimits: "a counter against misuse", accountChatLimits: "a counter against misuse", accountMcpLimits: "a counter against misuse", accountReactionLimits: "a counter against misuse", accountRecallLimits: "a counter against misuse", accountTranscriptionLimits: "a counter against misuse", accountActionLimits: "a counter against misuse", accountModelSpend: "what WAKA paid, no words", oauthRateLimits: "a counter against misuse, by a hash and no person", cohortModelSpend: "what WAKA paid, no words", programMonthOn: "a program's own counts, of nobody",
   /* made again from what is in the file */
   inspirationEmbeddings: "numbers made from their words", signalEmbeddings: "numbers made from their words", introductionThemeVectors: "numbers made from WAKA's own phrases",
   profileEmbeddingIndexes: "bookkeeping of those numbers", embeddingIndexWork: "bookkeeping of those numbers", embeddingIndexAttempts: "bookkeeping of those numbers",
@@ -302,6 +302,7 @@ const PROFILE_FIELDS = { id: t.profiles.id, name: t.profiles.name, type: t.profi
   publicHandle: t.profiles.publicHandle, publicProfileEnabled: t.profiles.publicProfileEnabled, publicTopOfMindEnabled: t.profiles.publicTopOfMindEnabled };
 /* How they sign in, as yes or no: never the hash, never what a provider calls them. */
 const ACCOUNT_FIELDS = { email: t.accounts.email, emailVerifiedAt: t.accounts.emailVerifiedAt, onboardingCompletedAt: t.accounts.onboardingCompletedAt, createdAt: t.accounts.createdAt,
+  termsVersion: t.accounts.termsVersion, privacyVersion: t.accounts.privacyVersion, legalAgreedAt: t.accounts.legalAgreedAt, ageAttestedAt: t.accounts.ageAttestedAt,
   hasPassword: sql<boolean>`${t.accounts.passwordHash} IS NOT NULL`, withGoogle: sql<boolean>`${t.accounts.googleSub} IS NOT NULL`, withApple: sql<boolean>`${t.accounts.appleSub} IS NOT NULL` };
 
 export type ProfileExport = { profile: Row<typeof PROFILE_FIELDS> | null; account: Row<typeof ACCOUNT_FIELDS> | null }

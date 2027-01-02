@@ -67,7 +67,7 @@ async function answerYes(profileId:string){
 async function actor(preferredLocale:'en-US'|'ko-KR'='en-US'){
   const response=await app.request('/api/auth/signup',{
     method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
-      email:randomUUID()+'@example.test',password:'synthetic-password',name:'Fixture',preferredLocale,
+      email:randomUUID()+'@example.test',password:'synthetic-password',name:'Fixture',preferredLocale,agreedToTerms:true,attestedAdult:true,
     }),
   });
   expect(response.status).toBe(201);

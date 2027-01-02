@@ -317,7 +317,7 @@ export function ListReader({
               ) : null}
             </div>
 
-            {currentItem.kind === "link" && currentItem.url ? (
+            {currentItem.kind === "link" && currentItem.url && /^https?:\/\//i.test(currentItem.url) ? (
               <a
                 className="waka-bl-card-link"
                 href={currentItem.url}

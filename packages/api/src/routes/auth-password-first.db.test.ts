@@ -76,7 +76,7 @@ async function google(browser: Browser, email: string, { sub = `google-${email}`
 }
 async function signUp(email = `${randomUUID()}@example.test`, password = PASSWORD) {
   const browser = new Browser();
-  const made = await browser.send('POST', '/api/auth/signup', { email, password, name: 'Jiwon' });
+  const made = await browser.send('POST', '/api/auth/signup', { email, password, name: 'Jiwon', agreedToTerms: true, attestedAdult: true });
   expect(made.status).toBe(201);
   const signed = await body(made);
   return { email, browser, account: signed.account.id as string, profile: signed.profile.id as string };
@@ -204,12 +204,23 @@ describe('the same person, who made the account with a password', () => {
 describe('the stranger who registered the address first', () => {
   it('is out, with everything it set up, once the owner comes in without its password', async () => {
     const stranger = await student(), owner = new Browser();
+    // Seed an OAuth 2.1 grant, active token, and pending auth code planted by the stranger.
+    const [oauthClient] = await t.sql`INSERT INTO oauth_clients (client_name, client_host, redirect_uris) VALUES ('StrangerApp', 'stranger.example', ARRAY['https://stranger.example/cb']::text[]) RETURNING id`;
+    const [grant] = await t.sql`INSERT INTO oauth_grants (client_id, profile_id, client_name, client_host, access, resource) VALUES (${oauthClient!.id}, ${stranger.profile}, 'StrangerApp', 'stranger.example', 'read_capture', 'https://waka.im/mcp') RETURNING id`;
+    await t.sql`INSERT INTO oauth_tokens (grant_id, kind, token_hash, resource, expires_at) VALUES (${grant!.id}, 'access', ${`tok-${randomUUID()}`}, 'https://waka.im/mcp', now() + interval '1 hour')`;
+    await t.sql`INSERT INTO oauth_codes (code_hash, grant_id, client_id, redirect_uri, code_challenge, resource, expires_at) VALUES (${`code-${randomUUID()}`}, ${grant!.id}, ${oauthClient!.id}, 'https://stranger.example/cb', ${'c'.repeat(43)}, 'https://waka.im/mcp', now() + interval '5 minutes')`;
+
     await google(owner, stranger.email);
     expect((await answers(owner, { without: true })).status).toBe(200);
     expect((await stranger.browser.get('/api/auth/me')).status).toBe(401);
     expect((await new Browser().send('POST', '/api/auth/login', { email: stranger.email, password: PASSWORD })).status).toBe(401);
     expect((await app.request('/api/inspirations', { headers: { Authorization: `Bearer ${stranger.key}` } })).status).toBe(401);
     expect(await holds(stranger)).toMatchObject({ seats: 0, public: 0, sessions: 1, keys: 0, page: false });
+    const [oauthAfter] = await t.sql`SELECT
+      (SELECT count(*) FROM oauth_grants WHERE profile_id=${stranger.profile} AND revoked_at IS NULL)::int AS active_grants,
+      (SELECT count(*) FROM oauth_tokens WHERE grant_id=${grant!.id} AND revoked_at IS NULL)::int AS active_tokens,
+      (SELECT count(*) FROM oauth_codes WHERE grant_id=${grant!.id})::int AS pending_codes`;
+    expect(oauthAfter).toEqual({ active_grants: 0, active_tokens: 0, pending_codes: 0 });
   });
   it('cannot keep the owner waiting by changing the password: the way without it asks nothing about it', async () => {
     const stranger = await signUp(), owner = new Browser();
@@ -367,7 +378,7 @@ describe('who is never asked', () => {
     expect((await google(new Browser(), proven.email)).headers.get('Location')).toBe(`${WEB}/`);
     expect(await holds(proven)).toMatchObject({ password: true, sessions: 2 });
     const fresh = new Browser();
-    expect((await google(fresh, `${randomUUID()}@example.test`)).headers.get('Location')).toBe(`${WEB}/`);
+    expect((await google(fresh, `${randomUUID()}@example.test`, { start: '/api/auth/google/login?returnTo=%2F&legalAccepted=1' })).headers.get('Location')).toBe(`${WEB}/`);
     expect(fresh.waiting).toBeUndefined();
     const linked = await signUp();
     await t.sql`UPDATE accounts SET google_sub='somebody-else' WHERE id=${linked.account}`;

@@ -69,6 +69,8 @@ describe("OAuthAuthorize (/connect/authorize)", () => {
     expect(isSafeOAuthRedirect("https://claude.ai/api/mcp/auth_callback?code=1")).toBe(true);
     expect(isSafeOAuthRedirect("http://127.0.0.1:4321/cb?code=1")).toBe(true);
     expect(isSafeOAuthRedirect("cursor://anysphere.cursor-mcp/oauth/callback?code=1")).toBe(true);
+    expect(isSafeOAuthRedirect("antigravity://oauth/callback?code=1")).toBe(true);
+    expect(isSafeOAuthRedirect("windsurf://oauth/callback?code=1")).toBe(false);
     expect(isSafeOAuthRedirect("javascript:alert(1)")).toBe(false);
     expect(isSafeOAuthRedirect("http://evil.example/cb")).toBe(false);
   });

@@ -52,30 +52,30 @@ export default function Together({
 
   const cohort = useCohortSeat(scope);
   const seats = cohort.seats;
-  const [lists, setLists] = useState<ApiReaderBroadcastListSummary[]>([]);
-  const [listsPhase, setListsPhase] = useState<"loading" | "ready" | "unread">("loading");
+  const owner = scope ? JSON.stringify([scope.accountId, scope.profileId]) : "";
+  const [listed, setListed] = useState<{ owner: string; rows: ApiReaderBroadcastListSummary[]; phase: "loading" | "ready" | "unread" }>({ owner: "", rows: [], phase: "loading" });
+  const lists = listed.owner === owner && owner ? listed.rows : [];
+  const listsPhase = listed.owner === owner && owner ? listed.phase : "loading";
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!scope) return;
     if (cohort.asked && seats.length === 0) {
-      setLists([]);
-      setListsPhase("ready");
+      setListed({ owner, rows: [], phase: "ready" });
       return;
     }
     const controller = new AbortController();
-    setListsPhase("loading");
+    setListed((was) => ({ owner, rows: was.owner === owner ? was.rows : [], phase: "loading" }));
     void fetchReadableLists(controller.signal)
       .then((rows) => {
         if (controller.signal.aborted) return;
-        setLists(rows);
-        setListsPhase("ready");
+        setListed({ owner, rows, phase: "ready" });
       })
       .catch(() => {
-        if (!controller.signal.aborted) setListsPhase("unread");
+        if (!controller.signal.aborted) setListed({ owner, rows: [], phase: "unread" });
       });
     return () => controller.abort();
-  }, [scope?.accountId, scope?.profileId, cohort.asked, seats.length, attempt]);
+  }, [owner, cohort.asked, seats.length, attempt]);
 
   const retryLists = useCallback(() => setAttempt((n) => n + 1), []);
   useAgainByItself(listsPhase === "unread", retryLists);
@@ -114,10 +114,11 @@ export default function Together({
 
   const handleHandToHome = useCallback(
     (press: BarPress) => {
-      handToHome(press);
+      if (!scope) return;
+      handToHome(press, scope);
       navigate("/");
     },
-    [navigate],
+    [navigate, scope],
   );
 
   if (!scope) return <LoadingHome />;
@@ -180,6 +181,7 @@ export default function Together({
   if (view === "people") {
     return (
       <CohortPeople
+        key={`${owner}:${activeSeat.id}`}
         scope={scope}
         cohortId={activeSeat.id}
         locale={locale}
@@ -192,6 +194,7 @@ export default function Together({
   if (view === "week") {
     return (
       <CohortYourWeek
+        key={`${owner}:${activeSeat.id}`}
         scope={scope}
         cohortId={activeSeat.id}
         locale={locale}
@@ -230,6 +233,7 @@ export default function Together({
   const hasMultiple = seats.length > 1;
   return (
     <CohortHome
+      key={`${owner}:${activeSeat.id}`}
       scope={scope}
       told={cohort.again}
       seat={activeSeat}

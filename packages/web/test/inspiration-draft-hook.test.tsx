@@ -7,9 +7,10 @@ import { createRoot, type Root } from 'react-dom/client';
 import { Blob } from 'node:buffer';
 import { IDBFactory, IDBObjectStore } from 'fake-indexeddb';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { loadDictationClips, putDictationClip, removeDictationClip } from '../src/lib/dictation-clip-store';
 import { useInspirationDraft } from '../src/lib/use-inspiration-draft';
 import { forkDraftAndClear } from '../src/lib/draft-problem';
-import { loadInspirationDraft, writeInspirationDraft } from '../src/lib/inspiration-draft-store';
+import { loadInspirationDraft, settleInspirationMediaDraft, writeInspirationDraft } from '../src/lib/inspiration-draft-store';
 import { profileStorageKey } from '../src/lib/profile-storage';
 import { prunePlacements } from '../src/lib/compose-blocks';
 
@@ -277,4 +278,74 @@ it('what was sent though this phone could not write it down is let go of, with t
   expect(await loadInspirationDraft(scope), 'the older words would come back as a draft').toBeNull();
   await act(async () => { hook.setText('The next one'); await hook.flush(); });
   expect((await loadInspirationDraft(scope))?.text).toBe('The next one');
+});
+
+it('restores a voice-only draft after a reload and never swaps it out over a pending recording', async () => {
+  const original = hook.draft.id;
+  await putDictationClip(scope, { id: 'only-clip', surface: `notepad:${original}`, blob: new Blob(['spoken'], {type:'audio/webm'}), mimeType: 'audio/webm', createdAt: Date.now() });
+  await act(async () => { expect(await hook.resumeLatest()).toBe(false); });
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  await act(async () => root.render(<Harness />));
+  await vi.waitFor(async () => { await act(async () => undefined); expect(hook.ready).toBe(true); });
+  expect(hook.draft.id).toBe(original);
+  await act(async () => { expect(hook.startFresh(true)).toBe(true); });
+  expect(hook.draft.id).not.toBe(original);
+  await act(async () => { expect(await hook.resumeLatest()).toBe(true); });
+  expect(hook.draft.id).toBe(original);
+});
+
+it('recovers legacy unbound audio in a separate draft without copying existing words', async () => {
+  await act(async () => { hook.setText('previous text'); await hook.flush(); });
+  const old = hook.draft.id;
+  await putDictationClip(scope, { id: 'legacy', surface: 'notepad', blob: new Blob(['legacy audio'], {type:'audio/webm'}), mimeType: 'audio/webm', createdAt: Date.now()+100 });
+  await act(async () => { expect(hook.startFresh(true)).toBe(true); expect(await hook.resumeLatest()).toBe(true); });
+  expect(hook.draft.id).toBe('recovered-recording:legacy');
+  expect(hook.draft.text).toBe('');
+  expect((await loadInspirationDraft(scope, old))?.text).toBe('previous text');
+  await removeDictationClip(scope, 'legacy');
+  await act(async () => { expect(await hook.resumeLatest()).toBe(true); });
+  expect(hook.draft.id).toBe(old);
+});
+
+it.each(['queued', 'saved'])('recovers audio from a %s receipt into its own blank draft, never reopening submitted words', async state => {
+  await act(async () => { hook.setText('already submitted words'); await hook.flush(); });
+  const original = hook.draft;
+  const clip = { id: 'retired-clip', surface: `notepad:${original.id}`, blob: new Blob(['spoken audio'], {type:'audio/webm'}), mimeType:'audio/webm', createdAt: Date.now()+100 };
+  await putDictationClip(scope, clip);
+  if (state === 'queued') await writeInspirationDraft(scope, { ...original, revision: original.revision+1, queued: true }, original.revision);
+  else expect(await settleInspirationMediaDraft(scope, original.id, original.revision, 'saved-receipt')).toBe(true);
+  await act(async () => root.unmount()); root = createRoot(host);
+  await act(async () => root.render(<Harness />));
+  await vi.waitFor(async () => { await act(async () => undefined); expect(hook.ready).toBe(true); });
+  await act(async () => { if (hook.draft.id !== 'recovered-recording:retired-clip') await hook.resumeLatest(); });
+  expect(hook.draft.id).toBe('recovered-recording:retired-clip');
+  expect(hook.draft.text).toBe('');
+  // A second reload must not restore the old global text journal over
+  // the standalone voice-only recovery identity.
+  await act(async () => root.unmount()); root = createRoot(host);
+  await act(async () => root.render(<Harness />));
+  await vi.waitFor(async () => { await act(async () => undefined); expect(hook.ready).toBe(true); });
+  expect(hook.draft.id).toBe('recovered-recording:retired-clip');
+  expect(hook.draft.text).toBe('');
+  await removeDictationClip(scope, clip.id, clip.surface); // stale tab
+  await putDictationClip(scope, clip); // a late onstop must not move it back
+  expect((await loadDictationClips(scope)).find(row => row.id === clip.id)?.surface).toBe('notepad:recovered-recording:retired-clip');
+  expect((await loadInspirationDraft(scope, original.id, true))).toBeNull();
+  await removeDictationClip(scope, clip.id, 'notepad:recovered-recording:retired-clip');
+  await putDictationClip(scope, clip);
+  expect(await loadDictationClips(scope)).toHaveLength(0);
+});
+
+it('does not set a still-writing draft aside; retry after its durable write is safe', async () => {
+  const original = hook.draft.id;
+  await act(async () => {
+    hook.setText('not on disk yet');
+    expect(hook.startFresh(true)).toBe(false);
+    expect(hook.current.current.id).toBe(original);
+    expect(hook.current.current.text).toBe('not on disk yet');
+    await hook.flush();
+  });
+  await act(async () => { expect(hook.startFresh(true)).toBe(true); });
+  expect((await loadInspirationDraft(scope, original))?.text).toBe('not on disk yet');
 });

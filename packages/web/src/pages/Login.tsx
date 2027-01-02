@@ -56,7 +56,7 @@ import { Unfolding } from "../components/onboarding/Unfolding";
 import { useReturnedError } from "../lib/returned-error";
 import { discardHeldAnswers } from "../lib/onboarding-answers";
 import { SurfaceHeader } from "../components/SurfaceHeader";
-import { LegalLinks } from "../components/LegalLinks";
+import { LEGAL_PRIVACY_VERSION, LEGAL_TERMS_VERSION, LegalConsent, LegalLinks } from "../components/LegalLinks";
 
 import {NativePasswordSignup,SignupAdmission} from "../components/SignupAdmission";
 import {isMobileBuild} from "../lib/platform";
@@ -164,6 +164,11 @@ interface SignupFormProps {
   /** The account exists: the surface takes it from here, in the page (the
       remember beat uploads onboarding's answers to it), and nothing navigates. */
   onSignedIn?: (viewer: ApiViewer) => void;
+  /** Controlled by a parent sign-up surface (RememberScreen / TodaysDoor) so
+      one checkbox covers Google, Apple, and email. When omitted, SignupForm
+      renders its own inline checkbox. */
+  legalAccepted?: boolean;
+  onRequireLegal?: () => void;
 }
 
 export function SignupForm(props:SignupFormProps = {}):JSX.Element{
@@ -179,6 +184,8 @@ function PasswordForm({
   onFailed,
   onSignedIn,
   saidAbove = false,
+  legalAccepted,
+  onRequireLegal,
 }: SignupFormProps&{admissionOff?:boolean}): JSX.Element {
   const navigate = useNavigate();
   const location = useLocation();
@@ -193,6 +200,10 @@ function PasswordForm({
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [shown, setShown] = useState(false);
+  const [ownLegalAccepted, setOwnLegalAccepted] = useState(false);
+  const [ownLegalError, setOwnLegalError] = useState(false);
+  const ownLegalRef = useRef<HTMLInputElement>(null);
+  const isLegalAccepted = legalAccepted ?? ownLegalAccepted;
   const [admissionReady,setAdmissionReady]=useState(admissionOff);
   /* ═══ NO ANSWER IS NEVER THE END OF THE WAY IN (2026-12-28) ═══════════
      A dropped connection or a server error used to shut this form for good,
@@ -250,6 +261,15 @@ function PasswordForm({
       e.currentTarget.querySelector<HTMLInputElement>(`input[name="${local.email ? "email" : "password"}"]`)?.focus();
       return;
     }
+    if (!isLegalAccepted) {
+      setFieldErrors({});
+      if (onRequireLegal) onRequireLegal();
+      else {
+        setOwnLegalError(true);
+        ownLegalRef.current?.focus();
+      }
+      return;
+    }
 
     setSubmitting(true);
     onSubmitting?.();
@@ -267,6 +287,10 @@ function PasswordForm({
         password: values.password,
         preferredLocale: values.preferredLocale,
         ...(invite ? { invite } : {}),
+        agreedToTerms: true,
+        attestedAdult: true,
+        termsVersion: LEGAL_TERMS_VERSION,
+        privacyVersion: LEGAL_PRIVACY_VERSION,
       });
       /* EMAIL AND PASSWORD ONLY (founder, 2026-11-26, from the iOS and
          simplicity audit: "do all 6"): the name and language are asked by
@@ -317,6 +341,7 @@ function PasswordForm({
           if (err.status === 409) { setFormError(t(locale, "signupEmailTaken")); onEmailTaken?.({ email, password: values.password }); }
           /* a Hide My Email relay address is Apple's: the way in is Apple */
           else if (err.code === "apple_relay_email") setFormError(t(locale, "signupAppleRelay"));
+          else if (err.code === "legal_consent_required" || err.code === "legal_version_outdated") setFormError(t(locale, "signupLegalRequired"));
           else if (!Object.keys(fields).length) setFormError(t(locale, "signupInputInvalid"));
         }
       } else {
@@ -382,6 +407,16 @@ function PasswordForm({
           save or onboarding's. `.login-card` is shared by four screens, so
           the weight this control needs had to be asked for by name rather
           than inherited by ancestor. */}
+      {legalAccepted === undefined ? (
+        <LegalConsent
+          locale={locale}
+          checked={ownLegalAccepted}
+          onChange={(checked) => { setOwnLegalAccepted(checked); if (checked) setOwnLegalError(false); }}
+          error={ownLegalError ? t(locale, "signupLegalRequired") : null}
+          inputRef={ownLegalRef}
+          showLinks={false}
+        />
+      ) : null}
       {!admissionOff&&<SignupAdmission key={admissionRevision} flow="password" locale={locale} onReady={setAdmissionReady}/>}
       <button className="btn-primary btn-doorway" type="submit" disabled={submitting||!admissionReady}>
         {submitting ? t(locale, "loginCreatingAccount") : t(locale, submitLabel)}
@@ -730,7 +765,11 @@ function TodaysDoor({ passkeys }: { passkeys: boolean }): JSX.Element {
   const [switched, setSwitched] = useState(false);
   /* The address signing up found an account for goes to the sign-in face. */
   const [taken, setTaken] = useState("");
-  const flip = (): void => { setSwitched(true); setMode((now) => (now === "login" ? "signup" : "login")); };
+  const [legalAccepted, setLegalAccepted] = useState(false);
+  const [legalError, setLegalError] = useState(false);
+  const legalRef = useRef<HTMLInputElement>(null);
+  const requireLegal = (): void => { setLegalError(true); legalRef.current?.focus(); };
+  const flip = (): void => { setSwitched(true); setLegalError(false); setMode((now) => (now === "login" ? "signup" : "login")); };
   useEffect(() => {
     if (!switched) return;
     const title = document.getElementById("login-title");
@@ -761,8 +800,10 @@ function TodaysDoor({ passkeys }: { passkeys: boolean }): JSX.Element {
             {leaves && open ? null : <OpenElsewhere locale={locale} main={leaves} path={`/login?${new URLSearchParams({ ...(mode === "signup" ? { signup: "1" } : {}), returnTo })}`} />}
             {/* APPLE ABOVE GOOGLE: App Review asks that Sign in with Apple be
                 at least as prominent as any other provider (`AppleSignIn.tsx`). */}
-            <AppleSignInButton locale={locale} returnTo={returnTo} className="onb-peb onb-peb--apple" needsVerification={appleNeedsVerification(oauthErrorCode)} onUnreached={setUnreached} />
-            {inApp ? null : <GoogleSignInButton locale={locale} returnTo={returnTo} className="onb-peb onb-peb--lit" needsVerification={oauthErrorCode === "signup_verification_required" || oauthErrorCode === "signup_admission_used" || oauthErrorCode === "signup_closed"} onUnreached={setUnreached} />}
+            <AppleSignInButton locale={locale} returnTo={returnTo} className="onb-peb onb-peb--apple" needsVerification={appleNeedsVerification(oauthErrorCode)} onUnreached={setUnreached}
+              legalAccepted={mode === "signup" ? legalAccepted : undefined} onRequireLegal={mode === "signup" ? requireLegal : undefined} />
+            {inApp ? null : <GoogleSignInButton locale={locale} returnTo={returnTo} className="onb-peb onb-peb--lit" needsVerification={oauthErrorCode === "signup_verification_required" || oauthErrorCode === "signup_admission_used" || oauthErrorCode === "signup_closed"} onUnreached={setUnreached}
+              legalAccepted={mode === "signup" ? legalAccepted : undefined} onRequireLegal={mode === "signup" ? requireLegal : undefined} />}
             <Unfolding open={open}>
               <div id="login-panel" role="group" aria-labelledby="login-title" key={`panel-${mode}`} className="onb-unfold-group">
                 {/* A PASSKEY SIGNS IN ON THIS DOOR TOO, whatever the first
@@ -772,6 +813,8 @@ function TodaysDoor({ passkeys }: { passkeys: boolean }): JSX.Element {
                   <SignupForm
                     locale={locale}
                     saidAbove={cannot}
+                    legalAccepted={legalAccepted}
+                    onRequireLegal={requireLegal}
                     onEmailTaken={({ email }) => setTaken(email)}
                     onLocaleChange={(next) => {
                       setLocale(next);
@@ -792,7 +835,19 @@ function TodaysDoor({ passkeys }: { passkeys: boolean }): JSX.Element {
                 {t(locale, mode === "login" ? "loginSwitchNewHere" : "loginSwitchHaveAccount")} <b>{t(locale, mode === "login" ? "signupTab" : "loginTab")}</b>
               </button>
             </QuietLine>
-            <Fine><LegalLinks locale={locale} /></Fine>
+            <Fine>
+              {mode === "signup" ? (
+                <LegalConsent
+                  locale={locale}
+                  checked={legalAccepted}
+                  onChange={(checked) => { setLegalAccepted(checked); if (checked) setLegalError(false); }}
+                  error={legalError ? t(locale, "signupLegalRequired") : null}
+                  inputRef={legalRef}
+                />
+              ) : (
+                <LegalLinks locale={locale} />
+              )}
+            </Fine>
           </div>
         </div>
       </main>

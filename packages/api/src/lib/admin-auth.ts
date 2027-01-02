@@ -49,7 +49,7 @@ export function isAdminUser(
 
 export const requireAdminUser: MiddlewareHandler<AuthEnv> = async (c, next) => {
   const session = c.get("session");
-  if (!isAdminUser(session?.account)) {
+  if (!session || session.keyScoped || session.cliScoped || session.guest || !isAdminUser(session.account)) {
     return c.json({ error: "Admin authorization required" }, 403);
   }
   await next();

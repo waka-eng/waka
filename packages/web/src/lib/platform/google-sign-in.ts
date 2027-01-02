@@ -3,6 +3,7 @@ import { platformServices } from './index';
 import { nativeSession, revokeRetiredNativeSessions } from '../api/transport';
 import { postJson, apiPath } from '../api/http';
 import { readStoredLocale } from '../locales';
+import { LEGAL_PRIVACY_VERSION, LEGAL_TERMS_VERSION } from '../../components/LegalLinks';
 import type { AuthSessionResponse } from '../api/auth';
 import { Browser } from '@capacitor/browser';
 import type { PluginListenerHandle } from '@capacitor/core';
@@ -21,7 +22,7 @@ async function releaseDismissal() {
   await listener?.remove();
 }
 /** `onDismissed`: the browser was closed before any answer came back. */
-export async function startNativeGoogleSignIn(destination: string, locale = readStoredLocale(), onDismissed?: () => void): Promise<void> {
+export async function startNativeGoogleSignIn(destination: string, locale = readStoredLocale(), onDismissed?: () => void, legalAccepted = false): Promise<void> {
   const version = nativeSession.beginChange(); liveAttemptVersion = version;
   const appId = import.meta.env.VITE_APP_ID as string;
   const attempt = await createAuthorizationAttempt(appId);
@@ -39,6 +40,11 @@ export async function startNativeGoogleSignIn(destination: string, locale = read
   await services.credentials.set(pendingKey, JSON.stringify({ attempt, destination: safeInAppPath(destination) ?? DEFAULT_REDIRECT }));
   if (version !== nativeSession.version) throw new Error('Sign-in was superseded.');
   const params = new URLSearchParams({ appId, state: attempt.state, challenge: attempt.challenge, preferredLocale: locale });
+  if (legalAccepted) {
+    params.set('legalAccepted', '1');
+    params.set('termsVersion', LEGAL_TERMS_VERSION);
+    params.set('privacyVersion', LEGAL_PRIVACY_VERSION);
+  }
   try { await services.openBrowser(`${apiPath('/auth/mobile/google')}?${params}`); notify(); }
   catch (error) { await releaseDismissal(); await services.credentials.remove(pendingKey); throw error; }
 }

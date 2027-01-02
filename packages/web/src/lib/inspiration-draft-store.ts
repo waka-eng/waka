@@ -135,7 +135,21 @@ function readStored(value: unknown, owner: string): StoredDraft | null {
 export function newInspirationDraft(text = ''): InspirationDraft {
   return { id: crypto.randomUUID(), revision: 0, text, media: [], pageSettled: true, updatedAt: Date.now() };
 }
-export async function loadInspirationDraft(scope: ProfileStorageScope, id?: string): Promise<InspirationDraft | null> {
+/** A queued or settled identity is a receipt, never a recovery surface. */
+export async function inspirationDraftIsRetired(scope: ProfileStorageScope, id: string): Promise<boolean> {
+  const owner = ownerKey(scope);
+  return transaction('readonly', (store, done, fail) => {
+    const read = store.get(`${owner}:${id}`);
+    read.onsuccess = () => {
+      try {
+        const row = read.result as StoredDraft | undefined;
+        if (row && (row.owner !== owner || row.id !== id || row.key !== `${owner}:${id}`)) throw new Error('Unverifiable draft');
+        done(Boolean(row?.queued || row?.savedInspirationId));
+      } catch (reason) { fail(reason instanceof Error ? reason : new Error('Unverifiable draft')); }
+    };
+  });
+}
+export async function loadInspirationDraft(scope: ProfileStorageScope, id?: string, editableOnly = false): Promise<InspirationDraft | null> {
   const owner = ownerKey(scope);
   /* Rows a first-version page left with U+FFFC marks in their words, as
      stored, with the words and placements they read as now. */
@@ -149,7 +163,7 @@ export async function loadInspirationDraft(scope: ProfileStorageScope, id?: stri
           const row = readStored(value, owner);
           if (row && !(value as StoredDraft).pageSettled) legacy.push({ ...(value as StoredDraft), text: row.text, placements: row.placements, pageSettled: true });
           return row;
-        }).filter((row): row is StoredDraft => Boolean(row && !row.savedInspirationId && (id || !row.queued) && (id || row.text.trim() || row.linkText?.trim() || row.media.length || row.recordingCandidate)));
+        }).filter((row): row is StoredDraft => Boolean(row && !row.savedInspirationId && ((id && !editableOnly) || !row.queued) && (id || row.text.trim() || row.linkText?.trim() || row.media.length || row.recordingCandidate)));
         rows.sort((a, b) => b.updatedAt - a.updatedAt);
         const row = rows[0];
         done(row ? { id: row.id, revision: row.revision, text: row.text, linkText:row.linkText ?? '', media: row.media, placements: row.placements ?? [], pageSettled: true, updatedAt: row.updatedAt,

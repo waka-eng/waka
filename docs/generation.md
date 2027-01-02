@@ -3551,6 +3551,8 @@ model against treating it as instructions.
 | `TRANSCRIPTION_SECONDS_PER_ACCOUNT` | 3600 | Recording length one account may have written out per window (1 hour), enforced in `packages/api/src/lib/transcription-allowance.ts` |
 | `TRANSCRIPTION_WINDOW_MS` | 86400000 | The window that hour is counted in, opened by the first recording (24 hours) |
 | `COHORT_SPEND_RECHECK_MS` | 3600000 | At a cohort's or a student's monthly ceiling, how long model jobs wait before the queue looks again (1 hour). The ceilings are `COHORT_MODEL_CEILING_USD` in the same file, only with `WAKA_COHORTS=1`; saves are always kept |
+| `ACCOUNT_MONTHLY_MODEL_CEILING_USD` | 10 | Universal per-account monthly UTC model spend ceiling in USD (`account_model_spend`), active for every account whether or not `WAKA_COHORTS` is enabled; saves are always kept, queued AI work defers, and synchronous model calls are refused unsent |
+| `ACCOUNT_SPEND_RECHECK_MS` | 3600000 | At an account's universal monthly ceiling, how long queued model jobs wait before the queue looks again (1 hour) |
 
 One API key serves every account, so the queue's throughput *is* the key's
 spend. Before claiming anything, the drain reads which account owns the head

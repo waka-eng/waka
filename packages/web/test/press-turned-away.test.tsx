@@ -58,7 +58,12 @@ const type = (name: string, value: string) => act(async () => {
 const submit = () => host.querySelector<HTMLButtonElement>('form button[type=submit]')!;
 const press = async (button: HTMLButtonElement) => { await act(async () => button.click()); await settle(); };
 const alert = () => host.querySelector('[role=alert]')?.textContent;
-const typed = async () => { await type('email', 'new@example.test'); await type('password', 'longenough1'); };
+const typed = async () => {
+  await type('email', 'new@example.test');
+  await type('password', 'longenough1');
+  const legal = host.querySelector<HTMLInputElement>('input[name="legalAccepted"]');
+  if (legal && !legal.checked) { await act(async () => legal.click()); await settle(); }
+};
 
 it.each(['ko-KR', 'en-US'] as const)('make account: not made, everything typed is there, and one press makes it (%s)', async (locale) => {
   await open('/login?signup=1', locale); await typed();

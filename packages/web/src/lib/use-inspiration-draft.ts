@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DraftProblem, draftProblem } from './draft-problem';
 import type { MessageKey } from './i18n';
-import { loadInspirationDraft, newInspirationDraft, settleInspirationMediaDraft, writeInspirationDraft,
+import { inspirationDraftIsRetired, loadInspirationDraft, newInspirationDraft, settleInspirationMediaDraft, writeInspirationDraft,
   type InspirationDraft, type InspirationDraftMedia } from './inspiration-draft-store';
+import { loadNotepadDictationClips, notepadClipDraftId } from './dictation-clip-store';
 import { profileStorageKey, readProfileText, writeProfileText, type ProfileStorageScope } from './profile-storage';
 import { dropLeadingBlankLine, forgetLegacyMarks, remapPlacements, samePlacements, type Placement } from './compose-blocks';
 
@@ -16,6 +17,25 @@ const journal = (scope: ProfileStorageScope | null) => {
   return readProfileText(scope, 'draftPageSettled') ? raw : dropLeadingBlankLine(forgetLegacyMarks(raw)).text;
 };
 
+/** A voice-only draft may have no row yet when the page is reloaded.
+    Recover it by the immutable id on its clip. Old surface-only clips get
+    separate empty recovery drafts, never whichever note the user opens. */
+async function draftWithDictation(scope: ProfileStorageScope, preferred?: string, emptyId?: string, journaled = ""): Promise<InspirationDraft | null> {
+  const [stored, clips] = await Promise.all([
+    loadInspirationDraft(scope, preferred, true),
+    loadNotepadDictationClips(scope).catch(() => []),
+  ]);
+  const standalone = Boolean(preferred?.startsWith('recovered-recording:') && clips.some(clip => notepadClipDraftId(clip) === preferred));
+  if (!stored && journaled.trim() && !standalone) return null;
+  if (emptyId && clips.some(clip => notepadClipDraftId(clip) === emptyId)) return null;
+  const newest = [...clips].reverse().find(clip => !preferred || notepadClipDraftId(clip) === preferred);
+  if (!newest || (stored && (preferred || stored.updatedAt >= newest.createdAt))) return stored;
+  const id = notepadClipDraftId(newest)!;
+  if (stored?.id === id) return stored;
+  const bound = await loadInspirationDraft(scope, id, true);
+  return bound ?? { ...newInspirationDraft(), id, updatedAt: newest.createdAt };
+}
+
 /** Failed durable writes stay queued for explicit retry. CAS conflicts never
  * overwrite another tab's words or files. `error` is a catalogue key (see
  * `lib/draft-problem`); empty is the success state. */
@@ -26,7 +46,7 @@ export function useInspirationDraft(scope: ProfileStorageScope | null) {
   const seed = useMemo(() => newInspirationDraft(journaled), [pointer]); // eslint-disable-line react-hooks/exhaustive-deps
   const [loadedPointer, setLoadedPointer] = useState(pointer);
   const [draft, setDraft] = useState(() => newInspirationDraft(journaled));
-  const [ready, setReady] = useState(false), [available, setAvailable] = useState(false), [error, setError] = useState<MessageKey | ''>('');
+  const [ready, setReady] = useState(false), [available, setAvailable] = useState(false), [writingDraft, setWritingDraft] = useState(false), [error, setError] = useState<MessageKey | ''>('');
   const live = useRef(draft); live.current = loadedPointer === pointer ? draft : seed;
   const owner = useRef(scope); owner.current = scope;
   const alive = useRef(true), generation = useRef(0), queue = useRef<InspirationDraft[]>([]);
@@ -35,7 +55,7 @@ export function useInspirationDraft(scope: ProfileStorageScope | null) {
     alive.current = true; const epoch = ++generation.current;
     queue.current = []; running.current = null; supported.current = false; blocked.current = false;
     live.current = seed; setDraft(seed); setLoadedPointer(pointer);
-    setReady(false); setAvailable(false); setError('');
+    setReady(false); setAvailable(false); setWritingDraft(false); setError('');
     if (!scope) { setReady(true); return () => { alive.current = false; generation.current += 1; }; }
     /* A mark in the text journal is taken out AT THE SOURCE, once, before
        any settle or restore reads it (code review, 2026-11-30). */
@@ -46,10 +66,16 @@ export function useInspirationDraft(scope: ProfileStorageScope | null) {
     }
     let preferred: string | undefined;
     try { preferred = pointer ? sessionStorage.getItem(pointer) ?? undefined : undefined; } catch { /* recover by owner */ }
-    void loadInspirationDraft(scope, preferred).then((stored) => {
+    void (async () => {
+      const retired = preferred ? await inspirationDraftIsRetired(scope, preferred) : false;
+      // A receipt cannot reopen the journaled submitted text. Recover a
+      // waiting recording or another editable draft instead.
+      const fallback = retired ? '' : journaled;
+      return { stored: await draftWithDictation(scope, retired ? undefined : preferred, undefined, fallback), fallback };
+    })().then(({ stored, fallback }) => {
       if (!alive.current || generation.current !== epoch) return;
       supported.current = true; setAvailable(true);
-      const next = stored ?? newInspirationDraft(journaled);
+      const next = stored ?? newInspirationDraft(fallback);
       live.current = next; setDraft(next);
       try { if (pointer) sessionStorage.setItem(pointer, next.id); } catch { /* owner-index recovery still works */ }
     }).catch(() => { /* text-only saves can still use the existing local journal */ })
@@ -69,11 +95,12 @@ export function useInspirationDraft(scope: ProfileStorageScope | null) {
         queue.current.shift();
       }
     };
+    setWritingDraft(true);
     running.current = work().then(() => { if (generation.current === epoch) { blocked.current = false; setError(''); } })
       .catch((reason: unknown) => {
         if (alive.current && generation.current === epoch) { blocked.current = true; setError(draftProblem(reason)); }
         throw reason;
-      }).finally(() => { if (generation.current === epoch) running.current = null; });
+      }).finally(() => { if (generation.current === epoch) { running.current = null; setWritingDraft(false); } });
     return running.current;
   }, []);
   const change = useCallback((update: (current: InspirationDraft) => InspirationDraft) => {
@@ -214,27 +241,29 @@ export function useInspirationDraft(scope: ProfileStorageScope | null) {
      Synchronous on purpose: the microphone must start inside the tap. Only
      where the draft can be stored (`supported`), and never over a write that
      failed (`blocked`): a draft that is not safely on disk is not set aside. */
-  const startFresh = useCallback((): boolean => {
+  const startFresh = useCallback((forceNewId = false): boolean => {
     const previous = live.current, scopeNow = owner.current;
     if (!scopeNow || !supported.current || blocked.current) return false;
-    if (!(previous.text.trim() || previous.linkText?.trim() || previous.media.length || previous.recordingCandidate)) return false;
-    /* A draft seeded from the text journal was never written to the store;
-       write it before stepping off it, so it has a row to come back from. */
-    if (!previous.revision) { queue.current.push({ ...previous, revision: 1, updatedAt: Date.now() }); void pump().catch(() => undefined); }
+    const hasContent = Boolean(previous.text.trim() || previous.linkText?.trim() || previous.media.length || previous.recordingCandidate);
+    if (!hasContent && !forceNewId) return false;
+    // Do not clear the only text journal over a failed or still-pending
+    // durable write. A seeded text draft must first acquire its own row.
+    if (hasContent && !previous.revision) { change(current => current); return false; }
+    if (hasContent && (queue.current.length || running.current)) return false;
     const next = newInspirationDraft();
     live.current = next; setDraft(next); setError('');
     writeProfileText(scopeNow, 'draft', '');
     const key = profileStorageKey(scopeNow, 'activeInspirationDraft');
     try { if (key) sessionStorage.setItem(key, next.id); } catch { /* owner-index recovery */ }
     return true;
-  }, [pump]);
+  }, [change]);
   /** With the page empty, take up the newest draft still waiting (one set
       aside by `startFresh`, or left by another tab). Never over words. */
   const resumeLatest = useCallback(async (stillWanted: () => boolean = () => true): Promise<boolean> => {
     const scopeAtStart = owner.current, epoch = generation.current, empty = live.current;
     if (!scopeAtStart || !supported.current || empty.text.trim() || empty.linkText?.trim() || empty.media.length || empty.recordingCandidate) return false;
     if (running.current) await running.current.catch(() => undefined);
-    const stored = await loadInspirationDraft(scopeAtStart).catch(() => null);
+    const stored = await draftWithDictation(scopeAtStart, undefined, empty.id).catch(() => null);
     /* `stillWanted` is asked AFTER the read: a fresh note begun while it was
        in flight (a screenshot or voice from home) must not be swapped out. */
     if (!stored || stored.id === empty.id || !alive.current || generation.current !== epoch || live.current !== empty || !stillWanted()) return false;
@@ -246,5 +275,5 @@ export function useInspirationDraft(scope: ProfileStorageScope | null) {
     try { if (key) sessionStorage.setItem(key, stored.id); } catch { /* owner-index recovery */ }
     return true;
   }, []);
-  return { draft: loadedPointer === pointer ? draft : seed, current: live, ready: ready && loadedPointer === pointer, available, error, setText, setMedia, updatePlacements, setLinkText, setRecordingCandidate, chooseRecording, flush, settle, fork, discard, startFresh, resumeLatest };
+  return { draft: loadedPointer === pointer ? draft : seed, current: live, ready: ready && loadedPointer === pointer, available, writingDraft, error, setText, setMedia, updatePlacements, setLinkText, setRecordingCandidate, chooseRecording, flush, settle, fork, discard, startFresh, resumeLatest };
 }

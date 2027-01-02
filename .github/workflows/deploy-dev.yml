@@ -66,6 +66,8 @@ env:
   WAKA_ALERT_SNS_TOPIC_ARN: ${{ vars.WAKA_ALERT_SNS_TOPIC_ARN_DEVELOPMENT }}
   WAKA_ADMIN_HUB: ${{ vars.WAKA_ADMIN_HUB_DEVELOPMENT }}
   WAKA_COHORTS: ${{ vars.WAKA_COHORTS_DEVELOPMENT }}
+  WAKA_TRUSTED_PROXY_HOPS: ${{ vars.WAKA_TRUSTED_PROXY_HOPS_DEVELOPMENT }}
+  WAKA_WAF_ENABLED: ${{ vars.WAKA_WAF_ENABLED_DEVELOPMENT }}
   DEV_DOMAIN: dev.waka.im
   WAKA_CONVERSATION_REPLIES: ${{ github.event_name == 'workflow_dispatch' && inputs.enable_conversation_replies == false && '0' || '1' }}
 
@@ -78,6 +80,7 @@ jobs:
 
   verify:
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.verify_only == true }}
+    environment: development
     name: Read-only dev operational audit
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -116,6 +119,7 @@ jobs:
   deploy:
     needs: check
     if: ${{ needs.check.result == 'success' && (github.event_name != 'workflow_dispatch' || inputs.verify_only != true) }}
+    environment: development
     name: SST deploy dev.waka.im
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -192,8 +196,10 @@ jobs:
       - name: Verify separate configured database targets
         env:
           DB_CONNECTION_URL: ${{ secrets.DB_CONNECTION_URL_DEV }}
-          # Read only in this preflight step, never used for a connection.
-          PRODUCTION_DB_CONNECTION_URL: ${{ secrets.DB_CONNECTION_URL }}
+          # Non-secret SHA-256 fingerprint preferred so dev never touches prod DB credentials.
+          PRODUCTION_DB_TARGET_SHA256: ${{ vars.PRODUCTION_DB_TARGET_SHA256 }}
+          # Fallback only while PRODUCTION_DB_TARGET_SHA256 is unset; never used for a connection.
+          PRODUCTION_DB_CONNECTION_URL: ${{ vars.PRODUCTION_DB_TARGET_SHA256 == '' && secrets.DB_CONNECTION_URL || '' }}
         run: node scripts/check-deployment-databases.mjs
 
       - name: Release legacy CloudFront alias

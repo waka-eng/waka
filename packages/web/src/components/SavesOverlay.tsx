@@ -86,7 +86,7 @@ import { loadInspiration, loadInspirations, toAttachmentSummary, type Inspiratio
 import { formatMessage, t, type SupportedLocale } from "../lib/locales";
 import { dictationAvailable, dictationErrorKey, useDictation } from "../lib/use-dictation";
 import { useFieldGrows } from "../lib/use-field-grows";
-import { ListeningView } from "./ListeningView";
+import { DictationRecoveryBar, ListeningView } from "./ListeningView";
 import { inspectInspirationPhoto } from "../lib/inspiration-photo";
 import { inspectAttachmentFile } from "../lib/api/file-accept";
 import { onlyLinks } from "../lib/inspiration-input";
@@ -492,7 +492,24 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
   const draftNow = useRef(draft); draftNow.current = draft;
   const editNow = useRef(editOpenNote); editNow.current = editOpenNote;
   /* THE MIC WRITES INTO THE NOTE, as it does on the notepad and in a chat. */
-  const dictation = useDictation(() => draftNow.current, (text) => { draftNow.current = text; editNow.current(text); }, locale);
+  const dictation = useDictation(
+    () => draftNow.current,
+    (text) => { draftNow.current = text; editNow.current(text); },
+    locale,
+    {
+      scope,
+      surface: open ? `note:${open.id}` : undefined,
+      onKeepAudio: async (file) => {
+        const current = openNow.current;
+        if (!current) return false;
+        return recorder.attach(file, {
+          noteId: current.id,
+          label: current.preview || draftNow.current.slice(0, 80),
+          profileId: profileId ?? null,
+        });
+      },
+    },
+  );
   const abortDictation = dictation.abort;
   /* A NOTE THAT CLOSES TAKES ITS MICROPHONE WITH IT, by `abort` and not
      `stop` (review, 2026-11-09): stop asks the engine for one more final,
@@ -1371,7 +1388,7 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
        into the notepad only, so there is no second microphone on this page to
        ask about. If dictation ever reaches a saved note, this is the line that
        has to grow — and `whyNotKept`'s ordering already knows what to say. */
-    recording: recording.phase !== "idle",
+    recording: recording.phase !== "idle" || dictation.listening || dictation.transcribing,
     /* TWO RECORDINGS AND NOBODY SAYING WHICH ONE TO KEEP is a notepad state:
        its recorder hands the clip to a DRAFT, which can already hold one, so
        the second arrival has to be chosen between. Here the recorder's
@@ -1942,6 +1959,7 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
                 /></>}
 
                 {cardFirst ? null : linkCards}
+                {!dictation.active && dictation.hasSavedClip ? <DictationRecoveryBar locale={locale} dictation={dictation} /> : null}
 
                 {/* WHAT IT BECAME: its line, the saves it is close to and the
                     readings it feeds (`SaveBecame`). Its saves open in place
@@ -1972,7 +1990,7 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
             /* the notepad's recorder is running under this page: one
                microphone at a time */
             recordDisabled={recorder.blocked}
-            failed={cohortFailed?.id === open.id && cohortFailed.said ? cohortFailed.said : attachFailed ? say("worldComposerUploadFailed") : whyNotKept(keepState) === "worldComposerTooLong" ? say("worldComposerTooLong") : saveFailed ? say(saveWaits ? "worldSendsItself" : "worldClaimCorrectFailed") : recording.error ? say(recording.error) : dictationErrorKey(dictation.error, { engineRefused: dictation.engineRefused }) ? say(dictationErrorKey(dictation.error, { engineRefused: dictation.engineRefused })!) : editUnavailable ? say("worldNoteDraftUnavailable") : editConflict ? say("worldNoteDraftConflict") : downloadFailed ? say("worldPictureDownloadFailed") : ""}
+            failed={cohortFailed?.id === open.id && cohortFailed.said ? cohortFailed.said : attachFailed ? say("worldComposerUploadFailed") : whyNotKept(keepState) === "worldComposerTooLong" ? say("worldComposerTooLong") : saveFailed ? say(saveWaits ? "worldSendsItself" : "worldClaimCorrectFailed") : recording.error ? say(recording.error) : dictation.keptAsAudio ? say("worldComposerDictateKeptAudio") : dictationErrorKey(dictation.error, { engineRefused: dictation.engineRefused }) ? say(dictationErrorKey(dictation.error, { engineRefused: dictation.engineRefused })!) : editUnavailable ? say("worldNoteDraftUnavailable") : editConflict ? say("worldNoteDraftConflict") : downloadFailed ? say("worldPictureDownloadFailed") : ""}
             /* STRIPPED: the idle "Saved" status. Founder, 2026-11-12: "strip all unnecessary descriptive text across the experience".
                AND "UNSAVED CHANGES" (2026-12-28): Save in full ink says it.
                It went from the notepad's bar for that on 2026-11-08 and was

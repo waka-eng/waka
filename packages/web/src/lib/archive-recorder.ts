@@ -252,6 +252,16 @@ export function useArchiveRecorder(options: { blocked?: boolean; enabled?: boole
     else remove();
   }, [setFailures, scope]);
 
+  const attach = useCallback(async (file: File, to: ClipTarget): Promise<boolean> => {
+    if (!file.size || file.size > 25 * 1024 * 1024 || !file.type.startsWith("audio/")) return false;
+    const draftId = crypto.randomUUID();
+    if (scope) {
+      try { await putArchiveClip(scope, { id: draftId, target: to, file }); }
+      catch { /* send() still retains the File in failures[] for retry */ }
+    }
+    void send(file, to, draftId);
+    return true;
+  }, [scope, send]);
   /* ONE OBJECT WHILE NOTHING CHANGES (review, 2026-10-21), so what the
      archive builds from it (`useMemo` there) is not rebuilt on every render
      of `Home`. The microphone request is passed as a module constant above:
@@ -260,8 +270,8 @@ export function useArchiveRecorder(options: { blocked?: boolean; enabled?: boole
   const { phase: recorderPhase, seconds, error, notice, stop, cancel, clear } = recorder;
   return useMemo(() => ({
     phase: recorderPhase, seconds, error, notice, stop, cancel, clear,
-    start, stopIfLive, setViewing, blocked, forNote, isSending, landed, failures, retry, forget, setDeleting, unforget, drop, dismiss,
-  }), [recorderPhase, seconds, error, notice, stop, cancel, clear, start, stopIfLive, setViewing, blocked, forNote, isSending, landed, failures, retry, forget, setDeleting, unforget, drop, dismiss]);
+    start, attach, stopIfLive, setViewing, blocked, forNote, isSending, landed, failures, retry, forget, setDeleting, unforget, drop, dismiss,
+  }), [recorderPhase, seconds, error, notice, stop, cancel, clear, start, attach, stopIfLive, setViewing, blocked, forNote, isSending, landed, failures, retry, forget, setDeleting, unforget, drop, dismiss]);
 }
 
 export type ArchiveRecorder = ReturnType<typeof useArchiveRecorder>;

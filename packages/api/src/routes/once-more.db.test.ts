@@ -28,7 +28,7 @@ const changes=(query:string)=>[...query.matchAll(/\b(?:insert\s+into|update|dele
 
 it('each of them answers, and changes nothing',async()=>{
   const send=async(path:string,token?:string,method='GET',body?:unknown)=>app.request('/api'+path,{method,headers:{...(token?{Authorization:`Bearer ${token}`}:{}),'Content-Type':'application/json','Idempotency-Key':randomUUID()},...(body?{body:JSON.stringify(body)}:{})});
-  const made=await (await send('/auth/signup',undefined,'POST',{email:randomUUID()+'@example.test',password:'synthetic-password',name:'Fixture',preferredLocale:'en-US'})).json() as any,me=made.profile.id as string,token=made.token as string;
+  const made=await (await send('/auth/signup',undefined,'POST',{email:randomUUID()+'@example.test',password:'synthetic-password',name:'Fixture',preferredLocale:'en-US',agreedToTerms:true,attestedAdult:true})).json() as any,me=made.profile.id as string,token=made.token as string;
   await t.sql`UPDATE accounts SET onboarding_completed_at=now(),email_verified_at=now() WHERE id=${made.account.id}`;
   const saved=await send('/inspirations',token,'POST',{kind:'note',text:'Kelp ropes drying on a rail.'});expect(saved.status).toBe(201);
   const note=(await saved.json() as any).inspiration.id as string;
@@ -50,7 +50,7 @@ it('each of them answers, and changes nothing',async()=>{
 });
 /* Asked again only after the host's own 429, where the first wrote nothing (the web's `once-more.test.ts`). */
 it('home’s two that leave a line leave that one alone, ask no model, and are not among those above',async()=>{
-  const made=await (await app.request('/api/auth/signup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:randomUUID()+'@example.test',password:'synthetic-password',name:'Fixture',preferredLocale:'en-US'})})).json() as any;
+  const made=await (await app.request('/api/auth/signup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:randomUUID()+'@example.test',password:'synthetic-password',name:'Fixture',preferredLocale:'en-US',agreedToTerms:true,attestedAdult:true})})).json() as any;
   expect(ONCE_MORE_IF_UNHEARD).toEqual(['/top-of-mind','/signals']);called.mockClear();
   for(const path of ONCE_MORE_IF_UNHEARD){
     asked=[];const answer=await app.request('/api'+path+'?profile='+made.profile.id,{headers:{Authorization:`Bearer ${made.token}`}});

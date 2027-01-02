@@ -459,7 +459,11 @@
 .onb .onb-foot-line .onb-quiet, .onb .onb-foot-line button.onb-quiet { min-height: 44px; max-width: 100%; box-sizing: border-box; padding: 0 var(--sp-8); }
 .onb-line-dot { color: rgba(239, 233, 222, 0.3); padding: 0 var(--sp-2); }
 /* THE FINE PRINT'S ROW, there on every page so the pebble stands still. */
-.onb-fine { display: flex; align-items: center; justify-content: center; min-height: 32px; margin-top: calc(-1 * var(--sp-8)); }
+.onb-fine { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-4); min-height: 32px; margin-top: calc(-1 * var(--sp-8)); }
+.onb .onb-ways .waka-legal-consent { color: var(--onb-ink-soft); font-size: var(--t-meta); }
+.onb .onb-ways .waka-legal-consent__input { accent-color: var(--onb-ink); }
+.onb .onb-ways .waka-legal-consent__note { color: var(--onb-ink-soft); font-size: var(--t-meta); opacity: 0.85; }
+.onb .onb-ways .waka-legal-consent__error { color: var(--onb-ink); font-size: var(--t-ui); }
 .onb-ways .form-error { text-wrap: balance; margin: 0; font-style: normal; color: var(--onb-ink); font-size: var(--t-body); text-align: center; background: none; border: 0; padding: 0; }
 .onb-ways .waka-settings-note { margin: 0; color: var(--onb-ink-soft); font-size: var(--t-ui); text-align: center; }
 /* A HOVER ONLY WHERE A POINTER HOVERS: on a phone the last tap's spot keeps

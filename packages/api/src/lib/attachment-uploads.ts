@@ -5,7 +5,8 @@ import { attachmentKeyHash, attachmentStorageScope } from './attachment-sweep.js
 import { MAX_ATTACHMENT_UPLOAD_BYTES, MAX_INSPIRATION_ATTACHMENTS } from './inspiration-attachment-input.js';
 
 type Db = ReturnType<typeof getDb>;
-export const UPLOAD_FINALIZATION_GRACE_MS = 24 * 60 * 60 * 1000;
+export const UPLOAD_FINALIZATION_GRACE_MS = 60 * 60 * 1000;
+export const GUEST_MAX_ATTACHMENT_PRESIGNS = MAX_INSPIRATION_ATTACHMENTS;
 
 export const ATTACHMENT_UPLOAD_HOUR_LIMITS = {
   count: 20,
@@ -23,7 +24,7 @@ export class AttachmentUploadCapacityError extends Error {
  * An uncertain response or later deletion cannot refund the hourly budget. */
 export async function recordAttachmentUpload(db: Db, input: {
   key: string; accountId: string; profileId: string; size: number;
-  expiresAt: Date; now?: Date; storageScope?: string;
+  expiresAt: Date; now?: Date; storageScope?: string; guest?: boolean;
 }) {
   if (!Number.isSafeInteger(input.size) || input.size < 1 || input.size > MAX_ATTACHMENT_UPLOAD_BYTES) {
     throw new Error('Invalid attachment issuance size');
@@ -36,6 +37,16 @@ export async function recordAttachmentUpload(db: Db, input: {
     const [owner] = await tx.select({ id: profiles.id }).from(profiles)
       .where(and(eq(profiles.id, input.profileId), eq(profiles.accountId, account.id))).for('key share');
     if (!owner) return false;
+
+    if (input.guest) {
+      const [issuedForGuest] = await tx.execute<{ count: number }>(sql`
+        SELECT count(*)::int AS count FROM ${attachmentObjects}
+        WHERE ${attachmentObjects.issuedProfileId} = ${input.profileId}::uuid
+      `);
+      if (Number(issuedForGuest?.count ?? 0) >= GUEST_MAX_ATTACHMENT_PRESIGNS) {
+        throw new AttachmentUploadCapacityError(3600);
+      }
+    }
 
     const clock = input.now ? sql`${input.now.toISOString()}::timestamptz` : sql`transaction_timestamp()`;
     const scope = accountAttachmentUploadLimits;

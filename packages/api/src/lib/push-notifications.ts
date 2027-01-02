@@ -202,6 +202,8 @@ export async function getPushAvailability(
   };
 }
 
+class PushInstallationConflictError extends Error {}
+
 export async function registerPushDevice(
   db: WakaDb,
   input: {
@@ -213,60 +215,73 @@ export async function registerPushDevice(
     nightFrom: number | null;
     locale: 'en-US' | 'ko-KR';
   },
-): Promise<void> {
-  await db.transaction(async (tx) => {
-    // Serialize per-profile device registration so concurrent writes cannot exceed MAX_DEVICES_PER_PROFILE.
-    await tx
-      .select({ id: profiles.id })
-      .from(profiles)
-      .where(eq(profiles.id, input.profileId))
-      .for('update');
+): Promise<boolean> {
+  try {
+    return await db.transaction(async (tx) => {
+      // Serialize per-profile device registration so concurrent writes cannot exceed MAX_DEVICES_PER_PROFILE.
+      await tx
+        .select({ id: profiles.id })
+        .from(profiles)
+        .where(eq(profiles.id, input.profileId))
+        .for('update');
 
-    // A provider assigns a token to one installation; evict any stale installation holding it.
-    await tx
-      .delete(pushDevices)
-      .where(
-        and(
-          eq(pushDevices.token, input.token),
-          sql`${pushDevices.installationId} <> ${input.installationId}::uuid`,
-        ),
-      );
+      // A provider assigns a token to one installation; evict any stale installation holding it.
+      await tx
+        .delete(pushDevices)
+        .where(
+          and(
+            eq(pushDevices.token, input.token),
+            sql`${pushDevices.installationId} <> ${input.installationId}::uuid`,
+          ),
+        );
 
-    await tx
-      .insert(pushDevices)
-      .values({
-        installationId: input.installationId,
-        profileId: input.profileId,
-        sessionId: input.sessionId,
-        platform: input.platform,
-        token: input.token,
-        nightFrom: input.nightFrom,
-        locale: input.locale,
-      })
-      .onConflictDoUpdate({
-        target: pushDevices.installationId,
-        set: {
+      // Security review (2027-01-02, M4): refuse overwriting another active
+      // account's installation row unless the caller owns it, presents the same
+      // device token (shared device handoff), or the prior session has expired.
+      const upserted = await tx
+        .insert(pushDevices)
+        .values({
+          installationId: input.installationId,
           profileId: input.profileId,
           sessionId: input.sessionId,
           platform: input.platform,
           token: input.token,
           nightFrom: input.nightFrom,
           locale: input.locale,
-          lastSeenAt: sql`now()`,
-        },
-      });
+        })
+        .onConflictDoUpdate({
+          target: pushDevices.installationId,
+          set: {
+            profileId: input.profileId,
+            sessionId: input.sessionId,
+            platform: input.platform,
+            token: input.token,
+            nightFrom: input.nightFrom,
+            locale: input.locale,
+            lastSeenAt: sql`now()`,
+          },
+          setWhere: sql`${pushDevices.profileId} = ${input.profileId}::uuid OR ${pushDevices.token} = ${input.token} OR NOT EXISTS (SELECT 1 FROM sessions s WHERE s.id = ${pushDevices.sessionId} AND s.expires_at > now())`,
+        })
+        .returning({ installationId: pushDevices.installationId });
+      // Throw inside the transaction so Postgres rolls back any earlier delete.
+      if (!upserted.length) throw new PushInstallationConflictError();
 
-    // Enforce bounded per-profile device count, keeping the newest MAX_DEVICES_PER_PROFILE devices.
-    const existing = await tx
-      .select({ installationId: pushDevices.installationId })
-      .from(pushDevices)
-      .where(eq(pushDevices.profileId, input.profileId))
-      .orderBy(desc(pushDevices.lastSeenAt), desc(pushDevices.installationId));
-    if (existing.length > MAX_DEVICES_PER_PROFILE) {
-      const staleIds = existing.slice(MAX_DEVICES_PER_PROFILE).map((row) => row.installationId);
-      await tx.delete(pushDevices).where(inArray(pushDevices.installationId, staleIds));
-    }
-  });
+      // Enforce bounded per-profile device count, keeping the newest MAX_DEVICES_PER_PROFILE devices.
+      const existing = await tx
+        .select({ installationId: pushDevices.installationId })
+        .from(pushDevices)
+        .where(eq(pushDevices.profileId, input.profileId))
+        .orderBy(desc(pushDevices.lastSeenAt), desc(pushDevices.installationId));
+      if (existing.length > MAX_DEVICES_PER_PROFILE) {
+        const staleIds = existing.slice(MAX_DEVICES_PER_PROFILE).map((row) => row.installationId);
+        await tx.delete(pushDevices).where(inArray(pushDevices.installationId, staleIds));
+      }
+      return true;
+    });
+  } catch (error) {
+    if (error instanceof PushInstallationConflictError) return false;
+    throw error;
+  }
 }
 
 export async function unregisterPushDevice(

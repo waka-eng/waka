@@ -60,9 +60,12 @@ async function verify(flow:'password'|'google',n:Awaited<ReturnType<typeof nonce
 async function grant(flow:'password'|'google'){
  const n=await nonce(flow),v=await verify(flow,n);expect(v.response.status).toBe(200);return {cookie:v.cookie,n,token:v.token};
 }
-const signup=(cookie:string,email=randomUUID()+'@example.test')=>request('signup',cookie,{email,password:'synthetic-password-123',name:'Synthetic human'});
+const signup=(cookie:string,email=randomUUID()+'@example.test')=>request('signup',cookie,{email,password:'synthetic-password-123',name:'Synthetic human',agreedToTerms:true,attestedAdult:true});
 async function googleStart(cookie='',mobile=false,returnTo=''){
- const r=await request('google/login'+(mobile?'?mobile=1':returnTo?'?returnTo='+encodeURIComponent(returnTo):''),cookie);expect(r.status).toBe(302);return {cookie:jar(r,cookie),state:new URL(r.headers.get('location')!).searchParams.get('state')!};
+ const params=new URLSearchParams({legalAccepted:'1'});
+ if(mobile)params.set('mobile','1');
+ if(returnTo)params.set('returnTo',returnTo);
+ const r=await request('google/login?'+params.toString(),cookie);expect(r.status).toBe(302);return {cookie:jar(r,cookie),state:new URL(r.headers.get('location')!).searchParams.get('state')!};
 }
 const callback=(s:Awaited<ReturnType<typeof googleStart>>)=>request('callback/google?code=synthetic-code&state='+encodeURIComponent(s.state),s.cookie);
 
@@ -171,7 +174,7 @@ it('gives the place back when an account was not made, by password and by Google
 });
 it('refuses what the database cannot hold before a password is hashed or a place is taken',async()=>{
  productionSignupWithoutChallenge();const hashed=vi.spyOn(passwords,'hashPassword');
- const good={email:'whole@example.test',password:'synthetic-password-123',name:'Synthetic human'};
+ const good={email:'whole@example.test',password:'synthetic-password-123',name:'Synthetic human',agreedToTerms:true,attestedAdult:true};
  for(const [field,value] of [['name','Syn\0thetic'],['name','\0'],['email','a\0b@example.test'],['password','synthetic\0password-123'],['password','synthetic-\ud800-password'],['invite','ABCD\0EFG']])
   expect((await request('signup','',{...good,[field!]:value})).status,field).toBe(400);
  expect(hashed).not.toHaveBeenCalled();expect(await t.sql`SELECT 1 FROM signup_admissions`).toHaveLength(0);
@@ -210,7 +213,7 @@ async function program(){
 const places=(count:number,invited:string|null,ago='1 minute')=>t.sql`INSERT INTO signup_admissions(nonce_hash,token_hash,stage,flow,state,created_at,expires_at,creation_started_at,invited_to)
  SELECT h,h,'production','google','creating',clock_timestamp()-${ago}::interval,clock_timestamp()+interval '1 minute',clock_timestamp()-${ago}::interval,${invited}::uuid
  FROM (SELECT md5(random()::text||i)||md5(random()::text||i) AS h FROM generate_series(1,${count}) i) x`;
-const invited=(invite:string,email=randomUUID()+'@example.test')=>request('signup','',{email,password:'synthetic-password-123',invite});
+const invited=(invite:string,email=randomUUID()+'@example.test')=>request('signup','',{email,password:'synthetic-password-123',invite,agreedToTerms:true,attestedAdult:true});
 it('lets number 51 and number 150 in with the program\'s link, by email and by Google, and leaves everybody\'s hour as it was',async()=>{
  productionSignupWithoutChallenge();const id=await program();
  await places(49,null);await places(49,id);
@@ -303,7 +306,7 @@ it('rechecks grant expiration using DB time and cannot swap its stage or purpose
  const g=await grant('password');await t.sql`UPDATE signup_admissions SET created_at=clock_timestamp()-interval '10 minutes',expires_at=clock_timestamp()-interval '1 second'`;
  expect((await signup(g.cookie)).status).toBe(403);expect(await t.sql`SELECT id FROM accounts`).toHaveLength(0);
  const fresh=await grant('password');vi.stubEnv('WAKA_STAGE','development');vi.stubEnv('PUBLIC_WEB_URL','https://dev.waka.im');vi.stubEnv('SST_RESOURCE_App',JSON.stringify({name:'waka',stage:'development'}));
- expect((await request('signup',fresh.cookie,{email:'other@example.test',password:'synthetic-password-123'},{Origin:'https://dev.waka.im'})).status).toBe(403);
+ expect((await request('signup',fresh.cookie,{email:'other@example.test',password:'synthetic-password-123',agreedToTerms:true,attestedAdult:true},{Origin:'https://dev.waka.im'})).status).toBe(403);
 });
 it('bounds verification and creation reservations globally, including rejected/unknown outcomes',async()=>{
  vi.stubEnv('WAKA_SIGNUP_VERIFY_HOUR','1');provider=async()=>new Response(JSON.stringify({success:false}));const n=await nonce('password');expect((await verify('password',n)).response.status).toBe(403);
@@ -370,8 +373,8 @@ it('keeps GET read-only and refuses nonce-CSRF or cookie-purpose substitution be
  const n=await nonce('password');expect((await signup(n.cookie.replace('waka_signup_nonce_password','waka_signup_grant_password'))).status).toBe(403);expect(verifyCalls).toBe(0);expect(await t.sql`SELECT * FROM signup_admissions`).toHaveLength(0);expect(await t.sql`SELECT id FROM accounts`).toHaveLength(0);
 });
 it('gives legacy cookie-less native signup a stage-checked browser path only when configured',async()=>{
- const r=await request('signup','',{email:'native@example.test',password:'synthetic-password-123'},{Origin:'capacitor://localhost'});
+ const r=await request('signup','',{email:'native@example.test',password:'synthetic-password-123',agreedToTerms:true,attestedAdult:true},{Origin:'capacitor://localhost'});
  expect(r.status).toBe(403);expect(await r.json()).toMatchObject({code:'signup_origin_refused',signupUrl:'https://waka.im/login?signup=1',error:expect.stringContaining('return to the app and sign in')});
- vi.stubEnv('WAKA_SIGNUP_ADMISSION','closed');const closed=await request('signup','',{email:'native@example.test',password:'synthetic-password-123'},{Origin:'capacitor://localhost'});
+ vi.stubEnv('WAKA_SIGNUP_ADMISSION','closed');const closed=await request('signup','',{email:'native@example.test',password:'synthetic-password-123',agreedToTerms:true,attestedAdult:true},{Origin:'capacitor://localhost'});
  expect(closed.status).toBe(503);const body=await closed.json() as Record<string,unknown>;expect(body).not.toHaveProperty('signupUrl');expect(body.code).toBe('signup_closed');expect(verifyCalls).toBe(0);expect(await t.sql`SELECT id FROM accounts`).toHaveLength(0);expect(await t.sql`SELECT * FROM signup_admissions`).toHaveLength(0);
 });

@@ -20,23 +20,24 @@ import type { ProfileStorageScope } from "./profile-storage";
 import { listItemsWaiting, watchOutbox } from "./week-outbox";
 
 const VISIBILITY_REFRESH_MS = 5_000;
+const NO_FEED_ITEMS: ApiReaderBroadcastFeedItem[] = [];
 const feedInFlight = new Map<string, Promise<ApiReaderBroadcastFeed>>();
 const feedListeners = new Set<(profileId?: string) => void>();
 
-function loadFeed(profileId: string, fresh = false): Promise<ApiReaderBroadcastFeed> {
-  if (fresh) feedInFlight.delete(profileId);
-  let req = feedInFlight.get(profileId);
+function loadFeed(scopeKey: string, fresh = false): Promise<ApiReaderBroadcastFeed> {
+  if (fresh) feedInFlight.delete(scopeKey);
+  let req = feedInFlight.get(scopeKey);
   if (!req) {
     const created = fetchBroadcastFeed()
       .then((feed) => {
-        if (feedInFlight.get(profileId) === created) feedInFlight.delete(profileId);
+        if (feedInFlight.get(scopeKey) === created) feedInFlight.delete(scopeKey);
         return feed;
       })
       .catch(() => {
-        if (feedInFlight.get(profileId) === created) feedInFlight.delete(profileId);
+        if (feedInFlight.get(scopeKey) === created) feedInFlight.delete(scopeKey);
         throw new Error("feed_unreached");
       });
-    feedInFlight.set(profileId, created);
+    feedInFlight.set(scopeKey, created);
     req = created;
   }
   return req;
@@ -45,7 +46,7 @@ function loadFeed(profileId: string, fresh = false): Promise<ApiReaderBroadcastF
 /** Forget in-flight feed requests (after opening a list, saving, passing, or in tests). */
 export function forgetTogetherLists(profileId?: string): void {
   if (profileId) {
-    feedInFlight.delete(profileId);
+    for (const key of feedInFlight.keys()) if (key.endsWith(`:${profileId}`)) feedInFlight.delete(key);
   } else {
     feedInFlight.clear();
   }
@@ -78,6 +79,9 @@ export function useBroadcastFeed(
   enabled = true,
 ): BroadcastFeedState {
   const scopeKey = scope ? `${scope.accountId}:${scope.profileId}` : "";
+  const [feedOwner, setFeedOwner] = useState("");
+  const [settledOwner, setSettledOwner] = useState("");
+  const currentScope = useRef(scopeKey); currentScope.current = scopeKey;
   const [rawShared, setRawShared] = useState<ApiReaderBroadcastFeedItem[]>([]);
   const [rawArchived, setRawArchived] = useState<ApiReaderBroadcastFeedItem[]>([]);
   const [waitingIds, setWaitingIds] = useState<Set<string>>(() => (scope ? listItemsWaiting(scope) : new Set()));
@@ -87,13 +91,15 @@ export function useBroadcastFeed(
   const [tick, setTick] = useState(0);
 
   const refresh = useCallback(() => {
-    if (scope) feedInFlight.delete(scope.profileId);
+    if (scope) feedInFlight.delete(scopeKey);
     setTick((n) => n + 1);
-  }, [scope?.profileId]);
+  }, [scopeKey]);
 
   useEffect(() => {
     if (!scope || !enabled) {
       pullSeqRef.current += 1;
+      setFeedOwner("");
+      setSettledOwner("");
       setRawShared([]);
       setRawArchived([]);
       setWaitingIds(scope ? listItemsWaiting(scope) : new Set());
@@ -107,15 +113,18 @@ export function useBroadcastFeed(
     const pull = (fresh: boolean) => {
       const seq = ++pullSeqRef.current;
       lastFetchedAt.current = Date.now();
-      void loadFeed(scope.profileId, fresh)
+      void loadFeed(scopeKey, fresh)
         .then((feed) => {
           if (!alive || seq !== pullSeqRef.current) return;
+          setFeedOwner(scopeKey);
+          setSettledOwner(scopeKey);
           setRawShared(feed.shared);
           setRawArchived(feed.archived);
           setSettled(true); setHeard(true);
         })
         .catch(() => {
           if (!alive || seq !== pullSeqRef.current) return;
+          setSettledOwner(scopeKey);
           setSettled(true);
         });
     };
@@ -170,9 +179,11 @@ export function useBroadcastFeed(
   );
 
   const markSavedLocally = useCallback((itemId: string) => {
+    if (currentScope.current !== scopeKey) return;
     setRawShared((prev) => prev.filter((item) => item.id !== itemId));
     setRawArchived((prev) => prev.filter((item) => item.id !== itemId));
-  }, []);
+  }, [scopeKey]);
 
-  return { shared, archived, settled, heard, refresh, markSavedLocally };
+  const here = enabled && Boolean(scopeKey) && feedOwner === scopeKey;
+  return { shared: here ? shared : NO_FEED_ITEMS, archived: here ? archived : NO_FEED_ITEMS, settled: !scope || !enabled || (settledOwner === scopeKey && settled), heard: here && heard, refresh, markSavedLocally };
 }

@@ -50,6 +50,16 @@ export async function findByMeaning(db: Db, input: {
     const policy = input.policy ?? await readEmbeddingIndexPolicy(db, input.profileId);
     const client = input.client ?? configuredEmbeddingClient({ timeoutMs: RECALL_TIMEOUT_MS, exchangeTimeoutMs: RECALL_TIMEOUT_MS + 1_000 }, policy).client;
     if (!client) return [];
+    // Skip paid query embedding and recall-budget spend if the profile has no
+    // active indexed vectors yet (security review, 2027-01-02, H10).
+    const [hasAny] = await db
+      .select({ id: inspirationEmbeddings.inspirationId })
+      .from(inspirationEmbeddings)
+      .innerJoin(inspirations, and(eq(inspirations.profileId, inspirationEmbeddings.profileId), eq(inspirations.id, inspirationEmbeddings.inspirationId)))
+      .where(and(eq(inspirationEmbeddings.profileId, input.profileId), eq(inspirationEmbeddings.model, client.model),
+        eq(inspirationEmbeddings.inputScope, 'personal'), isNull(inspirations.memoryExcludedAt)))
+      .limit(1);
+    if (!hasAny) return [];
     if (!(await reserveRecallAttempt(db, input.accountId)).allowed) return [];
     /* The stored vectors are the same whatever the query turns out to be, so they are read while it is embedded. */
     const [vector, rows] = await together(() => client.embed(input.query, 'RETRIEVAL_QUERY'), () => db.select({ id: inspirationEmbeddings.inspirationId, embedding: inspirationEmbeddings.embedding })

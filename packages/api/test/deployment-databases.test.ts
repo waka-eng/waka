@@ -28,3 +28,31 @@ it('requires both stage configurations and permits different database names on o
   expect(run('postgres://owner:pw@db.test/dev', '').status).toBe(1);
   expect(run('postgres://owner:pw@db.test/dev', 'postgres://owner:pw@db.test/prod').status).toBe(0);
 });
+it('verifies target separation using a non-secret PRODUCTION_DB_TARGET_SHA256 without production credentials', () => {
+  const printed = spawnSync(process.execPath, [script], {
+    env: {
+      ...process.env,
+      DB_CONNECTION_URL: 'postgres://owner:DEV_PW@ep-dev.neon.tech/neondb',
+      PRODUCTION_DB_CONNECTION_URL: 'postgres://owner:PROD_PW@ep-prod-pooler.neon.tech/neondb',
+      PRINT_PRODUCTION_DB_TARGET_SHA256: '1',
+    },
+    encoding: 'utf8',
+  });
+  expect(printed.status).toBe(0);
+  const sha = printed.stdout.match(/Production database target SHA-256: ([0-9a-f]{64})/)?.[1];
+  expect(sha).toBeDefined();
+  expect(printed.stdout + printed.stderr).not.toMatch(/DEV_PW|PROD_PW|ep-prod/);
+
+  const ok = spawnSync(process.execPath, [script], {
+    env: { ...process.env, DB_CONNECTION_URL: 'postgres://owner:DEV_PW@ep-dev.neon.tech/neondb', PRODUCTION_DB_TARGET_SHA256: sha, PRODUCTION_DB_CONNECTION_URL: '' },
+    encoding: 'utf8',
+  });
+  expect(ok.status).toBe(0);
+
+  const collision = spawnSync(process.execPath, [script], {
+    env: { ...process.env, DB_CONNECTION_URL: 'postgres://owner:DEV_PW@ep-prod.neon.tech:5432/neondb', PRODUCTION_DB_TARGET_SHA256: sha, PRODUCTION_DB_CONNECTION_URL: '' },
+    encoding: 'utf8',
+  });
+  expect(collision.status).toBe(1);
+  expect(collision.stderr).toContain('must be different');
+});

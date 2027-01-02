@@ -19,6 +19,7 @@ import { beforeEach, expect, it } from 'vitest';
 import { clearUnsentDrafts, ON_THIS_DEVICE } from '../src/lib/draft-eviction';
 import { profileStorageKey } from '../src/lib/profile-storage';
 import { loadArchiveClips, putArchiveClip } from '../src/lib/archive-clip-store';
+import { loadDictationClips, putDictationClip } from '../src/lib/dictation-clip-store';
 import { DEVICE_STORES } from '../src/lib/device-stores';
 import { loadInspirationDraft, newInspirationDraft, writeInspirationDraft } from '../src/lib/inspiration-draft-store';
 import { forgetWaitingSaves } from '../src/lib/week-outbox';
@@ -131,23 +132,24 @@ it('names every database the source opens, the share worker\'s too', () => {
 
 const agent = { accountId: 'a', profileId: 'the-agent' }, another = { accountId: 'ab', profileId: 'q' };
 const clip = () => ({ id: crypto.randomUUID(), target: { noteId: 'n', profileId: null } as never, file: new File(['소리'], 'talk.webm', { type: 'audio/webm' }) });
+const spoken = () => ({ id: crypto.randomUUID(), surface: 'notepad', blob: new Blob(['말소리'], { type: 'audio/webm' }), mimeType: 'audio/webm', createdAt: Date.now() });
 const shared = <T,>(work: (store: IDBObjectStore) => IDBRequest<T>) => new Promise<T>((done, no) => {
   const opening = indexedDB.open('waka-shared-pictures', 1);
   opening.onupgradeneeded = () => { opening.result.createObjectStore('waiting', { keyPath: 'id' }); };
   opening.onsuccess = () => { const db = opening.result, ask = work(db.transaction('waiting', 'readwrite').objectStore('waiting')); ask.onsuccess = () => { db.close(); done(ask.result); }; ask.onerror = () => no(ask.error); };
 });
-const fill = async (whose: typeof scope) => { await putArchiveClip(whose, clip()); await writeInspirationDraft(whose, { ...newInspirationDraft('쓰던 글 words'), revision: 1 }, 0); };
-const left = async (whose: typeof scope) => [(await loadArchiveClips(whose)).length, await loadInspirationDraft(whose) ? 1 : 0];
+const fill = async (whose: typeof scope) => { await putArchiveClip(whose, clip()); await putDictationClip(whose, spoken()); await writeInspirationDraft(whose, { ...newInspirationDraft('쓰던 글 words'), revision: 1 }, 0); };
+const left = async (whose: typeof scope) => [(await loadArchiveClips(whose)).length, (await loadDictationClips(whose)).length, await loadInspirationDraft(whose) ? 1 : 0];
 it('with the account gone, no database keeps anything of it, its agents\' either; another person\'s stays', async () => {
   for (const whose of [scope, agent, another]) await fill(whose);
   await shared((store) => store.put({ id: 's', at: Date.now(), pictures: [] }));
-  expect([await left(scope), await left(agent), await left(another)]).toEqual([[1, 1], [1, 1], [1, 1]]);
+  expect([await left(scope), await left(agent), await left(another)]).toEqual([[1, 1, 1], [1, 1, 1], [1, 1, 1]]);
   await forgetWaitingSaves(scope);
-  expect([await left(scope), await left(agent), await left(another)]).toEqual([[0, 0], [0, 0], [1, 1]]);
+  expect([await left(scope), await left(agent), await left(another)]).toEqual([[0, 0, 0], [0, 0, 0], [1, 1, 1]]);
   expect(await shared((store) => store.count())).toBe(0);
 });
-it('signing out keeps a recording that waits for its writer', async () => {
+it('signing out clears unsent dictation audio and drafts while keeping submitted offline recordings', async () => {
   const leaving = { accountId: 'c', profileId: 'r' };
   await fill(leaving); await clearUnsentDrafts(leaving);
-  expect(await left(leaving)).toEqual([1, 0]);
+  expect(await left(leaving)).toEqual([1, 0, 0]);
 });
