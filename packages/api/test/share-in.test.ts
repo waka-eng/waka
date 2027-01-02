@@ -13,13 +13,15 @@ import { join, resolve } from "node:path";
 import { Hono } from "hono";
 import { expect, it } from "vitest";
 
-import { SHARE_IN_INJECTION, WEB_FILE_OPTIONS, mcpAuthChallengeInjection } from "../../../infra/share-in.mjs";
+import { SHARE_IN_INJECTION, WEB_FILE_OPTIONS, mcpAuthChallengeCode } from "../../../infra/share-in.mjs";
 import { createLocalWebApp } from "../src/local-web.js";
 
 const config = readFileSync(resolve(__dirname, "../../../sst.config.ts"), "utf8");
-const edge = new Function("event", `${SHARE_IN_INJECTION}${mcpAuthChallengeInjection("waka.im")}; return "goes on";`) as (event: unknown) => unknown;
-const ask = (method: string, uri: string, headers: Record<string, { value: string }> = {}) =>
-  edge({ request: { method, uri, headers } });
+const edge = new Function("event", `${SHARE_IN_INJECTION}; return "goes on";`) as (event: unknown) => unknown;
+const ask = (method: string, uri: string) => edge({ request: { method, uri } });
+const mcpHandler = new Function(`${mcpAuthChallengeCode("waka.im")}; return handler;`)() as (event: unknown) => unknown;
+const askMcp = (method: string, uri: string, headers: Record<string, { value: string }> = { host: { value: "waka.im" } }) =>
+  mcpHandler({ request: { method, uri, headers } });
 
 it("sends that one POST to the page that says so, and lets everything else on", () => {
   expect(ask("POST", "/share/in")).toMatchObject({ statusCode: 303, headers: { location: { value: "/share?missed=1" } } });
@@ -49,20 +51,25 @@ it("never holds the worker or the manifests, and still holds scripts, fonts and 
 });
 
 it("emits RFC 9728 401 + WWW-Authenticate for unauthenticated /mcp requests and passes Bearer or OPTIONS through", () => {
-  const unauth = ask("POST", "/mcp") as { statusCode: number; headers: Record<string, { value: string }>; body: { encoding: string; data: string } };
+  expect(Buffer.byteLength(mcpAuthChallengeCode("dev.waka.im"))).toBeLessThan(2048);
+  const unauth = askMcp("POST", "/mcp") as { statusCode: number; headers: Record<string, { value: string }>; body: { encoding: string; data: string } };
   expect(unauth.statusCode).toBe(401);
   expect(unauth.headers["www-authenticate"]?.value).toBe(
     'Bearer resource_metadata="https://waka.im/.well-known/oauth-protected-resource/mcp", scope="memory:read memory:capture"',
   );
   expect(unauth.body).toEqual({ encoding: "text", data: '{"error":"Authentication required"}' });
-  expect((ask("GET", "/mcp") as { statusCode: number }).statusCode).toBe(401);
-  expect((ask("POST", "/mcp/sub", { authorization: { value: "Basic abc" } }) as { statusCode: number }).statusCode).toBe(401);
-  expect(ask("OPTIONS", "/mcp")).toBe("goes on");
-  expect(ask("POST", "/mcp", { authorization: { value: "Bearer wko_live_token" } })).toBe("goes on");
-  expect(ask("GET", "/.well-known/oauth-protected-resource/mcp")).toBe("goes on");
+  expect((askMcp("GET", "/mcp") as { statusCode: number }).statusCode).toBe(401);
+  expect((askMcp("POST", "/mcp/sub", { host: { value: "waka.im" }, authorization: { value: "Basic abc" } }) as { statusCode: number }).statusCode).toBe(401);
+  const optionsReq = askMcp("OPTIONS", "/mcp") as { method: string; headers: Record<string, { value: string }> };
+  expect(optionsReq.method).toBe("OPTIONS");
+  expect(optionsReq.headers["x-forwarded-host"]?.value).toBe("waka.im");
+  const authedReq = askMcp("POST", "/mcp", { host: { value: "waka.im" }, authorization: { value: "Bearer wko_live_token" } }) as { method: string; headers: Record<string, { value: string }> };
+  expect(authedReq.method).toBe("POST");
+  expect(authedReq.headers["x-forwarded-host"]?.value).toBe("waka.im");
 });
 
 it("is what the hosting uses", () => {
-  expect(config).toContain("viewerRequest: { injection: SHARE_IN_INJECTION + mcpAuthChallengeInjection(publicDomain) }");
+  expect(config).toContain("viewerRequest: { injection: SHARE_IN_INJECTION }");
+  expect(config).toContain("code: mcpAuthChallengeCode(publicDomain)");
   expect(config).toContain("assets: { fileOptions: [...WEB_FILE_OPTIONS] }");
 });
