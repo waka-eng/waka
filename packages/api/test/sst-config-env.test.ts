@@ -349,7 +349,7 @@ it("adds a host-only security policy to the public router without changing its o
   expect(start).toBeGreaterThan(0);
   expect(end).toBeGreaterThan(start);
 
-  const evaluate = new Function("publicDomain", "aws", "sst", "$util", "WAKA_CERT_ARN", "SHARE_IN_INJECTION",
+  const evaluate = new Function("publicDomain", "aws", "sst", "$util", "WAKA_CERT_ARN", "SHARE_IN_INJECTION", "mcpAuthChallengeInjection",
     sstConfig.slice(start, end) + "\nreturn router;");
   const resources: string[] = [];
   const aws = { cloudfront: { ResponseHeadersPolicy: class {
@@ -360,25 +360,13 @@ it("adds a host-only security policy to the public router without changing its o
     constructor(name: string, public args: any) { resources.push(name); }
   } } };
   const util = { all: (values: unknown[]) => ({ apply: (read: (input: unknown[]) => unknown) => read(values) }) };
-  expect(evaluate(undefined, aws, sst, util, "cert", "share rule")).toBeUndefined();
+  const mcpStub = (domain: string) => `/* mcp:${domain} */`;
+  expect(evaluate(undefined, aws, sst, util, "cert", "share rule", mcpStub)).toBeUndefined();
   expect(resources).toEqual([]);
 
-  const router = evaluate("waka.im", aws, sst, util, "cert", "share rule");
-  expect(router.args.edge.viewerRequest).toEqual({ injection: "share rule" });
-  expect(router.args.edge.viewerResponse?.injection).toContain('x-amzn-remapped-www-authenticate');
-  expect(router.args.edge.viewerResponse?.injection).toContain('www-authenticate');
-  // Execute the viewerResponse snippet directly to confirm CloudFront JS semantics.
-  const restore = new Function("event", router.args.edge.viewerResponse.injection);
-  const sampleEvent = {
-    response: {
-      headers: {
-        "x-amzn-remapped-www-authenticate": { value: 'Bearer resource_metadata="https://waka.im/.well-known/oauth-protected-resource/mcp"' },
-      } as Record<string, { value: string }>,
-    },
-  };
-  restore(sampleEvent);
-  expect(sampleEvent.response.headers["www-authenticate"]?.value).toBe('Bearer resource_metadata="https://waka.im/.well-known/oauth-protected-resource/mcp"');
-  expect(sampleEvent.response.headers["x-amzn-remapped-www-authenticate"]).toBeUndefined();
+  const router = evaluate("waka.im", aws, sst, util, "cert", "share rule", mcpStub);
+  expect(router.args.edge.viewerRequest).toEqual({ injection: "share rule/* mcp:waka.im */" });
+  expect(router.args.edge.viewerResponse).toBeUndefined();
   expect(resources).toEqual(["PublicResponseHeaders", "Router"]);
   const cdn = { defaultCacheBehavior: { targetOriginId: "existing", cachePolicyId: "existing-cache" } };
   router.args.transform.cdn(cdn);
