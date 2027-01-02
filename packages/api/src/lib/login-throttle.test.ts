@@ -463,6 +463,33 @@ describe("resolveLoginSource", () => {
     ).toBeNull();
   });
 
+  it("uses CloudFront viewerAddress when WAKA_EDGE_ORIGIN_LOCK=1 regardless of X-Forwarded-For hop ambiguity", () => {
+    const prevLock = process.env.WAKA_EDGE_ORIGIN_LOCK;
+    try {
+      process.env.WAKA_TRUSTED_PROXY_HOPS = "1";
+      process.env.WAKA_EDGE_ORIGIN_LOCK = "1";
+      expect(
+        resolveLoginSource({
+          attestedAddress: "130.176.0.1",
+          forwardedFor: "9.9.9.9, 203.0.113.9, 130.176.0.1",
+          viewerAddress: "203.0.113.9",
+        }),
+      ).toBe("203.0.113.9");
+      // Without WAKA_EDGE_ORIGIN_LOCK=1, viewerAddress is NOT trusted (caller could spoof it).
+      delete process.env.WAKA_EDGE_ORIGIN_LOCK;
+      expect(
+        resolveLoginSource({
+          attestedAddress: "130.176.0.1",
+          forwardedFor: "9.9.9.9, 203.0.113.9",
+          viewerAddress: "198.51.100.55",
+        }),
+      ).toBe("203.0.113.9");
+    } finally {
+      if (prevLock === undefined) delete process.env.WAKA_EDGE_ORIGIN_LOCK;
+      else process.env.WAKA_EDGE_ORIGIN_LOCK = prevLock;
+    }
+  });
+
   /* A typo must not quietly become "trust the edge address", which would put
      every caller of the product in one bucket. */
   it("treats an unreadable setting as undeclared rather than as zero", () => {

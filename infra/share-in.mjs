@@ -61,6 +61,27 @@ export function mcpAuthChallengeCode(publicDomain) {
   if (req.headers && req.headers.host) {
     req.headers["x-forwarded-host"] = req.headers.host;
   }
+  if (event.viewer && event.viewer.ip) {
+    req.headers["x-waka-viewer-ip"] = { value: event.viewer.ip };
+  }
+  return req;
+}
+`;
+}
+
+/**
+ * Stamps the CloudFront-attested viewer IP (`event.viewer.ip`) onto API and
+ * OAuth discovery requests, unconditionally overwriting any header a caller
+ * sent. Combined with the CloudFront origin verification header
+ * (`x-waka-edge-verify`), this gives the API an unforgeable client IP free of
+ * Lambda Function URL `X-Forwarded-For` hop-count ambiguity.
+ */
+export function apiViewerIpCode() {
+  return `function handler(event) {
+  var req = event.request;
+  if (event.viewer && event.viewer.ip) {
+    req.headers["x-waka-viewer-ip"] = { value: event.viewer.ip };
+  }
   return req;
 }
 `;

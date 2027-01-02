@@ -50,6 +50,7 @@
 
 import { and, eq, isNull } from "drizzle-orm";
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 
 import { accounts, agentKeys, cliLoginCodes, keeperKeys, profiles, sessions, type ProfileType } from "../db/index.js";
@@ -593,7 +594,7 @@ const exchangeSchema = z
   })
   .strict();
 
-cliAuthRoutes.post("/exchange", async (c) => {
+cliAuthRoutes.post("/exchange", bodyLimit({ maxSize: 16_384, onError: (c) => c.json({ error: "Request is too large" }, 413) }), async (c) => {
   let rawBody: unknown;
   try {
     rawBody = await c.req.json();

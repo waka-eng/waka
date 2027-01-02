@@ -187,8 +187,9 @@ authRoutes.post('/signup-admission',bodyLimit({maxSize:8192,onError:c=>c.json({e
    carries its own gates (the flag, the origin check, and `requireAuth` with
    the guest's positive list where a session is needed) — see the file. */
 authRoutes.route("/", firstVisitRoutes);
-authRoutes.post("/signup", signupHandler);
-authRoutes.post("/login", loginHandler);
+const authJsonLimit = bodyLimit({ maxSize: 16_384, onError: (c) => c.json({ error: "Request is too large" }, 413) });
+authRoutes.post("/signup", authJsonLimit, signupHandler);
+authRoutes.post("/login", authJsonLimit, loginHandler);
 
 /* A session, acting as itself: */
 authRoutes.get("/me", requireAuth, meHandler);

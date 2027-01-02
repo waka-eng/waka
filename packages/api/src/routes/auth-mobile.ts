@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { setCookie } from 'hono/cookie';
 import { z } from 'zod';
 import { and, eq, gt } from 'drizzle-orm';
@@ -58,7 +59,7 @@ const exchangeSchema = mobileBindingSchema.omit({ challenge: true }).extend({
   code: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
   verifier: z.string().regex(/^[A-Za-z0-9._~-]{43,128}$/),
 }).strict();
-mobileAuthRoutes.post('/exchange', async c => {
+mobileAuthRoutes.post('/exchange', bodyLimit({ maxSize: 16_384, onError: (c) => c.json({ error: 'Request is too large' }, 413) }), async c => {
   let body: unknown;
   try { body = await c.req.json(); } catch { return c.json({ error: 'Invalid sign-in request' }, 400); }
   const parsed = exchangeSchema.safeParse(body);

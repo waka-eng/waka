@@ -36,9 +36,14 @@ public class SecureStoragePlugin: CAPPlugin, CAPBridgedPlugin {
             call.reject("Invalid secure storage value."); return
         }
         var added = request; added[kSecValueData as String] = data
-        added[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        added[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
         var status = SecItemAdd(added as CFDictionary, nil)
-        if status == errSecDuplicateItem { status = SecItemUpdate(request as CFDictionary, [kSecValueData as String: data] as CFDictionary) }
+        if status == errSecDuplicateItem {
+            status = SecItemUpdate(request as CFDictionary, [
+                kSecValueData as String: data,
+                kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
+            ] as CFDictionary)
+        }
         guard status == errSecSuccess else { call.reject("Protected storage could not be saved.", "KEYCHAIN_\(status)"); return }
         call.resolve()
     }
