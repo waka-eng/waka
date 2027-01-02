@@ -31,8 +31,10 @@ nobody has to write the first line, stays in it, and gets them to meet.
 3. **A one-sided yes is never shown.** Not now, silence and never looking are the
    same to everyone else.
 4. **A colour first, a name when both choose.** The colour is drawn anew for each chat,
-   so nobody is recognised from one to another. In a program of people who already see
-   each other's names, the name.
+   so nobody is recognised from one to another. In a one-to-one match inside a shared
+   program, the name may be shown as disclosed at opt-in. Automatically matched groups
+   start anonymously, including later arrivals; a member may explicitly reveal their own
+   name in that group.
 5. **WAKA is in the chat and says so.** Everyone is told before joining that WAKA
    reads this chat in order to help. What is said there does not become anybody's
    top of mind, signal or principle.
@@ -220,6 +222,8 @@ Nothing outside the page tells a reader that one waits; the door on
 `/admin` says when one has waited more than a day.
 
 ## Log
+
+- 2027-01-02: December 31 meeting clarification: automatically matched groups start with colours even for members of the same program, including late arrivals. A member may reveal their own name explicitly; one-to-one matches retain the disclosed same-program behavior. The deployment flag remains off.
 
 - 2026-12-29: the page where reports are read, and the week's places joined to the suggestion to
   meet. A suggestion says no more why two people were brought together.

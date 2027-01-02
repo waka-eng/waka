@@ -89,7 +89,7 @@ async function offeredThoughts(db: Db, profileId: string, thoughts: Array<{ id: 
       THEN e.ground_save_ids ? i.id::text ELSE EXISTS (SELECT 1 FROM top_of_mind_entry_signals c JOIN signal_evidence ev ON ev.signal_id = c.signal_id WHERE c.entry_id = e.id AND ev.inspiration_id = i.id) END)`)).map((row) => row.id));
   return thoughts.filter((one) => clear.has(one.id));
 }
-/** The name people in their program read, which is the one on their profile; null for somebody in none. */
+/** The name a one-to-one match in their program may read, which is the one on their profile; null for somebody in none. */
 const nameInProgram = async (db: Db, profileId: string): Promise<string | null> =>
   all<{ name: string }>(await db.execute(sql`SELECT p.name FROM profiles p WHERE p.id = ${profileId}::uuid AND EXISTS (SELECT 1 FROM group_members gm JOIN groups g ON g.id = gm.group_id AND g.kind = 'cohort' WHERE gm.profile_id = p.id)`))[0]?.name ?? null;
 export async function readFinding(db: Db, profileId: string, locale: PeopleLocale): Promise<FindingState> {
@@ -126,9 +126,11 @@ export async function setFinding(db: Db, profileId: string, change: FindingChang
     const next = { enabled: change.on, updatedAt: sql`now()`, ...(line === undefined ? {} : { line, entryId, lineFell: false, lineRevision: change.revision + 1 }), ...(change.nightFrom === null ? {} : { nightFrom: change.nightFrom }) };
     await tx.insert(peopleFinding).values({ profileId, enabled: change.on, line: line ?? null, entryId, lineRevision: line === undefined ? 0 : change.revision + 1, nightFrom: change.nightFrom }).onConflictDoUpdate({ target: peopleFinding.profileId, set: next });
     if (line && !(await standingLines(tx, [profileId])).has(profileId)) throw new ThoughtFell();
-    /* Turned off: whatever was open is a no, which nobody is told, and their line goes from it. What the other sees then is what a line taken away looks like; the number below nought says which line stood there, so that turning off is no way round a report. Talks they are in go on. */
-    if (!change.on) await tx.execute(sql`UPDATE people_found_sides s SET answer = 'no', answered_at = CASE WHEN s.answer = 'no' THEN s.answered_at ELSE now() END, line_until = CASE WHEN s.line_until < 0 THEN s.line_until ELSE -1 - coalesce(s.line_until, ${change.revision}) END
-      FROM people_found f WHERE f.id = s.found_id AND s.profile_id = ${profileId}::uuid AND f.opened_at IS NULL`);
+    /* Turned off: whatever was open is a no, which nobody is told, and their line goes from it. What the other sees then is what a line taken away looks like; the number below nought says which line stood there, so that turning off is no way round a report. Talks they are in go on. Turning on again also discards any stale pending rows from before the earlier opt-out. */
+    if (!change.on || row?.enabled === false) await tx.execute(sql`UPDATE people_found_sides s SET answer = 'no', answered_at = CASE WHEN s.answer = 'no' THEN s.answered_at ELSE now() END, line_until = CASE WHEN s.line_until < 0 THEN s.line_until ELSE -1 - coalesce(s.line_until, ${change.revision}) END
+      FROM people_found f WHERE f.id = s.found_id AND s.profile_id = ${profileId}::uuid
+        AND (f.opened_at IS NULL OR (f.kind = 'group' AND NOT EXISTS (
+          SELECT 1 FROM people_chat_members m WHERE m.chat_id = f.chat_id AND m.profile_id = s.profile_id)))`);
     return { ok: true as const, help: said.help, look: change.on && !row?.enabled };
   }).catch((error: unknown) => { if (error instanceof ThoughtFell) return no(400, "thought_not_found"); throw error; });
 }
@@ -151,7 +153,8 @@ type Found = typeof peopleFound.$inferSelect;
 
 export async function readFound(db: Reader, profileId: string, locale: PeopleLocale): Promise<FoundView[]> {
   const rows = await db.select({ side: peopleFoundSides, found: peopleFound }).from(peopleFoundSides).innerJoin(peopleFound, eq(peopleFound.id, peopleFoundSides.foundId))
-    .where(and(eq(peopleFoundSides.profileId, profileId), sql`${peopleFoundSides.answer} IS DISTINCT FROM 'no' AND ${peopleFound.closesAt} > now()`)).orderBy(asc(peopleFound.createdAt), asc(peopleFoundSides.id));
+    .where(and(eq(peopleFoundSides.profileId, profileId), sql`${peopleFoundSides.answer} IS DISTINCT FROM 'no' AND ${peopleFound.closesAt} > now()
+      AND EXISTS (SELECT 1 FROM people_finding f WHERE f.profile_id = ${peopleFoundSides.profileId} AND f.enabled)`)).orderBy(asc(peopleFound.createdAt), asc(peopleFoundSides.id));
   const views: FoundView[] = [];
   for (const { side, found } of rows) {
     /* I am in it now: it is a talk, and stands in that list. */
@@ -209,6 +212,10 @@ export async function answerFound(db: Db, profileId: string, handle: string, ans
     const { found, mine, sides } = held;
     if (mine.answer === "no") return answer === "no" ? { ok: true as const, found: null, chatId: null } : GONE;
     if (mine.answer === "yes" && found.openedAt && await inChat(tx, found, profileId)) return answer === "yes" && found.chatId ? { ok: true as const, found: null, chatId: found.chatId } : GONE;
+    // A room may have opened before this person answered. Their current
+    // matching preference still governs new admission, including old rows
+    // left pending by the previous opt-out behavior. Existing chats continue.
+    if (answer === "yes" && !(await tx.select({ enabled: peopleFinding.enabled }).from(peopleFinding).where(eq(peopleFinding.profileId, profileId)))[0]?.enabled) return GONE;
     await tx.update(peopleFoundSides).set({ answer, answeredAt: sql`now()` }).where(eq(peopleFoundSides.id, mine.id));
     if (answer === "no") {
       if (found.kind === "group") await partGroup(tx, profileId, sides.map((side) => side.profileId));
@@ -228,7 +235,7 @@ async function openIfEnough(tx: Tx, found: Found, mine: Side, sides: readonly Si
     const chat = found.chatId ? await holdChat(tx, found.chatId) : null;
     if (!chat || chat.endedAt || one(await tx.execute(sql`SELECT 1 FROM people_chat_members m WHERE m.chat_id = ${chat.id}::uuid AND m.left_at IS NULL AND people_apart(m.profile_id, ${mine.profileId}::uuid) LIMIT 1`))) return null;
     const night = (await tx.select({ nightFrom: peopleFinding.nightFrom }).from(peopleFinding).where(eq(peopleFinding.profileId, mine.profileId)))[0]?.nightFrom ?? null;
-    return await comeIn(tx, chat, { profileId: mine.profileId, showsName: await stillShare(tx, found.programId, [mine.profileId]), nightFrom: night }) ? chat.id : null;
+    return await comeIn(tx, chat, { profileId: mine.profileId, showsName: false, nightFrom: night }) ? chat.id : null;
   }
   const said = sides.filter((side) => side.answer === "yes");
   if (said.length < (found.kind === "two" ? 2 : GROUP_OPENS_AT)) return null;
