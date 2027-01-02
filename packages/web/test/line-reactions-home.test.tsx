@@ -78,14 +78,14 @@ const LINE = 'You ask for evenings nobody can touch.', line = () => all('.jar-ch
 const press = async (node: HTMLElement) => { await act(async () => node.click()); await settle(2); };
 const feel = (kind: string) => press(five().find(node => node.dataset.feel === kind)!);
 
-it('one press: its face stands at the bubble’s corner, the others are gone and WAKA says what it will do, for a while; pressed there, the others are back', async () => {
+it('one press: its face stands at the bubble’s corner, the others are gone without redundant receipt copy; pressed there, the others are back', async () => {
   world = await mountWorld(FACTS); await settle();
   expect(five()).toHaveLength(3); expect(five()[0]!.textContent, 'not named the first time').toContain('Oh!');
   await feel('moved');
   expect(API.react).toHaveBeenLastCalledWith('entry', LINE, 'moved', expect.anything(), 'any');
   expect(five(), 'the faces stayed after the press').toHaveLength(0); expect(mark()!.dataset.felt).toBe('moved'); expect(document.activeElement, 'the keyboard lost its place').toBe(mark());
-  expect(says()).toBe('I’ll keep this one around longer.'); expect(line()).toBe(LINE); expect(door()).toBe('See where this came from'); expect(faded()).toBe(false);
-  await settle(24); expect(faded(), 'it stayed to be read twice').toBe(true); expect(mark(), 'the face went with it').toBeDefined();
+  expect(says() ?? '').toBe(''); expect(line()).toBe(LINE); expect(door()).toBe('See where this came from');
+  await settle(24); expect(says() ?? '').toBe(''); expect(mark(), 'the persistent reaction can still be undone').toBeDefined();
   await press(mark()!);
   expect(API.react).toHaveBeenLastCalledWith('entry', LINE, null, [], undefined);
   expect(mark()).toBeUndefined(); expect(five()).toHaveLength(3); expect(says()).toBe('');
@@ -174,14 +174,11 @@ it('🔥 of another phone is the same row; the next day the row is gone and the 
 it('the one behind the first is felt by what answers it, and what was pressed stays with it', async () => {
   STATE.second = TODO;
   world = await mountWorld(FACTS); await settle();
-  await feel('moved');
-  await press(all('.jar-char-line-go')[1]!); await settle(4);
-  expect(line()).toBe(STATE.second); expect(mark(), 'the first one’s').toBeUndefined(); expect(five()).toHaveLength(3); expect(says()).toBe('');
+  await feel('moved'); await settle(4);
+  expect(line(), 'auto-advance without touching the character').toBe(STATE.second); expect(mark(), 'the first one’s').toBeUndefined(); expect(five()).toHaveLength(3); expect(says()).toBe('');
   await feel('try');
   expect(API.react).toHaveBeenLastCalledWith('second', STATE.second, 'try', [], 'todo');
-  expect(mark()!.dataset.felt).toBe('try'); expect(rowSays()).toBe('Pick one thing for today');
-  await press(all('.jar-char-line-go')[0]!); await settle(4);
-  expect(line()).toBe(LINE); expect(mark()!.dataset.felt).toBe('moved'); expect(rowSays()).toBeUndefined(); expect(five()).toHaveLength(0);
+  await settle(4); expect(line(), 'try also auto-advances').toBe(LINE); expect(mark()!.dataset.felt).toBe('moved'); expect(rowSays()).toBeUndefined(); expect(five()).toHaveLength(0);
 });
 it('the early guess is felt by what answers it, and one they said no to is not said again', async () => {
   STATE.reading = false; STATE.hunch = { id: 'guess-1', body: TODO, inspirationIds: ['six', 'founders'], status: 'pending' };
@@ -276,7 +273,7 @@ it('🙅: the line stays under their eyes until they leave, and is not said when
   world = await mountWorld(FACTS); await settle();
   const leave = async () => { await press(all('.jar-char-bubble-door')[0]!); await settle(2); await act(async () => { document.querySelector('.waka-over--line')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); }); await settle(3); };
   await feel('no'); await settle(5);
-  expect(line()).toBe(LINE); expect(says()).toBe('I won’t say this again.');
+  expect(line()).toBe(LINE); expect(says() ?? '').toBe('');
   await press(mark()!); await leave();
   expect(line()).toBe(LINE);
   await feel('no'); await leave();
@@ -313,8 +310,8 @@ it('sent again from the bar and arrived, no line says any more that it did not (
   await press(all('.jar-char-line-go')[0]!); await settle(4);
   expect(mark()!.dataset.felt).toBe('moved'); expect(says() ?? '', 'the face stands, and beside it that it did not arrive').not.toContain('That didn’t reach me');
   /* and one that is lost again says so again */
-  await press(mark()!); await settle(4); API.react.mockRejectedValue(new Error('down')); await feel('moved'); await settle(60);
-  expect(says()).toBe('That didn’t reach me. Press it again.');
+  await press(mark()!); await settle(4); API.react.mockRejectedValue(new Error('down')); await feel('moved'); await press(all('.jar-char-line-go')[1]!); await settle(60);
+  expect(line()).toBe(TODO); expect(all('.waka-home-bar-notice-open')[0]!.textContent).toContain('A reaction didn’t reach me. Send it again?');
 });
 it('offline there is nothing to press, and before there is a thought there is nothing to feel at', async () => {
   world = await mountWorld(FACTS); await settle();
@@ -333,8 +330,50 @@ it('while something shared is asked about there are no faces anywhere; past it, 
   expect(all('[data-broadcast-bubble]')).toHaveLength(0); expect(line()).toBe(LINE);
   await press(all('.jar-char-line-go')[1]!); await settle(4);
   expect(all('[data-broadcast-bubble]')).toHaveLength(1);
+  expect(all('[data-broadcast-bubble]')[0]!.textContent).toContain('New inspiration · Tuesday group');
+  expect(all('[data-act=save-broadcast]')).toHaveLength(1); expect(all('[data-act=pass-broadcast]')).toHaveLength(1);
   expect(all('.waka-feel-one')).toHaveLength(0);
   await press(all('.jar-char-line-go')[0]!); await settle(4);
   expect(all('[data-broadcast-bubble]')).toHaveLength(0);
   expect(line()).toBe(LINE); expect(five()).toHaveLength(3);
+});
+
+describe('automatic movement requires the accepted current press', () => {
+  const NEXT = 'The next thought after the first.';
+  const deferred = () => { let settle!: (row: unknown) => void; const waiting = new Promise(resolve => { settle = resolve; }); API.react.mockImplementationOnce(() => waiting); return settle; };
+  const land = async (finish: (row: unknown) => void) => { await act(async () => finish({ kind: 'moved', at: new Date().toISOString(), days: [] })); await settle(5); };
+  it('stays on the pending card, then advances on success without another press', async () => {
+    const finish = deferred(); STATE.second = NEXT; world = await mountWorld(FACTS); await settle();
+    await feel('moved'); await settle(4);
+    expect(line()).toBe(LINE); expect(mark()?.dataset.felt).toBe('moved');
+    await land(finish); expect(line()).toBe(NEXT);
+    expect(API.react).toHaveBeenCalledTimes(1);
+  });
+  it('a rejected press leaves the original card, its retry, and no automatic movement', async () => {
+    API.react.mockRejectedValue(new Error('offline')); STATE.second = NEXT; world = await mountWorld(FACTS); await settle();
+    await feel('moved'); await settle(60);
+    expect(line()).toBe(LINE); expect(says()).toBe('That didn’t reach me. Press it again.');
+    expect(five()).toHaveLength(3); expect(API.react).toHaveBeenCalledTimes(3);
+  });
+  it('undo while pending supersedes the acknowledgement, without moving', async () => {
+    const finish = deferred(); STATE.second = NEXT; world = await mountWorld(FACTS); await settle();
+    await feel('moved'); await press(mark()!); await land(finish);
+    expect(line()).toBe(LINE); expect(mark()).toBeUndefined();
+    expect(API.react.mock.calls.map(call => call[2])).toEqual(['moved', null]);
+  });
+  it('manual navigation away and back invalidates an old acknowledgement', async () => {
+    const finish = deferred(); STATE.second = NEXT; world = await mountWorld(FACTS); await settle();
+    await feel('moved'); await press(all('.jar-char-line-go')[1]!); await settle(4); expect(line()).toBe(NEXT);
+    await press(all('.jar-char-line-go')[0]!); await settle(4); expect(line()).toBe(LINE);
+    await land(finish); expect(line()).toBe(LINE);
+  });
+  it('a hidden then visible tab does not move on an old acknowledgement', async () => {
+    const finish = deferred(); STATE.second = NEXT; world = await mountWorld(FACTS); await settle();
+    await feel('moved');
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    try { await act(async () => document.dispatchEvent(new Event('visibilitychange')));
+      visibility.mockReturnValue('visible'); await act(async () => document.dispatchEvent(new Event('visibilitychange')));
+      await land(finish); expect(line()).toBe(LINE);
+    } finally { visibility.mockRestore(); }
+  });
 });

@@ -66,7 +66,7 @@ export type PickAnswer = "keep" | "not";
    chat button (founder, 2026-10-15: "remove chat about it under the claim"). */
 interface Drag { pointerId: number; startX: number; startY: number; lastX: number; lastAt: number; velocity: number; moved: boolean }
 
-export function ClaimSlip({ id, tone, label, labelKeep, labelNot, savingLabel, failureLabel, said, header, later, children, onAnswer, onLeft, onOpen, className }: {
+export function ClaimSlip({ id, tone, label, labelKeep, labelNot, savingLabel, failureLabel, said, header, later, children, onAnswer, onLeft, onOpen, className, opinion }: {
   id: string;
   /** A further class on the bubble's root. */
   className?: string;
@@ -89,7 +89,9 @@ export function ClaimSlip({ id, tone, label, labelKeep, labelNot, savingLabel, f
   onOpen?: () => void;
   /** The slip's contents. */
   children: ReactNode;
-  onAnswer: (answer: PickAnswer) => void | boolean | Promise<boolean>;
+  onAnswer: (answer: PickAnswer, thought?: string) => void | boolean | Promise<boolean>;
+  /** Optional accompanying opinion; it never supplies a verdict on someone's behalf. */
+  opinion?: { label: string; cancel: string; value: string; change: (text: string) => void };
   onLeft: (answer: PickAnswer) => void;
 }) {
   const slip = useRef<HTMLDivElement>(null);
@@ -102,6 +104,7 @@ export function ClaimSlip({ id, tone, label, labelKeep, labelNot, savingLabel, f
   const [held, setHeld] = useState(false);
   const [leaving, setLeaving] = useState<PickAnswer | null>(null);
   const [saving,setSaving]=useState(false);
+  const [opinionOpen, setOpinionOpen] = useState(false);
   const [failed,setFailed]=useState(false);
   const attempt=useRef(0);
   const committing=useRef(false);
@@ -157,7 +160,7 @@ export function ClaimSlip({ id, tone, label, labelKeep, labelNot, savingLabel, f
     // Send at the press and animate immediately; a failed save returns the
     // same card. Neither a slow reply nor a double press can lose the answer.
     let response:void|boolean|Promise<boolean>;
-    try{response=onAnswer(answer);}catch{response=false;}
+    try{const words=opinionOpen ? opinion?.value.trim() : ''; response=words ? onAnswer(answer, words) : onAnswer(answer);}catch{response=false;}
     setSaving(Boolean(response&&typeof response==='object'));
     void Promise.resolve(response).then(result=>{
       if(result!==false&&flight.gone&&!flight.done){flight.accepted=true;flight.done=true;onLeftNow.current(answer);return;}
@@ -170,10 +173,10 @@ export function ClaimSlip({ id, tone, label, labelKeep, labelNot, savingLabel, f
       committing.current=false;carryFocus=false;
       setSaving(false);setLeaving(null);setDx(0);setFailed(true);
     });
-  }, [leaving, onAnswer, onLeft, still]);
+  }, [leaving, onAnswer, onLeft, still, opinionOpen, opinion]);
 
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
-    if (leaving || committing.current || drag.current || event.button !== 0) return;
+    if (opinionOpen || leaving || committing.current || drag.current || event.button !== 0) return;
     drag.current = { pointerId: event.pointerId, startX: event.clientX, startY: event.clientY, lastX: event.clientX, lastAt: event.timeStamp, velocity: 0, moved: false };
   };
   const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
@@ -224,7 +227,7 @@ export function ClaimSlip({ id, tone, label, labelKeep, labelNot, savingLabel, f
     setDx(0);
   };
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.target !== event.currentTarget) return;
+    if (opinionOpen || event.target !== event.currentTarget) return;
     if (event.key === "Enter" && onOpen) { event.preventDefault(); onOpen(); }
     else if (event.key === "ArrowRight") { event.preventDefault(); commit("keep"); }
     else if (event.key === "ArrowLeft") { event.preventDefault(); commit("not"); }
@@ -274,12 +277,19 @@ export function ClaimSlip({ id, tone, label, labelKeep, labelNot, savingLabel, f
               the words are for a screen reader. */}
           {saving&&savingLabel
             ? <BubbleActs className="jar-pick-wait" role="status"><span className="chat-thinking-dots" aria-hidden="true"><i/><i/><i/></span><span className="sr-only">{savingLabel}</span></BubbleActs>
-            : <BubbleActs>
+            : <BubbleActs className={opinionOpen ? 'waka-past-reflection-acts' : ''}>
+                {opinion && opinionOpen ? <div className="waka-past-reflection">
+                  <textarea className="waka-bl-reflection-field" rows={2} maxLength={2000} value={opinion.value}
+                    aria-label={opinion.label} placeholder={opinion.label} disabled={busy}
+                    onChange={event => opinion.change(event.target.value)} />
+                </div> : null}
                 {/* The yes first and in full ink, the others quiet: the one
                     order every question the creature asks keeps. */}
                 <button type="button" className="jar-char-bubble-act jar-pick-act" data-toward={toward ? toward === "keep" ? "this" : "other" : undefined} data-answer="yes" disabled={busy} onClick={() => commit("keep")}>{labelKeep}</button>
                 <button type="button" className="jar-char-bubble-act jar-char-bubble-act--quiet jar-pick-act" data-toward={toward ? toward === "not" ? "this" : "other" : undefined} data-answer="no" disabled={busy} onClick={() => commit("not")}>{labelNot}</button>
-                {later ? <button type="button" className="jar-char-bubble-act jar-char-bubble-act--quiet jar-pick-act" data-toward={toward ? "other" : undefined} data-answer="later" onClick={later.onLater}>{later.label}</button> : null}
+                {opinion && !opinionOpen ? <button type="button" className="jar-char-bubble-act jar-char-bubble-act--quiet" disabled={busy} onClick={() => setOpinionOpen(true)}>{opinion.label}</button> : null}
+                {opinion && opinionOpen ? <button type="button" className="jar-char-bubble-act jar-char-bubble-act--quiet" disabled={busy} onClick={() => setOpinionOpen(false)}>{opinion.cancel}</button> : null}
+                {later && !opinionOpen ? <button type="button" className="jar-char-bubble-act jar-char-bubble-act--quiet jar-pick-act" data-toward={toward ? "other" : undefined} data-answer="later" onClick={later.onLater}>{later.label}</button> : null}
               </BubbleActs>}
         </span>
       </div>

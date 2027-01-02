@@ -46,7 +46,7 @@ const felt = (kind: LineReactionKind, at: Date, days: string[] = []): LineReacti
 /** An earlier line as the server goes on sending it. */
 const was = (row: Row, reaction?: LineReaction) => ({ entryId: row.id, text: row.body, groundSaves: [], reaction });
 
-let host: HTMLDivElement, root: Root, said: { first: string; behind: string[]; felt: LineReactionKind | null }, press: (kind: LineReactionKind | null) => void, lost: string[];
+let host: HTMLDivElement, root: Root, said: { first: string; behind: string[]; felt: LineReactionKind | null }, press: (kind: LineReactionKind | null) => Promise<boolean> | undefined, lost: string[];
 function Home({ entries, away = false }: { entries: Entry[]; /** WAKA is closed: what comes after is opened anew. */ away?: boolean }) {
   return away ? null : <Opened entries={entries} />;
 }
@@ -74,6 +74,53 @@ beforeEach(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REA
   API.react.mockReset().mockImplementation(async (_id: string, _line: string, kind: LineReactionKind | null, days: string[]) => kind && felt(kind, new Date(), days)); API.day.mockReset().mockResolvedValue(undefined);
   host = document.body.appendChild(document.createElement('div')); root = createRoot(host); });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.useRealTimers(); });
+
+describe('acknowledging the latest press', () => {
+  const DEVICE = { accountId: 'a1', profileId: ME };
+  const showOwner = async (device: ProfileStorageScope) => act(async () => root.render(<Opened entries={reading(A, B)} device={device} />));
+  it('reports accepted only when the exact latest press lands', async () => {
+    let finish!: (row: LineReaction | null) => void;
+    API.react.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    await showOwner(DEVICE);
+    let first!: Promise<boolean>, second!: Promise<boolean>;
+    await act(async () => { first = press('moved')!; await vi.advanceTimersByTimeAsync(0); });
+    expect(said.felt).toBe('moved');
+    await act(async () => { second = press(null)!; });
+    await act(async () => { finish(felt('moved', new Date())); await vi.advanceTimersByTimeAsync(0); });
+    await expect(first).resolves.toBe(false);
+    await expect(second).resolves.toBe(true);
+    expect(API.react.mock.calls.map(call => call[2])).toEqual(['moved', null]);
+    expect(said.felt).toBeNull();
+  });
+  it('an explicit rejection never acknowledges the intended reaction', async () => {
+    API.react.mockRejectedValue(new ApiError({ status: 409, code: 'changed', message: 'changed' }));
+    await showOwner(DEVICE);
+    let sent!: Promise<boolean>;
+    await act(async () => { sent = press('moved')!; await vi.advanceTimersByTimeAsync(0); });
+    await expect(sent).resolves.toBe(false);
+    expect(lost).toEqual([A.body]); expect(said.felt).toBeNull();
+  });
+  it('same profile-shaped key in another account cannot receive an old acknowledgement or retry', async () => {
+    let finish!: (row: LineReaction | null) => void;
+    API.react.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    await showOwner(DEVICE); let old!: Promise<boolean>;
+    await act(async () => { old = press('moved')!; await vi.advanceTimersByTimeAsync(0); });
+    await showOwner({ ...DEVICE, accountId: 'a2' });
+    expect(said.felt).toBeNull();
+    await act(async () => { finish(felt('moved', new Date())); await vi.advanceTimersByTimeAsync(0); });
+    await expect(old).resolves.toBe(false); expect(said.felt).toBeNull();
+    expect(API.react).toHaveBeenCalledTimes(1); expect(lost).toEqual([]);
+  });
+  it('a queued old-account press is never sent after switching', async () => {
+    let finish!: (row: LineReaction | null) => void;
+    API.react.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    await showOwner(DEVICE); let old!: Promise<boolean>, queued!: Promise<boolean>;
+    await act(async () => { old = press('moved')!; await vi.advanceTimersByTimeAsync(0); queued = press('no')!; });
+    await showOwner({ ...DEVICE, accountId: 'a2' }); await act(async () => { finish(felt('moved', new Date())); await vi.advanceTimersByTimeAsync(0); });
+    await expect(old).resolves.toBe(false); await expect(queued).resolves.toBe(false);
+    expect(API.react).toHaveBeenCalledTimes(1); expect(said.felt).toBeNull();
+  });
+});
 
 describe('the press', () => {
   it('is shown at once, sent with the words in front of them, and moves nothing', async () => {

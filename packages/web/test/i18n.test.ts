@@ -139,6 +139,10 @@ describe("i18n catalog", () => {
       programLineRemoved: "내 영감에서 뺐어요",
       programLineRemoveEdited: "수정한 내 영감은 휴지통으로 이동해요. 공유된 원본은 그대로예요.",
       programLineRemoveError: "내 영감을 빼지 못했어요. 다시 시도해 주세요.",
+      /* Founder, 2027-01-03: explicitly distinguish externally sourced and previously saved inspirations. */
+      worldNewInspiration: "새로운 영감",
+      worldPastInspirationAsk: "지난 영감 · 지금도 와닿나요?",
+      worldPastReadingAsk: "지난 영감에서 · 지금도 와닿나요?",
     };
     const offenders: string[] = [];
     for (const locale of supportedLocaleValues) {

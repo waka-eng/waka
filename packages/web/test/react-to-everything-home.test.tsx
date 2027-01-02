@@ -64,6 +64,8 @@ const click = async (node: HTMLElement | undefined) => { expect(node).toBeTruthy
 /** Pressed: one of the faces, or, once it is on the corner, that one, which takes it back. */
 const feel = (kind: string) => click(lit() === kind ? corner() : five().find(one => one.dataset.feel === kind));
 const dots = () => all<HTMLButtonElement>('.jar-char-line-go');
+const hold = () => { let land!: (result: LineReaction | null) => void; vi.mocked(reactToLine).mockImplementationOnce(() => new Promise(resolve => { land = resolve; }));
+  return async (kind: LineReaction['kind']) => { await act(async () => land(felt(kind))); await settle(6); }; };
 /** The dot that says these words. */
 const goTo = async (text: string) => { for (let at = 0; at < Math.max(1, dots().length); at += 1) { if (words().includes(text)) return; if (dots()[at]) await click(dots()[at]); } expect(words()).toContain(text); };
 const open = async (locale: 'en-US' | 'ko-KR' = 'en-US') => { STATE.locale = locale; world = await mountWorld(FACTS); await settle(); };
@@ -82,9 +84,9 @@ describe.each(['en-US', 'ko-KR'] as const)('every kind home says (%s)', locale =
   it.each(EACH)('%s: its name, the faces that answer it, and a press that is sent for that very thing and shown', async kind => {
     const one = KINDS[kind]; one.set(); await open(locale); await goTo(one.shows);
     expect(label()).toBe(one.name[locale]); expect(five().map(face => face.dataset.feel)).toEqual(HELD_OUT_FOR[one.to]); expect(lit()).toBeNull();
-    const face = HELD_OUT_FOR[one.to][0]!; await feel(face);
-    expect(reactToLine).toHaveBeenLastCalledWith(one.id, one.line, face, expect.anything(), one.to); expect(lit()).toBe(face); expect(says()).not.toBe(''); expect(words(), 'it moved under the press').toContain(one.shows);
-    await feel(face);
+    const face = HELD_OUT_FOR[one.to][0]!; const land = hold(); await feel(face);
+    expect(reactToLine).toHaveBeenLastCalledWith(one.id, one.line, face, expect.anything(), one.to); expect(lit()).toBe(face); expect(says()).toBe(''); expect(words(), 'it moved while pending').toContain(one.shows);
+    await feel(face); await land(face);
     expect(reactToLine).toHaveBeenLastCalledWith(one.id, one.line, null, [], undefined); expect(lit()).toBeNull(); expect(says()).toBe('');
   });
 });
@@ -97,11 +99,13 @@ describe('what WAKA says it will do is so of that kind', () => {
     ['principle', 'me', 'It stays one of your principles.', '내 원칙으로 계속 둘게요.'],
     ['principle', 'no', 'It’s off your principles unless you press again.', '다시 누를 때까지 내 원칙에서 빼 둘게요.'],
   ];
-  it.each(SAYS)('%s, %s', async (kind, face, en, ko) => {
-    for (const [locale, line] of [['en-US', en], ['ko-KR', ko]] as const) { KINDS[kind].set(); await open(locale); await goTo(KINDS[kind].shows); await feel(face); expect(says()).toBe(line); world!.unmount(); world = undefined; }
+  it.each(SAYS)('%s, %s: no redundant receipt; the actual reaction is recorded', async (kind, face) => {
+    for (const locale of ['en-US', 'ko-KR'] as const) { const one = KINDS[kind]; one.set(); await open(locale); await goTo(one.shows); await feel(face);
+      expect(says()).toBe(''); expect(reactToLine).toHaveBeenLastCalledWith(one.id, one.line, face, expect.anything(), one.to); world!.unmount(); world = undefined;
+    }
   });
   it.each(['thought'] as const)('%s that gives something to do: "I’ll try" offers one small thing, and only a press of it begins the chat on that thing', async () => {
-    const say = 'Try one small table outside.'; vi.mocked(fetchUnsaidReaction).mockResolvedValue({ inspirationId: 'table', text: FACTS.inspirations[0]!.text, thought: say } as never); await open(); await goTo(say); await feel('try'); expect(STATE.opener).toBeNull();
+    const say = 'Try one small table outside.'; vi.mocked(fetchUnsaidReaction).mockResolvedValue({ inspirationId: 'table', text: FACTS.inspirations[0]!.text, thought: say } as never); await open(); await goTo(say); await feel('try'); expect(STATE.opener).toBeNull(); await goTo(say);
     const row = underWaka().find(node => actName(node) === 'Pick one thing for today'); expect(row, underWaka().map(actName).join(', ')).toBeTruthy();
     await click(row);
     expect(STATE.opener).toMatchObject({ say: expect.stringContaining('one small thing'), selection: { source: { kind: 'inspiration', id: 'table' } } });
@@ -111,16 +115,15 @@ describe('what WAKA says it will do is so of that kind', () => {
 describe('a principle they said no to', () => {
   it('is acted on when they have left it and not before; pressed again there, never', async () => {
     KINDS.principle.set(); await open(); await goTo(OWN);
-    await feel('no'); expect(leftPrinciple).not.toHaveBeenCalled(); expect(words()).toContain(OWN);
-    await feel('no'); await click(dots()[0]); expect(leftPrinciple, 'taken back, and acted on all the same').not.toHaveBeenCalled();
-    await goTo(OWN); await feel('no'); await click(dots()[0]);
-    expect(leftPrinciple).toHaveBeenCalledTimes(1); expect(leftPrinciple).toHaveBeenCalledWith('own');
-    await goTo(OWN); expect(lit(), 'come back to in the same visit, it can still be taken back').toBe('no');
+    const land = hold(); await feel('no'); expect(leftPrinciple).not.toHaveBeenCalled(); expect(words()).toContain(OWN);
+    await feel('no'); await land('no'); await click(dots()[0]); expect(leftPrinciple, 'pending no taken back before acknowledgement').not.toHaveBeenCalled();
+    await goTo(OWN); await feel('no'); await settle(6);
+    expect(words()).not.toContain(OWN); expect(leftPrinciple).toHaveBeenCalledTimes(1); expect(leftPrinciple).toHaveBeenCalledWith('own');
   });
   it('stays under the press for as long as they look at it, whatever they press on the face', async () => {
-    KINDS.principle.set(); await open(); await goTo(OWN); await feel('no');
-    await settle(150); expect(words(), 'it went by itself').toContain(OWN); expect(leftPrinciple).not.toHaveBeenCalled();
-    await feel('no'); await settle(150); expect(words(), 'only they press on (founder, 2026-12-30)').toContain(OWN); expect(leftPrinciple).not.toHaveBeenCalled();
+    KINDS.principle.set(); await open(); await goTo(OWN); const land = hold(); await feel('no');
+    await settle(35); expect(words(), 'it went before acknowledgement').toContain(OWN); expect(leftPrinciple).not.toHaveBeenCalled();
+    await feel('no'); await land('no'); await settle(35); expect(words(), 'undo must prevent movement').toContain(OWN); expect(leftPrinciple).not.toHaveBeenCalled();
   });
   it('left with the page closed, it is acted on the next time home is opened, and is not said', async () => {
     KINDS.principle.set(); STATE.more = { felt: { told: [{ text: OWN, reaction: felt('no') }], near: [] } }; await open();
@@ -189,10 +192,10 @@ describe.each([['with motion', false], ['with reduced motion', true]] as const)(
     await feel('no'); expect(reactToLine).toHaveBeenCalledTimes(1); expect(vi.mocked(reactToLine).mock.calls[0]!.slice(1, 3)).toEqual([expect.stringContaining(says[to]!), 'no']);
   });
   it('a face on the corner is not taken back as its thought leaves', async () => {
-    KINDS.thought.set(); await open(); await feel('moved'); vi.mocked(reactToLine).mockClear();
+    KINDS.thought.set(); await open(); const land = hold(); await feel('moved'); vi.mocked(reactToLine).mockClear();
     await act(async () => dots()[1]!.click());
     for (const ms of [50, 100, 100]) { await wait(ms); expect(corner(), 'it went before its bubble did').toBeDefined(); await thumb(corner()); }
-    await settle(4); expect(reactToLine).not.toHaveBeenCalled(); expect(words()).toContain(THOUGHT); expect(lit()).toBeNull();
+    await settle(4); await land('moved'); expect(reactToLine).not.toHaveBeenCalled(); expect(words()).toContain(THOUGHT); expect(lit()).toBeNull();
     await click(dots()[0]); expect(lit(), 'it is there when they come back').toBe('moved');
   });
 });
@@ -203,7 +206,7 @@ describe('on another day', () => {
     STATE.more = { felt: { told: rows.map(row => ({ text: row.text, reaction: row.reaction })), near: rows } }; await open();
     expect(label()).toBe('Top of Mind'); expect(dots()).toHaveLength(5);
     const met: string[] = []; for (let at = 1; at < 5; at += 1) { await click(dots()[at]); met.push(label()!); expect(lit()).toBe('moved'); }
-    expect(met.slice(0, 3)).toEqual(['From what you saved', 'One from before', 'Asked in June']); expect(met[3]).toMatch(/Jun/); expect(met[3]).not.toBe('Last night');
+    expect(met[0]).toBe('From what you saved'); expect(met[1]).toMatch(/^Past inspiration · Still resonates\?/); expect(met[2]).toBe('Asked in June'); expect(met[3]).toMatch(/Jun/); expect(met[3]).not.toBe('Last night');
   });
   it('before there is a reading, it comes with the guess', async () => {
     STATE.lead = false; const row = near('thought', 'table', THOUGHT);

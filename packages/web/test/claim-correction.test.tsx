@@ -346,7 +346,7 @@ it("says Still true / Not anymore only when it is asking again", async () => {
 it("offers no chat on the card, by button or by key", async () => {
   vi.mocked(createFeedback).mockResolvedValue({} as Awaited<ReturnType<typeof createFeedback>>);
   await withClaims(CLAIM);
-  expect(underWaka(world.container).map((b) => actName(b)), "a chat door is back on the claim card").toEqual(["See where this came from", "Yes", "Not really", "Later"]);
+  expect(underWaka(world.container).map((b) => actName(b)), "a chat door is back on the claim card").toEqual(["See where this came from", "Yes", "Not really", "Add a thought", "Later"]);
   const card = world.container.querySelector(".jar-pick") as HTMLElement;
   await act(async () => { card.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })); });
   expect(createFeedback, "ArrowDown answered the claim").not.toHaveBeenCalled();
@@ -357,7 +357,7 @@ it("says when the last yes was, when a reading is being asked again", async () =
   vi.mocked(createFeedback).mockResolvedValue({} as Awaited<ReturnType<typeof createFeedback>>);
   await withClaims({ ...CLAIM, askedAgain: { lastAnsweredAt: "2026-06-15T12:00:00.000Z" } } as typeof CLAIM);
   const line = world.container.querySelector(".jar-pick-source")?.textContent ?? "";
-  expect(line).toContain("You said this was true in June");
+  expect(line).toContain("Confirmed in June"); expect(line).toContain("Still resonates?");
   expect(line, "states render, numerals never").not.toMatch(/\d/);
 });
 
@@ -366,7 +366,7 @@ it("says nothing about an unanswered wording, and never implies an earlier yes",
   /* Founder, 2026-11-12: "strip all unnecessary descriptive text across the
      experience". */
   expect(world.container.textContent).not.toContain('You haven’t answered this yet.');
-  expect(world.container.textContent).not.toMatch(/You said this was true/);
+  expect(world.container.textContent).not.toMatch(/Confirmed in June/);
 });
 
 /* REPLACED 2026-12-27 (founder: "i also think this design can be prettier"):
@@ -391,7 +391,7 @@ it("keeps the saves a reading rests on out of the bubble; a press on it opens th
   const bubble = world.container.querySelector<HTMLElement>(".jar-pick")!;
   expect(bubble.querySelector("[data-ground-save], img, .waka-saved-photo"), "a save is in the bubble").toBeNull();
   for (const one of from) expect(bubble.textContent).not.toContain(one.preview);
-  expect(underWaka(world.container).map(actName)).toEqual(["See where this came from", "Yes", "Not really", "Later"]);
+  expect(underWaka(world.container).map(actName)).toEqual(["See where this came from", "Yes", "Not really", "Add a thought", "Later"]);
   for (const opens of [() => drag(card()!, 0), () => act(async () => bubble.querySelector<HTMLElement>("[data-opens]")!.click()), () => act(async () => world.container.querySelector<HTMLButtonElement>(".jar-char-bubble-door")!.click()),
     () => act(async () => { card()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); })]) {
     await opens(); await turn();
@@ -468,8 +468,8 @@ it("says the sentence itself with its answers, at the first press and with nothi
   expect(asked(), "a claim is lying on home before anyone pressed").toBeNull();
   await act(async () => world.container.querySelector<HTMLButtonElement>('.jar-char-press')!.click());
   expect(statement()).toContain(CLAIM.statement);
-  expect(world.container.querySelector(".jar-pick .jar-char-bubble-of")?.textContent).toBe("Is this you?");
-  expect(underWaka(world.container).map(n => actName(n))).toEqual(["See where this came from", "Yes", "Not really", "Later"]);
+  expect(world.container.querySelector(".jar-pick .jar-char-bubble-of")?.textContent).toBe("From past inspirations · Still resonates?");
+  expect(underWaka(world.container).map(n => actName(n))).toEqual(["See where this came from", "Yes", "Not really", "Add a thought", "Later"]);
   expect(world.container.textContent).not.toMatch(/I have a question|Ask me|3 /);
   expect(bar(), "the bar went with a dot").toEqual(BAR);
   expect(world.container.querySelectorAll('.jar-char-bubble')).toHaveLength(1);
@@ -665,4 +665,23 @@ it("does not ask an answered card again when the sitting is left during its leav
   await landed();
   await diveIntoReview(world.container, world.step); await landed();
   expect(statement(), "the answered card was asked again").toContain(SECOND.statement);
+});
+
+it('adds an optional personal opinion to an explicit verdict, not a verdict on the person’s behalf', async () => {
+  vi.mocked(createFeedback).mockResolvedValue({} as Awaited<ReturnType<typeof createFeedback>>);
+  await withClaims(CLAIM, SECOND);
+  const button = (label: string) => underWaka(world.container).find(n => actName(n) === label)!;
+  await act(async () => button('Add a thought').click());
+  const text = 'I have another perspective on this.';
+  await act(async () => {
+    const area = world.container.querySelector('textarea[aria-label="Add a thought"]')!;
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(area, text);
+    area.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  expect(createFeedback).not.toHaveBeenCalled();
+  await act(async () => button('Cancel').click());
+  await act(async () => button('Add a thought').click());
+  expect(world.container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Add a thought"]')?.value).toBe(text);
+  await act(async () => button('Not really').click());
+  expect(createFeedback).toHaveBeenCalledWith(expect.objectContaining({ targetId: CLAIM.id, value: 'not_true', correctionText: text }));
 });

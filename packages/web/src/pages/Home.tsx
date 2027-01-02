@@ -1,3 +1,5 @@
+import { PastReflection } from '../components/PastReflection';
+import { BroadcastDiscovery } from '../components/BroadcastDiscovery';
 import { sincePress, type SincePress } from '../lib/since-press';
 import { useSaveFirst } from '../lib/save-first';
 import { helpIn, orHeard, type Help } from '../lib/help-heard';
@@ -63,8 +65,8 @@ import { bodyAnswers } from '../lib/body-answer';
 import { LANDING_MS, useFeltHere, useReactionDay } from '../lib/felt-here';
 import type { LineReaction, LineReactionKind } from '../lib/line-reactions';
 import { FeelFaces, FeltSays } from '../components/LineReactions';
-import { answeredBy, saidAs } from '../lib/line-answers';
-import { feltKept, feltSays as saysOf, useHeldFelt, usePrinciplesAsFelt, type ApiFelt, type ApiNear, type Feelable } from '../lib/felt-near';
+import { answeredBy } from '../lib/line-answers';
+import { feltKept, useHeldFelt, usePrinciplesAsFelt, type ApiFelt, type ApiNear, type Feelable } from '../lib/felt-near';
 import { feltSave } from '../lib/line-reactions';
 import { notPutOff, putOff } from '../lib/put-off';
 import { isTheSameSentence } from '../lib/same-thought';
@@ -152,7 +154,7 @@ import type { Heap } from "../lib/give-to-waka";
 import { useJustStart, wordsAreComing } from "../lib/just-start";
 import { plainListText } from "../lib/pasted-list";
 import { profileStorageKey, readProfileText, writeProfileText, type ProfileStorageScope } from "../lib/profile-storage";
-import { dropOldTyped, keepTyped, lineKey, onlyTyped, readTyped, typedOfSave, typedTexts, useUnsentWords, wordsDidNotGo, wordsSeen, wordsWait } from "../lib/typed-answers";
+import { dropOldTyped, keepTyped, lineKey, onlyTyped, readTyped, typedOfSave, typedTexts, useUnsentWords, wordsDidNotGo, wordsSeen, wordsWait, wordsWent } from "../lib/typed-answers";
 import { lineBeingAnswered } from "../lib/line-being-answered";
 import { dropConversationDrafts, leftUnsent } from "../lib/conversation-drafts";
 import { useTopOfMindRefresh } from "../lib/use-top-of-mind-refresh";
@@ -1616,26 +1618,29 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
     || viewNavigation.view.compose || viewNavigation.view.inspirationId || viewNavigation.view.find || viewNavigation.view.principleId
     || viewNavigation.view.section !== 'top'));
   /** The patterns they said no to on this page: home says none of them again, not even until the reading is read again. */
-  const [refusedHere, setRefusedHere] = useState(useVisitRef<{ profileId: string | undefined; words: readonly string[] }>(homeVisit, 'refused', () => ({ profileId: undefined, words: [] })).current);
-  const refusedWords = refusedHere.profileId === storageScope?.profileId ? refusedHere.words : NONE_REFUSED;
+  const reactionOwner = JSON.stringify([storageScope?.accountId, storageScope?.profileId]);
+  const reactionOwnerNow = useRef({ key: reactionOwner });
+  if (reactionOwnerNow.current.key !== reactionOwner) reactionOwnerNow.current = { key: reactionOwner };
+  const [refusedHere, setRefusedHere] = useState(useVisitRef<{ owner: string | undefined; words: readonly string[] }>(homeVisit, 'refused', () => ({ owner: undefined, words: [] })).current);
+  const refusedWords = refusedHere.owner === reactionOwner ? refusedHere.words : NONE_REFUSED;
   /* WHAT THEY FELT AT THE FIRST LINE (`components/LineReactions`). A no is not said again once
      home is left, and until then it can be taken back where it was pressed. */
-  const refuseFelt = useCallback((words: string, no: boolean) => setRefusedHere(was => { const own = storageScope?.profileId, others = was.profileId === own ? was.words.filter(row => row !== words) : [];
-    return no || others.length !== (was.profileId === own ? was.words.length : 0) ? { profileId: own, words: no ? [...others, words] : others } : was; }), [storageScope?.profileId]);
+  const refuseFelt = useCallback((words: string, no: boolean) => setRefusedHere(was => { const own = reactionOwner, others = was.owner === own ? was.words.filter(row => row !== words) : [];
+    return no || others.length !== (was.owner === own ? was.words.length : 0) ? { owner: own, words: no ? [...others, words] : others } : was; }), [reactionOwner]);
   /** What WAKA says it will do about the press just made, or that it did not arrive. */
-  const [feltSays, setFeltSays] = useState<{ body: string; key: MessageKey } | null>(null);
+  const [feltSays, setFeltSays] = useState<{ owner: string; body: string; key: MessageKey } | null>(null);
   /** The same, of one they have pressed on from: the bar says it, and a press on that sends it once more. */
-  const [feltGone, setFeltGone] = useState<{ profile: string | undefined; body: string; again: () => void } | null>(null);
+  const [feltGone, setFeltGone] = useState<{ owner: string; body: string; again: () => void } | null>(null);
   /* WHAT THEY FELT AT THE REST OF WHAT IT SAID, and what of it stands near (`lib/felt-near`): with the reading, or before there is one with the guess. */
   const [feltFirst, setFeltFirst] = useState<{ profileId: string; felt: ApiFelt | null } | null>(null);
   const feltOwner = atWall.kind === 'self' ? storageScope?.profileId ?? null : null;
   const feltHeard = topOfMind ? topOfMind.felt : feltFirst?.profileId === feltOwner ? feltFirst?.felt : null;
   const felt = useHeldFelt(feltHeard, feltOwner, { presses: presses.current, saves: savesMade.current, at: promptChoice.kind, visit: homeVisit });
-  const feltHere = useFeltHere(storageScope?.profileId ?? null, notes, (body, stands, again) => { if (stands?.kind !== 'no') refuseFelt(body, false); setFeltSays({ body, key: 'feelFailed' }); setFeltGone({ profile: storageScope?.profileId, body, again: () => { setFeltGone(null); setFeltSays(was => was?.body === body ? null : was); again(); } }); }, /* As last heard, not as it stood: a No of before they took it back came up again at their next press. */ feltHeard?.told, homeVisit, storageScope);
+  const feltHere = useFeltHere(storageScope?.profileId ?? null, notes, (body, stands, again) => { if (stands?.kind !== 'no') refuseFelt(body, false); setFeltSays({ owner: reactionOwner, body, key: 'feelFailed' }); setFeltGone({ owner: reactionOwner, body, again: () => { setFeltGone(null); setFeltSays(was => was?.body === body ? null : was); again(); } }); }, /* As last heard, not as it stood: a No of before they took it back came up again at their next press. */ feltHeard?.told, homeVisit, storageScope);
   const feltHereRef = useRef(feltHere); feltHereRef.current = feltHere;
   /* A no they left with the page is not said again when they are back, as when a page stood over home. */
   const noesNow = useRef(NONE_REFUSED); noesNow.current = feltHere.noes.length ? [...new Set([...refusedWords, ...feltHere.noes])] : refusedWords;
-  useEffect(() => () => { const kept = homeVisit.get('refused'); if (kept) kept.current = { profileId: storageScope?.profileId, words: noesNow.current }; }, [homeVisit, storageScope?.profileId]);
+  useEffect(() => () => { const kept = homeVisit.get('refused'); if (kept && reactionOwnerNow.current.key === reactionOwner) kept.current = { owner: reactionOwner, words: noesNow.current }; }, [homeVisit, reactionOwner]);
   const standingNotes = useMemo(() => withoutRefused(feltHere.entries(notes), refusedWords), [notes, refusedWords, feltHere]);
   /* THEY SAID, OR SAVED, THAT THEY DO NOT WANT TO LIVE (2026-12-29; `lib/still-days`): that day and the
      next, home asks for nothing, offers nothing and plays no game. No thought stands there, WAKA's or one they
@@ -1689,6 +1694,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   /** A no given here and taken back, by its words, and when that had arrived. What home heard while it stood lacks the line because of it:
       the line stands until an answer asked for since has it again, and from then on it is as any other (2026-12-31). */
   const noGiven = useRef(new Set<string>()), noTaken = useRef(new Map<string, number | null>());
+  const noOwner = useRef(reactionOwner); if (noOwner.current !== reactionOwner) { noOwner.current = reactionOwner; noGiven.current.clear(); noTaken.current.clear(); }
   const wasTakenBack = (row: Entry, own: readonly Entry[] | null) => { const at = noTaken.current.get(row.body);
     if (at && Date.now() - at > LANDING_MS && saidStill(row, own)) noTaken.current.delete(row.body);
     return noTaken.current.has(row.body); };
@@ -2011,12 +2017,12 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
      rather than closed over — `sayVerdict` is built once and the wall moves
      under it. */
   const answeringAsRef = useRef<string | undefined>(undefined);
-  const refusedOwnerRef = useRef(storageScope?.profileId); refusedOwnerRef.current = storageScope?.profileId;
+  const refusedOwnerRef = useRef(reactionOwner); refusedOwnerRef.current = reactionOwner;
   /** A no takes these words off home at the press; a yes, or a no that did not go, gives them back. */
-  const refuseHere = useCallback((words: string, no: boolean) => { const profileId = refusedOwnerRef.current;
+  const refuseHere = useCallback((words: string, no: boolean) => { const owner = refusedOwnerRef.current;
     if (no) readingOwnMoveAtRef.current = Date.now();
-    setRefusedHere(was => { const others = was.profileId === profileId ? was.words.filter(row => row !== words) : [];
-      return no ? { profileId, words: [...others, words] } : others.length === was.words.length ? was : { profileId, words: others }; }); }, []);
+    setRefusedHere(was => { const others = was.owner === owner ? was.words.filter(row => row !== words) : [];
+      return no ? { owner, words: [...others, words] } : was.owner === owner && others.length === was.words.length ? was : { owner, words: others }; }); }, []);
   const [reviewLoadFailed,setReviewLoadFailed]=useState(false);
   const [claimsWaiting, setClaimQueue] = useState<ApiClaim[]>([]);
   const [heardHunch, setHunch] = useState<ApiHunch | null>(null);
@@ -2421,7 +2427,7 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
   /* Its page is over it, not instead of it: the question is still waiting there. */
   const asksHere = companionPrompt === 'review' && !saysOfSave && (atNowView || Boolean(viewNavigation.view?.note || viewNavigation.view?.line)) && !reviewing;
   /* The glasses, for a question that is not the review's card: a broadcast's, and one of their own brought back. */
-  const askingBroadcast = companionPrompt === 'back' && atNowView || companionPrompt === 'broadcast' && Boolean(leadSharedItem) && (atNowView || Boolean(viewNavigation.view?.note || viewNavigation.view?.line)) && !reviewing && !charSay;
+  const askingPast = atNowView && (companionPrompt === 'back' || nearSaid?.near === 'save' || companionPrompt === 'reading' && heldFirstPlace === 'line');
   const asking = reviewing || asksHere;
   const viewOpen = viewNavigation.view?.open ?? null;
   /* The rules (and the fourth case, offline: the link is dropped) live in
@@ -2465,8 +2471,8 @@ function HomeScreen({ storageScope }: { storageScope: ProfileStorageScope | null
        stands it. It rose (`sit`, the world's `liftForReview`) to give a card
        beneath it the room; nothing is beneath it now but a "why", which
        has its own step aside (`stepAside`, above). */
-    simApiRef.current?.think((asking || askingBroadcast) && !mouthOpen);
-  }, [asking, askingBroadcast, mouthOpen]);
+    simApiRef.current?.think((asking || askingPast) && !mouthOpen);
+  }, [asking, askingPast, mouthOpen]);
   /* A candidate whose card is mid-trip, and those whose keep failed while it
      was: a failure that lands before the card has gone is held until it
      has, so the queue is never rewritten from under a card in flight. */
@@ -6722,9 +6728,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /* Before it asks for one of theirs it offers one of its own, once (`SecretAsk`), without glasses. */
   const secret = useSecret(storageScope, { asks: asksForFirst, writing: mouthOpen, offline });
   useEffect(() => {
-    if (asking || askingBroadcast) return;
+    if (asking || askingPast) return;
     simApiRef.current?.think(asksForFirst && !mouthOpen && !secret.stands);
-  }, [asksForFirst, mouthOpen, secret.stands, asking, askingBroadcast]);
+  }, [asksForFirst, mouthOpen, secret.stands, asking, askingPast]);
   /* THE SAME LANDING A SAVE FROM THE NOTEPAD GETS (`onResolved` above):
      known to the details, born on the field, counted, its processing tracked. */
   const landImported = (made: ApiInspiration) => {
@@ -8177,8 +8183,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
   </>;
   const feltOf = (row: { body: string; reaction?: LineReaction | null }) => feltHere.of(row.body, row.reaction);
   const feltNow = feelable ? feltOf(feelable) : null;
+  const pastReflectionId = feelable?.of === 'save' && !savedUp && atNowView && atWall.kind === 'self' && !standingAsAgent ? feelable.id : null;
   /* At the line itself it is said there, and is then told. */
-  const toldHere = Boolean(feltGone && feltGone.body === feelable?.body && feltSays?.body === feltGone.body);
+  const toldHere = Boolean(feltGone && feltGone.owner === reactionOwner && feltGone.body === feelable?.body && feltSays?.body === feltGone.body);
   useEffect(() => { if (toldHere) setFeltGone(null); }, [toldHere]);
   /* What this sentence does, and so what can be said back to it (founder, 2026-12-30: "the reactions should change depending on the thing"). */
   const answers = feelable ? answeredBy(feelable.body, feelable.of, feelable.does) : 'any';
@@ -8198,22 +8205,38 @@ const RETRY_READ_LIMIT_MS = 20_000;
   useEffect(() => { for (const key of undone ? undone.split('|') : []) { if (principleLeft.current.has(key)) continue;
     principleLeft.current.add(key);
     const id = key.slice(0, key.indexOf(' ')), row = principlesNow.current.find(one => one.id === id);
-    void feltHere.landed(row?.statement ?? '').then(() => leftPrinciple(id)).then(done => { if (!done) return; principlesChanged.current = true; if (awayNow.current) { principlesChanged.current = false; void reloadPrinciplesRef.current?.().catch(() => undefined); } },
-      () => { principleLeft.current.delete(key); }); } }, [undone, feltHere]);
+    const ownerAtPress = reactionOwnerNow.current;
+    void feltHere.landed(row?.statement ?? '').then(accepted => accepted === false || reactionOwnerNow.current !== ownerAtPress ? false : leftPrinciple(id)).then(done => { if (!done || reactionOwnerNow.current !== ownerAtPress) { principleLeft.current.delete(key); return; } principlesChanged.current = true; if (awayNow.current) { principlesChanged.current = false; void reloadPrinciplesRef.current?.().catch(() => undefined); } },
+      () => { principleLeft.current.delete(key); }); } }, [undone, feltHere, reactionOwner]);
   useEffect(() => { if (leadAway && principlesChanged.current) { principlesChanged.current = false; void reloadPrinciplesRef.current?.().catch(() => undefined); } }, [leadAway]);
+  // Keep a delayed acknowledgement tied to the exact owner, visible card and navigation.
+  const feelAdvance = useRef<{ key: string; visit: object; presses: number; move: () => void } | null>(null);
+  const feelKey = feelable && !leadAway && atNowView && storageScope && !dissolving ? JSON.stringify([reactionOwner, promptScope, viewNavigation.key, companionPrompt, feelable.id, feelable.body]) : null;
+  if (!feelKey) feelAdvance.current = null;
+  else feelAdvance.current = { key: feelKey, visit: feelAdvance.current?.key === feelKey ? feelAdvance.current.visit : {}, presses: presses.current, move: creatureSpeaks };
+  const feelingTurn = useRef(0);
+  useEffect(() => {
+    const hidden = () => { feelAdvance.current = null; };
+    document.addEventListener('visibilitychange', hidden);
+    return () => { document.removeEventListener('visibilitychange', hidden); hidden(); };
+  }, []);
   const giveFeeling = (kind: LineReactionKind | null) => {
     /* What is on the screen now, and never while it is on its way out (`FeelFaces`). */
     if (!feelable || dissolveTimer.current !== null) return;
-    setFeltGone(was => was?.body === feelable.body ? null : was); feltHere.give(feelable, kind, kind ? answers : undefined); const { body } = feelable;
+    setFeltGone(was => was?.body === feelable.body ? null : was); const advance = feelAdvance.current, turn = ++feelingTurn.current; const accepted = feltHere.give(feelable, kind, kind ? answers : undefined); const { body } = feelable;
     if (kind === 'no') { noGiven.current.add(body); noTaken.current.delete(body); }
-    else if (noGiven.current.delete(body)) { noTaken.current.set(body, null);
-      void feltHere.landed(body).then(() => { if (noTaken.current.get(body) === null) noTaken.current.set(body, Date.now());
+    else if (noGiven.current.delete(body)) { noTaken.current.set(body, null); const ownerAtPress = reactionOwnerNow.current;
+      void feltHere.landed(body).then(accepted => { if (accepted === false || reactionOwnerNow.current !== ownerAtPress) return; if (noTaken.current.get(body) === null) noTaken.current.set(body, Date.now());
         /* A guess that waits for their next press was heard while the No stood, and would come without this one. */
         if (nextGuess.current) pollHunch(null, 1); }); }
-    setFeltSays(kind ? { body: feelable.body, key: saysOf(kind, feelable.of) ?? saidAs(kind, answers).says } : null);
+    setFeltSays(null);
     feel('light');
     if (kind) {
       pressFlareRef.current?.(); bodyAnswers(kind, answers);
+      void accepted?.then(ok => {
+        const current = feelAdvance.current;
+        if (ok && advance && current?.visit === advance.visit && current.presses === advance.presses && presses.current === advance.presses && turn === feelingTurn.current && dissolveTimer.current === null && document.visibilityState !== 'hidden') current.move();
+      });
     } else { /* taken back: it is itself again */ pressedFace.current = null; simApiRef.current?.feel(null); }
   };
   /** What it is doing, in the one sentence that says it is saved. */
@@ -8381,7 +8404,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       correctionText?: string,
     ): Promise<boolean> | null => {
       if (offlineRef.current) return null;
-      const queueAtSend=queueLoadRef.current;
+      const queueAtSend=queueLoadRef.current, ownerAtSend = reactionOwnerNow.current;
       const answeringProfile=answeringAsRef.current, since = sinceNow();
       setVerdicts((prev) => new Map(prev).set(id, value));
       const words = answeringProfile ? undefined : statementOfRef.current(targetId ?? id);
@@ -8407,7 +8430,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         ...(targetRevision ? { targetRevision } : {}),
         ...(answeringAsRef.current ? { profile: answeringAsRef.current } : {}) })
         .then(() => {
-          if (!readingMountedRef.current) return true;
+          if (!readingMountedRef.current || reactionOwnerNow.current !== ownerAtSend) return false;
           setVerdictReceipt({ id, text: receipt });
           window.setTimeout(() => setVerdictReceipt((r) => (r?.id === id ? null : r)), 7000);
           /* AN ARBITRATION JUST HAPPENED. A verdict on a contested ground
@@ -8418,11 +8441,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
           if (value === 'not_true' && !answeringProfile) { if (since.here()) readingOwnMoveAtRef.current = Date.now(); readingNeedsLatestRef.current = true; verifyReadingRef.current(false); return true; }
           if (!contested) return true;
           loadPersonalReading()
-            .then((tom) => absorbBoard(tom))
+            .then((tom) => { if (reactionOwnerNow.current === ownerAtSend) absorbBoard(tom); })
             .catch(() => undefined);
           return true;
         })
         .catch(async (error) => {
+        if (!readingMountedRef.current || reactionOwnerNow.current !== ownerAtSend) return false;
         /* it did not land, and the row should not claim it did */
         if (words) refuseHere(words, false);
         setVerdicts((prev) => {
@@ -8436,7 +8460,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
           // only this sitting's existing IDs; do not refill its five slots.
           try {
             const {claims}=await listClaims({limit:REVIEW_CARD_LIMIT,...(answeringProfile?{profile:answeringProfile}:{})});
-            if(queueAtSend===queueLoadRef.current&&!standingAsAgentRef.current){
+            if(reactionOwnerNow.current===ownerAtSend&&queueAtSend===queueLoadRef.current&&!standingAsAgentRef.current){
               setClaimQueue(queue=>queue.flatMap(row=>{
                 const current=claims.find(fresh=>fresh.id===row.id);
                 return current?[current]:[];
@@ -10368,7 +10392,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
      save with no words is its picture or what a link calls itself, and is left
      out when neither is known; one whose words are the sentence adds nothing. */
   const askedLine = (pr: ApiPrinciple): LineContent => ({ id: pr.id, of: say('worldPrincipleAsk'), line: pr.statement, saves: inOrder(principleSaves(pr, principleSaveCard)) });
-  const claimLine = (claim: ApiClaim): LineContent => ({ id: claim.id, of: say('worldPrincipleAsk'), line: claim.statement, saves: inOrder((claim.from ?? []).flatMap(row => {
+  const claimLine = (claim: ApiClaim): LineContent => ({ id: claim.id, of: say('worldPastReadingAsk'), line: claim.statement, saves: inOrder((claim.from ?? []).flatMap(row => {
     const known = principleSaveCard(row.id), words = linkCalls(row.preview.trim(), known?.attachments) || known?.words || '', at = inspirations?.find(item => item.id === row.id)?.capturedMs;
     return (words || known?.photoId) && words !== claim.statement.trim() ? [{ id: row.id, words, photoId: known?.photoId ?? null, savedAt: at ? new Date(at).toISOString() : null }] : [];
   })) });
@@ -10530,7 +10554,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const openLineBack = () => { const id = lineBack?.id, nav = viewNavigationRef.current;
     if (id) carryToSave(id, () => nav.write({ ...(nav.view ?? EMPTY_VIEW), open: 'saves', line: null, note: id, compose: false, conversationId: null })); };
   const nearLabel = (near: ApiNear): string => { const at = near.from ? Date.parse(near.from.length === 10 ? `${near.from}T12:00:00` : near.from) : 0;
-    return near.near === 'thought' ? say(near.saves.length > 1 ? 'kindTwo' : 'kindFromSave') : near.near === 'save' ? say('kindBefore') : near.near === 'asked' ? formatMessage(locale, 'worldAskedIn', { month: monthName(at, locale) })
+    return near.near === 'thought' ? say(near.saves.length > 1 ? 'kindTwo' : 'kindFromSave') : near.near === 'save' ? `${say('worldPastInspirationAsk')}${near.saves[0]?.savedAt && Number.isFinite(Date.parse(near.saves[0].savedAt)) ? ` · ${dateWords(Date.parse(near.saves[0].savedAt), Date.now(), locale)}` : ''}` : near.near === 'asked' ? formatMessage(locale, 'worldAskedIn', { month: monthName(at, locale) })
       : near.from === dayKey(Date.now() - 86_400_000) ? say('lastNightLine') : dateWords(at, Date.now(), locale); };
   /** The one row under a line: its page, or for a line that itself asks, the
       chat that answers it (its words open the page). Offline it is the page. */
@@ -10564,6 +10588,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     return whenInFront(HELD_MS, () => setStoodFirst({ at, what: standsFirst })); }, [standsFirst, promptChoice, presses]);
   const [answering, setAnswering] = useState(false);
   const [answerFailed, setAnswerFailed] = useState(false);
+  const [, refreshOpinion] = useState(0);
   /* Yes / Not really: the same verdict the review sends, then the claim
      leaves the queue — no page, no sheet. A failure keeps it and says so. */
   /* ANYTHING THAT TAKES THE BUBBLE AWAY cancels the line it was about to
@@ -10588,8 +10613,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         /* Heard after they pressed on: what they read stays, and nothing is said over it. */
         if (!since.here()) return;
         breathe();
-        /* And it is answered as what it was, as the sitting's last card is (2026-12-29): the next thing WAKA wanted came up in its place. */
-        if (!claimQueueRef.current.some(row => row.id !== claim.id && row.status === 'emerging')) since.say(say(value === 'true' ? 'worldSittingYes' : 'worldSittingNo'));
+        /* The next thought arrives without a receipt sentence. */
       }
       else setAnswerFailed(true);
     } catch { setAnswerFailed(true); }
@@ -10736,7 +10760,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                 ) : null}
   </>);
   const backgroundHidden = Boolean(viewNavigation.view?.open || viewNavigation.view?.conversationId || viewNavigation.view?.principleId || viewNavigation.view?.compose || walkingHome);
-  const feltLeft = feltGone && feltGone.profile === storageScope?.profileId && feltGone.body !== feelable?.body ? feltGone : null;
+  const feltLeft = feltGone && feltGone.owner === reactionOwner && feltGone.body !== feelable?.body ? feltGone : null;
   const feltHeld = feelable && !(importRun && !lead && !hunch) && !backgroundHidden && homeChromeShown && !firstLineHeld && !(unheard && !feltNow) ? feelable : null;
   /* ═══ WAKA ANSWERS A YES AND A NO WITH ITS BODY (2026-12-30) ═══ (`lib/waka-feels`).
      A no shakes its head, eyes shut, as the face they pressed does. The moves are a file of their own: when its first
@@ -12551,7 +12575,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                11). It was a dark card under the creature, its words set
                left, its answers at the card's two edges (`ClaimSlip`). */
             <ClaimSlip
-              key={claimQueue[0].id}
+              key={`${promptScope}:${claimQueue[0].id}`}
               id={claimQueue[0].id}
               tone="reading"
               label={claimQueue[0].statement}
@@ -12576,14 +12600,20 @@ const RETRY_READ_LIMIT_MS = 20_000;
                  able to click on the card to dive deeper"): the page of what
                  it stands on, all of it. */
               onOpen={pageFrom(claimLine(claimQueue[0]))}
-              onAnswer={(answer) => {
+              opinion={storageScope && !standingAsAgent ? {
+                label: say('worldPastAddThought'), cancel: say('listAddLineCancel'),
+                value: readTyped(storageScope, `claimOpinion:${claimQueue[0].id}`)?.text ?? '',
+                change: text => { keepTyped(storageScope, `claimOpinion:${claimQueue[0].id}`, { text }); refreshOpinion(n => n + 1); },
+              } : undefined}
+              onAnswer={(answer, thought) => {
                 const claim = claimQueue[0]!;
                 wakaFeels(answer === 'keep' ? 'me' : 'no'); answeredAt.current = sinceNow();
                 /* Keep is `true`, not is `not_true`, filed now — a judgement
                    about yourself should not wait on a slip finishing its
                    trip. `partly` is not reachable from here; see the note
                    above. */
-                return sayVerdict(claim.id, answer === 'keep' ? 'true' : 'not_true', undefined, claim.contested, claim.statementRevision) ?? false;
+                const sent = sayVerdict(claim.id, answer === 'keep' ? 'true' : 'not_true', undefined, claim.contested, claim.statementRevision, thought);
+                return sent ? sent.then(ok => { if (ok && thought) wordsWent(storageScope, `claimOpinion:${claim.id}`, thought); return ok; }) : false;
                 /* NO RECEIPT AFTER A NO. There was one — "Noted. Say what's
                    true", a door into a chat under the slot — and the
                    founder took it out, 2026-10-15: "note * say whats true
@@ -12622,7 +12652,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                 <span className="jar-char-bubble-of jar-pick-source">
                   {formatMessage(locale, "worldClaimAskedAgain", { month: monthTag(Date.parse(claimQueue[0].askedAgain.lastAnsweredAt), locale) })}
                 </span>
-              ) : <BubbleOf open={fromRow(locale, pageFrom(claimLine(claimQueue[0])))}>{say('worldPrincipleAsk')}</BubbleOf>}
+              ) : <BubbleOf open={fromRow(locale, pageFrom(claimLine(claimQueue[0])))}>{say('worldPastReadingAsk')}</BubbleOf>}
               <AskWords text={claimQueue[0].statement} from={pageFrom(claimLine(claimQueue[0]))} />
             </ClaimSlip>
           ) : null}
@@ -12971,7 +13001,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                             {/* STRIPPED: the "I might be noticing" eyebrow;
                                 Yes / Not really already make it a question.
                                 Founder, 2026-11-12: "strip all unnecessary descriptive text across the experience". */}
-                            <span className="jar-char-bubble-of">{say('worldPrincipleAsk')}</span>
+                            <span className="jar-char-bubble-of">{say('worldPastReadingAsk')}</span>
                             <span className="jar-char-bubble-all">
                             <AskWords text={tentativeClaim.statement} from={pageFrom(claimLine(tentativeClaim))} />
                               {answerFailed ? <span className="jar-char-bubble-of" role="alert">{say('worldReviewAnswerFailed')}</span> : null}
@@ -12985,7 +13015,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                           </>
                         ) : lineBack ? (
                           <>
-                            <BubbleOf heading open={{ at: 'from', label: say('worldSaveRefusedOpen'), run: openLineBack }}>{agoWords(new Date(lineBack.at).setHours(0, 0, 0, 0), new Date().setHours(12, 0, 0, 0), locale)}</BubbleOf>
+                            <BubbleOf heading open={{ at: 'from', label: say('worldSaveRefusedOpen'), run: openLineBack }}>{`${say('worldPastInspirationAsk')}${Number.isFinite(new Date(lineBack.at).getTime()) ? ` · ${dateWords(new Date(lineBack.at).getTime(), Date.now(), locale)}` : ''}`}</BubbleOf>
                             <span className="jar-char-bubble-reading waka-line-before" lang={textLang(lineBack.words)} {...wordsOpen(openLineBack)}>“{lineBack.words}”</span>
                             {tryHere() ? <BubbleFoot row={tryHere()!} /> : null}
                           </>
@@ -13031,27 +13061,14 @@ const RETRY_READ_LIMIT_MS = 20_000;
               ) : null}
             </>
           ) : null}
-          {!(offeredShare && !standingAsAgent) && !mouthOpen && !charSay && !turning && !reviewing && companionPrompt === 'broadcast' && leadSharedItem ? (
-            <div className="jar-char-bubble" data-broadcast-bubble data-jar-chrome="1" data-jar-interactive="1">
-              <span className="jar-char-bubble-body">
-                <button
-                  type="button"
-                  className="waka-broadcast-bubble-btn"
-                  data-act="open-broadcast"
-                  onClick={() => navigate(`/lists/waiting?item=${encodeURIComponent(leadSharedItem.id)}`, { state: { from: '/' } })}
-                >
-                  <span className="jar-char-bubble-of" lang={textLang(leadSharedItem.groupName)}>
-                    {leadSharedItem.groupName}
-                  </span>
-                  <span className="jar-char-bubble-reading" lang={textLang(leadSharedItem.body)}>
-                    <BreathWords text={leadSharedItem.body} />
-                  </span>
-                  <BubbleActs>
-                    <span className="jar-char-bubble-act">{say('broadcastBubbleOpen')}</span>
-                  </BubbleActs>
-                </button>
-              </span>
-            </div>
+          {!(offeredShare && !standingAsAgent) && !mouthOpen && !charSay && !turning && !reviewing && companionPrompt === 'broadcast' && leadSharedItem && storageScope ? (
+            <BroadcastDiscovery key={`${storageScope.accountId}:${storageScope.profileId}:${leadSharedItem.id}`}
+              item={leadSharedItem} scope={storageScope} locale={locale}
+              onDecided={(id, saved) => {
+                creatureSpeaks();
+                broadcastFeed.markSavedLocally(id);
+                if (saved) refreshPersonalArchive();
+              }} />
           ) : null}
           {!(offeredShare && !standingAsAgent) && !mouthOpen && !charSay && !turning && !reviewing && companionPrompt === 'back' && brought ? (
             brought.back.kind === 'week' ? <WeekBack brought={brought} profileId={storageScope?.profileId ?? ''} locale={locale} onOver={() => creatureSpeaks('reading')} />
@@ -13282,6 +13299,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
               </div>
             </div>
           ) : null}
+            {pastReflectionId && storageScope && !offline ? <PastReflection
+              key={`${storageScope.accountId}:${storageScope.profileId}:${pastReflectionId}`} id={pastReflectionId}
+              scope={storageScope} locale={locale} onSaved={() => { refreshPersonalArchive(); creatureSpeaks(); }} /> : null}
           </UnderWaka>
           {/* WHAT CAN BE DONE ABOUT WHAT IT SAYS, IN ONE PLACE AND NEVER IN THE BUBBLE (2026-12-30; `UnderWaka`):
               what they can feel about it, held out by WAKA in a curve, and where it asks, the answer. */}
@@ -13294,7 +13314,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
             {/* Held out for one thought at a time; between two of them they go back into WAKA. Where home says only that it is
                 here there is no thought to go back from: they stood under that for 0.3 s, and moved the button (2026-12-31). */}
             {stillDays || typedWay ? null : <FeelFaces of={feltHeld?.body ?? null} to={answers} going={dissolving} felt={feltNow?.kind ?? null} feltTo={feltNow?.to} unheard={unheard} locale={locale} onFeel={giveFeeling} />}
-            {feltHeld ? <FeltSays key={feltHeld.body} text={feltSays && feltSays.body === feltHeld.body ? say(feltSays.key) : null} stays={feltSays?.key === 'feelFailed'} going={dissolving} locale={locale} /> : null}
+            {feltHeld ? <FeltSays key={feltHeld.body} text={feltSays && feltSays.owner === reactionOwner && feltSays.body === feltHeld.body ? say(feltSays.key) : null} stays={feltSays?.key === 'feelFailed'} going={dissolving} locale={locale} /> : null}
           </div>
           <div ref={measured.charSay} className="jar-char-say" data-jar-chrome="1" data-jar-interactive="1">
             {/* WHAT IT THINKS ABOUT YOU, ASKED WHERE YOU ALREADY ARE. The
