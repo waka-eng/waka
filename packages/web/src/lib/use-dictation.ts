@@ -46,7 +46,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ApiError, transcribeSpokenAudio } from "./api";
-import { loadDictationClips, putDictationClip, removeDictationClip } from "./dictation-clip-store";
+import { dictationClipStillOwned, loadDictationClips, loadNotepadDictationClips, notepadClipDraftId, putDictationClip, removeDictationClip } from "./dictation-clip-store";
 import type { MessageKey } from "./i18n";
 import { isMobileBuild } from "./platform";
 import type { ProfileStorageScope } from "./profile-storage";
@@ -159,10 +159,13 @@ export interface DictationOptions {
   scope?: ProfileStorageScope | null;
   /** Surface identifier within the profile (e.g., `'notepad'`, `'note:<id>'`, `'chat:<id>'`). */
   surface?: string;
+  /** The notepad can change drafts in the same gesture that starts the mic.
+      Read its synchronous identity, not the id captured by a prior render. */
+  notepadDraft?: { id: string; currentId: () => string };
   /** Hand off the raw audio File to the current note when transcription is
       refused or when the user chooses "Keep recording". Return `false` if the
       surface could not accept it so the clip remains in durable storage. */
-  onKeepAudio?: (file: File) => Promise<boolean | void> | boolean | void;
+  onKeepAudio?: (file: File, clipId: string, draftId: string | null) => Promise<boolean | void> | boolean | void;
 }
 
 export interface Dictation {
@@ -180,6 +183,11 @@ export interface Dictation {
   hasAudio: boolean;
   /** True when at least one un-transcribed spoken clip is waiting in durable storage for this surface. */
   hasSavedClip: boolean;
+  /** Same ownership check at the moment of a press, before React renders. */
+  hasSavedClipNow: () => boolean;
+  /** Waiting for the owner-scoped recovery lookup before committing a new draft. */
+  recoveryReady: boolean;
+  recoveryFailed: boolean;
   /** True after a refused transcription automatically attached the raw audio to the note via `onKeepAudio`. */
   keptAsAudio: boolean;
   /** Gently increments as voice activity is detected so WAKA can lean in while listening. */
@@ -198,6 +206,8 @@ export interface Dictation {
   keepAudio?: () => Promise<boolean>;
   /** Permanently deletes the current saved waiting clip (explicit user Discard). */
   discardSavedClip: () => void;
+  /** Whole draft discard, never another draft or another owner. */
+  discardDraftClips: () => void;
   /** True only when the legacy browser SpeechRecognition engine refused (e.g. Siri off). */
   engineRefused: boolean;
   start: () => void;
@@ -359,20 +369,35 @@ export function useDictation(
   const [seconds, setSeconds] = useState<number | null>(null);
   const [hasAudio, setHasAudio] = useState(false);
   const [canRetry, setCanRetry] = useState(false);
-  const [hasSavedClip, setHasSavedClip] = useState(false);
+  const [savedClips, setSavedClips] = useState<RetainedClip[]>([]);
   const [keptAsAudio, setKeptAsAudio] = useState(false);
   const [error, setError] = useState<DictationErrorCode>("");
   const [engineRefused, setEngineRefused] = useState(false);
 
+  const [loadedRecoveryKey, setLoadedRecoveryKey] = useState("");
+  const [failedRecoveryKey, setFailedRecoveryKey] = useState("");
   const scopeAccountId = options?.scope?.accountId ?? "";
   const scopeProfileId = options?.scope?.profileId ?? "";
   const surfaceName = options?.surface ?? "";
+  const recoveryKey = scopeAccountId && scopeProfileId && surfaceName ? JSON.stringify([scopeAccountId, scopeProfileId, surfaceName]) : "";
   const scopeRef = useRef<ProfileStorageScope | null>(
     scopeAccountId && scopeProfileId ? { accountId: scopeAccountId, profileId: scopeProfileId } : null,
   );
   scopeRef.current = scopeAccountId && scopeProfileId ? { accountId: scopeAccountId, profileId: scopeProfileId } : null;
   const surfaceRef = useRef(surfaceName);
   surfaceRef.current = surfaceName;
+  const notepadDraft = options?.notepadDraft;
+  const notepadRef = useRef(notepadDraft);
+  notepadRef.current = notepadDraft;
+  const currentSurface = useCallback(() => notepadRef.current ? `notepad:${notepadRef.current.currentId()}` : surfaceRef.current || "default", []);
+  const clipSurface = useCallback((clip: RetainedClip) => {
+    const id = notepadRef.current ? notepadClipDraftId(clip) : null;
+    return id ? `notepad:${id}` : clip.surface;
+  }, []);
+  const ownsClip = useCallback((clip: RetainedClip) =>
+    clipSurface(clip) === currentSurface() &&
+    (clip.scope?.accountId ?? "") === (scopeRef.current?.accountId ?? "") &&
+    (clip.scope?.profileId ?? "") === (scopeRef.current?.profileId ?? ""), [clipSurface, currentSurface]);
   const hasKeepAudio = Boolean(options?.onKeepAudio);
   const onKeepAudioRef = useRef(options?.onKeepAudio);
   onKeepAudioRef.current = options?.onKeepAudio;
@@ -396,6 +421,7 @@ export function useDictation(
   const startingAudioRef = useRef(false);
   const keepingAudioRef = useRef(false);
   const modeRef = useRef<"none" | "audio" | "speech">("none");
+  const runSurfaceRef = useRef<string | null>(null);
 
   /** The note's words before this listening began, kept through pauses:
       what Discard puts back. */
@@ -413,6 +439,9 @@ export function useDictation(
   const promoteToFinishRef = useRef(false);
   const activeRetryClipRef = useRef<RetainedClip | null>(null);
   const savedClipsRef = useRef<RetainedClip[]>([]);
+  const checkRetainedOwner = useCallback(async (clip: RetainedClip): Promise<boolean> =>
+    !clip.scope || await dictationClipStillOwned(clip.scope, clip.id, clip.surface), []);
+  const hasSavedClipNow = useCallback(() => savedClipsRef.current.some(ownsClip), [ownsClip]);
 
   /** The words that were in the note when the microphone opened (updated after each Pause segment). */
   const base = useRef("");
@@ -428,7 +457,7 @@ export function useDictation(
 
   const syncSavedClips = useCallback((next: RetainedClip[]) => {
     savedClipsRef.current = next;
-    if (mounted.current) setHasSavedClip(next.length > 0);
+    if (mounted.current) setSavedClips(next);
   }, []);
 
   const persistClip = useCallback(
@@ -439,7 +468,7 @@ export function useDictation(
       clipScope: ProfileStorageScope | null,
       clipSurface: string,
     ): Promise<RetainedClip> => {
-      const existing = savedClipsRef.current.find((item) => item.id === clipId);
+      const existing = savedClipsRef.current.find(item => item.id === clipId && item.surface === clipSurface && (item.scope?.accountId ?? "") === (clipScope?.accountId ?? "") && (item.scope?.profileId ?? "") === (clipScope?.profileId ?? ""));
       const clip: RetainedClip = existing ?? {
         id: clipId,
         surface: clipSurface || "default",
@@ -451,7 +480,7 @@ export function useDictation(
       if (
         !existing &&
         mounted.current &&
-        clip.surface === (surfaceRef.current || "default") &&
+        (notepadRef.current ? notepadClipDraftId(clip) !== null : clip.surface === (surfaceRef.current || "default")) &&
         (clip.scope?.accountId ?? "") === (scopeRef.current?.accountId ?? "") &&
         (clip.scope?.profileId ?? "") === (scopeRef.current?.profileId ?? "")
       ) {
@@ -474,12 +503,11 @@ export function useDictation(
   const forgetRetainedClip = useCallback(
     (clip: RetainedClip | null) => {
       if (!clip) return;
-      if (activeRetryClipRef.current?.id === clip.id) {
-        activeRetryClipRef.current = null;
-      }
-      syncSavedClips(savedClipsRef.current.filter((item) => item.id !== clip.id));
+      const matches = (item: RetainedClip | null) => Boolean(item && item.id === clip.id && item.surface === clip.surface && (item.scope?.accountId ?? "") === (clip.scope?.accountId ?? "") && (item.scope?.profileId ?? "") === (clip.scope?.profileId ?? ""));
+      if (matches(activeRetryClipRef.current)) activeRetryClipRef.current = null;
+      syncSavedClips(savedClipsRef.current.filter(item => !matches(item)));
       if (clip.scope) {
-        void removeDictationClip(clip.scope, clip.id).catch(() => undefined);
+        void removeDictationClip(clip.scope, clip.id, clip.surface).catch(() => undefined);
       }
     },
     [syncSavedClips],
@@ -531,7 +559,8 @@ export function useDictation(
       mine: number,
       shouldStayPaused: () => boolean,
     ): Promise<"ok" | "empty" | "error" | "stale"> => {
-      if (run.current !== mine) return "stale";
+      if (run.current !== mine || !ownsClip(clip)) return "stale";
+      runSurfaceRef.current = clipSurface(clip);
       transcribingRef.current = true;
       activeRetryClipRef.current = clip;
       if (mounted.current) {
@@ -544,6 +573,9 @@ export function useDictation(
       const controller = new AbortController();
       transcribeAbortRef.current = controller;
       try {
+        const stillOwned = await checkRetainedOwner(clip);
+        if (run.current !== mine || !ownsClip(clip)) return "stale";
+        if (!stillOwned) { forgetRetainedClip(clip); resetUi(); modeRef.current = "none"; return "stale"; }
         if (typeof navigator !== "undefined" && navigator.onLine === false) {
           throw new ApiError({ status: 0, message: "Offline" });
         }
@@ -552,7 +584,10 @@ export function useDictation(
           clip.blob.type || clip.mimeType,
           controller.signal,
         );
-        if (run.current !== mine) return "stale";
+        if (run.current !== mine || !ownsClip(clip)) return "stale";
+        const stillOwnedAtReply = await checkRetainedOwner(clip);
+        if (run.current !== mine || !ownsClip(clip)) return "stale";
+        if (!stillOwnedAtReply) { forgetRetainedClip(clip); resetUi(); modeRef.current = "none"; return "stale"; }
         forgetRetainedClip(clip);
         const clean = transcript.trim();
         if (clean) {
@@ -579,7 +614,7 @@ export function useDictation(
         }
         return clean ? "ok" : "empty";
       } catch (reason) {
-        if (run.current !== mine || (reason instanceof DOMException && reason.name === "AbortError")) {
+        if (run.current !== mine || !ownsClip(clip) || (reason instanceof DOMException && reason.name === "AbortError")) {
           return "stale";
         }
         if (reason instanceof ApiError && reason.code === "transcription_unconfigured") {
@@ -625,8 +660,10 @@ export function useDictation(
         let handedOff = false;
         if (onKeepAudioRef.current) {
           try {
-            const kept = await onKeepAudioRef.current(audioFileFromBlob(clip.blob, clip.mimeType));
-            handedOff = kept !== false;
+            if (await checkRetainedOwner(clip) && run.current === mine && ownsClip(clip)) {
+              const kept = await onKeepAudioRef.current(audioFileFromBlob(clip.blob, clip.mimeType), clip.id, notepadClipDraftId(clip));
+              handedOff = kept !== false;
+            }
           } catch {
             handedOff = false;
           }
@@ -634,7 +671,7 @@ export function useDictation(
         if (handedOff) {
           forgetRetainedClip(clip);
         }
-        if (run.current !== mine) return "stale";
+        if (run.current !== mine || !ownsClip(clip)) return "stale";
         if (!handedOff) {
           activeRetryClipRef.current = null;
         }
@@ -652,7 +689,7 @@ export function useDictation(
         }
       }
     },
-    [forgetRetainedClip, notifyMeter, resetUi],
+    [checkRetainedOwner, clipSurface, forgetRetainedClip, notifyMeter, ownsClip, resetUi],
   );
 
   const settleAudioRecording = useCallback(
@@ -762,7 +799,7 @@ export function useDictation(
             active.persisted = true;
             clip = await persistClip(blob, active.mimeType, active.clipId, active.scope, active.surface);
           } else {
-            clip = savedClipsRef.current.find((item) => item.id === active.clipId) ?? {
+            clip = savedClipsRef.current.find(item => item.id === active.clipId && item.surface === active.surface && (item.scope?.accountId ?? "") === (active.scope?.accountId ?? "") && (item.scope?.profileId ?? "") === (active.scope?.profileId ?? "")) ?? {
               id: active.clipId,
               surface: active.surface || "default",
               blob,
@@ -807,6 +844,7 @@ export function useDictation(
   const teardown = useCallback(
     (opts: { persistActiveRecording: boolean; clearPersistedClip: boolean }) => {
       run.current += 1;
+      runSurfaceRef.current = null;
       startingAudioRef.current = false;
       promoteToFinishRef.current = false;
       const retryClip = activeRetryClipRef.current;
@@ -856,13 +894,22 @@ export function useDictation(
      Switching surfaces preserves any in-flight recording under the previous surface. */
   useEffect(() => {
     savedClipsRef.current = [];
-    setHasSavedClip(false);
+    setSavedClips([]);
+    setLoadedRecoveryKey("");
+    setFailedRecoveryKey("");
     setKeptAsAudio(false);
     if (!scopeAccountId || !scopeProfileId || !surfaceName) return;
     let live = true;
     const scope: ProfileStorageScope = { accountId: scopeAccountId, profileId: scopeProfileId };
-    void loadDictationClips(scope, surfaceName)
-      .then((loaded) => {
+    const read = () => notepadRef.current ? loadNotepadDictationClips(scope) : loadDictationClips(scope, surfaceName);
+    // A blocked IDB transaction can be brief. Retry once, but distinguish a
+    // failed lookup from a verified empty clip list.
+    void read().catch(async reason => {
+      if (!live || !notepadRef.current) throw reason;
+      await new Promise(resolve => setTimeout(resolve, 250));
+      if (!live) throw reason;
+      return read();
+    }).then((loaded) => {
         if (!live || !mounted.current) return;
         const existingIds = new Set(savedClipsRef.current.map((item) => item.id));
         const merged = [
@@ -872,13 +919,22 @@ export function useDictation(
           ...savedClipsRef.current,
         ];
         syncSavedClips(merged);
+        setLoadedRecoveryKey(recoveryKey);
       })
-      .catch(() => undefined);
+      .catch(() => { if (live && mounted.current) setFailedRecoveryKey(recoveryKey); });
     return () => {
       live = false;
       teardown({ persistActiveRecording: true, clearPersistedClip: false });
     };
-  }, [scopeAccountId, scopeProfileId, surfaceName, syncSavedClips, teardown]);
+  }, [scopeAccountId, scopeProfileId, surfaceName, recoveryKey, syncSavedClips, teardown]);
+
+  /* Do not cancel a mic started for the new draft inside the same tap.
+     A recording still owned by the old draft is stopped and retained. */
+  useEffect(() => {
+    if (!notepadDraft || !runSurfaceRef.current || runSurfaceRef.current === currentSurface()) return;
+    teardown({ persistActiveRecording: true, clearPersistedClip: false });
+    setError("");
+  }, [notepadDraft?.id, currentSurface, teardown]);
 
   const abort = useCallback(() => {
     teardown({ persistActiveRecording: true, clearPersistedClip: false });
@@ -919,6 +975,7 @@ export function useDictation(
      the listening. In Gemini mode, awaits stopping the recorder and receiving
      the transcript so the words are in the note before saving. */
   const finish = useCallback(async (): Promise<boolean> => {
+    const mine = run.current, surface = currentSurface();
     if (
       modeRef.current === "audio" ||
       recordingRef.current ||
@@ -932,7 +989,7 @@ export function useDictation(
         return false;
       }
       const outcome = await settleAudioRecording(false, true);
-      if (outcome === "error" || outcome === "stale") return false;
+      if (outcome === "error" || outcome === "stale" || run.current !== mine || currentSurface() !== surface) return false;
       run.current += 1;
       return read.current().trim().length > 0;
     }
@@ -944,9 +1001,10 @@ export function useDictation(
     } else {
       stop();
     }
+    if (run.current !== mine || currentSurface() !== surface) return false;
     run.current += 1;
     return read.current().trim().length > 0;
-  }, [settleAudioRecording, stop, teardown]);
+  }, [currentSurface, settleAudioRecording, stop, teardown]);
 
   const startAudioRecording = useCallback(() => {
     const mimeType = supportedRecordingType();
@@ -954,9 +1012,10 @@ export function useDictation(
     if (recordingRef.current || startingAudioRef.current || transcribingRef.current || inFlightSettleRef.current) return;
 
     const mine = ++run.current;
-    const current = () => run.current === mine && mounted.current;
     const capturedScope = scopeRef.current;
-    const capturedSurface = surfaceRef.current || "default";
+    const capturedSurface = currentSurface();
+    runSurfaceRef.current = capturedSurface;
+    const current = () => run.current === mine && mounted.current && currentSurface() === capturedSurface;
     activeRetryClipRef.current = null;
     base.current = read.current();
     if (!heldRef.current) before.current = base.current;
@@ -984,7 +1043,6 @@ export function useDictation(
 
     void navigator.mediaDevices.getUserMedia({ audio: true }).then(
       (stream) => {
-        startingAudioRef.current = false;
         if (!current()) {
           stream.getTracks().forEach((track) => track.stop());
           if (pendingAudioCtxRef.current === unlockedCtx) {
@@ -993,6 +1051,7 @@ export function useDictation(
           }
           return;
         }
+        startingAudioRef.current = false;
         try {
           streamRef.current = stream;
           const recorder = new MediaRecorder(stream, { mimeType, audioBitsPerSecond: 64000 });
@@ -1028,7 +1087,7 @@ export function useDictation(
               if (recorder.state === "recording") {
                 try { recorder.stop(); } catch { resolveStop(null); }
               } else {
-                releaseAudioHardware();
+                if (run.current === mine) releaseAudioHardware();
                 if (recorder.state === "inactive") {
                   resolveStop(
                     !failed && chunks.length
@@ -1058,7 +1117,7 @@ export function useDictation(
 
           recorder.onerror = () => {
             failed = true;
-            releaseAudioHardware();
+            if (run.current === mine) releaseAudioHardware();
             if (recorder.state !== "inactive") {
               try { recorder.stop(); } catch { /* ignore */ }
             }
@@ -1072,7 +1131,7 @@ export function useDictation(
           };
 
           recorder.onstop = () => {
-            releaseAudioHardware();
+            if (run.current === mine) releaseAudioHardware();
             if (failed || !chunks.length) {
               resolveStop(null);
               return;
@@ -1139,9 +1198,9 @@ export function useDictation(
         }
       },
       (reason: unknown) => {
+        if (!current()) return;
         startingAudioRef.current = false;
         releaseAudioHardware();
-        if (!current()) return;
         const denied =
           reason instanceof DOMException &&
           (reason.name === "NotAllowedError" || reason.name === "PermissionDeniedError");
@@ -1151,14 +1210,16 @@ export function useDictation(
         modeRef.current = "none";
       },
     );
-  }, [notifyMeter, persistClip, releaseAudioHardware, resetUi, settleAudioRecording]);
+  }, [currentSurface, notifyMeter, persistClip, releaseAudioHardware, resetUi, settleAudioRecording]);
 
   const startSpeechFallback = useCallback(() => {
     const Engine = engine();
     if (!Engine || session.current) return;
     const live = new Engine();
     const mine = ++run.current;
-    const current = () => run.current === mine;
+    const capturedSurface = currentSurface();
+    runSurfaceRef.current = capturedSurface;
+    const current = () => run.current === mine && currentSurface() === capturedSurface;
     modeRef.current = "speech";
     live.lang = locale;
     live.continuous = true;
@@ -1225,15 +1286,18 @@ export function useDictation(
       setError("dictation-failed");
       modeRef.current = "none";
     }
-  }, [locale]);
+  }, [currentSurface, locale]);
 
   const start = useCallback(() => {
+    if (notepadRef.current && runSurfaceRef.current && runSurfaceRef.current !== currentSurface()) {
+      teardown({ persistActiveRecording: true, clearPersistedClip: false });
+    }
     if (canRecordSpeech()) {
       startAudioRecording();
     } else {
       startSpeechFallback();
     }
-  }, [startAudioRecording, startSpeechFallback]);
+  }, [currentSurface, startAudioRecording, startSpeechFallback, teardown]);
 
   /* PAUSE, RESUME, RETRY AND DISCARD. In Gemini audio mode, Pause stops the mic
      and transcribes what was said so far into the view so the user can read or
@@ -1278,7 +1342,7 @@ export function useDictation(
 
   const retrySavedClip = useCallback(() => {
     if (transcribingRef.current || inFlightSettleRef.current || recordingRef.current || startingAudioRef.current) return;
-    const clip = activeRetryClipRef.current ?? savedClipsRef.current[0] ?? null;
+    const clip = (activeRetryClipRef.current && ownsClip(activeRetryClipRef.current) ? activeRetryClipRef.current : savedClipsRef.current.find(ownsClip)) ?? null;
     if (!clip) return;
     const mine = ++run.current;
     base.current = read.current();
@@ -1304,16 +1368,19 @@ export function useDictation(
       }
     })();
     inFlightSettleRef.current = settlePromise;
-  }, [transcribeRecordedClip]);
+  }, [ownsClip, transcribeRecordedClip]);
 
   const keepAudioAction = useCallback(async (): Promise<boolean> => {
     const handoff = onKeepAudioRef.current;
     if (!handoff || keepingAudioRef.current || transcribingRef.current || inFlightSettleRef.current) return false;
-    const clip = activeRetryClipRef.current ?? savedClipsRef.current[0] ?? null;
+    const clip = (activeRetryClipRef.current && ownsClip(activeRetryClipRef.current) ? activeRetryClipRef.current : savedClipsRef.current.find(ownsClip)) ?? null;
     if (!clip) return false;
     keepingAudioRef.current = true;
     try {
-      const result = await handoff(audioFileFromBlob(clip.blob, clip.mimeType));
+      const stillOwned = await checkRetainedOwner(clip);
+      if (!ownsClip(clip)) return false;
+      if (!stillOwned) { forgetRetainedClip(clip); return false; }
+      const result = await handoff(audioFileFromBlob(clip.blob, clip.mimeType), clip.id, notepadClipDraftId(clip));
       if (result === false) return false;
     } catch {
       return false;
@@ -1321,23 +1388,27 @@ export function useDictation(
       keepingAudioRef.current = false;
     }
     forgetRetainedClip(clip);
-    if (mounted.current) {
+    if (mounted.current && ownsClip(clip)) {
       setError("");
       setKeptAsAudio(false);
       resetUi();
       modeRef.current = "none";
     }
     return true;
-  }, [forgetRetainedClip, resetUi]);
+  }, [checkRetainedOwner, forgetRetainedClip, ownsClip, resetUi]);
 
   const discardSavedClip = useCallback(() => {
-    const clip = activeRetryClipRef.current ?? savedClipsRef.current[0] ?? null;
+    const clip = (activeRetryClipRef.current && ownsClip(activeRetryClipRef.current) ? activeRetryClipRef.current : savedClipsRef.current.find(ownsClip)) ?? null;
     if (clip) forgetRetainedClip(clip);
     if (mounted.current) {
       setError("");
       setKeptAsAudio(false);
     }
-  }, [forgetRetainedClip]);
+  }, [forgetRetainedClip, ownsClip]);
+
+  const discardDraftClips = useCallback(() => {
+    for (const clip of savedClipsRef.current.filter(ownsClip)) forgetRetainedClip(clip);
+  }, [forgetRetainedClip, ownsClip]);
 
   const resume = useCallback(() => {
     if (transcribingRef.current || inFlightSettleRef.current) return;
@@ -1372,7 +1443,10 @@ export function useDictation(
     active: listening || held || transcribing,
     seconds,
     hasAudio,
-    hasSavedClip,
+    hasSavedClip: savedClips.some(ownsClip),
+    hasSavedClipNow,
+    recoveryReady: loadedRecoveryKey === recoveryKey,
+    recoveryFailed: Boolean(recoveryKey && failedRecoveryKey === recoveryKey),
     keptAsAudio,
     activity: meterSnapshotRef.current.activity,
     subscribeMeter,
@@ -1383,6 +1457,7 @@ export function useDictation(
     retrySavedClip,
     ...(hasKeepAudio ? { keepAudio: keepAudioAction } : {}),
     discardSavedClip,
+    discardDraftClips,
     engineRefused,
     start,
     stop,

@@ -53,6 +53,8 @@ describe("whether a note can be kept", () => {
   it("names each thing that blocks a save", () => {
     const cases: Array<[Partial<KeepReadiness>, string]> = [
       [{ recording: true }, "worldComposerFinishRecording"],
+      [{ waitingDictation: true }, "worldComposerDictateSavedWaiting"],
+      [{ recoveryUnavailable: true }, "worldComposerRecoveryUnavailable"],
       [{ undecidedRecording: true }, "worldComposerChooseRecording"],
       [{ ready: false }, "worldComposerOpening"],
       [{ uploading: true }, "worldComposerUploading"],

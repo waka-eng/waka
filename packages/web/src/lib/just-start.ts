@@ -37,7 +37,7 @@ export interface JustStart {
   /** A save is on its way out of the notepad: the letters wait for it. */
   busy: boolean;
   /** Opens the note. Returns what is already written on it. */
-  begin: () => string;
+  begin: () => string | null;
   onWords: (words: string) => void;
   onFind: () => void;
   label: string;
@@ -101,8 +101,10 @@ export function useJustStart(now: JustStart): void {
         /* some input methods keep the "/" key to themselves until it is a letter */
         if (field.value === '/') { field.value = ''; latest.current.onFind(); return; }
         if (latest.current.busy) return;
+        const note = latest.current.begin();
+        if (note === null) return;
         begun = true; field.setAttribute(WAITS, HAS);
-        before = latest.current.begin();
+        before = note;
       }
       latest.current.onWords(before.trim() ? `${before.trimEnd()}\n\n${field.value}` : field.value);
       whenQuiet();

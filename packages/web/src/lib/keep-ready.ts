@@ -29,12 +29,14 @@
 /** Every reason a kept note is not ready to leave, as message keys. */
 export type WhyNotKept =
   | "worldComposerOpening"
+  | "worldComposerRecoveryUnavailable"
   | "worldComposerUploading"
   | "worldComposerChooseRecording"
   | "worldComposerFixFiles"
   | "worldComposerTooManyFiles"
   | "worldComposerTooLong"
-  | "worldComposerFinishRecording";
+  | "worldComposerFinishRecording"
+  | "worldComposerDictateSavedWaiting";
 
 export interface KeepReadiness {
   /** Anything to keep at all: words, a file, or a link in the open field. */
@@ -47,6 +49,10 @@ export interface KeepReadiness {
   uploading: boolean;
   /** A recording is running, so the material is not final. */
   recording: boolean;
+  /** A retained utterance on the new notepad needs a choice before committing
+   * the draft. Existing saved-note edits do not retire the note identity. */
+  waitingDictation?: boolean;
+  recoveryUnavailable?: boolean;
   /** Two recordings exist and nobody has said which one to keep. */
   undecidedRecording: boolean;
   /** How many attachments carry a validation error of their own. */
@@ -79,6 +85,8 @@ export const KEEP_WORDS_LIMIT = 8_192;
 export function whyNotKept(state: KeepReadiness): WhyNotKept | null {
   if (!state.hasWords) return null;
   if (state.recording) return "worldComposerFinishRecording";
+  if (state.waitingDictation) return "worldComposerDictateSavedWaiting";
+  if (state.recoveryUnavailable) return "worldComposerRecoveryUnavailable";
   if (state.undecidedRecording) return "worldComposerChooseRecording";
   if (!state.ready) return "worldComposerOpening";
   if (state.uploading || state.saving) return "worldComposerUploading";
