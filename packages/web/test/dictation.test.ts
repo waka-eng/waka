@@ -27,12 +27,14 @@
  * Transcribe so no audio leaves the machine. Nothing of the hook under test is
  * mocked; `useDictation` and `dictationAvailable` are the whole subject.
  */
+import { IDBFactory } from "fake-indexeddb";
 import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "../src/lib/api";
-import { dictationAvailable, liveRoad, useDictation } from "../src/lib/use-dictation";
+import { loadDictationClips } from "../src/lib/dictation-clip-store";
+import { dictationAvailable, liveRoad, useDictation, type DictationOptions } from "../src/lib/use-dictation";
 
 const mockTranscribe = vi.hoisted(() => vi.fn<(audio: Blob, contentType: string, signal?: AbortSignal) => Promise<string>>());
 vi.mock("../src/lib/api", async (original) => ({
@@ -81,6 +83,7 @@ class FakeEngine {
 
 beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  (globalThis as { indexedDB?: IDBFactory }).indexedDB = new IDBFactory();
   FakeEngine.live = null;
   (window as unknown as { SpeechRecognition?: unknown }).SpeechRecognition = FakeEngine;
 });
@@ -89,6 +92,8 @@ afterEach(() => {
   delete (window as unknown as { SpeechRecognition?: unknown }).SpeechRecognition;
   vi.unstubAllGlobals();
   Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: undefined });
+  Object.defineProperty(navigator, "onLine", { configurable: true, value: true });
+  liveRoad.on = true;
   mockTranscribe.mockReset();
   vi.restoreAllMocks();
 });
@@ -98,12 +103,12 @@ afterEach(() => {
    testing-library in it; adding one for a hook with no DOM of its own
    would be a new dependency to buy a `renderHook`. */
 const mounted: Root[] = [];
-function dictate(before = "") {
+function dictate(before = "", options?: DictationOptions) {
   let text = before;
   let latest!: ReturnType<typeof useDictation>;
   const onText = vi.fn((next: string) => { text = next; });
   function Probe(): ReactNode {
-    latest = useDictation(() => text, onText, "en-US");
+    latest = useDictation(() => text, onText, "en-US", options);
     return null;
   }
   const host = document.createElement("div");
@@ -343,9 +348,11 @@ describe("a refused engine", () => {
    getUserMedia exist, dictation records compact audio and sends it to
    /api/audio/transcribe so Korean, English, and mixed speech work automatically
    regardless of UI locale. */
-/* ═══ WHAT WAKA.IM DOES (2026-12-31) ═══ A browser that writes words writes them
-   itself, though it could record; one that cannot leaves the press to the recorder. */
-it("leaves the microphone to the browser's own engine, and sends no sound to be written out", async () => {
+/* KILL-SWITCH: when `liveRoad.on` is turned off explicitly, the browser's own
+   SpeechRecognition (or fallback recorder) is used instead of `/api/audio/transcribe`. */
+it("respects liveRoad.on = false by leaving the microphone to the browser's own engine", async () => {
+  expect(liveRoad.on, "liveRoad should be enabled by default now that clips are durable").toBe(true);
+  liveRoad.on = false;
   const getUserMedia = vi.fn();
   vi.stubGlobal("MediaRecorder", class { static isTypeSupported = () => true; });
   Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia } });
@@ -362,7 +369,7 @@ it("leaves the microphone to the browser's own engine, and sends no sound to be 
 
 describe("Gemini 3.5 Transcribe microphone capture", () => {
   beforeEach(() => { liveRoad.on = true; });
-  afterEach(() => { liveRoad.on = false; });
+  afterEach(() => { liveRoad.on = true; });
   class FakeRecorder {
     static isTypeSupported = (type: string) => type === "audio/webm;codecs=opus";
     static last: FakeRecorder | null = null;
@@ -598,14 +605,143 @@ describe("Gemini 3.5 Transcribe microphone capture", () => {
     expect(d.now.canRetry).toBe(false);
     expect(d.now.held).toBe(true);
 
-    // Resuming while offline without SpeechRecognition keeps ListeningView open instead of dismissing it.
+    // Offline resume records locally via MediaRecorder and keeps the audio safely
+    // in IndexedDB instead of rejecting or falling back to a cloud-only engine.
     delete (window as unknown as { SpeechRecognition?: unknown }).SpeechRecognition;
     Object.defineProperty(navigator, "onLine", { configurable: true, value: false });
-    act(() => { d.now.resume(); });
+    await act(async () => {
+      d.now.resume();
+      await Promise.resolve();
+    });
     expect(d.now.active).toBe(true);
-    expect(d.now.held).toBe(true);
+    expect(d.now.listening).toBe(true);
+    await act(async () => {
+      d.now.stop();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(d.now.canRetry).toBe(true);
+    expect(d.now.hasSavedClip).toBe(true);
     expect(d.now.error).toBe("dictation-failed");
     Object.defineProperty(navigator, "onLine", { configurable: true, value: true });
+  });
+
+  it("persists audio to IndexedDB before HTTP, survives Escape & reload, and clears only on transcript or explicit Discard", async () => {
+    installAudioHardware();
+    const scope = { accountId: "acc-1", profileId: "prof-1" };
+    let resolvePending!: (value: string) => void;
+    mockTranscribe.mockImplementationOnce(() => new Promise<string>((resolve) => { resolvePending = resolve; }));
+
+    const first = dictate("", { scope, surface: "notepad" });
+    await act(async () => { first.now.start(); await Promise.resolve(); });
+    await act(async () => {
+      first.now.stop();
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    // Already written to IndexedDB while HTTP is still in flight!
+    expect(first.now.transcribing).toBe(true);
+    expect(await loadDictationClips(scope, "notepad")).toHaveLength(1);
+
+    // Pressing Escape mid-transcription exits ListeningView WITHOUT deleting the persisted clip.
+    await act(async () => { first.now.stop(); });
+    expect(first.now.active).toBe(false);
+    expect(first.now.hasSavedClip).toBe(true);
+    expect(await loadDictationClips(scope, "notepad")).toHaveLength(1);
+
+    // Late resolution from the aborted request is dropped and does not touch the clip.
+    await act(async () => { resolvePending("stale words"); await Promise.resolve(); });
+    expect(first.read()).toBe("");
+    first.unmount();
+
+    // Simulated reload: a fresh hook on the same (scope, surface) recovers the waiting clip.
+    mockTranscribe.mockResolvedValueOnce("새로고침 뒤에도 살아남은 메모");
+    const second = dictate("", { scope, surface: "notepad" });
+    await act(async () => { await new Promise((r) => setTimeout(r, 15)); });
+    expect(second.now.hasSavedClip).toBe(true);
+
+    await act(async () => {
+      second.now.retrySavedClip();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(second.read()).toBe("새로고침 뒤에도 살아남은 메모");
+    expect(second.now.hasSavedClip).toBe(false);
+    await act(async () => { await new Promise((r) => setTimeout(r, 15)); });
+    expect(await loadDictationClips(scope, "notepad")).toHaveLength(0);
+  });
+
+  it("hands refused recordings (daily limit / 503) to onKeepAudio on notes and retains them in IndexedDB on chat", async () => {
+    installAudioHardware();
+    const scope = { accountId: "acc-2", profileId: "prof-2" };
+    const keptFiles: File[] = [];
+
+    // Surface with onKeepAudio (note): daily limit attaches the audio file and clears dictation store.
+    mockTranscribe.mockRejectedValueOnce(new ApiError({ status: 429, code: "audio_daily_limit", message: "limit" }));
+    const note = dictate("", {
+      scope,
+      surface: "notepad",
+      onKeepAudio: async (file) => { keptFiles.push(file); return true; },
+    });
+    await act(async () => { note.now.start(); await Promise.resolve(); });
+    await act(async () => { await note.now.finish(); });
+    expect(keptFiles).toHaveLength(1);
+    expect(keptFiles[0]!.name).toBe("Recording.webm");
+    expect(keptFiles[0]!.type).toContain("audio/webm");
+    expect(note.now.keptAsAudio).toBe(true);
+    expect(note.now.error).toBe("dictation-limit");
+    expect(note.now.hasSavedClip).toBe(false);
+    await act(async () => { await new Promise((r) => setTimeout(r, 15)); });
+    expect(await loadDictationClips(scope, "notepad")).toHaveLength(0);
+
+    // Surface without onKeepAudio (chat): daily limit keeps the audio durably in IndexedDB for later retry/discard.
+    mockTranscribe.mockRejectedValueOnce(new ApiError({ status: 429, code: "audio_daily_limit", message: "limit" }));
+    const chat = dictate("", { scope, surface: "chat:c-1" });
+    await act(async () => { chat.now.start(); await Promise.resolve(); });
+    await act(async () => { await chat.now.finish(); });
+    expect(chat.now.active).toBe(false);
+    expect(chat.now.hasSavedClip).toBe(true);
+    expect(await loadDictationClips(scope, "chat:c-1")).toHaveLength(1);
+
+    // Explicit discardSavedClip clears IndexedDB.
+    await act(async () => { chat.now.discardSavedClip(); });
+    expect(chat.now.hasSavedClip).toBe(false);
+    await act(async () => { await new Promise((r) => setTimeout(r, 15)); });
+    expect(await loadDictationClips(scope, "chat:c-1")).toHaveLength(0);
+  });
+
+  it("persists an active recording on unmount so closing or switching surfaces mid-speech never loses audio, and guards double-tap keepAudio", async () => {
+    installAudioHardware();
+    const scope = { accountId: "acc-3", profileId: "prof-3" };
+    const first = dictate("", { scope, surface: "note:n-1" });
+    await act(async () => { first.now.start(); await Promise.resolve(); });
+    expect(first.now.listening).toBe(true);
+
+    // Unmount while recording is live — onstop persists the chunks to IndexedDB!
+    first.unmount();
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(await loadDictationClips(scope, "note:n-1")).toHaveLength(1);
+
+    // Reopen the note and double-tap Keep recording — handoff runs exactly once.
+    let resolveKeep!: () => void;
+    const onKeepAudio = vi.fn(() => new Promise<boolean>((resolve) => { resolveKeep = () => resolve(true); }));
+    const second = dictate("", { scope, surface: "note:n-1", onKeepAudio });
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(second.now.hasSavedClip).toBe(true);
+
+    let p1!: Promise<boolean>, p2!: Promise<boolean>;
+    act(() => {
+      p1 = second.now.keepAudio!();
+      p2 = second.now.keepAudio!();
+    });
+    await act(async () => {
+      resolveKeep();
+      await Promise.all([p1, p2]);
+    });
+    expect(onKeepAudio).toHaveBeenCalledTimes(1);
+    expect(second.now.hasSavedClip).toBe(false);
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(await loadDictationClips(scope, "note:n-1")).toHaveLength(0);
   });
 
   it("starts audio/mp4 MediaRecorder without a timeslice and ticks meter subscribers without re-rendering host", async () => {
