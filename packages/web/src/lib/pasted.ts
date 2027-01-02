@@ -10,7 +10,7 @@
  */
 const ADDRESS = /^(?:https?|blob|data|file):\S+$/i;
 
-export function wordsAreTheCopy({ words, html = '', names = [] }: { words: string; html?: string; names?: readonly string[] }): boolean {
+function wordsAreTheCopy({ words, html = '', names = [] }: { words: string; html?: string; names?: readonly string[] }): boolean {
   const lines = words.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   if (!lines.length || lines.every((line) => ADDRESS.test(line) || names.includes(line))) return false;
   if (!/<img\b/i.test(html)) return true;
