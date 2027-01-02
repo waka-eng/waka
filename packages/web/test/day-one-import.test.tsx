@@ -17,17 +17,21 @@
  * signed-in owner), `lib/inspiration-photo` (the sniffer passes a file
  * through, so the test needs no real image bytes) and the canvas
  * (`helpers/canvas-stub`). The page, the bubble and the queue are the
- * shipped ones.
+ * shipped ones. For the real draft case, fake-indexeddb supplies `indexedDB`
+ * and Node supplies a cloneable `Blob`; the ordinary draft store still runs.
  * `helpers/under-waka` replaces nothing: it finds what can be pressed under WAKA.
  */
 import { actName, underWaka } from './helpers/under-waka';
 import { lineMark } from '../src/lib/line-mark';
 import { openingDay } from '../src/lib/opening-day';
 import { act } from 'react';
+import { IDBFactory } from 'fake-indexeddb';
+import { Blob } from 'node:buffer';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { apiMockFrom, dataMockFrom, mountWorld, VIEWER_ID, type MountedWorld } from './helpers/render-home';
 import { createInspiration, fetchHunch, listClaims, presignAttachment, uploadToPresignedUrl } from '../src/lib/api';
+import { newInspirationDraft, writeInspirationDraft, loadInspirationDraft } from '../src/lib/inspiration-draft-store';
 
 const FACTS = vi.hoisted(() => ({ inspirations: [] as Array<{ id: string; text: string; daysAgo: number }> }));
 vi.mock('../src/lib/data', async original => ({ ...await original<typeof import('../src/lib/data')>(), ...dataMockFrom(FACTS) }));
@@ -35,6 +39,9 @@ vi.mock('../src/lib/api', async original => ({ ...await original<typeof import('
   fetchHunch: vi.fn(async () => null),
   listClaims: vi.fn(async () => ({ claims: [], more: false })),
   createFeedback: vi.fn(async () => ({})),
+  fetchInspirationSaveRequest: vi.fn(async () => { const { ApiError } = await import('../src/lib/api/http'); throw new ApiError({ status: 404, code: 'save_not_found', message: 'Not saved yet' }); }),
+  fetchSaveReaction: vi.fn(async () => ({ phase: 'none' })),
+  fetchUnsaidReaction: vi.fn(async () => null), markReactionSaid: vi.fn(async () => undefined),
   presignAttachment: vi.fn(async (input: { filename: string }) => ({ profileId: 'profile-viewer', uploadUrl: `https://bucket.test/${input.filename}`,
     key: `uploads/${input.filename}`, expiresAt: new Date(Date.now() + 60_000).toISOString(), headers: { 'Content-Type': 'image/png', 'Content-Length': '8' } })),
   uploadToPresignedUrl: vi.fn(async () => undefined),
@@ -63,12 +70,12 @@ beforeEach(() => {
   FACTS.inspirations = [];
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 });
-afterEach(() => { world?.unmount(); world = undefined; vi.useRealTimers(); });
+afterEach(() => { world?.unmount(); world = undefined; vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 async function settle(ms = 100) { for (let turn = 0; turn < 8; turn += 1) { await world!.step(100); await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); } }
 /* NOT BEFORE THE FIRST SAVE (2026-12-27, "onboarding도 더 공감되고 이쁘고 좋게
    만들 수 있으면 고쳐봐"). This REPLACES "a new person is asked on landing":
    with nothing saved the creature asks for the first save in one sentence,
-   and the bar's lit photo button is this ask's Photos door
+   and its photo suggestion opens the same capture picker as the bar
    (`empty-home-asks.test.tsx`). The bring-in ask is the same ask, once, from
    the first save on; so the tests of the ask itself start with one save. */
 const ASK = 'Got screenshots, or things you wrote in other apps?';
@@ -77,6 +84,15 @@ const notice = () => world!.container.querySelector('.waka-home-bar-notice')?.te
 const bubble = () => world!.container.querySelector('.jar-char-bubble')?.textContent ?? '';
 const act_ = (label: string) => underWaka(world!.container).find(b => actName(b) === label);
 const photo = (name: string) => new File([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])], name, { type: 'image/png' });
+const draftStore = () => { vi.stubGlobal('indexedDB', new IDBFactory()); vi.stubGlobal('Blob', Blob); };
+async function keepPickedPicture() {
+  await settle(400);
+  const save = world!.container.querySelector<HTMLButtonElement>('.waka-compose-save');
+  expect(save, 'the picker did not open the ordinary notepad').not.toBeNull();
+  expect(save!.disabled, 'the chosen image was not retained').toBe(false);
+  await act(async () => save!.click());
+  await settle(400);
+}
 async function pick(door: 'photos' | 'files', files: File[]) {
   const input = world!.container.querySelector<HTMLInputElement>(`input[data-import-door="${door}"]`)!;
   expect(input.multiple, 'the picker takes one at a time').toBe(true);
@@ -94,7 +110,7 @@ it('asks a new person once, and Not now is remembered for this profile', async (
   expect(world.container.querySelector('.jar-char-bubble')?.getAttribute('data-invites'), 'a tap on the creature would light the notepad').toBeNull();
   /* One line, and what kind of thing it is (founder, 2026-12-30: "still label this as like what type of thing it is"). */
   expect(world.container.querySelector('.jar-char-bubble .jar-char-bubble-of')?.textContent).toBe('WAKA asks');
-  expect(world.container.querySelector('.waka-home-bar-glyph--lit'), 'the bar\'s photo door is not lit beside the ask').not.toBeNull();
+  expect(world.container.querySelector('.waka-home-bar-glyph--lit'), 'ordinary capture is not the bulk import picker').toBeNull();
   await act(async () => act_('Not now')!.click()); await settle();
   expect(bubble()).not.toContain(ASK);
   expect(world.container.querySelector('.waka-home-bar-glyph--lit')).toBeNull();
@@ -116,6 +132,24 @@ it('left unanswered, it is first on three days and then lets home say what is so
   world = await mountWorld(FACTS); await settle();
   expect(bubble()).not.toContain(ASK); expect(bubble()).toContain('Nothing new today');
 });
+it('routes the first screenshot suggestion through a draft, without importing or uploading before Save', async () => {
+  vi.stubGlobal('indexedDB', new IDBFactory()); vi.stubGlobal('Blob', Blob);
+  world = await mountWorld(FACTS); await settle();
+  const input = world.container.querySelector<HTMLInputElement>('input[data-capture-door="photos"]')!;
+  const opened = vi.spyOn(input, 'click').mockImplementation(() => undefined);
+  await act(async () => act_('Choose a screenshot')!.click());
+  expect(opened).toHaveBeenCalledOnce();
+  await act(async () => {
+    Object.defineProperty(input, 'files', { configurable: true, value: [photo('first.png')] });
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await settle(400);
+  expect(world.container.querySelector('textarea.jar-composer-text')).not.toBeNull();
+  expect(world.container.querySelector('.waka-compose-save')).not.toBeNull();
+  expect(vi.mocked(presignAttachment)).not.toHaveBeenCalled();
+  expect(vi.mocked(createInspiration)).not.toHaveBeenCalled();
+});
+
 it('makes one save per picked photo, each with its own upload, and lands them all', async () => {
   world = await mountWorld(FACTS); await settle();
   await pick('photos', [photo('a.png'), photo('b.png'), photo('c.png')]);
@@ -181,7 +215,7 @@ it('says plainly that none came in, and never that it is reading them', async ()
 it('does not send files to the photo button', async () => {
   vi.mocked(uploadToPresignedUrl).mockImplementation(async () => { throw new Error('Network unreachable while uploading attachment'); });
   world = await mountWorld(FACTS); await settle();
-  await pick('files', [new File([new Uint8Array(8)], 'letter.pdf', { type: 'application/pdf' })]);
+  await pick('files', [new File([new Uint8Array(8)], 'letter.pdf', { type: 'application/pdf' }), new File([new Uint8Array(8)], 'second.pdf', { type: 'application/pdf' })]);
   await settle(400);
   expect(notice()).toBe('None of them came in.');
 });
@@ -201,13 +235,16 @@ it('keeps the notice when a hunch takes the bubble, until it is pressed', async 
 
 /* CODE REVIEW, 2026-11-27: the inputs lived inside the ask, so a pick that
    came back after the ask had gone was lost. They live with the page now. */
-it('lands a pick that comes back after the ask has gone', async () => {
+it('opens an ordinary draft for a pick that comes back after the ask has gone', async () => {
+  draftStore();
   FACTS.inspirations = [ONE];
   world = await mountWorld(FACTS); await settle();
   expect(world.container.querySelector('.jar-char-bubble input[type="file"]'), 'a picker still lives in the bubble').toBeNull();
   await act(async () => act_('Not now')!.click()); await settle();
   await pick('photos', [photo('late.png')]);
   await settle(400);
+  expect(vi.mocked(createInspiration)).not.toHaveBeenCalled();
+  await keepPickedPicture();
   expect(vi.mocked(createInspiration)).toHaveBeenCalledTimes(1);
 });
 
@@ -236,7 +273,7 @@ it('keeps asking for the hunch after an empty account brings its first saves in'
   vi.mocked(fetchHunch).mockImplementation(async () => vi.mocked(createInspiration).mock.calls.length && ++asked > 3
     ? { id: 'h1', body: 'You keep saving quiet rooms. Am I close?', inspirationIds: [], status: 'pending' as const } : null);
   world = await mountWorld(FACTS); await settle();
-  await pick('photos', [photo('one.png')]);
+  await pick('photos', [photo('one.png'), photo('two.png')]);
   await settle(400);
   await settle(2000);
   /* 2026-12-28: one photo is answered as a save written here is, so "Saved" stands until they press (2026-12-30). */
@@ -278,6 +315,45 @@ async function openBringIn() {
   await act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="Settings"]')!.click()); await settle();
   await act(async () => inSettings<HTMLButtonElement>('[data-settings-target="bring"]')!.click()); await settle();
 }
+it.each(['photos', 'pdf', 'text'] as const)('one %s selected in Settings opens the ordinary notepad without a network write', async kind => {
+  draftStore();
+  FACTS.inspirations = [ONE];
+  world = await mountWorld(FACTS); await settle(); await openBringIn();
+  const file = kind === 'photos' ? photo('single.png') : kind === 'pdf'
+    ? new File(['%PDF-1.4'], 'single.pdf', { type: 'application/pdf' })
+    : new File(['One quiet thought from a walk.'], 'single.txt', { type: 'text/plain' });
+  await pick(kind === 'photos' ? 'photos' : 'files', [file]); await settle(400);
+  expect(inSettings('*')).toBeNull();
+  const field = world.container.querySelector<HTMLTextAreaElement>('.waka-compose-field');
+  expect(field).not.toBeNull();
+  expect(world.container.querySelector<HTMLButtonElement>('.waka-compose-save')?.disabled).toBe(false);
+  if (kind === 'text') expect(field?.value).toBe('One quiet thought from a walk.');
+  else expect(world.container.querySelector('.waka-compose-paper')?.textContent).toContain(kind === 'pdf' ? 'single.pdf' : '');
+  expect(vi.mocked(presignAttachment)).not.toHaveBeenCalled();
+  expect(vi.mocked(createInspiration)).not.toHaveBeenCalled();
+});
+
+it('keeps an unfinished draft intact when a single file opens from Settings', async () => {
+  draftStore();
+  const scope = { accountId: 'account-1', profileId: VIEWER_ID };
+  const previous = { ...newInspirationDraft(), revision: 1, text: 'An earlier unfinished idea.' };
+  await writeInspirationDraft(scope, previous, 0);
+  FACTS.inspirations = [ONE];
+  world = await mountWorld(FACTS); await settle(); await openBringIn();
+  await pick('photos', [photo('new.png')]); await settle(400);
+  expect(world.container.querySelector<HTMLTextAreaElement>('.waka-compose-field')?.value).toBe('');
+  expect((await loadInspirationDraft(scope, previous.id))?.text).toBe(previous.text);
+  expect(vi.mocked(createInspiration)).not.toHaveBeenCalled();
+});
+it('does not silently import a single photo when the ordinary draft store is unavailable', async () => {
+  FACTS.inspirations = [ONE];
+  world = await mountWorld(FACTS); await settle(); await openBringIn();
+  await pick('photos', [photo('single.png')]); await settle();
+  expect(inSettings('[role="alert"]')?.textContent).toContain('Choose it again');
+  expect(world.container.querySelector('.waka-compose-field')).toBeNull();
+  expect(vi.mocked(presignAttachment)).not.toHaveBeenCalled();
+  expect(vi.mocked(createInspiration)).not.toHaveBeenCalled();
+});
 it('brings saves in from its own page in Settings, over a bubble with something else to say, and shows them', async () => {
   FACTS.inspirations = [ONE];
   vi.mocked(fetchHunch).mockResolvedValue({ id: 'h1', body: 'You keep saving quiet rooms. Am I close?', inspirationIds: [], status: 'pending' as const });
@@ -299,28 +375,27 @@ it('brings saves in from its own page in Settings, over a bubble with something 
   expect(document.querySelector('.waka-days-card'), 'the saves did not open').not.toBeNull();
 });
 
-it('saves a pasted link as one save with the link attached, and keeps the words when it did not land', async () => {
+it('a pasted single link is handed to the ordinary inspiration composer, not saved from Settings', async () => {
   FACTS.inspirations = [ONE];
   world = await mountWorld(FACTS); await settle();
   await openBringIn();
+  expect(inSettings('textarea, [data-settings-commit]')).toBeNull();
+  // The system paste fallback supplies the editable field if no clipboard API is available.
+  await act(async () => inSettings<HTMLButtonElement>('[data-bring="paste"]')!.click()); await settle();
   const field = () => inSettings<HTMLTextAreaElement>('textarea')!;
-  const save = () => inSettings<HTMLButtonElement>('[data-settings-commit]')!;
-  expect(save().disabled, 'offers to save nothing').toBe(true);
+  const next = () => inSettings<HTMLButtonElement>('[data-settings-commit]')!;
+  expect(next().disabled, 'offers to save nothing').toBe(true);
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field(), 'try this https://example.test/p/abc');
     field().dispatchEvent(new Event('input', { bubbles: true }));
   });
-  vi.mocked(createInspiration).mockRejectedValueOnce(new Error('offline'));
-  await act(async () => save().click()); await settle();
-  expect(inSettings('.waka-settings-line [role="alert"]')?.textContent).toBe('Couldn’t save that. What you pasted is still here.');
-  expect(field().value).toBe('try this https://example.test/p/abc');
-  await act(async () => save().click()); await settle();
-  const calls = vi.mocked(createInspiration).mock.calls;
-  expect(calls).toHaveLength(2);
-  expect(calls[1]![0]).toMatchObject({ text: 'try this https://example.test/p/abc', arrivedVia: 'import', attachments: [{ type: 'link', url: 'https://example.test/p/abc' }] });
-  expect(calls[1]![1]!.requestId, 'pressing Save again could save it twice').toBe(calls[0]![1]!.requestId);
-  expect(field().value).toBe('');
-  expect(inSettings('.waka-settings-line')?.textContent).toBe('Saved. See it');
+  expect(next().textContent).toBe('New inspiration');
+  expect(inSettings('.waka-settings-line')?.textContent).toBe('For one item, use New inspiration.');
+  await act(async () => next().click()); await settle();
+  expect(vi.mocked(createInspiration)).not.toHaveBeenCalled();
+  expect(inSettings('*')).toBeNull();
+  const area = document.querySelector<HTMLTextAreaElement>('.waka-compose-field');
+  expect(area?.value).toBe('try this https://example.test/p/abc');
 });
 
 it('does not ask before the first save: the first ask stands, and photos picked then are brought in the same way', async () => {
@@ -342,7 +417,7 @@ it('does not ask before the first save: the first ask stands, and photos picked 
 it('brings ten screenshots from the bar in as ten saves, never as one note that cannot be saved', async () => {
   FACTS.inspirations = [ONE];
   world = await mountWorld(FACTS); await settle();
-  const input = world.container.querySelector<HTMLInputElement>('.waka-home-bar input[type="file"]')!;
+  const input = world.container.querySelector<HTMLInputElement>('input[data-capture-door="photos"]')!;
   const choose = async (files: File[]) => { await act(async () => {
     Object.defineProperty(input, 'files', { configurable: true, value: files });
     input.dispatchEvent(new Event('change', { bubbles: true }));
@@ -359,16 +434,21 @@ const waiting = () => JSON.parse(Object.entries(localStorage).find(([key]) => ke
 const typeInto = async (field: HTMLTextAreaElement, words: string) => { await act(async () => {
   Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, words); field.dispatchEvent(new Event('input', { bubbles: true })); }); };
 const NOTES = 'Interview\nThey listen to the end when I speak slowly, even with a shaking voice\n\nSoup\nMy grandmother closes her eyes to taste it, and now I do the same\n\nTo read\n- The keeper of the lighthouse\n- Old kitchens';
+async function pasteFromClipboard(text: string) {
+  const before = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { readText: vi.fn(async () => text) } });
+  try { await press(inSettings<HTMLButtonElement>('[data-bring="paste"]')); }
+  finally { if (before) Object.defineProperty(navigator, 'clipboard', before); else delete (navigator as Partial<Navigator>).clipboard; }
+}
 const onTop = <T extends Element>(what: string) => document.querySelector<T>(`.waka-bring ${what}`);
 const press = async (button: HTMLElement | null) => { await act(async () => button!.click()); await settle(); };
 
 it('shows a paste that is plainly several before any of it goes, and sends only what is lit, once', async () => {
   FACTS.inspirations = [ONE];
   world = await mountWorld(FACTS); await settle(); await openBringIn();
-  await typeInto(inSettings<HTMLTextAreaElement>('textarea')!, NOTES);
-  const save = inSettings<HTMLButtonElement>('[data-settings-commit]')!;
-  expect(save.textContent).toBe('Save separately');
-  await press(save);
+  await pasteFromClipboard(NOTES);
+  // One paste opens the selection dialog directly, with no intermediate Continue.
+  expect(document.querySelector('.waka-bring[role="dialog"]')).not.toBeNull();
   const lit = [...document.querySelectorAll<HTMLButtonElement>('.waka-bring-note')];
   expect(lit.map(one => [one.textContent!.split('\n')[0], one.getAttribute('aria-pressed')])).toEqual([['Interview', 'true'], ['Soup', 'true'], ['To read', 'true']]);
   expect(document.querySelector('.waka-bring')!.textContent, 'says how many').not.toMatch(/\d/u);
@@ -385,8 +465,7 @@ it('shows a paste that is plainly several before any of it goes, and sends only 
 it('saves the same paste as one when that is what they press, as it was', async () => {
   FACTS.inspirations = [ONE];
   world = await mountWorld(FACTS); await settle(); await openBringIn();
-  await typeInto(inSettings<HTMLTextAreaElement>('textarea')!, NOTES);
-  await press(inSettings<HTMLButtonElement>('[data-settings-commit]'));
+  await pasteFromClipboard(NOTES);
   await press(onTop<HTMLButtonElement>('.waka-line-aside'));
   expect(waiting().map(row => [row.input.text, row.input.oneOfMany ?? false])).toEqual([[NOTES, false]]);
 });
@@ -397,7 +476,7 @@ it('takes nothing from a chat with somebody else, pasted or as a file, and says 
   world = await mountWorld(FACTS); await settle(); await openBringIn();
   await pick('files', [new File([chat], 'KakaoTalk_Chats.txt', { type: 'text/plain' })]); await settle();
   expect(inSettings('.waka-settings-line [role="alert"]')?.textContent).toContain('someone else’s words');
-  await typeInto(inSettings<HTMLTextAreaElement>('textarea')!, chat);
+  await pasteFromClipboard(chat);
   expect(inSettings('.waka-settings-line [role="alert"]')?.textContent).toContain('someone else’s words');
   expect(inSettings<HTMLButtonElement>('[data-settings-commit]')!.disabled).toBe(true);
   /* a second file is told for itself, in the same words as the first */
@@ -424,7 +503,8 @@ it('Words on home opens the page they are brought in on', async () => {
   FACTS.inspirations = [ONE];
   world = await mountWorld(FACTS); await settle();
   await act(async () => act_('Words')!.click()); await settle();
-  expect(inSettings('textarea')).not.toBeNull();
+  expect(inSettings('[data-bring="paste"]')).not.toBeNull();
+  expect(inSettings('textarea')).toBeNull();
 });
 
 /* REHEARSED AS JANUARY 10 (2026-12-30): ten pictures chosen while WAKA's line
@@ -448,13 +528,14 @@ it('says that ten pictures are coming in, and that they are saved, once', async 
 });
 
 it('says that pictures are coming in, and that they are saved, where a line stands in the bubble', async () => {
+  draftStore();
   let go!: () => void; const held = new Promise<void>(done => { go = done; });
   vi.mocked(uploadToPresignedUrl).mockImplementation(async (url: string) => { if (!url.endsWith('first.png')) await held; });
   FACTS.inspirations = [ONE];
   vi.mocked(fetchHunch).mockImplementation(async () => ({ id: 'h1', body: 'You keep saving quiet rooms. Am I close?', inspirationIds: [], status: 'pending' as const }));
   world = await mountWorld(FACTS); await settle();
-  await pick('photos', [photo('first.png')]); await settle(400);
-  expect(bubble(), 'the first one was not answered').toContain('I’ll put it in here');
+  await pick('photos', [photo('first.png')]); await keepPickedPicture();
+  expect(bubble(), 'the first one was not answered').toMatch(/Saved/);
   await pick('photos', [photo('a.png'), photo('b.png'), photo('c.png')]);
   await settle();
   expect(bubble(), 'nothing said the pictures were on their way').toContain('Bringing them in');
@@ -474,8 +555,8 @@ it('says that pictures are coming in, and that they are saved, where a line stan
 it.each(['a guess', 'nothing'])('pictures come in after they pressed on, with %s to read: what they read stays, and nothing is lost', async what => {
   FACTS.inspirations = [ONE]; if (what === 'a guess') vi.mocked(fetchHunch).mockImplementation(async () => ({ id: 'h1', body: 'You keep saving quiet rooms.', inspirationIds: [], status: 'pending' as const }));
   let go!: () => void; const held = new Promise<void>(done => { go = done; }); vi.mocked(uploadToPresignedUrl).mockImplementation(async () => { await held; });
-  world = await mountWorld(FACTS); await settle(); await pick('photos', [photo('first.png')]); await settle(); expect(bubble()).toContain('Bringing them in');
+  world = await mountWorld(FACTS); await settle(); await pick('photos', [photo('first.png'), photo('second.png')]); await settle(); expect(bubble()).toContain('Bringing them in');
   await act(async () => world!.container.querySelector<HTMLButtonElement>('.jar-char-press')!.click()); await settle(); const was = bubble();
   const saw: string[] = []; await act(async () => { go(); }); for (let turn = 0; turn < 16; turn += 1) { await settle(700); if (saw.at(-1) !== bubble()) saw.push(bubble()); }
-  expect(vi.mocked(createInspiration)).toHaveBeenCalledTimes(1); if (what === 'a guess') expect(saw).toEqual([was]); else expect(saw.at(-1), 'nothing was said of it').toContain('I’ll put it in here.');
+  expect(vi.mocked(createInspiration)).toHaveBeenCalledTimes(2); if (what === 'a guess') expect(saw).toEqual([was]); else expect(saw.join(' | '), 'nothing was said of the completed import').toMatch(/Saved|safe with me|Nothing new today/);
 });

@@ -41,7 +41,7 @@ afterEach(() => { world?.unmount(); world = undefined; vi.unstubAllGlobals(); })
 it('keeps a screenshot from home on a blank note, never in the draft set aside, however slow its check', async () => {
   await writeInspirationDraft(scope, { ...newInspirationDraft(), revision: 1, text: 'Yesterday\'s half thought.' }, 0);
   world = await mountWorld(facts);
-  const picker = () => world!.container.querySelector<HTMLInputElement>('.waka-home-bar input[type="file"]');
+  const picker = () => world!.container.querySelector<HTMLInputElement>('input[data-capture-door="photos"]');
   await vi.waitFor(async () => { await act(async () => {}); expect(picker()).toBeTruthy(); });
   /* let home take up the waiting draft first, as it does on arrival */
   for (let turn = 0; turn < 10; turn += 1) await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)); });

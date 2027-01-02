@@ -5670,7 +5670,7 @@ body:has(> .waka-page > .waka-over--line) :is(.waka-cohort-week, .waka-together-
    language is long. */
 .waka-settings-foot { display: flex; flex-wrap: wrap; column-gap: var(--sp-20); margin-top: calc(-1 * var(--sp-4)); padding-inline: var(--list-row-pad); }
 .waka-account .waka-settings-foot-word { min-height: var(--sp-44); min-width: var(--sp-44); padding: 0; background: none; color: var(--muted); font-size: var(--t-ui); text-align: start; }
-/* Four quiet links fit at 320 in Korean without a lonely second row beside Back. Longer or larger text can still wrap. */
+/* MEASURED at 320 in Korean: the fourth link stood on a second row beside Back. Four quiet links now fit; longer or larger text can still wrap. */
 @media (max-width: 359px) { .waka-settings-foot { column-gap: var(--sp-8); } }
 .waka-account .waka-settings-foot-word:is(:hover, :focus-visible) { background: none; color: var(--ink); }
 /* WORDS PASTED IN: the field is the row, as tall as three lines. */

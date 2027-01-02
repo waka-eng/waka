@@ -227,7 +227,7 @@ describe('a guess after a save whose own line did not come', () => {
 
   it('the very first save: it comes by itself, once "Saved" could be read, and stays', async () => {
     FACTS.inspirations = []; HUNCH.now = null; world = await mountWorld(FACTS); await settle();
-    await saves(); expect(bubble()).toContain('put it in here'); lands(OF_IT);
+    await saves(); expect(bubble()).toContain('Saved'); lands(OF_IT);
     await settle(1_000); expect(bubble(), 'it waits behind a press').toContain(OF_IT.body);
     await settle(3_000); expect(bubble()).toContain(OF_IT.body);
   });
@@ -239,14 +239,14 @@ describe('a guess after a save whose own line did not come', () => {
   });
   it('it comes though it took the server most of a minute', async () => {
     FACTS.inspirations = []; HUNCH.now = null; world = await mountWorld(FACTS); await settle(); await saves();
-    await settle(5_000); expect(bubble()).toContain('put it in here'); lands(OF_IT);
+    await settle(5_000); expect(bubble()).toContain('Saved'); lands(OF_IT);
     await settle(1_000); expect(bubble()).toContain(OF_IT.body);
   });
   it('one that does not rest on it waits for a press', async () => {
     world = await mountWorld(FACTS); await settle(); await saves();
     lands({ ...OF_IT, inspirationIds: ['quit'] });
-    await settle(3_000); expect(bubble()).toContain('put it in here');
-    await press(); await settle(); expect(bubble()).not.toContain('put it in here');
+    await settle(3_000); expect(bubble()).toContain('Saved');
+    await press(); await settle(); expect(bubble()).not.toContain('Saved');
   });
   it('not once they pressed on, nor over a note they began since', async () => {
     world = await mountWorld(FACTS); await settle(); await saves(); await press(); await settle();
@@ -431,19 +431,19 @@ it('with nothing left it says so lightly, with one easy thing to do, and never t
   expect(bubble()).not.toContain('about leaving somewhere'); expect(bubble()).not.toContain('looking at how these connect');
   expect(world.container.querySelectorAll('.jar-char-bubble-act').length).toBeGreaterThan(0);
   if (act_('Not now')) { await act(async () => act_('Not now')!.click()); await settle(); }
-  expect(bubble()).toContain('Nothing new today'); expect([...world.container.querySelectorAll('.jar-char-bubble-act')].map(row => row.textContent)).toEqual(['Pick my last screenshot']);
+  expect(bubble()).toContain('Nothing new today'); expect([...world.container.querySelectorAll('.jar-char-bubble-act')].map(row => row.textContent)).toEqual(['Choose a screenshot']);
 });
 it('says nothing light, and offers nothing, on a day home is not to ask for more', async () => {
   HUNCH.now = { ...HUNCH.now, newest: 'h1', others: [] } as never; hadItsDays(HUNCH.now.body);
   localStorage.setItem(`waka.profile:account-1:${VIEWER_ID}:line:said`, '1');
   world = await mountWorld(FACTS, { still: 'later' } as never); await settle();
-  expect(bubble()).not.toBe(''); expect(bubble()).not.toContain('Nothing new today'); expect(act_('Pick my last screenshot')).toBeFalsy();
+  expect(bubble()).not.toBe(''); expect(bubble()).not.toContain('Nothing new today'); expect(act_('Choose a screenshot')).toBeFalsy();
 });
 it('with nothing left while WAKA rests, it says that it rests, rather than offering a new save', async () => {
   HUNCH.now = { ...HUNCH.now, newest: 'h1', others: [] } as never; hadItsDays(HUNCH.now.body);
   localStorage.setItem(`waka.profile:account-1:${VIEWER_ID}:line:said`, '1'); heardResting(VIEWER_ID, true);
   try { world = await mountWorld(FACTS); await settle();
-    expect(bubble()).toContain('WAKA is resting'); expect(bubble()).not.toContain('Nothing new today'); expect(act_('Pick my last screenshot')).toBeFalsy();
+    expect(bubble()).toContain('WAKA is resting'); expect(bubble()).not.toContain('Nothing new today'); expect(act_('Choose a screenshot')).toBeFalsy();
   } finally { heardResting(VIEWER_ID, false); }
 });
 it('a question that has stood first for its three days is not first on a fourth, under any name', async () => {

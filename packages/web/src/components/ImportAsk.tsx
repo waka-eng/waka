@@ -3,8 +3,8 @@
  *
  * Inside the creature's own bubble, never a new corner or screen (one
  * navigation system): one line asking for what is already saved elsewhere, and
- * the bubble's usual foot row with three acts. Photos opens the picker the
- * bar's photo button opens, many at once (on the iOS build the web view hands
+ * the bubble's usual foot row with three acts. Photos opens the bulk picker, many at once, not the ordinary
+ * single-inspiration capture picker (on the iOS build the web view hands
  * the same input to the system's photo picker); Words opens the page where they
  * are pasted or a file of them is chosen (2026-12-29: it was Files, and the
  * chat with oneself most people keep is not a thing they call a file). Not now is remembered by the caller.

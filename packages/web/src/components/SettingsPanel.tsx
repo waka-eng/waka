@@ -174,7 +174,7 @@ export function SettingsPanel(props: SettingsPanelProps): JSX.Element {
   };
   const intro = useIntroductions();
   const trash = useTrash(props.activeProfileId);
-  const here = useBringIn(props.bringIn);
+  const here = useBringIn(props.bringIn, props.onClose);
   const row = (id: Page, label: string, options: { quiet?: boolean; state?: string } = {}) => (
     <button type="button" className={`waka-settings-row${options.quiet ? " waka-settings-delete" : ""}`} data-settings-target={id} onClick={() => go(id)}>
       <span>{label}</span>{options.state ? <RowState>{options.state}</RowState> : null}
