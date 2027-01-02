@@ -63,7 +63,13 @@ export function latePiece<P extends object>(load: () => Promise<ComponentType<P>
       return () => { gone = true; };
     }, [asked]);
     useEffect(() => { if (!Here) absent?.(props); });
-    if (Here) return <Here {...props} />;
+    if (Here) {
+      return (
+        <SurfaceBoundary surface={name} onLeave={leave?.(props)}>
+          <Here {...props} />
+        </SurfaceBoundary>
+      );
+    }
     const onLeave = leave?.(props);
     const waiting = (
       <div className={place === 'page' ? 'waka-over waka-late' : 'waka-late'}>

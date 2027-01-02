@@ -26,7 +26,7 @@ import { reactToLine } from '../src/lib/api/top-of-mind';
 import { ApiError } from '../src/lib/api/http';
 import en from '../src/lib/i18n/messages/en-US.json';
 import { createRoot } from 'react-dom/client';
-import { rememberImportAnswer } from '../src/lib/day-one-import';
+import { rememberImportAnswer } from '../src/lib/day-one-import-state';
 import { useAuthoredSave } from '../src/lib/use-authored-save';
 import { invalidateSourceRequest } from '../src/lib/inspiration-snapshots';
 

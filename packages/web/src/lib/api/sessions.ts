@@ -11,8 +11,8 @@ export interface ApiSession {
   verifiedAt?: string | null;
 }
 
-export async function fetchSessions(): Promise<ApiSession[]> {
-  const response = await getJson<{ sessions: ApiSession[] }>(apiPath("/sessions"), "Could not load connections");
+export async function fetchSessions(signal?: AbortSignal): Promise<ApiSession[]> {
+  const response = await getJson<{ sessions: ApiSession[] }>(apiPath("/sessions"), "Could not load connections", signal);
   return response.sessions;
 }
 

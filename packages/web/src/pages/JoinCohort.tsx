@@ -14,7 +14,7 @@
  * With `WAKA_COHORTS` unset the server answers "not available" and this page
  * says the link is not open, with the way home. Nothing else is reachable.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
 import { Door } from "../components/Door";
@@ -50,6 +50,7 @@ export default function JoinCohort() {
      the name classmates will see before joining (the door refuses without). */
   const nameless = isAuthenticated && !profile?.name?.trim();
   const [name, setName] = useState("");
+  const joiningRef = useRef(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -82,6 +83,8 @@ export default function JoinCohort() {
   useAgainByItself(state.kind === "unread", again);
 
   const join = async (preview: ApiCohortJoinPreview) => {
+    if (joiningRef.current) return;
+    joiningRef.current = true;
     setState({ kind: "joining", preview });
     try {
       const joined = await joinCohort(code, preview.notice.version, preview.notice.locale, nameless ? name.trim() : undefined);
@@ -89,6 +92,8 @@ export default function JoinCohort() {
       setState({ kind: "joined", id: joined.cohort.id, name: joined.cohort.name });
     } catch (error) {
       setState({ kind: "failed", preview, reason: error instanceof ApiError && error.status === 409 ? "notice" : "other" });
+    } finally {
+      joiningRef.current = false;
     }
   };
 
@@ -147,6 +152,7 @@ export default function JoinCohort() {
         ) : null}
       </>}
       act={<button type="button" className="onb-peb onb-peb--lit" data-act="join"
+        aria-busy={state.kind === "joining" || undefined}
         disabled={state.kind === "joining" || (nameless && !name.trim())} onClick={() => void join(preview)}>
         {t(locale, "cohortJoinAgree")}
       </button>}

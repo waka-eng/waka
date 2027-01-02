@@ -2071,6 +2071,11 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
               {noteGone ? <p className="waka-over-status" role="alert">{say(noteGone === "kept" ? "worldNoteGoneKept" : "worldNoteGone")}</p> : null}
               {leftHelp ? <HelpHere help={leftHelp} locale={locale} /> : null}
               {eraseFailed ? <p className="waka-over-status" role="alert">{say("worldDeleteFailed")}</p> : null}
+              {searching && listPhase === "ready" && query.trim() ? (
+                <p className="sr-only" role="status" aria-live="polite" data-search-result-count>
+                  {formatMessage(locale, "worldSearchResultCount", { count: shown.length })}
+                </p>
+              ) : null}
 
               {seat ? (
                 program.phase === "loading" ? (

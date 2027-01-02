@@ -36,8 +36,8 @@ export interface ApiIntroductionMessage { id: string; mine: boolean; body: strin
 
 const path = (id: string, rest: string) => apiPath(`/introductions/${encodeURIComponent(id)}/${rest}`);
 
-export async function fetchIntroductions(): Promise<ApiIntroductionState> {
-  return getJson<ApiIntroductionState>(apiPath("/introductions"), "Failed to load introductions");
+export async function fetchIntroductions(signal?: AbortSignal): Promise<ApiIntroductionState> {
+  return getJson<ApiIntroductionState>(apiPath("/introductions"), "Failed to load introductions", signal);
 }
 
 export async function setIntroductionConsent(enabled: boolean): Promise<void> {
