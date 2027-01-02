@@ -28,7 +28,7 @@ const changes=(query:string)=>[...query.matchAll(/\b(?:insert\s+into|update|dele
 
 it('each of them answers, and changes nothing',async()=>{
   const send=async(path:string,token?:string,method='GET',body?:unknown)=>app.request('/api'+path,{method,headers:{...(token?{Authorization:`Bearer ${token}`}:{}),'Content-Type':'application/json','Idempotency-Key':randomUUID()},...(body?{body:JSON.stringify(body)}:{})});
-  const made=await (await send('/auth/signup',undefined,'POST',{email:randomUUID()+'@example.test',password:'synthetic-password',name:'Fixture',preferredLocale:'en-US'})).json() as any,me=made.profile.id as string,token=made.token as string;
+  const made=await (await send('/auth/signup',undefined,'POST',{email:randomUUID()+'@example.test',password:'synthetic-password',name:'Fixture',preferredLocale:'en-US',agreedToTerms:true,attestedAdult:true})).json() as any,me=made.profile.id as string,token=made.token as string;
   await t.sql`UPDATE accounts SET onboarding_completed_at=now(),email_verified_at=now() WHERE id=${made.account.id}`;
   const saved=await send('/inspirations',token,'POST',{kind:'note',text:'Kelp ropes drying on a rail.'});expect(saved.status).toBe(201);
   const note=(await saved.json() as any).inspiration.id as string;

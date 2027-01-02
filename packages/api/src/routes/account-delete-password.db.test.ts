@@ -36,7 +36,7 @@ afterAll(async () => { await t?.cleanup(); });
 const PASSWORD = '맞는 비밀번호 right-one';
 async function person() {
   const email = `${randomUUID()}@example.test`;
-  const made = await app.request('/signup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: PASSWORD, name: '지민 Jimin' }) });
+  const made = await app.request('/signup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: PASSWORD, name: '지민 Jimin', agreedToTerms: true, attestedAdult: true }) });
   expect(made.status).toBe(201);
   const { token, account, profile } = await made.json() as { token: string; account: { id: string }; profile: { id: string } };
   await t.sql`INSERT INTO inspirations (profile_id, text) VALUES (${profile.id}, '오늘 본 것 something seen today')`;

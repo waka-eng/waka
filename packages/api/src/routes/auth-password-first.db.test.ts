@@ -367,7 +367,7 @@ describe('who is never asked', () => {
     expect((await google(new Browser(), proven.email)).headers.get('Location')).toBe(`${WEB}/`);
     expect(await holds(proven)).toMatchObject({ password: true, sessions: 2 });
     const fresh = new Browser();
-    expect((await google(fresh, `${randomUUID()}@example.test`)).headers.get('Location')).toBe(`${WEB}/`);
+    expect((await google(fresh, `${randomUUID()}@example.test`, { start: '/api/auth/google/login?returnTo=%2F&legalAccepted=1' })).headers.get('Location')).toBe(`${WEB}/`);
     expect(fresh.waiting).toBeUndefined();
     const linked = await signUp();
     await t.sql`UPDATE accounts SET google_sub='somebody-else' WHERE id=${linked.account}`;
