@@ -4,7 +4,7 @@
  * Moved cleanly from the previous `/admin` root so `/admin` can stay open
  * when `WAKA_COHORTS` is off.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import { ApiError } from "../../lib/api/http";
@@ -44,6 +44,7 @@ export function AdminPrograms({
   const [making, setMaking] = useState(false);
   const [made, setMade] = useState({ name: "", timezone: "Asia/Seoul" });
   const [makingBusy, setMakingBusy] = useState(false);
+  const makingBusyRef = useRef(false);
   const [makeFailed, setMakeFailed] = useState<"" | "again" | "timezone">("");
 
   useEffect(() => {
@@ -67,8 +68,9 @@ export function AdminPrograms({
   const handleCreateCohort = useCallback(async () => {
     const name = made.name.trim();
     const timezone = made.timezone.trim() || "Asia/Seoul";
-    if (!name || makingBusy) return;
+    if (!name || makingBusyRef.current) return;
     if (!isTimeZone(timezone)) return setMakeFailed("timezone");
+    makingBusyRef.current = true;
     setMakingBusy(true);
     setMakeFailed("");
     try {
@@ -83,9 +85,10 @@ export function AdminPrograms({
       else if (error instanceof ApiError && error.status === 404) setPhase("off");
       else setMakeFailed(error instanceof ApiError && error.status === 400 ? "timezone" : "again");
     } finally {
+      makingBusyRef.current = false;
       setMakingBusy(false);
     }
-  }, [made, makingBusy, navigate]);
+  }, [made, navigate]);
 
   if (phase === "closed") {
     return (
@@ -167,7 +170,10 @@ export function AdminPrograms({
                 value={made.name}
                 placeholder={say("consoleName")}
                 lang={textLang(made.name)}
-                onChange={(event) => setMade((prev) => ({ ...prev, name: event.target.value }))}
+                onChange={(event) => {
+                  setMade((prev) => ({ ...prev, name: event.target.value }));
+                  if (makeFailed) setMakeFailed("");
+                }}
               />
             </label>
             <label className="waka-console-field">
@@ -176,7 +182,10 @@ export function AdminPrograms({
                 className="waka-adm-input"
                 value={made.timezone}
                 placeholder={say("consoleTimezone")}
-                onChange={(event) => setMade((prev) => ({ ...prev, timezone: event.target.value }))}
+                onChange={(event) => {
+                  setMade((prev) => ({ ...prev, timezone: event.target.value }));
+                  if (makeFailed) setMakeFailed("");
+                }}
               />
             </label>
           </div>
@@ -185,6 +194,7 @@ export function AdminPrograms({
               type="button"
               className="waka-adm-btn waka-adm-btn--primary"
               data-act="make-program"
+              aria-busy={makingBusy || undefined}
               disabled={makingBusy || !made.name.trim()}
               onClick={() => void handleCreateCohort()}
             >

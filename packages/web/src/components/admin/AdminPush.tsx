@@ -25,6 +25,7 @@ import {
 import { ApiError } from "../../lib/api/http";
 import { formatMessage, t, type SupportedLocale } from "../../lib/i18n";
 import { textLang } from "../../lib/text-lang";
+import { useDelayedPending } from "../../lib/use-delayed-pending";
 import { dateStamp, timeOf } from "../../lib/words";
 import { AdminShell } from "./AdminShell";
 
@@ -63,6 +64,7 @@ export function AdminPush({
   const [overview, setOverview] = useState<ApiAdminPushOverview | null>(null);
   const [phase, setPhase] = useState<"loading" | "ready" | "off" | "closed" | "unread">("loading");
   const [attempt, setAttempt] = useState(0);
+  const showLoadingSkeleton = useDelayedPending(phase === "loading", 200);
 
   const [audience, setAudience] = useState<ApiAdminPushAudience>("cohorts");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -84,8 +86,13 @@ export function AdminPush({
   const [testNotice, setTestNotice] = useState("");
   const [lastSend, setLastSend] = useState<{ duplicate: boolean; record: ApiAdminPushSendRecord } | null>(null);
   const confirmRef = useRef<HTMLDivElement>(null);
+  const confirmScrollTimerRef = useRef<number | null>(null);
   const sendingRef = useRef(false);
   const testBusyRef = useRef(false);
+
+  useEffect(() => () => {
+    if (confirmScrollTimerRef.current !== null) window.clearTimeout(confirmScrollTimerRef.current);
+  }, []);
 
   function markDraftEdited() {
     setConfirmOpen(false);
@@ -250,7 +257,11 @@ export function AdminPush({
   function openConfirm() {
     setErrorText("");
     setConfirmOpen(true);
-    setTimeout(() => confirmRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 20);
+    if (confirmScrollTimerRef.current !== null) window.clearTimeout(confirmScrollTimerRef.current);
+    confirmScrollTimerRef.current = window.setTimeout(() => {
+      confirmScrollTimerRef.current = null;
+      confirmRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }, 20);
   }
 
   async function handleSend() {
@@ -343,9 +354,16 @@ export function AdminPush({
       dataAttr={{ "data-admin-push": true }}
     >
       {phase === "loading" ? (
-        <div className="waka-adm-card">
-          <h1 className="waka-adm-title">{say("adminPushTitle")}</h1>
-          <p className="waka-adm-sub">{say("loading")}</p>
+        <div className="waka-adm-skel-stack" role="status" data-admin-push-loading>
+          <span className="sr-only">{say("loading")}</span>
+          {showLoadingSkeleton ? (
+            <>
+              <div className="waka-adm-skel waka-adm-skel--kpi" aria-hidden="true" />
+              <div className="waka-adm-skel waka-adm-skel--trend" aria-hidden="true" />
+            </>
+          ) : (
+            <div className="waka-adm-skel--kpi" style={{ visibility: "hidden" }} aria-hidden="true" />
+          )}
         </div>
       ) : phase === "off" || phase === "closed" ? (
         <div className="waka-adm-card">
@@ -745,6 +763,7 @@ export function AdminPush({
                         type="button"
                         className="waka-adm-btn waka-adm-btn--primary"
                         data-act="confirm-send-push"
+                        aria-busy={sending || undefined}
                         disabled={sending}
                         onClick={() => void handleSend()}
                       >
@@ -775,6 +794,7 @@ export function AdminPush({
                       type="button"
                       className="waka-adm-btn"
                       data-act="self-test-push"
+                      aria-busy={testBusy || undefined}
                       disabled={testBusy || overview.myDevices.total === 0}
                       onClick={() => void handleSelfTest()}
                     >

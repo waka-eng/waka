@@ -99,15 +99,67 @@ function assertJob(value: unknown): AdminBackgroundJob {
   return candidate as AdminBackgroundJob;
 }
 
-async function fetchJobRequest(path: string, fallback: string): Promise<AdminBackgroundJob> {
+const READ_TIMEOUT_MS = 20_000;
+const WRITE_TIMEOUT_MS = 60_000;
+
+export function isAbortError(error: unknown): boolean {
+  return error instanceof DOMException
+    ? error.name === "AbortError"
+    : error instanceof Error && error.name === "AbortError";
+}
+
+async function fetchWithDeadline(
+  url: string,
+  init: RequestInit,
+  timeoutMs: number,
+  callerSignal?: AbortSignal,
+): Promise<Response> {
+  const controller = new AbortController();
+  let timedOut = false;
+  const timeout = window.setTimeout(() => {
+    timedOut = true;
+    controller.abort(new DOMException("Request timed out", "TimeoutError"));
+  }, timeoutMs);
+  const onCallerAbort = () => controller.abort(callerSignal?.reason);
+  if (callerSignal) {
+    if (callerSignal.aborted) onCallerAbort();
+    else callerSignal.addEventListener("abort", onCallerAbort, { once: true });
+  }
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } catch (error) {
+    if (timedOut) {
+      throw new AdminApiError({ status: 0, message: "Request timed out" });
+    }
+    if (callerSignal?.aborted || isAbortError(error)) {
+      throw error;
+    }
+    throw error;
+  } finally {
+    window.clearTimeout(timeout);
+    callerSignal?.removeEventListener("abort", onCallerAbort);
+  }
+}
+
+async function fetchJobRequest(
+  path: string,
+  fallback: string,
+  signal?: AbortSignal,
+): Promise<AdminBackgroundJob> {
   let res: Response;
   try {
-    res = await fetch(adminApiPath(path), {
-      method: "GET",
-      credentials: "include",
-      headers: { Accept: "application/json" },
-    });
-  } catch {
+    res = await fetchWithDeadline(
+      adminApiPath(path),
+      {
+        method: "GET",
+        credentials: "include",
+        headers: { Accept: "application/json" },
+      },
+      READ_TIMEOUT_MS,
+      signal,
+    );
+  } catch (error) {
+    if (error instanceof AdminApiError || signal?.aborted || isAbortError(error)) throw error;
     throw new AdminApiError({ status: 0, message: fallback });
   }
 
@@ -128,6 +180,7 @@ async function fetchJobRequest(path: string, fallback: string): Promise<AdminBac
 
 export async function fetchBackgroundJobs(
   filters: ListBackgroundJobsFilters = {},
+  signal?: AbortSignal,
 ): Promise<AdminBackgroundJob[]> {
   const query = new URLSearchParams();
   if (filters.status) query.set("status", filters.status);
@@ -136,12 +189,18 @@ export async function fetchBackgroundJobs(
   const url = adminApiPath(`/api/admin/background-jobs${query.size ? `?${query}` : ""}`);
   let res: Response;
   try {
-    res = await fetch(url, {
-      method: "GET",
-      credentials: "include",
-      headers: { Accept: "application/json" },
-    });
-  } catch {
+    res = await fetchWithDeadline(
+      url,
+      {
+        method: "GET",
+        credentials: "include",
+        headers: { Accept: "application/json" },
+      },
+      READ_TIMEOUT_MS,
+      signal,
+    );
+  } catch (error) {
+    if (error instanceof AdminApiError || signal?.aborted || isAbortError(error)) throw error;
     throw new AdminApiError({ status: 0, message: "Network unreachable while loading jobs" });
   }
 
@@ -160,22 +219,35 @@ export async function fetchBackgroundJobs(
   return (body as { jobs: unknown[] }).jobs.map(assertJob);
 }
 
-export async function fetchBackgroundJobDetail(id: string): Promise<AdminBackgroundJob> {
+export async function fetchBackgroundJobDetail(
+  id: string,
+  signal?: AbortSignal,
+): Promise<AdminBackgroundJob> {
   return fetchJobRequest(
     `/api/admin/background-jobs/${id}`,
     "Network unreachable while loading job detail",
+    signal,
   );
 }
 
-export async function retryBackgroundJob(id: string): Promise<AdminBackgroundJob> {
+export async function retryBackgroundJob(
+  id: string,
+  signal?: AbortSignal,
+): Promise<AdminBackgroundJob> {
   let res: Response;
   try {
-    res = await fetch(adminApiPath(`/api/admin/background-jobs/${id}/retry`), {
-      method: "POST",
-      credentials: "include",
-      headers: { Accept: "application/json" },
-    });
-  } catch {
+    res = await fetchWithDeadline(
+      adminApiPath(`/api/admin/background-jobs/${id}/retry`),
+      {
+        method: "POST",
+        credentials: "include",
+        headers: { Accept: "application/json" },
+      },
+      WRITE_TIMEOUT_MS,
+      signal,
+    );
+  } catch (error) {
+    if (error instanceof AdminApiError || signal?.aborted || isAbortError(error)) throw error;
     throw new AdminApiError({ status: 0, message: "Network unreachable while retrying job" });
   }
 

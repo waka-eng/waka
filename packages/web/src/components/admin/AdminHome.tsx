@@ -17,6 +17,7 @@ import {
 import { ApiError } from "../../lib/api/http";
 import { fetchReportsWaiting } from "../../lib/api/people-reports";
 import { formatMessage, t, type SupportedLocale } from "../../lib/i18n";
+import { useDelayedPending } from "../../lib/use-delayed-pending";
 import { Door } from "../Door";
 import { AdminAnalyticsBody } from "./AdminAnalytics";
 import { AdminShell } from "./AdminShell";
@@ -31,6 +32,7 @@ export function AdminHome({
   const [phase, setPhase] = useState<"loading" | "ready" | "closed" | "unread">("loading");
   const [analytics, setAnalytics] = useState<ApiAdminAnalytics | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const showLoadingSkeleton = useDelayedPending(phase === "loading", 200);
   /* Null for everybody but the two who read reports: to them the server says there is no such page, and no door is drawn. */
   const [reports, setReports] = useState<{ waiting: boolean; late: boolean; unreadable: boolean } | null>(null);
 
@@ -109,8 +111,23 @@ export function AdminHome({
       ) : analytics ? (
         <AdminAnalyticsBody data={analytics} locale={locale} />
       ) : (
-        <div className="waka-adm-card" role="status" data-admin-home-loading>
-          <p className="waka-cohort-saver">{say("worldStillTrying")}</p>
+        <div className="waka-adm-skel-stack" role="status" data-admin-home-loading>
+          <span className="sr-only">{say("worldStillTrying")}</span>
+          {showLoadingSkeleton ? (
+            <>
+              <div className="waka-adm-skel-grid" aria-hidden="true">
+                <div className="waka-adm-skel waka-adm-skel--kpi" />
+                <div className="waka-adm-skel waka-adm-skel--kpi" />
+                <div className="waka-adm-skel waka-adm-skel--kpi" />
+                <div className="waka-adm-skel waka-adm-skel--kpi" />
+              </div>
+              <div className="waka-adm-skel waka-adm-skel--trend" aria-hidden="true" />
+            </>
+          ) : (
+            <div className="waka-adm-skel-grid" style={{ visibility: "hidden" }} aria-hidden="true">
+              <div className="waka-adm-skel--kpi" />
+            </div>
+          )}
         </div>
       )}
     </AdminShell>

@@ -3,6 +3,7 @@ import { NativeSession } from '../platform/session';
 import { checkedNativeApiOrigin } from '../platform/api-origin';
 import { askedAhead } from './asked-ahead';
 import { onceMore } from './once-more';
+import { bumpReadCacheEpoch, invalidateReadCache } from './read-cache';
 
 export const nativeSession = new NativeSession({
   get: async key => (await platformServices()).credentials.get(key),
@@ -78,11 +79,16 @@ const mayChangeSession = (url: string, method = 'GET') => !['GET', 'HEAD', 'PATC
 /** The shared resource client only. Signed object-storage uploads bypass it. */
 export async function apiFetch(url: string, init: RequestInit = {}): Promise<Response> {
   if (!isMobileBuild) {
+    const method = (init.method ?? 'GET').toUpperCase();
     const presses = mayChangeSession(url, init.method);
-    if (presses) sessionPresses += 1;
+    if (presses) { sessionPresses += 1; bumpReadCacheEpoch(); }
+    else if (method !== 'GET' && method !== 'HEAD') invalidateReadCache();
     const asked = sessionPresses;
     /* The document may have asked this already; one that failed is asked again. */
-    const first = await (askedAhead(url, init)?.catch(reason => { if (init.signal?.aborted) throw reason; return webRead(url, init); }) ?? webRead(url, init)).finally(() => { if (presses) sessionPresses += 1; });
+    const first = await (askedAhead(url, init)?.catch(reason => { if (init.signal?.aborted) throw reason; return webRead(url, init); }) ?? webRead(url, init)).finally(() => {
+      if (presses) { sessionPresses += 1; bumpReadCacheEpoch(); }
+      else if (method !== 'GET' && method !== 'HEAD') invalidateReadCache();
+    });
     /* A full house turned it away before our server heard it: once more, for reads that leave no line. */
     const response = await onceMore(first, url, init, async () => asked === sessionPresses ? webRead(url, init) : first);
     /* A WEB 401 IS A QUESTION, NOT AN ANSWER. The cookie is invisible to

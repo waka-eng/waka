@@ -3,6 +3,7 @@
  * — mirrors `packages/api/src/lib/admin-analytics.ts` (goal `admin-console`).
  */
 import { apiPath, getJson } from "./http";
+import { cachedRead } from "./read-cache";
 
 export type AnalyticsCount = number | null;
 export interface ApiAnalyticsQuery { id: string; sql: string }
@@ -154,10 +155,14 @@ export interface ApiAdminAnalyticsStatus {
 }
 
 export async function fetchAdminAnalyticsStatus(signal?: AbortSignal): Promise<ApiAdminAnalyticsStatus> {
-  return getJson<ApiAdminAnalyticsStatus>(
-    apiPath("/admin/analytics/status"),
-    "Failed to load admin status",
-    signal,
+  return cachedRead(
+    "admin:analytics:status",
+    () =>
+      getJson<ApiAdminAnalyticsStatus>(
+        apiPath("/admin/analytics/status"),
+        "Failed to load admin status",
+      ),
+    { ttlMs: 15_000, signal },
   );
 }
 

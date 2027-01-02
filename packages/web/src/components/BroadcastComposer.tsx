@@ -19,6 +19,7 @@ import { formatMessage, t, type SupportedLocale } from "../lib/i18n";
 import { publicWebOrigin } from "../lib/public-origins";
 import type { ProfileStorageScope } from "../lib/profile-storage";
 import { textLang } from "../lib/text-lang";
+import { useDelayedPending } from "../lib/use-delayed-pending";
 import {
   blankBroadcastEditor,
   BroadcastEditor,
@@ -90,6 +91,13 @@ export function BroadcastComposer({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [copiedNote, setCopiedNote] = useState<string>("");
   const pasteFieldRef = useRef<HTMLTextAreaElement>(null);
+  const busyRef = useRef(false);
+  const copiedTimerRef = useRef<number | null>(null);
+  const showLoading = useDelayedPending(phase === "loading", 200);
+
+  useEffect(() => () => {
+    if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current);
+  }, []);
 
   const publishConfirmLine = (count: number) =>
     typeof peopleCount === "number"
@@ -229,7 +237,7 @@ export function BroadcastComposer({
   };
 
   const saveEditor = async (publishAfter: boolean, overrideRevision?: number) => {
-    if (!editor || busy) return;
+    if (!editor || busyRef.current) return;
     const title = editor.title.trim();
     if (!title) {
       setErrorText(say("broadcastError"));
@@ -244,6 +252,7 @@ export function BroadcastComposer({
       return;
     }
 
+    busyRef.current = true;
     setBusy(true);
     setErrorText("");
     setConflict(null);
@@ -295,12 +304,13 @@ export function BroadcastComposer({
         setErrorText(say("broadcastError"));
       }
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };
 
   const requestPublishFromEditor = () => {
-    if (!editor || busy) return;
+    if (!editor || busyRef.current) return;
     const title = editor.title.trim();
     if (!title) {
       setErrorText(say("broadcastError"));
@@ -317,14 +327,16 @@ export function BroadcastComposer({
   };
 
   const handlePublishCard = async (list: ApiAuthoredBroadcastList) => {
-    if (busy) return;
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
     setErrorText("");
-    setConfirmPublishCardId(null);
     try {
       await api.publish(list.id, list.revision);
+      setConfirmPublishCardId(null);
       await load();
     } catch (error) {
+      setConfirmPublishCardId(null);
       if (error instanceof ApiError && error.status === 409) {
         setErrorText(say("broadcastConflict"));
         await load();
@@ -334,19 +346,22 @@ export function BroadcastComposer({
         setErrorText(say("broadcastError"));
       }
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };
 
   const handleTakeDown = async (list: ApiAuthoredBroadcastList) => {
-    if (busy) return;
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
     setErrorText("");
-    setConfirmTakeDownId(null);
     try {
       await api.archive(list.id, list.revision);
+      setConfirmTakeDownId(null);
       await load();
     } catch (error) {
+      setConfirmTakeDownId(null);
       if (error instanceof ApiError && error.status === 409) {
         setErrorText(say("broadcastConflict"));
         await load();
@@ -356,12 +371,14 @@ export function BroadcastComposer({
         setErrorText(say("broadcastError"));
       }
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };
 
   const handleCopyToProgram = async (targetCohortId: string, list: ApiAuthoredBroadcastList) => {
-    if (!onCopyToCohort || busy) return;
+    if (!onCopyToCohort || busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
     setErrorText("");
     setCopyingCardId(null);
@@ -374,6 +391,7 @@ export function BroadcastComposer({
         setErrorText(say("broadcastError"));
       }
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };
@@ -388,7 +406,9 @@ export function BroadcastComposer({
       );
       setCopiedId(list.id);
       setCopiedNote(note);
-      window.setTimeout(() => {
+      if (copiedTimerRef.current !== null) window.clearTimeout(copiedTimerRef.current);
+      copiedTimerRef.current = window.setTimeout(() => {
+        copiedTimerRef.current = null;
         setCopiedId((prev) => (prev === list.id ? null : prev));
         setCopiedNote((prev) => (prev === note ? "" : prev));
       }, 3200);
@@ -469,6 +489,7 @@ export function BroadcastComposer({
                   type="button"
                   className="waka-console-button"
                   data-act="conflict-overwrite"
+                  aria-busy={busy || undefined}
                   disabled={busy}
                   onClick={() => void saveEditor(conflict.publishAfter, conflict.latest.revision)}
                 >
@@ -486,6 +507,7 @@ export function BroadcastComposer({
                   type="button"
                   className="waka-console-button"
                   data-act="confirm-publish"
+                  aria-busy={busy || undefined}
                   disabled={busy}
                   onClick={() => void saveEditor(true)}
                 >
@@ -508,6 +530,7 @@ export function BroadcastComposer({
                 type="button"
                 className="waka-console-button"
                 data-act="save-draft"
+                aria-busy={busy || undefined}
                 disabled={busy || !editor.title.trim()}
                 onClick={() => void saveEditor(false)}
               >
@@ -538,7 +561,11 @@ export function BroadcastComposer({
         </div>
       ) : null}
 
-      {phase === "unread" ? (
+      {phase === "loading" ? (
+        <p className={showLoading ? "waka-cohort-saver" : "sr-only"} role="status" data-broadcast-loading>
+          {say("worldStillTrying")}
+        </p>
+      ) : phase === "unread" ? (
         <div className="waka-bc-card">
           <p className="waka-cohort-saver" role="status">
             {say("notReached")}
@@ -626,6 +653,7 @@ export function BroadcastComposer({
                       type="button"
                       className="waka-console-button"
                       data-act="confirm-publish"
+                      aria-busy={busy || undefined}
                       disabled={busy}
                       onClick={() => void handlePublishCard(list)}
                     >
@@ -649,6 +677,7 @@ export function BroadcastComposer({
                       type="button"
                       className="waka-console-button"
                       data-act="confirm-take-down"
+                      aria-busy={busy || undefined}
                       disabled={busy}
                       onClick={() => void handleTakeDown(list)}
                     >
@@ -753,6 +782,7 @@ export function BroadcastComposer({
                       type="button"
                       className="waka-console-button"
                       data-act="put-back-list"
+                      aria-busy={busy || undefined}
                       disabled={busy || list.items.length === 0}
                       onClick={() => void handlePublishCard(list)}
                     >

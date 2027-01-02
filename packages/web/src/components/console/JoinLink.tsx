@@ -7,7 +7,7 @@
  * way, since neither takes anything from anybody. Where the server would refuse
  * that press (`closes`), there is no such button.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { setAdminJoinLink } from "../../lib/api/lists";
 import { t, type SupportedLocale } from "../../lib/i18n";
@@ -32,6 +32,7 @@ export function JoinLink({
   const [copied, setCopied] = useState<"" | "yes" | "no">("");
   const [open, setOpen] = useState(joinOpen);
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   const [failed, setFailed] = useState(false);
   useEffect(() => setOpen(joinOpen), [joinOpen, cohortId]);
 
@@ -48,7 +49,8 @@ export function JoinLink({
   };
 
   const change = async () => {
-    if (busy) return;
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
     setFailed(false);
     setCopied("");
@@ -59,6 +61,7 @@ export function JoinLink({
     } catch {
       setFailed(true);
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };
@@ -80,7 +83,7 @@ export function JoinLink({
               </button>
             ) : null}
             {closes ? (
-              <button type="button" className="waka-console-button" data-act={open ? "close-link" : "open-link"} disabled={busy} onClick={() => void change()}>
+              <button type="button" className="waka-console-button" data-act={open ? "close-link" : "open-link"} aria-busy={busy || undefined} disabled={busy} onClick={() => void change()}>
                 {say(open ? "consoleLinkClose" : "consoleLinkOpen")}
               </button>
             ) : null}

@@ -6,7 +6,7 @@
  * that could not be read is said, and so is anything that had to be supposed.
  * A talk already on the schedule is not put on it twice.
  */
-import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 
 import { mayGoYet } from "../../lib/again-by-itself";
 import { listCohortMoments } from "../../lib/api/cohorts";
@@ -33,6 +33,7 @@ export function ConsolePaste({ cohortId, programName, timezone, locale, onBack, 
   const [pasted, setPasted] = useState("");
   const [standing, setStanding] = useState<NewTalk[]>([]);
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   const [status, setStatus] = useState<"" | "again" | "not-saved" | "full">("");
   /* The page is usable without it: saving reads the schedule again and leaves out what is there. */
   useEffect(() => {
@@ -54,7 +55,8 @@ export function ConsolePaste({ cohortId, programName, timezone, locale, onBack, 
   }
 
   const save = async () => {
-    if (busy || fresh.length === 0) return;
+    if (busyRef.current || fresh.length === 0) return;
+    busyRef.current = true;
     setBusy(true);
     setStatus("");
     try {
@@ -64,6 +66,7 @@ export function ConsolePaste({ cohortId, programName, timezone, locale, onBack, 
     } catch (error) {
       setStatus(mayGoYet(error) ? "again" : "not-saved");
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };
@@ -124,7 +127,7 @@ export function ConsolePaste({ cohortId, programName, timezone, locale, onBack, 
             ))}
           </div>
           <div className="waka-bc-acts">
-            <button type="button" className="waka-console-button" data-act="save-schedule" disabled={busy || fresh.length === 0} onClick={() => void save()}>
+            <button type="button" className="waka-console-button" data-act="save-schedule" aria-busy={busy || undefined} disabled={busy || fresh.length === 0} onClick={() => void save()}>
               {fresh.length === 1 ? say("consolePasteSaveOne") : formatMessage(locale, "consolePasteSave", { count: fresh.length })}
             </button>
           </div>

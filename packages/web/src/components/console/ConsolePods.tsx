@@ -4,7 +4,7 @@
  *   2. Review (read-first cards with Change / Approve / Reject; Approve disabled outside 2..8)
  *   3. Something to make together (shown once a pod is approved; explains no-preview delivery)
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useAgainByItself } from "../../lib/again-by-itself";
 import {
@@ -42,6 +42,7 @@ function ProposalCard({
   const [line, setLine] = useState(proposal.line ?? "");
   const [pickId, setPickId] = useState("");
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
 
   const readMap = new Map(proposal.trace.members.map((m) => [m.profileId, m]));
   const addable = waiting.filter((person) => !members.some((m) => m.profileId === person.profileId));
@@ -49,11 +50,13 @@ function ProposalCard({
   const canApprove = members.length >= MIN_POD_MEMBERS && members.length <= MAX_POD_MEMBERS;
 
   const submit = async (decision: { approve: boolean; line?: string | null; members?: string[] }) => {
-    if (busy) return;
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
     try {
       await onDecide(decision);
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };
@@ -169,6 +172,7 @@ function ProposalCard({
           type="button"
           className="waka-console-button"
           data-act="approve"
+          aria-busy={busy || undefined}
           disabled={busy || !canApprove}
           onClick={() =>
             void submit({
@@ -193,6 +197,7 @@ function ProposalCard({
           type="button"
           className="waka-console-button"
           data-act="reject"
+          aria-busy={busy || undefined}
           disabled={busy}
           onClick={() => void submit({ approve: false })}
         >
@@ -219,6 +224,7 @@ export function ConsolePods({
   const [review, setReview] = useState<ApiPodReview | null>(null);
   const [unread, setUnread] = useState(false);
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   const [podSaid, setPodSaid] = useState(false);
   const [stepSaid, setStepSaid] = useState<"" | "asked" | "none" | "failed">("");
 
@@ -260,7 +266,8 @@ export function ConsolePods({
   const canPropose = poolCount >= MIN_WAITING_TO_PROPOSE;
 
   const handlePropose = async () => {
-    if (busy || !canPropose) return;
+    if (busyRef.current || !canPropose) return;
+    busyRef.current = true;
     setBusy(true);
     setPodSaid(false);
     try {
@@ -268,6 +275,7 @@ export function ConsolePods({
     } catch {
       setPodSaid(true);
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };
@@ -285,7 +293,8 @@ export function ConsolePods({
   };
 
   const handleWriteSteps = async () => {
-    if (busy) return;
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
     setStepSaid("");
     try {
@@ -294,6 +303,7 @@ export function ConsolePods({
     } catch {
       setStepSaid("failed");
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };
@@ -335,6 +345,7 @@ export function ConsolePods({
                 type="button"
                 className="waka-console-button"
                 data-act="propose"
+                aria-busy={busy || undefined}
                 disabled={busy || !canPropose}
                 onClick={() => void handlePropose()}
               >
@@ -381,6 +392,7 @@ export function ConsolePods({
                   type="button"
                   className="waka-console-button"
                   data-act="write-steps"
+                  aria-busy={busy || undefined}
                   disabled={busy}
                   onClick={() => void handleWriteSteps()}
                 >

@@ -4,7 +4,7 @@
  * Explains what pressing does (immediate, no undo, no notification), asks for
  * confirmation before suggesting, and shows only the four aggregate totals.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useAgainByItself } from "../../lib/again-by-itself";
 import { readMeetingTotals, suggestMeetings, type ApiMeetingTotals } from "../../lib/api/cohorts";
@@ -36,6 +36,7 @@ export function ConsoleMeetings({
   const [unread, setUnread] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   const [said, setSaid] = useState<{ kind: "none" | "failed" | "done" | "done-few"; count?: number } | null>(null);
 
   const load = useCallback(
@@ -65,7 +66,8 @@ export function ConsoleMeetings({
   useAgainByItself(unread, () => load());
 
   const suggest = async () => {
-    if (busy) return;
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
     setSaid(null);
     try {
@@ -79,6 +81,7 @@ export function ConsoleMeetings({
       setConfirming(false);
       setSaid({ kind: "failed" });
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };
@@ -104,6 +107,7 @@ export function ConsoleMeetings({
                 type="button"
                 className="waka-console-button"
                 data-act="confirm-suggest-meetings"
+                aria-busy={busy || undefined}
                 disabled={busy}
                 onClick={() => void suggest()}
               >

@@ -16,6 +16,49 @@ import "../../styles/admin.css";
 
 export type AdminShellNav = "overview" | "people" | "send" | "push" | "programs" | "reports";
 
+let prefetchedOverview: Promise<unknown> | null = null;
+let prefetchedPeople: Promise<unknown> | null = null;
+let prefetchedPush: Promise<unknown> | null = null;
+let prefetchedReports: Promise<unknown> | null = null;
+let prefetchedSend: Promise<unknown> | null = null;
+let prefetchedPrograms: Promise<unknown> | null = null;
+
+function prefetchAdminOverview(): void {
+  prefetchedOverview ??= import("./AdminHome").catch(() => {
+    prefetchedOverview = null;
+  });
+}
+
+function prefetchAdminPeople(): void {
+  prefetchedPeople ??= import("./AdminProgramPeople").catch(() => {
+    prefetchedPeople = null;
+  });
+}
+
+function prefetchAdminPush(): void {
+  prefetchedPush ??= import("./AdminPush").catch(() => {
+    prefetchedPush = null;
+  });
+}
+
+function prefetchAdminReports(): void {
+  prefetchedReports ??= import("./AdminReports").catch(() => {
+    prefetchedReports = null;
+  });
+}
+
+function prefetchAdminSend(): void {
+  prefetchedSend ??= import("./AdminSend").catch(() => {
+    prefetchedSend = null;
+  });
+}
+
+function prefetchAdminPrograms(): void {
+  prefetchedPrograms ??= import("./AdminPrograms").catch(() => {
+    prefetchedPrograms = null;
+  });
+}
+
 function RailCohortItem({
   cohort,
   active,
@@ -32,6 +75,7 @@ function RailCohortItem({
         type="button"
         className={className}
         data-rail-cohort={cohort.id}
+        aria-current={active ? "page" : undefined}
         onClick={() => onSelect(cohort.id)}
       >
         <span className="waka-adm-nav-name" lang={textLang(cohort.name)}>
@@ -42,11 +86,14 @@ function RailCohortItem({
     );
   }
   return (
-    <Link
-      to={`/admin/c/${cohort.id}/people`}
-      className={className}
-      data-rail-cohort={cohort.id}
-    >
+      <Link
+        to={`/admin/c/${cohort.id}/people`}
+        className={className}
+        data-rail-cohort={cohort.id}
+        aria-current={active ? "page" : undefined}
+        onMouseEnter={prefetchAdminPeople}
+        onFocus={prefetchAdminPeople}
+      >
       <span className="waka-adm-nav-name" lang={textLang(cohort.name)}>
         {cohort.name}
       </span>
@@ -116,6 +163,9 @@ export function AdminShell({
 
   return (
     <div className="waka-adm-shell" data-admin-shell {...rootProps}>
+      <a href="#adm-main" className="waka-adm-skip" data-admin-skip>
+        {say("adminSkipToMain")}
+      </a>
       <aside className="waka-adm-rail">
         <div className="waka-adm-brand">
           <div className="waka-adm-brand-left">
@@ -141,6 +191,9 @@ export function AdminShell({
               to="/admin"
               className={`waka-adm-nav-link${activeNav === "overview" ? " waka-adm-nav-link--active" : ""}`}
               data-door="analytics"
+              aria-current={activeNav === "overview" ? "page" : undefined}
+              onMouseEnter={prefetchAdminOverview}
+              onFocus={prefetchAdminOverview}
             >
               <span className="waka-adm-nav-name">{say("adminNavAnalytics")}</span>
             </Link>
@@ -148,6 +201,9 @@ export function AdminShell({
               to="/admin/push"
               className={`waka-adm-nav-link${activeNav === "push" ? " waka-adm-nav-link--active" : ""}`}
               data-door="push"
+              aria-current={activeNav === "push" ? "page" : undefined}
+              onMouseEnter={prefetchAdminPush}
+              onFocus={prefetchAdminPush}
             >
               <span className="waka-adm-nav-name">{say("adminNavPush")}</span>
             </Link>
@@ -156,6 +212,9 @@ export function AdminShell({
                 to="/admin/reports"
                 className={`waka-adm-nav-link${activeNav === "reports" ? " waka-adm-nav-link--active" : ""}`}
                 data-door="reports"
+                aria-current={activeNav === "reports" ? "page" : undefined}
+                onMouseEnter={prefetchAdminReports}
+                onFocus={prefetchAdminReports}
               >
                 <span className="waka-adm-nav-name">{say("reportsTitle")}</span>
                 <span
@@ -172,6 +231,9 @@ export function AdminShell({
                   to="/admin/people"
                   className={`waka-adm-nav-link${activeNav === "people" ? " waka-adm-nav-link--active" : ""}`}
                   data-door="people"
+                  aria-current={activeNav === "people" ? "page" : undefined}
+                  onMouseEnter={prefetchAdminPeople}
+                  onFocus={prefetchAdminPeople}
                 >
                   <span className="waka-adm-nav-name">{say("adminNavPeople")}</span>
                 </Link>
@@ -179,6 +241,9 @@ export function AdminShell({
                   to="/admin/send"
                   className={`waka-adm-nav-link${activeNav === "send" ? " waka-adm-nav-link--active" : ""}`}
                   data-door="send"
+                  aria-current={activeNav === "send" ? "page" : undefined}
+                  onMouseEnter={prefetchAdminSend}
+                  onFocus={prefetchAdminSend}
                 >
                   <span className="waka-adm-nav-name">{say("adminDoorSend")}</span>
                 </Link>
@@ -186,6 +251,9 @@ export function AdminShell({
                   to="/admin/programs"
                   className={`waka-adm-nav-link${activeNav === "programs" ? " waka-adm-nav-link--active" : ""}`}
                   data-door="programs"
+                  aria-current={activeNav === "programs" ? "page" : undefined}
+                  onMouseEnter={prefetchAdminPrograms}
+                  onFocus={prefetchAdminPrograms}
                 >
                   <span className="waka-adm-nav-name">{say("adminDoorPrograms")}</span>
                   {cohorts ? <span className="waka-adm-badge">{cohorts.length}</span> : null}
@@ -220,7 +288,7 @@ export function AdminShell({
         </div>
       </aside>
 
-      <main className="waka-adm-main" data-held-scroller>
+      <main id="adm-main" tabIndex={-1} className="waka-adm-main" data-held-scroller>
         {children}
       </main>
     </div>

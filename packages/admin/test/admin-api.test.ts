@@ -4,6 +4,7 @@ import {
   AdminApiError,
   fetchBackgroundJobDetail,
   fetchBackgroundJobs,
+  isAbortError,
   retryBackgroundJob,
   type AdminBackgroundJob,
 } from "../src/lib/admin-api";
@@ -45,6 +46,7 @@ describe("admin background jobs API", () => {
         method: "GET",
         credentials: "include",
         headers: { Accept: "application/json" },
+        signal: expect.any(AbortSignal),
       },
     );
   });
@@ -72,6 +74,7 @@ describe("admin background jobs API", () => {
       method: "GET",
       credentials: "include",
       headers: { Accept: "application/json" },
+      signal: expect.any(AbortSignal),
     });
   });
 
@@ -109,6 +112,47 @@ describe("admin background jobs API", () => {
       method: "POST",
       credentials: "include",
       headers: { Accept: "application/json" },
+      signal: expect.any(AbortSignal),
     });
+  });
+
+  it("propagates caller AbortError without mapping it to AdminApiError", async () => {
+    const controller = new AbortController();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((_url: string, init?: RequestInit) => {
+        return new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+        });
+      }),
+    );
+
+    const request = fetchBackgroundJobs({}, controller.signal);
+    controller.abort(new DOMException("aborted", "AbortError"));
+    await expect(request).rejects.toSatisfy((error: unknown) => isAbortError(error));
+  });
+
+  it("turns a stalled read into a timeout AdminApiError at 20s", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn((_url: string, init?: RequestInit) => {
+          return new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+          });
+        }),
+      );
+      const pending = fetchBackgroundJobs();
+      const check = expect(pending).rejects.toMatchObject({
+        name: "AdminApiError",
+        status: 0,
+        message: "Request timed out",
+      });
+      await vi.advanceTimersByTimeAsync(20_000);
+      await check;
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   AdminApiError,
   fetchBackgroundJobDetail,
   fetchBackgroundJobs,
+  isAbortError,
   retryBackgroundJob,
   type AdminBackgroundJob,
 } from "./lib/admin-api";
@@ -74,49 +75,86 @@ function classifyError(error: unknown): Notice {
 export function App(): JSX.Element {
   const [jobs, setJobs] = useState<AdminBackgroundJob[]>([]);
   const [selectedJob, setSelectedJob] = useState<AdminBackgroundJob | null>(null);
-  const [statusFilter, setStatusFilter] = useState("");
-  const [typeFilter, setTypeFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState(() => {
+    const raw = new URLSearchParams(window.location.search).get("status") ?? "";
+    return STATUS_OPTIONS.includes(raw) ? raw : "";
+  });
+  const [typeFilter, setTypeFilter] = useState(() => {
+    return new URLSearchParams(window.location.search).get("type") ?? "";
+  });
   const [notice, setNotice] = useState<Notice | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isDetailLoading, setIsDetailLoading] = useState(false);
   const [retryingId, setRetryingId] = useState<string | null>(null);
+
+  const jobsAbortRef = useRef<AbortController | null>(null);
+  const detailAbortRef = useRef<AbortController | null>(null);
+  const retryingRef = useRef<string | null>(null);
 
   const filters = useMemo(
     () => ({ status: statusFilter || undefined, type: typeFilter || undefined }),
     [statusFilter, typeFilter],
   );
 
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (statusFilter) params.set("status", statusFilter);
+    else params.delete("status");
+    if (typeFilter) params.set("type", typeFilter);
+    else params.delete("type");
+    const nextSearch = params.toString();
+    const nextUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ""}${window.location.hash}`;
+    window.history.replaceState(null, "", nextUrl);
+  }, [statusFilter, typeFilter]);
+
+  useEffect(() => {
+    return () => {
+      jobsAbortRef.current?.abort();
+      detailAbortRef.current?.abort();
+    };
+  }, []);
+
   const loadJobs = useCallback(async () => {
+    jobsAbortRef.current?.abort();
+    const controller = new AbortController();
+    jobsAbortRef.current = controller;
     setIsLoading(true);
     setNotice(null);
     try {
-      const nextJobs = await fetchBackgroundJobs(filters);
+      const nextJobs = await fetchBackgroundJobs(filters, controller.signal);
+      if (controller.signal.aborted) return;
       setJobs(nextJobs);
       setSelectedJob((current) => {
         if (!current) return null;
         return nextJobs.some((job) => job.id === current.id) ? current : null;
       });
     } catch (error) {
+      if (controller.signal.aborted || isAbortError(error)) return;
       setJobs([]);
       setSelectedJob(null);
       setNotice(classifyError(error));
     } finally {
-      setIsLoading(false);
+      if (jobsAbortRef.current === controller) setIsLoading(false);
     }
   }, [filters]);
 
   const loadJobDetail = useCallback(async (job: AdminBackgroundJob) => {
+    detailAbortRef.current?.abort();
+    const controller = new AbortController();
+    detailAbortRef.current = controller;
     setSelectedJob(job);
     setIsDetailLoading(true);
     setNotice(null);
     try {
-      const detail = await fetchBackgroundJobDetail(job.id);
+      const detail = await fetchBackgroundJobDetail(job.id, controller.signal);
+      if (controller.signal.aborted) return;
       setSelectedJob(detail);
       setJobs((current) => current.map((item) => (item.id === detail.id ? { ...item, ...detail } : item)));
     } catch (error) {
+      if (controller.signal.aborted || isAbortError(error)) return;
       setNotice(classifyError(error));
     } finally {
-      setIsDetailLoading(false);
+      if (detailAbortRef.current === controller) setIsDetailLoading(false);
     }
   }, []);
 
@@ -125,6 +163,8 @@ export function App(): JSX.Element {
   }, [loadJobs]);
 
   async function handleRetry(job: AdminBackgroundJob): Promise<void> {
+    if (retryingRef.current) return;
+    retryingRef.current = job.id;
     setRetryingId(job.id);
     setNotice(null);
     try {
@@ -135,14 +175,19 @@ export function App(): JSX.Element {
         await loadJobDetail(updated);
       }
     } catch (error) {
+      if (isAbortError(error)) return;
       setNotice(classifyError(error));
     } finally {
+      retryingRef.current = null;
       setRetryingId(null);
     }
   }
 
   return (
-    <main className="admin-shell">
+    <main id="admin-main" tabIndex={-1} className="admin-shell">
+      <a href="#admin-main" className="skip-link">
+        Skip to main content
+      </a>
       <header className="hero">
         <p className="eyebrow">Internal admin</p>
         <h1>WAKA Admin / Background Jobs</h1>
@@ -175,14 +220,22 @@ export function App(): JSX.Element {
             ))}
           </select>
         </label>
-        <button type="button" onClick={() => void loadJobs()} disabled={isLoading}>
+        <button type="button" onClick={() => void loadJobs()} disabled={isLoading} aria-busy={isLoading || undefined}>
           {isLoading ? "Refreshing…" : "Refresh"}
         </button>
       </section>
 
       {notice ? (
-        <section className={`notice notice-${notice.kind}`} role="status">
-          {notice.message}
+        <section
+          className={`notice notice-${notice.kind}`}
+          role={notice.kind === "error" || notice.kind === "warning" ? "alert" : "status"}
+        >
+          <span>{notice.message}</span>
+          {notice.kind === "error" && jobs.length === 0 ? (
+            <button type="button" className="notice-retry" onClick={() => void loadJobs()}>
+              Retry
+            </button>
+          ) : null}
         </section>
       ) : null}
 
@@ -226,7 +279,12 @@ export function App(): JSX.Element {
                     <td>{formatDate(job.createdAt)}</td>
                     <td>{formatDate(job.updatedAt)}</td>
                     <td className="action-cell">
-                      <button type="button" onClick={() => void loadJobDetail(job)} disabled={isDetailLoading}>
+                      <button
+                        type="button"
+                        onClick={() => void loadJobDetail(job)}
+                        disabled={isDetailLoading}
+                        aria-busy={(selectedJob?.id === job.id && isDetailLoading) || undefined}
+                      >
                         {selectedJob?.id === job.id && isDetailLoading ? "Loading…" : "Details"}
                       </button>
                       {job.status === "failed" ? (
@@ -234,7 +292,8 @@ export function App(): JSX.Element {
                           type="button"
                           className="secondary"
                           onClick={() => void handleRetry(job)}
-                          disabled={retryingId === job.id}
+                          disabled={retryingId !== null}
+                          aria-busy={retryingId === job.id || undefined}
                         >
                           {retryingId === job.id ? "Retrying…" : "Retry"}
                         </button>
@@ -298,7 +357,8 @@ export function App(): JSX.Element {
                 type="button"
                 className="secondary detail-retry"
                 onClick={() => void handleRetry(selectedJob)}
-                disabled={retryingId === selectedJob.id}
+                disabled={retryingId !== null}
+                aria-busy={retryingId === selectedJob.id || undefined}
               >
                 {retryingId === selectedJob.id ? "Retrying…" : "Retry failed job"}
               </button>
