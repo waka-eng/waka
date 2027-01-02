@@ -76,6 +76,7 @@ import { forgetUnkept } from './typed-answers';
 import { clearAllConversationDrafts } from './conversation-drafts';
 import { clearDraftLineageRecords } from './draft-lineage';
 import { discardHeldAnswers } from './onboarding-answers';
+import { forgetDictationClipsOf } from './dictation-clip-store';
 import { clearInspirationDrafts } from './inspiration-draft-store';
 import { forgetSearches } from './list-view-state';
 import { dropSharedPictures } from './shared-pictures';
@@ -138,7 +139,7 @@ export const ON_THIS_DEVICE: Readonly<Record<string, 'goes' | 'unsent stays' | '
   /* Saved already: only its place on a talk's page is still asked for (`talk-owed`). */
   talksOwed: 'goes',
   weekOutbox: 'stays', cohortPresses: 'stays', cohortPlacements: 'stays', cohortChoices: 'stays',
-  'pendingSave:': 'stays', 'unrecoveredSave:': 'stays', archiveClips: 'stays', dictationClips: 'stays',
+  'pendingSave:': 'stays', 'unrecoveredSave:': 'stays', archiveClips: 'stays', dictationClips: 'goes',
   /* Ids, times and yes-or-no marks. */
   'pending-inspiration-deletes': 'stays', sourceProcessing: 'stays', readingRefresh: 'stays', noSmallPicture: 'stays', 'pairs-found': 'stays',
   /* That WAKA's secret was told here, once. */
@@ -206,7 +207,7 @@ export function clearUnsentDrafts(scope: ProfileStorageScope | null): Promise<vo
   discardHeldAnswers();
   /* and a picture shared from the phone and not saved, and what still waits at the door */
   renewShares([]);
-  try { evicting = Promise.all([clearInspirationDrafts(scope), dropSharedPictures()]); }
+  try { evicting = Promise.all([clearInspirationDrafts(scope), forgetDictationClipsOf(scope.accountId), dropSharedPictures()]); }
   catch { return Promise.resolve(); }
 
   return new Promise<void>(resolve => {

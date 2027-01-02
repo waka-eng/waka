@@ -8,7 +8,8 @@
  * document's head are stand-ins the script writes to. The plugin
  * (`pages-ahead`) and the script it puts in the page are the real ones, and the script is run. */
 import { runInNewContext } from 'node:vm';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { expect, it } from 'vitest';
 import { REST_BLEED } from '../src/character/raster';
@@ -37,7 +38,23 @@ const bundle = Object.fromEntries([
   { type: 'asset', fileName: 'assets/font-files.css', names: ['font-files.css'] },
 ].map((one) => [one.fileName, one]));
 const page = '<html><head><meta charset="utf-8"><script type="module" src="/assets/index.js"></script><link rel="modulepreload" href="/assets/shared.js"><link rel="modulepreload" href="/assets/one.js"><link rel="modulepreload" href="/assets/two.js"><link rel="modulepreload" href="/assets/three.js"><link rel="modulepreload" href="/assets/four.js"><link rel="preload" as="font" href="/a.woff2"><link rel="preload" as="font" href="/b.woff2"><link rel="preload" as="font" href="/c.woff2"><link rel="preload" as="font" href="/d.woff2"><link rel="stylesheet" href="/assets/index.css"></head><body></body></html>';
-const build = (all: object = bundle, budget?: number) => (pagesAhead(budget).transformIndexHtml as unknown as { handler: (html: string, ctx: { bundle: object }) => string }).handler(page, { bundle: all });
+const buildWithScript = (all: object = bundle, budget?: number) => {
+  const plugin = pagesAhead(budget);
+  const html = (plugin.transformIndexHtml as unknown as { handler: (html: string, ctx: { bundle: object }) => string }).handler(page, { bundle: all });
+  const src = /<script src="(\/assets\/pages-ahead-[0-9a-f]{8}\.js)"><\/script>/.exec(html)?.[1];
+  let script = '';
+  if (src) {
+    const dir = mkdtempSync(resolve(tmpdir(), 'waka-pages-ahead-'));
+    try {
+      (plugin.writeBundle as unknown as (options: { dir: string }) => void)({ dir });
+      script = readFileSync(resolve(dir, `.${src}`), 'utf8');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+  return { html, src, script };
+};
+const build = (all: object = bundle, budget?: number) => buildWithScript(all, budget).html;
 const known = JSON.stringify({ account: { id: 'a', onboardingCompletedAt: '2026-12-01' }, profile: { id: 'p', type: 'human' } });
 const FACES = ['preload /assets/font-files.css', 'preload /a', 'preload /b', 'preload /c', 'preload /d'].map((one) => one.replace(/\/([abcd])$/, '/$1.woff2'));
 /** The app itself, asked for at once by everybody but a newcomer (`shared.js` the document asks for itself). */
@@ -48,7 +65,7 @@ const ALL = 10;
 type Link = { rel: string; href: string; onload?: () => void; onerror?: () => void };
 /** What the script asks for: the links it writes, and the reads it sends. `arrive`: how many of those links' files came, in order. */
 const run = (pathname: string, viewer: string | null, landed = ALL, arrive = 0, { url = {}, held = {}, languages = ['en-US'] }: { url?: { search?: string; hash?: string }; held?: Record<string, string>; languages?: string[] } = {}) => {
-  const script = /<script>([\s\S]*?)<\/script>/.exec(build())![1]!, links: Link[] = [], sent: Array<[string, RequestInit]> = [], heard = new Set<(event: object) => void>(), view: { __wakaInvited?: { sheets: string[]; door: string; faces: () => void }; __wakaAsked?: { sent: Record<string, unknown> }; __wakaHello?: { dressed: Promise<boolean>; faces: () => void } } = {};
+  const { script } = buildWithScript(), links: Link[] = [], sent: Array<[string, RequestInit]> = [], heard = new Set<(event: object) => void>(), view: { __wakaInvited?: { sheets: string[]; door: string; faces: () => void }; __wakaAsked?: { sent: Record<string, unknown> }; __wakaHello?: { dressed: Promise<boolean>; faces: () => void } } = {};
   runInNewContext(script, { window: view, navigator: { languages, language: languages[0] }, performance: { now: () => 7 }, fetch: (url: string, init: RequestInit) => { sent.push([url, init]); return Promise.reject(new Error('offline')); }, location: { pathname, search: '', hash: '', ...url }, localStorage: { getItem: (key: string) => (key === VIEWER_KEY ? viewer : held[key] ?? null) }, sessionStorage: { getItem: (key: string) => held[key] ?? null },
     document: { addEventListener: (_name: string, hear: () => void) => heard.add(hear), removeEventListener: (_name: string, hear: () => void) => heard.delete(hear), createElement: () => ({}), head: { appendChild: (link: never) => links.push(link) } }, JSON });
   for (let at = 0; at < landed; at++) for (const hear of [...heard]) hear({ target: { tagName: 'LINK' } });
@@ -122,10 +139,16 @@ it('asks who this is on every page, and home’s first reads for somebody known,
   expect(run('/week', known).sent.map(([url]) => url)).toEqual(['/api/auth/me', '/api/groups']);
   for (const [path, viewer] of [['/', null], ['/login', null], ['/login', known], ['/', JSON.stringify({ account: { onboardingCompletedAt: 'x' }, profile: { id: 'agent', type: 'agent' } })]] as const) expect(run(path, viewer).sent.map(([url]) => url), path).toEqual(['/api/auth/me']);
 });
-it('stands before the first stylesheet, which would hold it back', () => {
-  const html = build();
-  expect(html.indexOf('<script>')).toBeLessThan(html.indexOf('<link'));
-  expect(html.indexOf('<script>')).toBeLessThan(html.indexOf('type="module"'));
+it('stands before the first stylesheet, which would hold it back, as a CSP-safe external script', () => {
+  const { html, src, script } = buildWithScript();
+  expect(src).toMatch(/^\/assets\/pages-ahead-[0-9a-f]{8}\.js$/);
+  expect(script.length).toBeGreaterThan(100);
+  const inlineBodies = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map((m) => m[1]!.trim());
+  expect(inlineBodies.every((body) => body === '')).toBe(true);
+  const bootAt = html.indexOf(`<script src="${src}"></script>`);
+  expect(bootAt).toBeGreaterThanOrEqual(0);
+  expect(bootAt).toBeLessThan(html.indexOf('<link'));
+  expect(bootAt).toBeLessThan(html.indexOf('type="module"'));
 });
 it('sends nobody the notes written for whoever changes the document', () => {
   const noted = page.replace('<head>', '<head>\n  <!-- why the icon\n is one -->\n  ').replace('</body>', '<!-- and this --></body>');

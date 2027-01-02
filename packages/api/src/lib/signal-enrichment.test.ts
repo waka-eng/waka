@@ -111,6 +111,30 @@ describe("extractPageBody", () => {
   it("returns null for a page with nothing to read", () => {
     expect(extractPageBody("<body><div>chrome</div></body>", 500)).toBeNull();
   });
+
+  it("handles hostile ReDoS HTML shapes in linear time without throwing on out-of-range entities", () => {
+    const hostileMeta = "<meta ".repeat(20_000);
+    const hostileScript = "<script>".repeat(16_000);
+    const hostileParagraph = "<p>".repeat(20_000);
+    const hostileEntities = `<head><title>&#99999999; &#x110000; &#x27;safe&#x27;</title></head><body><p>A real paragraph with &#99999999; and &#x110000; entities inside enough words to count.</p></body>`;
+
+    const startedAt = Date.now();
+    expect(extractLinkMetadata(hostileMeta)).toEqual({
+      title: null,
+      description: null,
+      siteName: null,
+      previewImageUrl: null,
+    });
+    expect(extractPageBody(hostileScript, 500)).toBeNull();
+    expect(extractPageBody(hostileParagraph, 500)).toBeNull();
+    const elapsedMs = Date.now() - startedAt;
+    expect(elapsedMs).toBeLessThan(250);
+
+    const decodedMeta = extractLinkMetadata(hostileEntities);
+    expect(decodedMeta.title).toContain("'safe'");
+    const decodedBody = extractPageBody(hostileEntities, 500);
+    expect(decodedBody).toContain("A real paragraph");
+  });
 });
 
 describe("stripBoilerplateLines", () => {

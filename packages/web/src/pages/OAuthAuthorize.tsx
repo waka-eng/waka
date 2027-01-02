@@ -20,13 +20,12 @@ import { formatMessage, readStoredLocale, t } from "../lib/locales";
 import { textLang } from "../lib/text-lang";
 import "../styles/oauth-authorize.css";
 
+/** Mirrors `SAFE_DESKTOP_SCHEMES` in `packages/api/src/lib/oauth.ts`. */
 const ALLOWED_EDITOR_SCHEMES = new Set([
   "cursor:",
   "vscode:",
   "vscode-insiders:",
-  "windsurf:",
-  "claude:",
-  "raycast:",
+  "antigravity:",
 ]);
 
 export function isSafeOAuthRedirect(rawUrl: string): boolean {

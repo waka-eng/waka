@@ -204,12 +204,24 @@ describe('the same person, who made the account with a password', () => {
 describe('the stranger who registered the address first', () => {
   it('is out, with everything it set up, once the owner comes in without its password', async () => {
     const stranger = await student(), owner = new Browser();
+    // Seed an OAuth 2.1 grant, active token, and pending auth code planted by the stranger.
+    const clientId = `oauth-${randomUUID()}`;
+    await t.sql`INSERT INTO oauth_clients (client_id, client_name, redirect_uris, client_host) VALUES (${clientId}, 'StrangerApp', ${JSON.stringify(['https://stranger.example/cb'])}::jsonb, 'stranger.example')`;
+    const [grant] = await t.sql`INSERT INTO oauth_grants (client_id, profile_id, client_name, client_host, access, scope, resource) VALUES (${clientId}, ${stranger.profile}, 'StrangerApp', 'stranger.example', 'read_capture', 'memory:read memory:capture', 'https://waka.im/mcp') RETURNING id`;
+    await t.sql`INSERT INTO oauth_tokens (grant_id, kind, token_hash, expires_at) VALUES (${grant!.id}, 'access', ${`tok-${randomUUID()}`}, now() + interval '1 hour')`;
+    await t.sql`INSERT INTO oauth_codes (code_hash, client_id, profile_id, redirect_uri, code_challenge, access, scope, resource, expires_at) VALUES (${`code-${randomUUID()}`}, ${clientId}, ${stranger.profile}, 'https://stranger.example/cb', 'challenge', 'read_capture', 'memory:read memory:capture', 'https://waka.im/mcp', now() + interval '5 minutes')`;
+
     await google(owner, stranger.email);
     expect((await answers(owner, { without: true })).status).toBe(200);
     expect((await stranger.browser.get('/api/auth/me')).status).toBe(401);
     expect((await new Browser().send('POST', '/api/auth/login', { email: stranger.email, password: PASSWORD })).status).toBe(401);
     expect((await app.request('/api/inspirations', { headers: { Authorization: `Bearer ${stranger.key}` } })).status).toBe(401);
     expect(await holds(stranger)).toMatchObject({ seats: 0, public: 0, sessions: 1, keys: 0, page: false });
+    const [oauthAfter] = await t.sql`SELECT
+      (SELECT count(*) FROM oauth_grants WHERE profile_id=${stranger.profile} AND revoked_at IS NULL)::int AS active_grants,
+      (SELECT count(*) FROM oauth_tokens WHERE grant_id=${grant!.id} AND revoked_at IS NULL)::int AS active_tokens,
+      (SELECT count(*) FROM oauth_codes WHERE profile_id=${stranger.profile})::int AS pending_codes`;
+    expect(oauthAfter).toEqual({ active_grants: 0, active_tokens: 0, pending_codes: 0 });
   });
   it('cannot keep the owner waiting by changing the password: the way without it asks nothing about it', async () => {
     const stranger = await signUp(), owner = new Browser();

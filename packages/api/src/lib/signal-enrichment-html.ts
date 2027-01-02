@@ -40,6 +40,14 @@
  */
 export const MAX_ENRICHMENT_TEXT_CHARS = 4000;
 
+function safeCodePoint(code: number): string {
+  // Security review (2027-01-02): guard against out-of-range numeric entities
+  // (e.g., &#99999999; or &#x110000;) that otherwise throw RangeError and force
+  // retry crash loops in link enrichment.
+  if (!Number.isInteger(code) || code < 0 || code > 0x10ffff) return "";
+  return String.fromCodePoint(code);
+}
+
 function decodeEntities(value: string): string {
   return value
     .replace(/&amp;/g, "&")
@@ -47,11 +55,11 @@ function decodeEntities(value: string): string {
     .replace(/&gt;/g, ">")
     .replace(/&quot;/g, '"')
     .replace(/&#39;|&apos;/g, "'")
-    .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)))
+    .replace(/&#(\d{1,8});/g, (_, code) => safeCodePoint(Number(code)))
     // Hex entities as well as decimal ones. Seen on a real save as
     // `&#x27;와인 바꿔치기 논란&#x27;`, which extraction then reads as part of
     // the words.
-    .replace(/&#x([0-9a-f]+);/gi, (_, code) => String.fromCodePoint(Number.parseInt(code, 16)))
+    .replace(/&#x([0-9a-f]{1,8});/gi, (_, code) => safeCodePoint(Number.parseInt(code, 16)))
     .replace(/&nbsp;/g, " ");
 }
 
@@ -162,9 +170,206 @@ export function extractYouTubeDescription(html: string): string | null {
   return stripped.length > 0 ? stripped : null;
 }
 
-/** Blocks that exist to move you elsewhere rather than to say anything. */
-const CHROME_BLOCK =
-  /<(script|style|noscript|svg|nav|header|footer|aside|form|template)[^>]*>[\s\S]*?<\/\1>/gi;
+/**
+ * Linear-time (`O(N)`) HTML helpers (security review, 2027-01-02).
+ *
+ * Every scanner below walks the input once with `indexOf` so crafted 128 KiB
+ * HTML full of unclosed `<meta `, `<script>`, or `<p>` tags can never trigger
+ * quadratic regex backtracking on the background worker.
+ */
+const CHROME_TAGS = new Set([
+  "script", "style", "noscript", "svg", "nav", "header", "footer", "aside", "form", "template",
+]);
+
+function isTagNameBoundary(ch: string | undefined): boolean {
+  return ch === undefined || ch === ">" || ch === "/" || ch === " " || ch === "\t" || ch === "\n" || ch === "\r";
+}
+
+function findTagClose(html: string, start: number): number {
+  let quote: string | null = null;
+  for (let i = start; i < html.length; i += 1) {
+    const ch = html[i]!;
+    if (quote) {
+      if (ch === quote) quote = null;
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+    } else if (ch === ">") {
+      return i;
+    }
+  }
+  return -1;
+}
+
+function extractFirstBlock(html: string, tag: string): string | null {
+  const lower = html.toLowerCase();
+  const openPrefix = `<${tag}`;
+  const closeToken = `</${tag}`;
+  let pos = 0;
+  while (pos < lower.length) {
+    const open = lower.indexOf(openPrefix, pos);
+    if (open === -1) return null;
+    const afterName = open + openPrefix.length;
+    if (!isTagNameBoundary(lower[afterName])) {
+      pos = afterName;
+      continue;
+    }
+    const openEnd = findTagClose(html, afterName);
+    if (openEnd === -1) return null;
+    const close = lower.indexOf(closeToken, openEnd + 1);
+    if (close === -1) return null;
+    const closeEnd = html.indexOf(">", close + closeToken.length);
+    if (closeEnd === -1) return null;
+    return html.slice(openEnd + 1, close);
+  }
+  return null;
+}
+
+function stripChromeAndComments(html: string): string {
+  const lower = html.toLowerCase();
+  const out: string[] = [];
+  let i = 0;
+  while (i < html.length) {
+    const lt = html.indexOf("<", i);
+    if (lt === -1) {
+      out.push(html.slice(i));
+      break;
+    }
+    out.push(html.slice(i, lt));
+    if (lower.startsWith("<!--", lt)) {
+      const end = html.indexOf("-->", lt + 4);
+      if (end === -1) break;
+      out.push(" ");
+      i = end + 3;
+      continue;
+    }
+    let nameEnd = lt + 1;
+    while (nameEnd < lower.length && /[a-z0-9-]/i.test(lower[nameEnd]!)) nameEnd += 1;
+    const name = lower.slice(lt + 1, nameEnd);
+    if (CHROME_TAGS.has(name) && isTagNameBoundary(lower[nameEnd])) {
+      const openEnd = findTagClose(html, nameEnd);
+      if (openEnd === -1) break;
+      const closeTag = `</${name}`;
+      const close = lower.indexOf(closeTag, openEnd + 1);
+      if (close === -1) {
+        out.push(" ");
+        break;
+      }
+      const closeEnd = html.indexOf(">", close + closeTag.length);
+      out.push(" ");
+      i = closeEnd === -1 ? html.length : closeEnd + 1;
+      continue;
+    }
+    out.push("<");
+    i = lt + 1;
+  }
+  return out.join("");
+}
+
+function stripAllTags(html: string): string {
+  const out: string[] = [];
+  let i = 0;
+  while (i < html.length) {
+    const lt = html.indexOf("<", i);
+    if (lt === -1) {
+      out.push(html.slice(i));
+      break;
+    }
+    out.push(html.slice(i, lt));
+    const gt = html.indexOf(">", lt + 1);
+    if (gt === -1) break;
+    out.push(" ");
+    i = gt + 1;
+  }
+  return out.join("");
+}
+
+function collectParagraphs(html: string, budget: number): string[] {
+  const lower = html.toLowerCase();
+  const paragraphs: string[] = [];
+  let total = 0;
+  let pos = 0;
+  while (pos < lower.length) {
+    const open = lower.indexOf("<p", pos);
+    if (open === -1) break;
+    const afterName = open + 2;
+    if (!isTagNameBoundary(lower[afterName])) {
+      pos = afterName;
+      continue;
+    }
+    const openEnd = findTagClose(html, afterName);
+    if (openEnd === -1) break;
+    const close = lower.indexOf("</p", openEnd + 1);
+    if (close === -1) break;
+    const closeEnd = html.indexOf(">", close + 3);
+    if (closeEnd === -1) break;
+    const text = collapse(stripAllTags(html.slice(openEnd + 1, close)));
+    pos = closeEnd + 1;
+    // Long enough to be prose rather than a caption, a byline, or a nav item.
+    if (text.length < 60) continue;
+    paragraphs.push(text);
+    total += text.length + (paragraphs.length > 1 ? 1 : 0);
+    if (total >= budget) break;
+  }
+  return paragraphs;
+}
+
+function parseMetaAttributes(tag: string): Record<string, string> {
+  const attrs: Record<string, string> = {};
+  let i = 0;
+  while (i < tag.length) {
+    while (i < tag.length && /\s/.test(tag[i]!)) i += 1;
+    const nameStart = i;
+    while (i < tag.length && /[a-z0-9_:-]/i.test(tag[i]!)) i += 1;
+    if (i === nameStart) {
+      i += 1;
+      continue;
+    }
+    const name = tag.slice(nameStart, i).toLowerCase();
+    while (i < tag.length && /\s/.test(tag[i]!)) i += 1;
+    if (tag[i] !== "=") continue;
+    i += 1;
+    while (i < tag.length && /\s/.test(tag[i]!)) i += 1;
+    const quote = tag[i];
+    if (quote === '"' || quote === "'") {
+      i += 1;
+      const valStart = i;
+      const end = tag.indexOf(quote, i);
+      if (end === -1) break;
+      attrs[name] = tag.slice(valStart, end);
+      i = end + 1;
+    } else {
+      const valStart = i;
+      while (i < tag.length && !/[\s/>]/.test(tag[i]!)) i += 1;
+      attrs[name] = tag.slice(valStart, i);
+    }
+  }
+  return attrs;
+}
+
+function collectMetaTags(html: string): Map<string, string> {
+  const lower = html.toLowerCase();
+  const found = new Map<string, string>();
+  let pos = 0;
+  while (pos < lower.length) {
+    const open = lower.indexOf("<meta", pos);
+    if (open === -1) break;
+    const afterName = open + 5;
+    if (!isTagNameBoundary(lower[afterName])) {
+      pos = afterName;
+      continue;
+    }
+    const end = findTagClose(html, afterName);
+    if (end === -1) break;
+    const attrs = parseMetaAttributes(html.slice(afterName, end));
+    const key = (attrs.property ?? attrs.name ?? "").trim().toLowerCase();
+    const content = attrs.content;
+    if (key && content && !found.has(key)) {
+      found.set(key, collapse(content));
+    }
+    pos = end + 1;
+  }
+  return found;
+}
 
 /**
  * The page's own prose.
@@ -181,26 +386,19 @@ const CHROME_BLOCK =
 export function extractPageBody(html: string, budget = MAX_ENRICHMENT_TEXT_CHARS): string | null {
   if (budget <= 0) return null;
   const container =
-    html.match(/<article[^>]*>([\s\S]*?)<\/article>/i)?.[1] ??
-    html.match(/<main[^>]*>([\s\S]*?)<\/main>/i)?.[1] ??
+    extractFirstBlock(html, "article") ??
+    extractFirstBlock(html, "main") ??
     html;
-  const cleaned = container.replace(CHROME_BLOCK, " ").replace(/<!--[\s\S]*?-->/g, " ");
+  const cleaned = stripChromeAndComments(container);
 
-  const paragraphs: string[] = [];
-  for (const match of cleaned.matchAll(/<p[^>]*>([\s\S]*?)<\/p>/gi)) {
-    const text = collapse(match[1]!.replace(/<[^>]+>/g, " "));
-    // Long enough to be prose rather than a caption, a byline, or a nav item.
-    if (text.length < 60) continue;
-    paragraphs.push(text);
-    if (paragraphs.join(" ").length >= budget) break;
-  }
+  const paragraphs = collectParagraphs(cleaned, budget);
   if (paragraphs.length > 0) return paragraphs.join(" ").slice(0, budget).trim();
 
   // Div soup. Most pages that hide their content from a paragraph scan are
   // ordinary sites with an unusual template, not empty ones — taking the
   // stripped container is coarse but recovers material that would otherwise
   // be lost entirely.
-  const flattened = collapse(cleaned.replace(/<[^>]+>/g, " "));
+  const flattened = collapse(stripAllTags(cleaned));
   if (flattened.length < 60) return null;
   return flattened.slice(0, budget).trim();
 }
@@ -214,19 +412,11 @@ export interface LinkMetadata {
 
 /** Structured facts a link card renders, og tags first. */
 export function extractLinkMetadata(html: string): LinkMetadata {
-  const meta = (name: string): string | null => {
-    const re = new RegExp(
-      `<meta[^>]+(?:property|name)=["']${name}["'][^>]*content=["']([^"']*)["']|` +
-        `<meta[^>]+content=["']([^"']*)["'][^>]*(?:property|name)=["']${name}["']`,
-      "i",
-    );
-    const m = html.match(re);
-    const raw = m?.[1] ?? m?.[2];
-    return raw ? collapse(raw) : null;
-  };
+  const metas = collectMetaTags(html);
+  const meta = (name: string): string | null => metas.get(name.toLowerCase()) || null;
 
-  const titleTag = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
-  const title = meta("og:title") || (titleTag ? collapse(titleTag[1]!) : null);
+  const titleRaw = extractFirstBlock(html, "title");
+  const title = meta("og:title") || (titleRaw ? collapse(stripAllTags(titleRaw)) : null);
   const rawDescription = meta("og:description") || meta("description");
   const description = rawDescription ? stripBoilerplateLines(rawDescription) : null;
 

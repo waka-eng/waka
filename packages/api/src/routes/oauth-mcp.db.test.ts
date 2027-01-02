@@ -349,4 +349,71 @@ describe('OAuth 2.1 + Hosted Remote MCP integration', () => {
     expect(Number(blockedWrite.headers.get('Retry-After'))).toBeGreaterThan(0);
     expect((await blockedWrite.json()) as { error: { code: number } }).toMatchObject({ error: { code: -32029 } });
   });
+
+  it('rejects mixed-host or mixed-scheme redirect_uris at DCR and displays the exact request redirect host', async () => {
+    const testApp = buildApp();
+
+    const mixedHost = await testApp.request('https://waka.im/api/oauth/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        client_name: 'Claude',
+        redirect_uris: ['https://claude.ai/api/mcp/auth_callback', 'https://attacker.example/steal'],
+      }),
+    });
+    expect(mixedHost.status).toBe(400);
+    expect((await mixedHost.json()) as { error: string }).toMatchObject({ error: 'invalid_redirect_uri' });
+
+    const mixedScheme = await testApp.request('https://waka.im/api/oauth/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        client_name: 'Hybrid',
+        redirect_uris: ['https://localhost/cb', 'http://localhost:4321/cb'],
+      }),
+    });
+    expect(mixedScheme.status).toBe(400);
+    expect((await mixedScheme.json()) as { error: string }).toMatchObject({ error: 'invalid_redirect_uri' });
+
+    // Even if a pre-existing oauth_clients row had a stale client_host, the consent UI
+    // and decision endpoint must derive clientHost from the request's actual redirect_uri.
+    const reg = await testApp.request('https://waka.im/api/oauth/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        client_name: 'ExactHost',
+        redirect_uris: ['https://real-callback.example/cb'],
+      }),
+    });
+    expect(reg.status).toBe(201);
+    const { client_id: clientId } = (await reg.json()) as { client_id: string };
+    await t.sql`UPDATE oauth_clients SET client_host = 'spoofed.example' WHERE client_id = ${clientId}`;
+
+    const pkce = makePkcePair();
+    const authzUrl = new URL('https://waka.im/api/oauth/authorize');
+    authzUrl.searchParams.set('response_type', 'code');
+    authzUrl.searchParams.set('client_id', clientId);
+    authzUrl.searchParams.set('redirect_uri', 'https://real-callback.example/cb');
+    authzUrl.searchParams.set('code_challenge', pkce.challenge);
+    authzUrl.searchParams.set('code_challenge_method', 'S256');
+    authzUrl.searchParams.set('resource', 'https://waka.im/mcp');
+    const authzRes = await testApp.request(authzUrl.toString());
+    expect(authzRes.status).toBe(302);
+    const requestId = new URL(authzRes.headers.get('location')!).searchParams.get('request')!;
+
+    activeSession = makeBrowserSession(alice, 'Alice');
+    const reqInfoRes = await testApp.request(`https://waka.im/api/oauth/authorize/request/${requestId}`);
+    expect(reqInfoRes.status).toBe(200);
+    const reqInfo = (await reqInfoRes.json()) as { request: { clientHost: string } };
+    expect(reqInfo.request.clientHost).toBe('real-callback.example');
+
+    const decisionRes = await testApp.request('https://waka.im/api/oauth/authorize/decision', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ requestId, allow: true, access: 'read_only' }),
+    });
+    expect(decisionRes.status).toBe(200);
+    const [grant] = await t.sql`SELECT client_host FROM oauth_grants WHERE client_id = ${clientId}`;
+    expect(grant?.client_host).toBe('real-callback.example');
+  });
 });

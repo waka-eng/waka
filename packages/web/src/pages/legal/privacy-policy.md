@@ -36,7 +36,7 @@ You can avoid optional features (such as voice dictation or connected AI tools),
 
 ## Cookies and on-device storage
 
-WAKA uses cookies (`HttpOnly`, `Secure`, `SameSite=Lax`) and similar browser storage to keep you signed in, complete authentication, and keep the website working. Local storage and IndexedDB recovery storage (including unsent drafts and `waka-dictation-clips` voice recordings) stay scoped to your account on your device and are cleared when you sign out or delete your account. You can manage cookies and storage in your browser; disabling authentication cookies can prevent sign-in.
+WAKA uses cookies (`HttpOnly`, `Secure`, `SameSite=Lax`) and similar browser storage to keep you signed in, complete authentication, and keep the website working. Unsent drafts and `waka-dictation-clips` voice recordings stay scoped to your account on your device and are cleared when you sign out or delete your account; already-submitted offline saves and queued recordings stay scoped to your account until synced or until your account is deleted. You can manage cookies and storage in your browser; disabling authentication cookies can prevent sign-in.
 
 ## Retention, deletion, and destruction
 

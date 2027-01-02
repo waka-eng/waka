@@ -19,8 +19,9 @@ export const DEVICE_STORES: Readonly<Record<string, { signingOut: 'goes' | 'unse
   'waka-inspiration-drafts': { signingOut: 'unsent stays', forget: forgetDraftsOf },
   /* A recording is only here until the server has it. */
   'waka-archive-clips': { signingOut: 'stays', forget: forgetClipsOf },
-  /* Spoken dictation waiting to be written out or kept as audio. */
-  'waka-dictation-clips': { signingOut: 'stays', forget: forgetDictationClipsOf },
+  /* Spoken dictation not yet submitted: cleared on sign-out and account delete
+     so raw voice PII never survives logout on shared devices (security review, 2027-01-02). */
+  'waka-dictation-clips': { signingOut: 'goes', forget: forgetDictationClipsOf },
   /* Names nobody (`shared-pictures`), and holds one for minutes: all of it. */
   'waka-shared-pictures': { signingOut: 'goes', forget: dropSharedPictures },
   /* Retired: `forgetLegacyHeldStores`. */

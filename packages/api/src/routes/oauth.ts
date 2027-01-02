@@ -225,6 +225,7 @@ export function createOAuthRoutes(deps: OAuthRouteDependencies = {}): Hono<AuthE
 
       const validatedUris: string[] = [];
       let primaryHost = '';
+      let primaryProtocol = '';
       for (const candidate of parsed.data.redirect_uris) {
         const checked = validateRedirectUri(candidate);
         if (!checked) {
@@ -233,7 +234,19 @@ export function createOAuthRoutes(deps: OAuthRouteDependencies = {}): Hono<AuthE
             400,
           );
         }
-        if (!primaryHost) primaryHost = checked.host;
+        const protocol = new URL(checked.uri).protocol;
+        if (!primaryHost) {
+          primaryHost = checked.host;
+          primaryProtocol = protocol;
+        } else if (checked.host !== primaryHost || protocol !== primaryProtocol) {
+          // Security review (2027-01-02, C1): every registered callback URI
+          // must share one host and scheme so `clientHost` shown on the
+          // consent screen and in Settings can never be spoofed by index 0.
+          return c.json(
+            { error: 'invalid_redirect_uri', error_description: 'All redirect_uris must share the same host and scheme' },
+            400,
+          );
+        }
         if (!validatedUris.includes(checked.uri)) validatedUris.push(checked.uri);
       }
 
@@ -377,6 +390,7 @@ export function createOAuthRoutes(deps: OAuthRouteDependencies = {}): Hono<AuthE
       .select({
         id: oauthAuthRequests.id,
         scope: oauthAuthRequests.scope,
+        redirectUri: oauthAuthRequests.redirectUri,
         expiresAt: oauthAuthRequests.expiresAt,
         clientName: oauthClients.clientName,
         clientHost: oauthClients.clientHost,
@@ -396,11 +410,16 @@ export function createOAuthRoutes(deps: OAuthRouteDependencies = {}): Hono<AuthE
       return c.json({ error: 'Authorization request expired or already used' }, 404);
     }
 
+    const verifiedRedirect = validateRedirectUri(row.redirectUri);
+    if (!verifiedRedirect) {
+      return c.json({ error: 'Authorization request has an invalid redirect URI' }, 400);
+    }
+
     return c.json({
       request: {
         id: row.id,
         clientName: row.clientName,
-        clientHost: row.clientHost,
+        clientHost: verifiedRedirect.host,
         requestedAccess: requestedAccessFromScope(row.scope),
         expiresAt: row.expiresAt.toISOString(),
       },
@@ -487,6 +506,11 @@ export function createOAuthRoutes(deps: OAuthRouteDependencies = {}): Hono<AuthE
           };
         }
 
+        const verifiedRedirect = validateRedirectUri(reqRow.redirectUri);
+        if (!verifiedRedirect) {
+          return { ok: false as const, status: 400 as const, error: 'Authorization request has an invalid redirect URI' };
+        }
+
         // Default to safest read_only unless the user explicitly opted into read_capture.
         const access = parsed.data.access ?? 'read_only';
         const [grant] = await tx
@@ -495,7 +519,7 @@ export function createOAuthRoutes(deps: OAuthRouteDependencies = {}): Hono<AuthE
             profileId: humanProfile.id,
             clientId: client.id,
             clientName: client.clientName,
-            clientHost: client.clientHost,
+            clientHost: verifiedRedirect.host,
             access,
             resource: reqRow.resource,
           })

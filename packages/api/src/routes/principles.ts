@@ -51,6 +51,7 @@ import {
   principleTypeValues,
   signals,
 } from "../db/index.js";
+import { PRINCIPLE_DECLARATION_QUOTA, reserveAccountAction, type AccountActionVerdict } from "../lib/account-action-limit.js";
 import { getDb } from "../lib/db.js";
 import { feedbackWordingCurrent } from '../lib/feedback-revisions.js';
 import type { DeclarationRoute } from "../lib/model-provider.js";
@@ -114,9 +115,12 @@ const declareSchema = z
 const editSchema = declareSchema.extend({expectedStatementRevision:z.string().regex(/^[1-9][0-9]{0,18}$/).optional(),
   chosenOver:z.string().trim().max(PRINCIPLE_OVER_MAX_CHARS,"chosenOver is too long").nullable().optional()});
 
+const MAX_PRINCIPLES_PER_PROFILE = 100;
+const MAX_REORDER_PRINCIPLES = 200;
+
 const reorderSchema = z
   .object({
-    order: z.array(z.string().uuid()).min(1, "order cannot be empty"),
+    order: z.array(z.string().uuid()).min(1, "order cannot be empty").max(MAX_REORDER_PRINCIPLES, "Too many principles to reorder"),
   })
   .strict();
 
@@ -345,6 +349,7 @@ export interface PrincipleRouteDependencies {
   getModelProvider?: () => Promise<ModelProvider>;
   loadProfile?: typeof loadProfileTarget;
   authMiddleware?: MiddlewareHandler<AuthEnv>;
+  reserveDeclaration?: (db: WakaDb, accountId: string) => Promise<AccountActionVerdict>;
 }
 
 export function createPrincipleRoutes(deps: PrincipleRouteDependencies = {}): Hono<AuthEnv> {
@@ -352,6 +357,7 @@ export function createPrincipleRoutes(deps: PrincipleRouteDependencies = {}): Ho
   const getDatabase = deps.getDatabase ?? getDb;
   const getProvider = deps.getModelProvider ?? getDefaultModelProvider;
   const loadProfile = deps.loadProfile ?? loadProfileTarget;
+  const reserveDeclaration = deps.reserveDeclaration ?? ((db, accountId) => reserveAccountAction(db, accountId, "principles_declare", PRINCIPLE_DECLARATION_QUOTA));
 
   routes.use("*", deps.authMiddleware ?? requireAuth);
 
@@ -470,6 +476,11 @@ export function createPrincipleRoutes(deps: PrincipleRouteDependencies = {}): Ho
     }
 
     const session = c.get("session");
+    const quota = await reserveDeclaration(db, session.account.id);
+    if (!quota.allowed) {
+      c.header("Retry-After", String(quota.retryAfter));
+      return c.json({ error: "Too many declarations right now. Please try again later.", retryAfter: quota.retryAfter }, 429);
+    }
     /* Internal routing — the tests run, the outcome is a destination, and no
        verdict travels back with the response.
 
@@ -530,6 +541,9 @@ export function createPrincipleRoutes(deps: PrincipleRouteDependencies = {}): Ho
         .select({ rank: principles.rank })
         .from(principles)
         .where(eq(principles.profileId, scope.profileId));
+      if (ranks.length >= MAX_PRINCIPLES_PER_PROFILE) {
+        return null;
+      }
       const nextRank = ranks.length === 0 ? 1 : Math.max(...ranks.map((r) => r.rank)) + 1;
       const [row] = await tx
         .insert(principles)
@@ -554,6 +568,9 @@ export function createPrincipleRoutes(deps: PrincipleRouteDependencies = {}): Ho
       });
       return row!;
     });
+    if (!created) {
+      return c.json({ error: `You can keep up to ${MAX_PRINCIPLES_PER_PROFILE} principles.` }, 409);
+    }
     const [view] = await loadPrincipleViews(db, scope.profileId).then((views) =>
       views.filter((v) => v.id === created.id),
     );
