@@ -8,19 +8,13 @@ import termsKo from "./legal/terms-of-service.ko.md?raw";
 import privacyKo from "./legal/privacy-policy.ko.md?raw";
 
 /**
- * A KOREAN READER READS KOREAN, MARKED AS A TRANSLATION (decision 8, made on
- * the founder's behalf, 2026-12-27). `*.ko.md` translate the English
- * documents sentence for sentence: no new promise, nothing removed. They
- * were bundled and shown to nobody until a review ("THE KOREAN TEXT IS A
- * DRAFT, NOT REVIEWED", goal `the-week-comes-home`, task C), so a Korean
- * student was linked to "이용약관(영문)" and could not read what they agreed
- * to. They are shown now, under one line that says what they are: a
- * translation, and the English text governs. That line links to the
- * English (`?text=en`), which stays the text in force.
- *
- * STILL PENDING: a lawyer's review of the Korean, and the university's word
- * on whether it must approve it. When that lands, date it here. The cohort
- * notice and its consent wording are a different text and are not touched.
+ * KOREAN AND ENGLISH LEGAL DOCUMENTS (pre-counsel review updated 2027-01-02).
+ * `*.ko.md` and `*.md` maintain exact section, block, and link parity. Korean
+ * readers see the Korean text directly with a one-click link to English
+ * (`?text=en`) and without an unenforceable "English overrides Korean" claim
+ * against Korean consumers; mandatory local consumer law always applies.
+ * Formal licensed Korean attorney sign-off is still recommended before scaling
+ * to a wider public cohort.
  */
 export const KOREAN_LEGAL_SHOWN = true;
 

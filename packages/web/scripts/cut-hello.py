@@ -28,7 +28,7 @@ NOT_YET = {"companionLightUp", "loading", "profileLanguageLabel", "notReached", 
 said = "".join(line for words in hello.values() for key, line in words.items() if key not in NOT_YET)
 # The page its press opens, as it first stands: on the web, and inside another app.
 # And what the hello says when that page cannot be had, which most who meet it never read.
-NEXT = [*STEPS, "notReached", "worldRetry", "onboardingRememberAsk", "onboardingRememberNote", "onboardingRememberEmail", "loginGoogleContinue", "loginAppleContinue", "loginEmail", "loginPassword", "entryUseEmail", "entryFewerOptions", "legalTermsLink", "legalPrivacyLink", "signupLegalAgree", "inAppWhy", "inAppOpen", "inAppCopy", "inAppMenu", "inAppStay"]
+NEXT = [*STEPS, "notReached", "worldRetry", "onboardingRememberAsk", "onboardingRememberNote", "onboardingRememberEmail", "loginGoogleContinue", "loginAppleContinue", "loginEmail", "loginPassword", "entryUseEmail", "entryFewerOptions", "legalTermsLink", "legalPrivacyLink", "signupLegalAgree", "signupLegalAiDisclosure", "inAppWhy", "inAppOpen", "inAppCopy", "inAppMenu", "inAppStay"]
 then = "".join(words[key] for one in ("en-US", "ko-KR") for words in [json.loads((messages / f"{one}.json").read_text("utf8"))] for key in NEXT)
 
 whole = web / "node_modules/pretendard/dist/web/variable/woff2/PretendardVariable.woff2"
