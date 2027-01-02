@@ -76,7 +76,7 @@ async function google(browser: Browser, email: string, { sub = `google-${email}`
 }
 async function signUp(email = `${randomUUID()}@example.test`, password = PASSWORD) {
   const browser = new Browser();
-  const made = await browser.send('POST', '/api/auth/signup', { email, password, name: 'Jiwon' });
+  const made = await browser.send('POST', '/api/auth/signup', { email, password, name: 'Jiwon', agreedToTerms: true, attestedAdult: true });
   expect(made.status).toBe(201);
   const signed = await body(made);
   return { email, browser, account: signed.account.id as string, profile: signed.profile.id as string };
@@ -367,7 +367,7 @@ describe('who is never asked', () => {
     expect((await google(new Browser(), proven.email)).headers.get('Location')).toBe(`${WEB}/`);
     expect(await holds(proven)).toMatchObject({ password: true, sessions: 2 });
     const fresh = new Browser();
-    expect((await google(fresh, `${randomUUID()}@example.test`)).headers.get('Location')).toBe(`${WEB}/`);
+    expect((await google(fresh, `${randomUUID()}@example.test`, { start: '/api/auth/google/login?returnTo=%2F&legalAccepted=1' })).headers.get('Location')).toBe(`${WEB}/`);
     expect(fresh.waiting).toBeUndefined();
     const linked = await signUp();
     await t.sql`UPDATE accounts SET google_sub='somebody-else' WHERE id=${linked.account}`;

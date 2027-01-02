@@ -49,7 +49,7 @@ beforeAll(async()=>{
 afterAll(async()=>{setDefaultModelProviderForTests(null);await getDb().$client.end();for(const s of sockets)s.destroy();far?.close();vi.unstubAllEnvs();vi.unstubAllGlobals();await t?.cleanup();process.env.DB_CONNECTION_URL=connection;});
 
 async function person(){
-  const response=await app.request('/api/auth/signup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:randomUUID()+'@example.test',password:'synthetic-password',name:'Fixture',preferredLocale:'en-US'})});
+  const response=await app.request('/api/auth/signup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:randomUUID()+'@example.test',password:'synthetic-password',name:'Fixture',preferredLocale:'en-US',agreedToTerms:true,attestedAdult:true})});
   expect(response.status).toBe(201);const made=await response.json() as any;
   await t.sql`UPDATE accounts SET onboarding_completed_at=now(),email_verified_at=now() WHERE id=${made.account.id}`;
   await enableFixtureEmbedding2(t,made.profile.id);

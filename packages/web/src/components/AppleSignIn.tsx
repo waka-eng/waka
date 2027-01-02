@@ -22,6 +22,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { LEGAL_PRIVACY_VERSION, LEGAL_TERMS_VERSION } from './LegalLinks';
 import { SignupAdmission } from './SignupAdmission';
 import { ApiError, apiPath, fetchAppleWays, type ApiViewer, type AppleWays } from '../lib/api';
 import { useAuth } from '../lib/auth-context';
@@ -31,15 +32,21 @@ import { holdInApp, PASSWORD_FIRST_PATH } from '../lib/password-first';
 import { DEFAULT_REDIRECT, safeInAppPath } from '../lib/sign-in-destination';
 import { setOffToSignIn, signOutOwed } from '../lib/sign-out-owed';
 
-export function appleLoginUrl(returnTo: string, locale: SupportedLocale = readStoredLocale(), keep = false): string {
+export function appleLoginUrl(returnTo: string, locale: SupportedLocale = readStoredLocale(), keep = false, legalAccepted = false): string {
   const params = new URLSearchParams({ returnTo, preferredLocale: locale });
   if (keep) params.set('keep', '1');
+  if (legalAccepted) {
+    params.set('legalAccepted', '1');
+    params.set('termsVersion', LEGAL_TERMS_VERSION);
+    params.set('privacyVersion', LEGAL_PRIVACY_VERSION);
+  }
   return `${apiPath('/auth/apple/login')}?${params.toString()}`;
 }
 
 /** What an `apple_*` code on /login means. Null for any code that is not
     Apple's, so Google's table answers those. */
 const APPLE_ERROR_KEYS: Record<string, MessageKey> = {
+  apple_legal_consent_required: 'signupLegalRequired',
   apple_oauth_denied: 'appleDenied',
   apple_state_expired: 'appleExpired',
   apple_token_exchange_failed: 'appleUnreachable',
@@ -126,8 +133,8 @@ function AppleMark({ className = 'btn-apple__icon' }: { className?: string }): J
  * trip (the first visit uses it to save the guest's name first and to keep).
  */
 export function AppleSignInButton({ locale = readStoredLocale(), returnTo = DEFAULT_REDIRECT, needsVerification = false, disabled = false,
-  className = 'btn-apple', onPress, onUnreached, onFailed, onSignedIn }: {
-  locale?: SupportedLocale; returnTo?: string; needsVerification?: boolean; disabled?: boolean; className?: string; onPress?: () => void;
+  className = 'btn-apple', legalAccepted, onRequireLegal, onPress, onUnreached, onFailed, onSignedIn }: {
+  locale?: SupportedLocale; returnTo?: string; needsVerification?: boolean; disabled?: boolean; className?: string; legalAccepted?: boolean; onRequireLegal?: () => void; onPress?: () => void;
   /** See `GoogleSignInButton`: the page says it, once. */
   onUnreached?: (now: boolean) => void;
   /** The app's own sheet ended without an account (cancelled or failed). */
@@ -143,9 +150,10 @@ export function AppleSignInButton({ locale = readStoredLocale(), returnTo = DEFA
   if (!shown) return null;
   const press = () => {
     if (disabled || busy) return;
+    if (legalAccepted === false) { onRequireLegal?.(); return; }
     if (onPress) { onPress(); return; }
     if (!isMobileBuild) {
-      const go = () => window.location.assign(appleLoginUrl(returnTo, locale));
+      const go = () => window.location.assign(appleLoginUrl(returnTo, locale, false, legalAccepted === true));
       if (!signOutOwed()) { go(); return; }
       setBusy(true); setError(null); onUnreached?.(false);
       void setOffToSignIn().then((may) => { if (may) go(); else if (onUnreached) onUnreached(true); else setError('loginNetworkError'); }).finally(() => setBusy(false));
@@ -154,7 +162,9 @@ export function AppleSignInButton({ locale = readStoredLocale(), returnTo = DEFA
     setBusy(true); setError(null);
     void import('../lib/platform/apple-sign-in').then(async (native) => {
       try {
-        const destination = await native.signInWithAppleNatively(returnTo, locale);
+        const destination = legalAccepted === true
+          ? await native.signInWithAppleNatively(returnTo, locale, true)
+          : await native.signInWithAppleNatively(returnTo, locale);
         const viewer = await refresh();
         if (onSignedIn && viewer) onSignedIn(viewer); else navigate(destination);
       } catch (reason) {
@@ -167,7 +177,8 @@ export function AppleSignInButton({ locale = readStoredLocale(), returnTo = DEFA
         onFailed?.();
         if (reason instanceof native.AppleSignInCancelled) return;
         const code = reason instanceof ApiError ? reason.code : undefined;
-        setError(code === 'account_conflict' ? 'appleAccountConflict' : code === 'apple_unavailable' ? 'appleUnreachable' : code?.startsWith('signup_') ? 'signupNativeBrowserHint'
+        setError(code === 'legal_consent_required' || code === 'legal_version_outdated' ? 'signupLegalRequired'
+          : code === 'account_conflict' ? 'appleAccountConflict' : code === 'apple_unavailable' ? 'appleUnreachable' : code?.startsWith('signup_') ? 'signupNativeBrowserHint'
           : reason instanceof ApiError && reason.status === 0 ? 'loginNetworkError' : 'appleFailed');
       }
     }).catch(() => setError('appleFailed')).finally(() => setBusy(false));

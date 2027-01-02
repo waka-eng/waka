@@ -81,7 +81,7 @@ it("1. arrives, leaves, and comes back as the same person", async () => {
   const phone = new Browser();
   await phone.at(() => login({ email: mara.email.toUpperCase(), password: PASSWORD }));
   expect(await phone.at(fetchCurrentViewer)).toMatchObject({ profile: { id: mara.profileId, preferredLocale: "ko-KR" }, account: { onboardingCompletedAt: done.account.onboardingCompletedAt } });
-  expect((await refusal(new Browser().at(() => signup({ email: mara.email, password: PASSWORD, name: "Mara again" })))).status, "one address made two accounts").toBe(409);
+  expect((await refusal(new Browser().at(() => signup({ email: mara.email, password: PASSWORD, name: "Mara again", agreedToTerms: true, attestedAdult: true })))).status, "one address made two accounts").toBe(409);
 });
 
 it("2. saves something, and finds it again", async () => {

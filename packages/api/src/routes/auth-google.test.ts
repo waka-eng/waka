@@ -1,7 +1,9 @@
+import { createHmac } from "node:crypto";
 import { Hono } from "hono";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { accounts } from "../db/index.js";
+import { CURRENT_PRIVACY_VERSION, CURRENT_TERMS_VERSION, OAUTH_LEGAL_COOKIE_NAME } from "../lib/legal-consent.js";
 
 const mockState = vi.hoisted(() => ({
   db: undefined as any,
@@ -146,14 +148,21 @@ function linkableAccountDb(passwordHash: string | null = null) {
   ]);
 }
 
-function callbackRequest(returnToCookie?: string) {
+function legalCookieFor(state = "state-123") {
+  const mac = createHmac("sha256", "synthetic-secret-0123456789abcdef0123456789abcdef")
+    .update(`waka.google-legal\0${state}\0${CURRENT_TERMS_VERSION}\0${CURRENT_PRIVACY_VERSION}`)
+    .digest("base64url");
+  return `${OAUTH_LEGAL_COOKIE_NAME}=${CURRENT_TERMS_VERSION}.${CURRENT_PRIVACY_VERSION}.${mac}`;
+}
+
+function callbackRequest(returnToCookie?: string, withLegal = false) {
   return createApp().request("/api/auth/google/callback?code=code-123&state=state-123", {
     method: "GET",
     redirect: "manual",
     headers: {
       Cookie: `waka_oauth_state=state-123; waka_oauth_pkce=pkce-verifier${
         returnToCookie ? `; waka_oauth_return_to=${encodeURIComponent(returnToCookie)}` : ""
-      }`,
+      }${withLegal ? `; ${legalCookieFor("state-123")}` : ""}`,
     },
   } as RequestInit);
 }
@@ -218,7 +227,7 @@ describe("Google OAuth callback email verification", () => {
     mockState.db = db;
     mockGoogleToken({ email_verified: true, name: "김은기" });
 
-    await callbackRequest();
+    await callbackRequest(undefined, true);
 
     expect(db.insertCalls[1]!.values).toMatchObject({ name: "김은기" });
   });
@@ -239,12 +248,12 @@ describe("Google OAuth callback email verification", () => {
     expect(db.setCalls[1]!.values).toMatchObject({ name: "김은기" });
   });
 
-  it("creates the account and its human profile together on a first sign-in", async () => {
+  it("creates the account and its human profile together on a first sign-in with legal consent", async () => {
     const db = makeDb([[], []]);
     mockState.db = db;
     mockGoogleToken({ email_verified: true });
 
-    const response = await callbackRequest();
+    const response = await callbackRequest(undefined, true);
 
     expect(response.status).toBe(302);
     expect(db.transaction).toHaveBeenCalledTimes(1);
@@ -252,7 +261,11 @@ describe("Google OAuth callback email verification", () => {
       email: "user@example.com",
       passwordHash: null,
       googleSub: "google-sub-123",
+      termsVersion: CURRENT_TERMS_VERSION,
+      privacyVersion: CURRENT_PRIVACY_VERSION,
     });
+    expect(db.insertCalls[0]!.values.legalAgreedAt).toBeInstanceOf(Date);
+    expect(db.insertCalls[0]!.values.ageAttestedAt).toBeInstanceOf(Date);
     expect(db.insertCalls[1]!.values).toMatchObject({
       accountId: "new-account-id",
       type: "human",
@@ -264,6 +277,19 @@ describe("Google OAuth callback email verification", () => {
       token: "signed-session-token",
       deviceLabel: "Browser",
     });
+  });
+
+  it("refuses brand-new Google signup without explicit legal consent and redirects to /login?signup=1", async () => {
+    const db = makeDb([[], []]);
+    mockState.db = db;
+    mockGoogleToken({ email_verified: true });
+
+    const response = await callbackRequest();
+
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toBe("http://localhost:5173/login?signup=1&error=legal_consent_required");
+    expect(db.insert).not.toHaveBeenCalled();
+    expect(mockState.createSessionRow).not.toHaveBeenCalled();
   });
 
   it("returns an invited user to the in-app join offer after OAuth", async () => {

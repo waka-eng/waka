@@ -89,7 +89,7 @@ server=http.createServer(async(req,res)=>{
 });
 await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(port,'127.0.0.1',resolve);});
 try{
-  const session=await api('/api/auth/signup',{method:'POST',body:{email,password,name:'Validation Tester'}});
+  const session=await api('/api/auth/signup',{method:'POST',body:{email,password,name:'Validation Tester',agreedToTerms:true,attestedAdult:true}});
   token=session.token;accountId=session.account?.id;profileId=session.profile?.id;
   if(!token||!accountId||!profileId)throw new Error('Synthetic signup response incomplete');
   const identity=await api('/api/auth/me');

@@ -21,6 +21,7 @@
  */
 
 import { setOffToSignIn, signOutOwed } from "../lib/sign-out-owed";
+import { LEGAL_PRIVACY_VERSION, LEGAL_TERMS_VERSION } from "./LegalLinks";
 import { useGoogleMayStand } from "./AppleSignIn";
 import {SignupAdmission} from "./SignupAdmission";
 import { apiPath } from "../lib/api";
@@ -42,9 +43,14 @@ import { isMobileBuild } from '../lib/platform';
  * unit-tested and reused if a future page adds a "Re-authenticate with
  * Google" affordance.
  */
-export function googleLoginUrl(returnTo: string, mobile = false, locale = readStoredLocale()): string {
+export function googleLoginUrl(returnTo: string, mobile = false, locale = readStoredLocale(), legalAccepted = false): string {
   const params = new URLSearchParams({ returnTo, preferredLocale: locale });
-  if(mobile)params.set("mobile","1");
+  if (mobile) params.set("mobile", "1");
+  if (legalAccepted) {
+    params.set("legalAccepted", "1");
+    params.set("termsVersion", LEGAL_TERMS_VERSION);
+    params.set("privacyVersion", LEGAL_PRIVACY_VERSION);
+  }
   return `${apiPath("/auth/google/login")}?${params.toString()}`;
 }
 
@@ -58,6 +64,7 @@ export function googleLoginUrl(returnTo: string, mobile = false, locale = readSt
  * if the API adds a new failure mode before the SPA learns about it.
  */
 const OAUTH_ERROR_KEYS = {
+  legal_consent_required: "signupLegalRequired",
   signup_verification_required: "signupVerificationRequired",
   signup_closed: "signupVerificationUnavailable",
   signup_capacity: "signupCapacity",
@@ -104,6 +111,8 @@ export function GoogleSignInButton({
   returnTo = DEFAULT_REDIRECT,
   needsVerification = false,
   className = "btn-google",
+  legalAccepted,
+  onRequireLegal,
   onPress,
   onUnreached,
   onNativeStarted,
@@ -114,6 +123,10 @@ export function GoogleSignInButton({
   /** It ended without an account: cancelled, dismissed, or never started. */
   onNativeEnded?: () => void;
   className?: string;
+  /** When set (sign-up surfaces), false blocks navigation and calls `onRequireLegal`;
+      true carries explicit agreement + 18+ confirmation to the OAuth flow. */
+  legalAccepted?: boolean;
+  onRequireLegal?: () => void;
   /** Replaces the web trip (the remember beat opens it in a popup instead).
       The installed app always uses its own sheet. */
   onPress?: () => void;
@@ -141,10 +154,14 @@ export function GoogleSignInButton({
   }, []);
   function handleClick(): void {
     if (disabled || starting) return;
+    if (legalAccepted === false) { onRequireLegal?.(); return; }
     if (onPress && !isMobileBuild) { onPress(); return; }
     if (isMobileBuild) {
       setStarting(true); setError(null);
-      void import('../lib/platform/google-sign-in').then(module => module.startNativeGoogleSignIn(returnTo, locale, () => { setPending(false); onNativeEnded?.(); }))
+      const onDismissed = () => { setPending(false); onNativeEnded?.(); };
+      void import('../lib/platform/google-sign-in').then(module => legalAccepted === true
+        ? module.startNativeGoogleSignIn(returnTo, locale, onDismissed, true)
+        : module.startNativeGoogleSignIn(returnTo, locale, onDismissed))
         .then(() => { setPending(true); onNativeStarted?.(); }).catch(() => { onNativeEnded?.(); setError(t(locale, 'oauthFallback')); }).finally(() => setStarting(false));
       return;
     }
@@ -152,7 +169,7 @@ export function GoogleSignInButton({
     // history so the user can hit "Back" from Google's consent page and
     // land where they were. replace() would silently swallow that history
     // entry, which is hostile to users who change their mind.
-    const go = () => window.location.assign(googleLoginUrl(returnTo, new URLSearchParams(window.location.search).get("mobile") === "1", locale));
+    const go = () => window.location.assign(googleLoginUrl(returnTo, new URLSearchParams(window.location.search).get("mobile") === "1", locale, legalAccepted === true));
     if (!signOutOwed()) { go(); return; }
     setStarting(true); setError(null); onUnreached?.(false);
     void setOffToSignIn().then((may) => { if (may) go(); else if (onUnreached) onUnreached(true); else setError(t(locale, 'loginNetworkError')); }).finally(() => setStarting(false));

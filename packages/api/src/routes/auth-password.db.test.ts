@@ -19,7 +19,7 @@ beforeAll(async()=>{fixture=await createTestDatabase();state.db=fixture.db as un
 beforeEach(async()=>{await fixture.truncateAll();});
 afterAll(async()=>{await fixture?.cleanup();});
 afterEach(()=>vi.unstubAllEnvs());
-const send=(path:string,email:string,password:string)=>app.request(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password})});
+const send=(path:string,email:string,password:string)=>app.request(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(path==='/signup'?{email,password,agreedToTerms:true,attestedAdult:true}:{email,password})});
 
 it.each(['a'.repeat(72),'가'.repeat(24),'😀'.repeat(18)])('registers and signs in with a complete boundary password',async password=>{
   const email=randomUUID()+'@example.test';

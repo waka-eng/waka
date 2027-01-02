@@ -302,6 +302,7 @@ const PROFILE_FIELDS = { id: t.profiles.id, name: t.profiles.name, type: t.profi
   publicHandle: t.profiles.publicHandle, publicProfileEnabled: t.profiles.publicProfileEnabled, publicTopOfMindEnabled: t.profiles.publicTopOfMindEnabled };
 /* How they sign in, as yes or no: never the hash, never what a provider calls them. */
 const ACCOUNT_FIELDS = { email: t.accounts.email, emailVerifiedAt: t.accounts.emailVerifiedAt, onboardingCompletedAt: t.accounts.onboardingCompletedAt, createdAt: t.accounts.createdAt,
+  termsVersion: t.accounts.termsVersion, privacyVersion: t.accounts.privacyVersion, legalAgreedAt: t.accounts.legalAgreedAt, ageAttestedAt: t.accounts.ageAttestedAt,
   hasPassword: sql<boolean>`${t.accounts.passwordHash} IS NOT NULL`, withGoogle: sql<boolean>`${t.accounts.googleSub} IS NOT NULL`, withApple: sql<boolean>`${t.accounts.appleSub} IS NOT NULL` };
 
 export type ProfileExport = { profile: Row<typeof PROFILE_FIELDS> | null; account: Row<typeof ACCOUNT_FIELDS> | null }

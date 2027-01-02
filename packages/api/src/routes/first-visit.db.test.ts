@@ -91,7 +91,7 @@ async function keepByPassword(browser: Browser, email: string, password = 'synth
 }
 /** A Google sign in, its token exchange faked, for an identity at `email`. */
 async function googleSignIn(browser: Browser, email: string, sub = `google-${email}`) {
-  const start = await browser.get('/api/auth/google/login');
+  const start = await browser.get('/api/auth/google/login?legalAccepted=1');
   const oauthState = new URL(start.headers.get('Location')!).searchParams.get('state')!;
   const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
   vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ id_token: `${encode({ alg: 'none' })}.${encode({ iss: 'https://accounts.google.com',
@@ -160,7 +160,7 @@ describe('a first visit', () => {
 
   it('is not made for a browser already signed in', async () => {
     const browser = new Browser();
-    expect((await browser.post('/api/auth/signup', { email: `${randomUUID()}@example.test`, password: 'synthetic-password' })).status).toBe(201);
+    expect((await browser.post('/api/auth/signup', { email: `${randomUUID()}@example.test`, password: 'synthetic-password', agreedToTerms: true, attestedAdult: true })).status).toBe(201);
     expect(await (await browser.post('/api/auth/guest', {})).json()).toMatchObject({ code: 'signed_in' });
   });
 
@@ -282,7 +282,7 @@ describe('keeping it', () => {
 
   it('never into an address that already has an account, said as /signup says it', async () => {
     const email = `${randomUUID()}@example.test`;
-    expect((await new Browser().post('/api/auth/signup', { email, password: 'synthetic-password' })).status).toBe(201);
+    expect((await new Browser().post('/api/auth/signup', { email, password: 'synthetic-password', agreedToTerms: true, attestedAdult: true })).status).toBe(201);
     const { browser } = await guest();
     const taken = await keepByPassword(browser, email);
     expect(taken.status).toBe(409);
@@ -637,7 +637,7 @@ describe('the review fixes', () => {
 
   it('makes passkeys only to keep, lists them, and never removes the last way in', async () => {
     const owner = new Browser();
-    expect((await owner.post('/api/auth/signup', { email: `${randomUUID()}@example.test`, password: 'synthetic-password' })).status).toBe(201);
+    expect((await owner.post('/api/auth/signup', { email: `${randomUUID()}@example.test`, password: 'synthetic-password', agreedToTerms: true, attestedAdult: true })).status).toBe(201);
     expect(await (await owner.post('/api/auth/passkey/register/options', {})).json()).toMatchObject({ code: 'not_guest' });
     const { browser } = await guest();
     const device = new SoftAuthenticator();
