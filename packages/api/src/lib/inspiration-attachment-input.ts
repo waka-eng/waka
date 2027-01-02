@@ -42,13 +42,20 @@ const fileContentTypes = new Set<string>(FILE_ATTACHMENT_CONTENT_TYPES);
 export function isAllowedFileContentType(value: string): boolean {
   return fileContentTypes.has(value.trim().toLowerCase());
 }
-export const IMAGE_CONTENT_TYPE = /^image\/[a-z0-9.+-]+$/i;
+/**
+ * Image subtypes that can carry script when opened as a document (`image/svg+xml`).
+ * Never signed for new uploads (security hardening, 2027-01-02); older stored
+ * rows still receive `Content-Disposition: attachment` via `attachmentReadOverrides`.
+ */
+const ACTIVE_IMAGE = 'svg|svg\\+xml';
+export const IMAGE_CONTENT_TYPE = new RegExp(`^image\\/(?!(?:${ACTIVE_IMAGE})$)[a-z0-9.+-]+$`, 'i');
 /**
  * A PHOTO IN A CHAT is a raster photo: the image entries of the file list
  * above (jpeg, png, gif, webp, avif, heic, heif) and nothing else. Notably
  * not `image/svg+xml` — an SVG is a document that can carry script, and a
  * chat's bytes are opened by the person's own browser through a presigned
- * GET. (The inspiration finalize keeps its older `image/*` behaviour.)
+ * GET. Inspiration uploads also refuse `image/svg+xml` via `IMAGE_CONTENT_TYPE`
+ * and `ALLOWED_ATTACHMENT_CONTENT_TYPE`.
  */
 export const RASTER_IMAGE_CONTENT_TYPES = FILE_ATTACHMENT_CONTENT_TYPES.filter((type) => type.startsWith('image/'));
 const rasterImageContentTypes = new Set<string>(RASTER_IMAGE_CONTENT_TYPES);
@@ -57,8 +64,8 @@ export function isRasterImageContentType(value: string): boolean {
 }
 
 /**
- * What the presigner will sign. A superset of the file list above: images of
- * any subtype, the recording formats, and the older document entries
+ * What the presigner will sign. A superset of the file list above: non-SVG
+ * image subtypes, the recording formats, and the older document entries
  * (`zip`, `json`, `octet-stream`) earlier clients may still send to the
  * inspiration finalize route, whose behaviour is unchanged.
  */
@@ -66,7 +73,7 @@ export function isRasterImageContentType(value: string): boolean {
     nothing in the product keeps one (security review, 2026-12-27). */
 const ACTIVE_TEXT = 'html|xml|xsl|css|javascript|ecmascript|jscript|livescript|vbscript|x-component|x-javascript|x-ecmascript|x-server-parsed-html';
 const OFFICE = 'msword|rtf|vnd\\.openxmlformats-officedocument\\.(wordprocessingml\\.document|spreadsheetml\\.sheet|presentationml\\.presentation)|vnd\\.ms-excel|vnd\\.ms-powerpoint|vnd\\.oasis\\.opendocument\\.(text|spreadsheet|presentation)';
-export const ALLOWED_ATTACHMENT_CONTENT_TYPE = new RegExp(`^(image\\/[a-z0-9.+-]+|audio\\/(webm|mp4|mpeg|wav|x-wav|ogg)(;\\s*codecs=[a-z0-9., _-]+)?|application\\/(pdf|zip|json|octet-stream|${OFFICE})|text\\/(?!(?:${ACTIVE_TEXT})$)[a-z0-9.+-]+)$`, 'i');
+export const ALLOWED_ATTACHMENT_CONTENT_TYPE = new RegExp(`^(image\\/(?!(?:${ACTIVE_IMAGE})$)[a-z0-9.+-]+|audio\\/(webm|mp4|mpeg|wav|x-wav|ogg)(;\\s*codecs=[a-z0-9., _-]+)?|application\\/(pdf|zip|json|octet-stream|${OFFICE})|text\\/(?!(?:${ACTIVE_TEXT})$)[a-z0-9.+-]+)$`, 'i');
 const name = z.string().trim().max(255).optional();
 /** THE PICTURE, SMALL (0146), as the browser made it: a JPEG and nothing else,
     by its first bytes too, and small enough to stand on the row. */

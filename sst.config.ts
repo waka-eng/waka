@@ -471,14 +471,33 @@ export default $config({
       ? new aws.cloudfront.ResponseHeadersPolicy("PublicResponseHeaders", {
           securityHeadersConfig: {
             contentSecurityPolicy: {
-              contentSecurityPolicy: "base-uri 'self'; frame-ancestors 'none'; object-src 'none'",
-              override: true,
+              // `override: false` preserves route-specific CSPs such as
+              // `/api/auth/apple/callback`'s per-request nonce policy while
+              // applying this default policy to the S3 SPA and all other
+              // responses that do not emit their own CSP header.
+              contentSecurityPolicy: [
+                "default-src 'self'",
+                "base-uri 'self'",
+                "frame-ancestors 'none'",
+                "object-src 'none'",
+                "script-src 'self' https://challenges.cloudflare.com",
+                "style-src 'self' 'unsafe-inline'",
+                "img-src 'self' data: blob: https:",
+                "media-src 'self' data: blob: https:",
+                "font-src 'self' data:",
+                "connect-src 'self' blob: data: https://us.i.posthog.com https://eu.i.posthog.com https://*.amazonaws.com https://challenges.cloudflare.com",
+                "frame-src https://challenges.cloudflare.com",
+                "form-action 'self' https://accounts.google.com https://appleid.apple.com",
+                "worker-src 'self' blob:",
+                "manifest-src 'self'",
+              ].join("; "),
+              override: false,
             },
             contentTypeOptions: { override: true },
             frameOptions: { frameOption: "DENY", override: true },
             referrerPolicy: { referrerPolicy: "strict-origin-when-cross-origin", override: true },
             strictTransportSecurity: {
-              accessControlMaxAgeSec: 2592000,
+              accessControlMaxAgeSec: 31536000,
               includeSubdomains: false,
               preload: false,
               override: true,
