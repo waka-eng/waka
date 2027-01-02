@@ -172,15 +172,17 @@ it('an in-flight read cannot be reused by a different account with the same prof
   await act(async () => root.render(<FeedProbe own={{ accountId: 'account-b', profileId: scope.profileId }} />)); expect(net.askedFeed).toBe(2);
   await act(async () => release()); expect(host.textContent).not.toContain(old.body);
 });
-it('in Home, main, and RequireAuth: left door is gone, broadcast arrives via center character with glasses, cohort UI is hidden from users, and CohortConsole is admin-only', () => {
+it('in Home, main, and RequireAuth: left door is gone, broadcast arrives via center character without glasses, cohort UI is hidden from users, and CohortConsole is admin-only', () => {
   const home = readFileSync(resolve(__dirname, '../src/pages/Home.tsx'), 'utf8');
   /* No top-left Together / cohort corner door on Home */
   expect(home).not.toContain('data-door="together"');
-  /* Center character shows broadcast bubble with thinking glasses and opens straight into One-by-one */
-  expect(home).toContain('data-broadcast-bubble');
-  expect(home).toContain('askingBroadcast');
-  expect(home).toContain('simApiRef.current?.think((asking || askingBroadcast) && !mouthOpen)');
-  expect(home).toContain('/lists/waiting?item=');
+  /* Center shared card has explicit choices; glasses belong to a past reading. */
+  const card = readFileSync(resolve(__dirname, '../src/components/BroadcastDiscovery.tsx'), 'utf8');
+  expect(home).toContain('<BroadcastDiscovery');
+  expect(home).toContain("const askingPast = atNowView && (companionPrompt === 'back'");
+  expect(home).toContain('simApiRef.current?.think((asking || askingPast) && !mouthOpen)');
+  expect(card).toContain('data-act="save-broadcast"');
+  expect(card).toContain('data-act="pass-broadcast"');
   /* Cohort Console in Settings is gated to verified admins only */
   expect(home).toContain("auth?.account?.isAdmin ? { onAdminHub: () => navigate('/admin') }");
   /* 내 영감 gets the programs they are in, one place each (no cohort Public/Private toggle) */

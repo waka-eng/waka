@@ -152,6 +152,14 @@
 @media (hover: hover) and (pointer: fine) { .waka-feel-one:hover:not(:disabled) { color: var(--jar-live); } .waka-feel-one:hover:not(:disabled) > .waka-face { scale: 1.12; } }
 
 @media (prefers-reduced-motion: reduce) { .waka-feel-one, .waka-feel-one > .waka-face, .waka-feel-says, .jar .waka-under { transition: none; } .waka-feel-one.waka-feel-one, .waka-felt::before, .waka-feel-says > span, .waka-felt > small { animation: none; } .waka-feel[data-in] > .waka-feel-one { opacity: 0; } .waka-feel[data-in] > .waka-feel-one[data-becomes] { visibility: hidden; transition: none; } .waka-feel[data-in] > .waka-feel-one[data-becomes] > .waka-face { animation: none; opacity: 0; } .waka-felt[data-flew]::before, .waka-felt[data-flew] > small { animation: none; } }
+
+/* A thought is optional; opening it replaces the small add-thought control,
+   not the inspiration. Match the existing quiet reflection field and buttons. */
+.waka-under .waka-under-acts > .jar-char-bubble-acts.waka-past-reflection-acts { flex-wrap: wrap; }
+.waka-past-reflection { display: grid; gap: var(--sp-8); width: min(310px, calc(100vw - var(--sp-32))); pointer-events: auto; white-space: normal; }
+.waka-past-reflection .waka-bl-reflection-field { width: 100%; min-height: 52px; max-height: 110px; resize: vertical; }
+.waka-past-reflection-buttons { display: flex; justify-content: center; gap: var(--sp-8); }
+.waka-past-reflection-error { color: var(--jar-live); font-size: var(--t-body); }
 }
 @keyframes waka-feel-out { from { opacity: 0; translate: var(--ox) var(--oy); scale: 0.3; } }
 @keyframes waka-feel-in { 55% { opacity: 0.8; } to { opacity: 0; visibility: hidden; translate: var(--ox) var(--oy); scale: 0.3; } }

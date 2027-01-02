@@ -177,11 +177,11 @@ describe('which wants stayed', () => {
   it('one that never gave them anything to do is not asked about: it stands as a memo of theirs, with a memo’s faces', async () => {
     FELT.react.mockImplementation(async (_id: string, _line: string, kind: string) => ({ kind, at: new Date(Date.now()).toISOString(), days: [], to: 'memory' }));
     await open({ kind: 'stayed', groupId: 'g', items: [item('a', PAPER)] });
-    expect(bubble()!.textContent).toContain(PAPER); expect(bubble()!.textContent).toContain('떠오른 지난 메모'); expect(bubble()!.textContent).not.toContain('어떻게 됐어요');
-    expect(under().querySelectorAll('button')).toHaveLength(0); expect(SERVER.shown, 'counted as asked').toEqual([]);
-    const faces = [...world.container.querySelectorAll<HTMLButtonElement>('.waka-feel-one')]; expect(faces.map(face => face.getAttribute('aria-label'))).toEqual(['아 이거', '됐어']);
+    expect(bubble()!.textContent).toContain(PAPER); expect(bubble()!.textContent).toContain('지난 영감 · 지금도 와닿나요?'); expect(bubble()!.textContent).not.toContain('어떻게 됐어요');
+    expect(under().querySelectorAll('button')).toHaveLength(1); expect(under().textContent).toContain('내 생각 추가'); expect(SERVER.shown, 'counted as asked').toEqual([]);
+    const faces = [...world.container.querySelectorAll<HTMLButtonElement>('.waka-feel-one')]; expect(faces.map(face => face.getAttribute('aria-label'))).toEqual(['아직 와닿아요', '이젠 아니에요']);
     await wait(1_000); await world.step(40); await act(async () => faces[0]!.click()); await wait(700);
-    expect(FELT.react).toHaveBeenLastCalledWith('a', 'save:a', 'moved', expect.anything(), 'memory'); expect(world.container.querySelector('.waka-feel-says')!.textContent).toBe('며칠 더 곁에 둘게요.'); expect(SERVER.said).toEqual([]);
+    expect(FELT.react).toHaveBeenLastCalledWith('a', 'save:a', 'moved', expect.anything(), 'memory'); expect(world.container.textContent).not.toContain('며칠 더 곁에 둘게요.'); expect(SERVER.said).toEqual([]);
   });
   it('is the only thing WAKA is saying, whatever else is waiting to be asked', async () => {
     await open(one); expect(world.container.querySelectorAll('.jar-char-bubble')).toHaveLength(1);

@@ -148,6 +148,7 @@ it('and what is new is behind the dots once they press on, with the first still 
 it('a face pressed is for the words that stand, and one the server no longer has ends where it began', async () => {
   await mount(); await settle(12); await press(1);
   lands([row('n', NEW, 0)]); await everythingLooksAgain();
+  vi.mocked(reactToLine).mockRejectedValueOnce(new ApiError({ status: 404, message: 'gone' }));
   await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-feel-one')!.click()); await settle(6);
   expect(vi.mocked(reactToLine).mock.calls[0]!.slice(0, 2)).toEqual(['b', B]);
   expect(says()).toMatchObject({ dot: 1 }); expect(says().words).toContain(B);
@@ -180,12 +181,12 @@ describe('held never beats', () => {
     expect(says().words, 'over, and the newest is first').toContain(NEW); expect(world.container.textContent, 'what was gone came back').not.toContain(B); expect(world.container.textContent).not.toContain(A);
     forgetStill();
   });
-  it('their no: 아니야 stays to be taken back while they look at it, and is gone after a page, with the reading unchanged', async () => {
+  it('their acknowledged no advances, and is gone after a page with the reading unchanged', async () => {
     await mount(); await settle(12); await press(1); await settle(6); /* the faces take no press while they come */
     vi.mocked(reactToLine).mockImplementation(async (_id, _words, kind) => ({ kind, at: new Date().toISOString(), days: [] }) as never);
     const no = [...world.container.querySelectorAll<HTMLButtonElement>('.waka-feel-one')].find(one => /^(No|Not)/i.test(one.textContent!.trim() || one.getAttribute('aria-label')!))!;
     expect(no, [...world.container.querySelectorAll('.waka-feel-one')].map(one => one.textContent).join()).toBeTruthy();
-    await act(async () => no.click()); await settle(8); expect(says().words).toContain(B); expect(vi.mocked(reactToLine), 'the press never took').toHaveBeenCalled();
+    await act(async () => no.click()); await settle(8); expect(says().words).not.toContain(B); expect(vi.mocked(reactToLine), 'the press never took').toHaveBeenCalledWith('b', B, 'no', [], expect.anything());
     await pressHomeBar(world.container, 'Inspirations'); await settle(3); await closeOverlay(world.container); await settle(4);
     for (let dot = 0; dot < dots().length; dot += 1) { await press(dot); expect(says().words).not.toContain(B); }
   });
@@ -216,10 +217,16 @@ describe('what they did on another device', () => {
     await check(); expect(await all()).toEqual([A, C]);
   });
   it('a no pressed here is still there to take back after a check that leaves the line out', async () => {
-    await opens(1); await settle(6); /* the faces take no press while they come */ vi.mocked(reactToLine).mockImplementation(async (_id, _words, kind) => ({ kind, at: new Date().toISOString(), days: [] }) as never);
+    await opens(1); await settle(6);
+    const pending: Array<() => void> = []; vi.mocked(reactToLine).mockImplementation(async (_id, _words, kind) => {
+      if (kind === 'no') await new Promise<void>(resolve => pending.push(resolve));
+      return kind ? { kind, at: new Date().toISOString(), days: [] } as never : null;
+    });
     await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-feel-one[data-feel="no"]')!.click()); await settle(6);
     HAS.rows = [row('a', A, 0), row('c', C, 1)]; await check(2);
-    expect(sentence()).toBe(B); expect(world.container.querySelector('.waka-felt')).not.toBeNull();
+    expect(sentence()).toBe(B); const mark = world.container.querySelector<HTMLButtonElement>('.waka-felt'); expect(mark).not.toBeNull();
+    await act(async () => mark!.click()); await act(async () => pending.splice(0).forEach(land => land())); await settle(6);
+    expect(sentence()).toBe(B); expect(world.container.querySelector('.waka-felt')).toBeNull();
   });
   it('put right: their words stand in its place, on its dot', async () => {
     await opens(1); HAS.rows = [row('a', A, 0), row('b', 'I trust whoever stays late.', 1, { old: B }), row('c', C, 2)];

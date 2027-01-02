@@ -397,7 +397,7 @@ const everyDot = async () => { const said = [bubble()];
 it('with no guess left, the pattern is asked once, under its own name, and stands on no other dot', async () => {
   HUNCH.now = null as never; vi.mocked(listClaims).mockResolvedValue(claim('You keep what is about to go quiet.'));
   world = await mountWorld(FACTS); await settle();
-  expect(bubble()).toContain('Is this you?');
+  expect(bubble()).toContain('From past inspirations · Still resonates?');
   expect((await everyDot()).filter(said => said.includes('You keep what is about to go quiet.'))).toHaveLength(1);
 });
 it('one put off does not bring the next one up in its place', async () => {
@@ -406,7 +406,7 @@ it('one put off does not bring the next one up in its place', async () => {
   world = await mountWorld(FACTS); await settle();
   expect(bubble()).toContain('You keep what is about to go quiet.');
   await act(async () => world!.container.querySelector<HTMLButtonElement>('.waka-under [data-answer="later"]')!.click()); await settle();
-  expect(bubble(), 'another question the moment they said Later').not.toContain('Is this you?');
+  expect(bubble(), 'another question the moment they said Later').not.toContain('From past inspirations · Still resonates?');
 });
 it('what the guess says is not also asked about behind it', async () => {
   vi.mocked(listClaims).mockResolvedValue(claim('Two of your saves are about leaving somewhere. Am I close?'));

@@ -22,6 +22,7 @@ import { plainlyBack, type Brought } from '../lib/brought-back';
 import { feel } from '../lib/haptics';
 import { t, type MessageKey, type SupportedLocale } from '../lib/locales';
 import { sendToOne } from '../lib/send-to-one';
+import { dateWords } from '../lib/words';
 import { wakaFeels } from '../lib/waka-feels';
 import { BreathWords } from './BreathWords';
 import { OwnSave } from './GroundSaves';
@@ -62,7 +63,7 @@ export function WhatStayed({ brought, locale, onNew }: { brought: Brought; local
 
   /* Nothing to have tried: it is theirs, and it has come to mind. What they feel at it stands under WAKA, as for any memo. */
   if (plainlyBack(brought) && item) return <div className="jar-char-bubble" data-back={back.kind} data-jar-chrome="1" data-jar-interactive="1">
-    <span className="jar-char-bubble-body"><span className="jar-char-bubble-of">{t(locale, 'kindBefore')}</span><OwnSave save={{ words: item.words, photoId: null, savedAt: item.savedAt }} locale={locale} /></span>
+    <span className="jar-char-bubble-body"><span className="jar-char-bubble-of">{t(locale, 'worldPastInspirationAsk')}{Number.isFinite(Date.parse(item.savedAt)) ? ` · ${dateWords(Date.parse(item.savedAt), Date.now(), locale)}` : ''}</span><OwnSave save={{ words: item.words, photoId: null, savedAt: item.savedAt }} locale={locale} /></span>
   </div>;
 
   return <div className="jar-char-bubble" data-back={back.kind} data-jar-chrome="1" data-jar-interactive="1">

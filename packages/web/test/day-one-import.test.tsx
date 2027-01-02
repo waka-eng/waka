@@ -30,7 +30,7 @@ import { Blob } from 'node:buffer';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { apiMockFrom, dataMockFrom, mountWorld, VIEWER_ID, type MountedWorld } from './helpers/render-home';
-import { createInspiration, fetchHunch, listClaims, presignAttachment, uploadToPresignedUrl } from '../src/lib/api';
+import { createFeedback, createInspiration, fetchHunch, listClaims, presignAttachment, uploadToPresignedUrl } from '../src/lib/api';
 import { newInspirationDraft, writeInspirationDraft, loadInspirationDraft } from '../src/lib/inspiration-draft-store';
 
 const FACTS = vi.hoisted(() => ({ inspirations: [] as Array<{ id: string; text: string; daysAgo: number }> }));
@@ -292,8 +292,9 @@ it('never stands in front of a pattern the bubble is already asking about', asyn
   expect(world.container.querySelector('.waka-home-bar-glyph--lit'), 'the ask stood behind the question').toBeNull();
 });
 
-/* Answered, the ask took its place with not a word to the answer (2026-12-29). */
-it.each([['Yes', 'I’ll remember.'], ['Not really', 'Not you, then.']])('answers %s before it asks for anything else', async (answer, goodbye) => {
+/* The answer goes first; the next invitation follows without filler or another tap. */
+it.each([['Yes', 'true'], ['Not really', 'not_true']])('answers %s before it advances automatically', async (answer, value) => {
+  vi.mocked(createFeedback).mockClear();
   vi.mocked(listClaims).mockImplementation(async () => ({ more: false, claims: [{
     id: 'claim-1', statement: 'You keep saving rooms with one big window.', status: 'emerging', confidence: 24, evidenceCount: 1,
     lastEvidenceAt: '2026-10-01T00:00:00.000Z', locked: false, unsupported: false, sharedGroupIds: [], createdAt: '2026-10-01T00:00:00.000Z',
@@ -301,7 +302,9 @@ it.each([['Yes', 'I’ll remember.'], ['Not really', 'Not you, then.']])('answer
   world = await mountWorld(FACTS); await settle();
   await act(async () => underWaka(world!.container).find(row => actName(row) === answer)!.click());
   await settle(400);
-  expect(bubble()).toContain(goodbye);
+  expect(createFeedback).toHaveBeenCalledWith(expect.objectContaining({ targetId: 'claim-1', value }));
+  expect(bubble()).toContain('save just one?');
+  expect(bubble()).not.toContain('You keep saving rooms with one big window.');
 });
 
 /* THE LASTING DOOR (goal: principles-as-context, Phase 5), FINISHED WHERE IT

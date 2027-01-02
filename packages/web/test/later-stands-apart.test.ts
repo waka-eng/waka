@@ -23,7 +23,9 @@ const slip = bare("../src/components/ClaimSlip.tsx");
 
 it("keeps Later with the answers under WAKA, quiet and last, with no line of its own", () => {
   expect(css, "the separate Later line came back").not.toMatch(/\.jar-pick-later\s*\{/);
-  const acts = slip.slice(slip.lastIndexOf('<BubbleActs>'));
+  const block = slip.match(/<BubbleActs className=\{opinionOpen[^}]*\}>([\s\S]*?)<\/BubbleActs>/);
+  expect(block, "the optional thought and all reading answers share the same action row").not.toBeNull();
+  const acts = block![1]!;
   const order = [...acts.matchAll(/data-answer="(yes|no|later)"/g)].map((m) => m[1]);
   expect(order).toEqual(["yes", "no", "later"]);
   expect(acts).toMatch(/className="jar-char-bubble-act jar-char-bubble-act--quiet jar-pick-act" data-toward=\{[^}]*\} data-answer="later"/);
