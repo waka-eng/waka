@@ -400,3 +400,10 @@ it('a program is off unless it is set to "1", and off it names nobody', () => {
  expect(given({ WAKA_COHORTS: '1', WAKA_COHORT_ORGANIZERS: 'runner@example.test' })).toEqual({ WAKA_COHORTS: '1', WAKA_COHORT_ORGANIZERS: 'runner@example.test' });
  expect(sstConfig.match(/WAKA_COHORTS: /g), 'given to the server and the worker from one place').toHaveLength(1);
 });
+
+it('routes hosted MCP and OAuth discovery prefixes on Router without hijacking /.well-known deep links', () => {
+ expect(sstConfig).toContain('router.route("/mcp", api.url, { readTimeout: "60 seconds" });');
+ expect(sstConfig).toContain('router.route("/.well-known/oauth-protected-resource", api.url);');
+ expect(sstConfig).toContain('router.route("/.well-known/oauth-authorization-server", api.url);');
+ expect(sstConfig).not.toContain('router.route("/.well-known",');
+});

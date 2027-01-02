@@ -13,7 +13,7 @@
 import { and, desc, eq, inArray, lt } from "drizzle-orm";
 import type { MiddlewareHandler } from "hono";
 
-import { agentKeys, keeperKeys, mcpReads, MCP_READ_KEEP_DAYS, profiles, type McpReadTool } from "../db/index.js";
+import { agentKeys, keeperKeys, mcpReads, MCP_READ_KEEP_DAYS, oauthGrants, profiles, type McpReadKeyKind, type McpReadTool } from "../db/index.js";
 import { getDb } from "./db.js";
 import type { AuthEnv } from "./middleware.js";
 import type { AuthenticatedSession } from "./session.js";
@@ -21,10 +21,34 @@ import type { AuthenticatedSession } from "./session.js";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DAY_MS = 86_400_000;
 
-/** The standing key behind a session, or null for a browser or app session. */
-export function standingKey(session: AuthenticatedSession | undefined): { kind: "keeper" | "agent"; id: string } | null {
+/** The standing key or OAuth grant behind a session, or null for a browser or app session. */
+export function standingKey(session: AuthenticatedSession | undefined): { kind: McpReadKeyKind; id: string } | null {
+  const oauthMatch = /^oauth-grant:(.+)$/.exec(session?.sessionId ?? "");
+  if (oauthMatch && UUID.test(oauthMatch[1]!)) return { kind: "oauth", id: oauthMatch[1]! };
   const match = /^(keeper|agent)-key:(.+)$/.exec(session?.sessionId ?? "");
   return match && UUID.test(match[2]!) ? { kind: match[1] as "keeper" | "agent", id: match[2]! } : null;
+}
+
+/** Record one explicit read made through the hosted `/mcp` server. Best-effort: never fails the tool call. */
+export async function recordDirectMcpRead(
+  db: ReturnType<typeof getDb>,
+  session: AuthenticatedSession,
+  tool: McpReadTool,
+  detail: string | null = null,
+): Promise<void> {
+  const key = standingKey(session);
+  if (!key) return;
+  try {
+    await db.insert(mcpReads).values({
+      profileId: session.profile.id,
+      keyKind: key.kind,
+      keyId: key.id,
+      tool,
+      detail: detail ? detail.trim().slice(0, 120) : null,
+    });
+  } catch (error) {
+    console.warn("[mcp-read] not recorded", error instanceof Error ? error.name : "error");
+  }
 }
 
 /** Which tool a GET path is; every other API read is "other", so a key
@@ -86,28 +110,34 @@ export function recordMcpReads(getDatabase: typeof getDb = getDb): MiddlewareHan
   };
 }
 
-export type RecentMcpRead = { id: string; tool: McpReadTool; detail: string | null; readAt: string; key: { kind: "keeper" | "agent"; label: string | null; prefix: string | null; revoked: boolean } };
+export type RecentMcpRead = { id: string; tool: McpReadTool; detail: string | null; readAt: string; key: { kind: McpReadKeyKind; id: string; label: string | null; prefix: string | null; revoked: boolean } };
 
-/** The newest reads of the given profiles' memory, with each key's own name:
-    only keys on those profiles are named, so a stranger's key label can never
+/** The newest reads of the given profiles' memory, with each key's or OAuth grant's own name:
+    only credentials on those profiles are named, so a stranger's label can never
     appear in this log (security review, 2026-11-26). */
 export async function loadRecentMcpReads(db: ReturnType<typeof getDb>, profileIds: string[], limit = 30): Promise<RecentMcpRead[]> {
   if (!profileIds.length) return [];
   const rows = await db.select().from(mcpReads).where(inArray(mcpReads.profileId, profileIds))
     .orderBy(desc(mcpReads.readAt), desc(mcpReads.id)).limit(limit);
-  const ids = (kind: "keeper" | "agent") => [...new Set(rows.filter(row => row.keyKind === kind).map(row => row.keyId))];
-  const keeperIds = ids("keeper"), agentIds = ids("agent");
-  const [keepers, agents] = await Promise.all([
+  const ids = (kind: McpReadKeyKind) => [...new Set(rows.filter(row => row.keyKind === kind).map(row => row.keyId))];
+  const keeperIds = ids("keeper"), agentIds = ids("agent"), oauthIds = ids("oauth");
+  const [keepers, agents, grants] = await Promise.all([
     keeperIds.length ? db.select({ id: keeperKeys.id, label: keeperKeys.label, prefix: keeperKeys.prefix, revokedAt: keeperKeys.revokedAt })
       .from(keeperKeys).where(and(inArray(keeperKeys.id, keeperIds), inArray(keeperKeys.profileId, profileIds))) : [],
     agentIds.length ? db.select({ id: agentKeys.id, label: agentKeys.label, prefix: agentKeys.prefix, revokedAt: agentKeys.revokedAt })
       .from(agentKeys).where(and(inArray(agentKeys.id, agentIds), inArray(agentKeys.profileId, profileIds))) : [],
+    oauthIds.length ? db.select({ id: oauthGrants.id, label: oauthGrants.clientName, revokedAt: oauthGrants.revokedAt })
+      .from(oauthGrants).where(and(inArray(oauthGrants.id, oauthIds), inArray(oauthGrants.profileId, profileIds))) : [],
   ]);
-  const named = new Map([...keepers, ...agents].map(row => [row.id, row]));
+  const named = new Map<string, { label: string | null; prefix: string | null; revokedAt: Date | null }>([
+    ...keepers.map((row) => [row.id, { label: row.label, prefix: row.prefix, revokedAt: row.revokedAt }] as const),
+    ...agents.map((row) => [row.id, { label: row.label, prefix: row.prefix, revokedAt: row.revokedAt }] as const),
+    ...grants.map((row) => [row.id, { label: row.label, prefix: null, revokedAt: row.revokedAt }] as const),
+  ]);
   return rows.map(row => {
     const key = named.get(row.keyId);
     return { id: row.id, tool: row.tool, detail: row.detail, readAt: row.readAt.toISOString(),
-      key: { kind: row.keyKind, label: key?.label ?? null, prefix: key?.prefix ?? null, revoked: !key || key.revokedAt !== null } };
+      key: { kind: row.keyKind, id: row.keyId, label: key?.label ?? null, prefix: key?.prefix ?? null, revoked: !key || key.revokedAt !== null } };
   });
 }
 

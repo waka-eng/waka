@@ -278,9 +278,10 @@ export const LEFT_OUT: Record<string, string> = {
   /* keys and signing in: whoever holds the file would hold these too */
   accountPasskeys: "a way in, not memory", sessions: "a way in, not memory", agentKeys: "a hash of a key", keeperKeys: "a hash of a key", agentReadGrants: "which key may read which companion: kept with the keys",
   appleUsedNonces: "signing in", cliLoginCodes: "signing in", mobileLoginCodes: "signing in", webauthnChallenges: "signing in", loginFailures: "signing in, by a hash and no person", signupAdmissions: "signing in, before there is a person",
+  oauthClients: "OAuth 2.1 registered client metadata, not memory", oauthAuthRequests: "short-lived OAuth consent request state", oauthGrants: "OAuth connection grant, kept with keys and never memory", oauthCodes: "short-lived OAuth authorization code hash", oauthTokens: "OAuth access and refresh token hashes",
   guestStarts: "counts of first visits, no person", guestKeepAttempts: "a counter against misuse",
   /* counters and money */
-  accountAttachmentUploadLimits: "a counter against misuse", accountChatLimits: "a counter against misuse", accountReactionLimits: "a counter against misuse", accountRecallLimits: "a counter against misuse", accountTranscriptionLimits: "a counter against misuse", cohortModelSpend: "what WAKA paid, no words", programMonthOn: "a program's own counts, of nobody",
+  accountAttachmentUploadLimits: "a counter against misuse", accountChatLimits: "a counter against misuse", accountMcpLimits: "a counter against misuse", accountReactionLimits: "a counter against misuse", accountRecallLimits: "a counter against misuse", accountTranscriptionLimits: "a counter against misuse", oauthRateLimits: "a counter against misuse, by a hash and no person", cohortModelSpend: "what WAKA paid, no words", programMonthOn: "a program's own counts, of nobody",
   /* made again from what is in the file */
   inspirationEmbeddings: "numbers made from their words", signalEmbeddings: "numbers made from their words", introductionThemeVectors: "numbers made from WAKA's own phrases",
   profileEmbeddingIndexes: "bookkeeping of those numbers", embeddingIndexWork: "bookkeeping of those numbers", embeddingIndexAttempts: "bookkeeping of those numbers",
