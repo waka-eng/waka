@@ -556,95 +556,34 @@ it('leaves by Back on the bar\'s row, left of the pill that holds Save, which ke
   expect(host.querySelector('.waka-surface-head, .waka-surface-back'), 'something came back in the corner').toBeNull();
 });
 
-it('holds Paste, Link, File and Quote in a phone\'s More', async () => {
+/* Jan 3: native paste and direct tools, without a second clipboard action. */
+it('shows direct photo, camera, voice and file tools without More or Paste', async () => {
   props.noteBar = { mic: <button type="button" aria-label="Your voice" />, save: <button type="button" className="waka-dock-save">Save</button>, state: null };
-  props.text = 'A line';
-  /* The owner writes the words in the same turn, as Home does. */
-  props.onText = vi.fn((text: string) => { props.text = text; root.render(<InspirationComposer {...props} />); });
+  props.onDocuments = vi.fn(); props.media = [];
+  const read = vi.fn(); vi.stubGlobal('navigator', {...navigator, clipboard:{read}});
   await mount();
-  await act(async () => host.querySelector<HTMLButtonElement>('.waka-compose-more > button')!.click());
-  const items = [...host.querySelectorAll<HTMLButtonElement>('.waka-compose-more-menu [role="menuitem"]')];
-  expect(items.map(node => node.textContent)).toEqual(['Paste', 'Link', 'File', 'Quote']);
-  await act(async () => items[3]!.click());
-  expect(props.onText).toHaveBeenLastCalledWith('A line\n> ', 9);
-  /* From a control, the caret goes into the line it made (code review). */
-  expect((document.activeElement as HTMLElement | null)?.classList.contains('waka-compose-field--quote'), 'the caret is not in the new quote').toBe(true);
-  expect(host.querySelector('.waka-compose-more-menu'), 'More stayed open').toBeNull();
+  const tools = () => [...host.querySelectorAll('.waka-note-bar-tools button')].map(node => node.getAttribute('aria-label') ?? node.textContent);
+  expect(tools()).toEqual(['Add photo', 'Take a picture', 'Your voice', 'Add file']);
+  expect(host.querySelector('.waka-compose-more, .waka-compose-paste')).toBeNull();
+  props.text = 'a thought'; await mount();
+  expect(tools()).toEqual(['Add photo', 'Take a picture', 'Your voice', 'Add file']);
+  expect(read).not.toHaveBeenCalled();
 });
 
-/* MORE IS A MENU (code review, 2026-11-30): focus goes into it, Escape closes
-   it and only it, a press outside closes it, and focus comes back to More. */
-it('moves focus into More, and Escape or a press outside closes only the menu', async () => {
+it('opens the document picker directly with its existing validated file callback', async () => {
   props.noteBar = { mic: <button type="button" aria-label="Your voice" />, save: <button type="button" className="waka-dock-save">Save</button>, state: null };
-  props.text = 'A line'; await mount();
-  const more = host.querySelector<HTMLButtonElement>('.waka-compose-more > button')!;
-  await act(async () => more.click());
-  expect(document.activeElement?.textContent, 'focus did not move into the menu').toBe('Paste');
-  await act(async () => document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })));
-  expect(document.activeElement?.textContent).toBe('Link');
-  await act(async () => document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
-  expect(host.querySelector('.waka-compose-more-menu'), 'Escape did not close the menu').toBeNull();
-  expect(props.onClose, 'Escape on the menu left the page').not.toHaveBeenCalled();
-  expect(document.activeElement, 'focus did not come back to More').toBe(more);
-  await act(async () => more.click());
-  await act(async () => host.querySelector('.waka-compose-paper')!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
-  expect(host.querySelector('.waka-compose-more-menu'), 'a press outside did not close the menu').toBeNull();
-});
-
-/* Code review, 2026-11-30: Paste in More pastes where the person was
-   writing, though the menu took focus, and gives that field focus back. */
-it('pastes from More at the field and caret written in before the menu opened', async () => {
-  props.noteBar = { mic: <button type="button" aria-label="Your voice" />, save: <button type="button" className="waka-dock-save">Save</button>, state: null };
-  props.media = []; props.text = 'before after'; await mount();
-  vi.stubGlobal('navigator', { ...navigator, clipboard: { read: async () => [{ types: ['text/plain'], getType: async () => ({ text: async () => 'PASTED ' }) }] } });
-  const field = host.querySelector<HTMLTextAreaElement>('.waka-compose-field')!;
-  await act(async () => { field.focus(); field.setSelectionRange(7, 7); });
-  await act(async () => host.querySelector<HTMLButtonElement>('.waka-compose-more > button')!.click());
-  expect(document.activeElement?.getAttribute('role'), 'the menu did not take focus').toBe('menuitem');
-  await act(async () => { [...host.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(node => node.textContent === 'Paste')!.click(); await Promise.resolve(); await Promise.resolve(); });
-  expect(props.onText).toHaveBeenLastCalledWith('before PASTEDafter', 13);
-  expect(document.activeElement, 'focus did not go back to the field').toBe(host.querySelector('.waka-compose-field'));
-});
-
-/* PASTE STANDS IN THE BAR WHILE THE PAPER IS EMPTY (2026-12-30): one press, no words added to the page. */
-it('offers Paste in the bar only while the paper is empty, last, so nothing beside it moves', async () => {
-  props.noteBar = { mic: <button type="button" aria-label="Your voice" />, save: <button type="button" className="waka-dock-save">Save</button>, state: null };
-  const inBar = () => host.querySelector<HTMLButtonElement>('.waka-compose-paste');
-  const tools = () => [...host.querySelectorAll('.waka-note-bar-tools button:not(.waka-compose-desk)')].map(node => node.getAttribute('aria-label') ?? node.textContent);
-  props.media = []; await mount();
-  expect(tools()).toEqual(['Add photo', 'Take a picture', 'Your voice', 'More', 'Paste']);
-  expect(host.querySelector('.waka-compose-paper')?.textContent, 'the empty paper says something about pasting').not.toMatch(/paste/i);
-  props.text = 'a'; await mount();
-  expect(inBar(), 'it stayed once they wrote').toBeNull(); expect(tools()).toEqual(['Add photo', 'Take a picture', 'Your voice', 'More']);
-  props.text = ''; props.media = [{ id: 'photo', type: 'image', name: 'Photo.png', blob: new Blob(['p'], { type: 'image/png' }) }] as typeof props.media; await mount();
-  expect(inBar(), 'it stayed beside a picture').toBeNull();
-  props.media = []; props.recording = { ...props.recording, phase: 'recording' }; await mount();
-  expect(inBar(), 'it took the clock\'s place').toBeNull();
-});
-
-it('reads the clipboard only when Paste in the bar is pressed, and puts the words on the paper', async () => {
-  props.noteBar = { mic: <button type="button" aria-label="Your voice" />, save: <button type="button" className="waka-dock-save">Save</button>, state: null };
-  const read = vi.fn(async () => [{ types: ['text/plain'], getType: async () => ({ text: async () => 'PASTED' }) }]);
-  vi.stubGlobal('navigator', { ...navigator, clipboard: { read } });
-  props.media = []; await mount();
-  expect(read, 'it looked at the clipboard before a press').not.toHaveBeenCalled();
-  await act(async () => { host.querySelector<HTMLButtonElement>('.waka-compose-paste')!.click(); await Promise.resolve(); await Promise.resolve(); });
-  expect(read).toHaveBeenCalledTimes(1);
-  expect(props.onText).toHaveBeenLastCalledWith('PASTED', 6);
-  expect(document.activeElement).toBe(host.querySelector('.waka-compose-field'));
-});
-
-/* It did nothing at all when the browser would not hand the clipboard over (2026-12-29). */
-it('says that Paste was refused, and gives the field back', async () => {
-  const onRefusedPaste = vi.fn();
-  Object.assign(props, { onRefusedPaste });
-  props.noteBar = { mic: <button type="button" aria-label="Your voice" />, save: <button type="button" className="waka-dock-save">Save</button>, state: null };
-  props.media = []; props.text = 'before'; await mount();
-  vi.stubGlobal('navigator', { ...navigator, clipboard: { read: async () => { throw new Error('denied'); } } });
-  await act(async () => host.querySelector<HTMLButtonElement>('.waka-compose-more > button')!.click());
-  await act(async () => { [...host.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(node => node.textContent === 'Paste')!.click(); await Promise.resolve(); await Promise.resolve(); });
-  expect(onRefusedPaste).toHaveBeenCalledTimes(1);
-  expect(document.activeElement).toBe(host.querySelector('.waka-compose-field'));
+  props.onDocuments = vi.fn(); props.media = []; await mount();
+  const file = new File(['example'], 'note.pdf', {type:'application/pdf'});
+  const picker = [...host.querySelectorAll<HTMLInputElement>('input[type=file]')].find(input => input.accept.includes('.pdf'))!;
+  const click = vi.spyOn(picker, 'click').mockImplementation(() => {});
+  const control = host.querySelector<HTMLButtonElement>('button[aria-label="Add file"]')!;
+  await act(async () => control.click());
+  expect(click).toHaveBeenCalledOnce();
+  Object.defineProperty(picker, 'files', {value:[file], configurable:true});
+  await act(async () => picker.dispatchEvent(new Event('change',{bubbles:true})));
+  expect(props.onDocuments).toHaveBeenCalledExactlyOnceWith([file]);
+  expect(props.onSubmit).not.toHaveBeenCalled();
+  props.busy = true; await mount(); expect(control.disabled).toBe(true);
 });
 
 /* Code review, 2026-11-30: the leave question put away while dictation
@@ -653,21 +592,6 @@ it('returns focus to Done after the leave question while listening', async () =>
   props.text = 'Keep me'; props.onStay = vi.fn(); props.listening = { onDone: vi.fn() }; props.asking = true; await mount();
   props.asking = false; await mount();
   expect(document.activeElement, 'focus fell to the page').toBe(host.querySelector('.waka-listening-done'));
-});
-
-/* ...and when the field's words changed after More opened (dictation, a
-   share), the paste goes at their end, not at an offset that now means
-   something else (code review, 2026-11-30). */
-it('pastes at the end of the field when its words changed after More opened', async () => {
-  props.noteBar = { mic: <button type="button" aria-label="Your voice" />, save: <button type="button" className="waka-dock-save">Save</button>, state: null };
-  props.media = []; props.text = 'before after'; await mount();
-  vi.stubGlobal('navigator', { ...navigator, clipboard: { read: async () => [{ types: ['text/plain'], getType: async () => ({ text: async () => ' PASTED' }) }] } });
-  const field = host.querySelector<HTMLTextAreaElement>('.waka-compose-field')!;
-  await act(async () => { field.focus(); field.setSelectionRange(7, 7); });
-  await act(async () => host.querySelector<HTMLButtonElement>('.waka-compose-more > button')!.click());
-  props.text = 'before after, and words said aloud'; await mount();
-  await act(async () => { [...host.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(node => node.textContent === 'Paste')!.click(); await Promise.resolve(); await Promise.resolve(); });
-  expect(props.onText).toHaveBeenLastCalledWith('before after, and words said aloudPASTED', 40);
 });
 
 /* ON A PHONE THE NOTE IS THE PAGE FROM THE FIRST KEY (founder, 2026-12-10,

@@ -4520,11 +4520,13 @@ gave it, which no laptop's Chrome draws. A chat box stayed one line before iOS
 Each is fixed where its class lives, not where it was seen: one field-grower,
 one place that knows an app's browser, one list of picture kinds, one step in
 the build for every hover there is or will be. **Held by** `in-app-browser`,
-`keyboard-in-the-press`, `read-clipboard`, `picture-ask`, `field-grows`,
+`keyboard-in-the-press`, `inspiration-composer`, `picture-ask`, `field-grows`,
 `hover-for-a-pointer`, `inspiration-draft-store`, `note-bar-trouble-line`.
 **Look next** at any field opened through state or an effect that sets state
 (the caret must arrive inside the tap), and at any second ask of the clipboard,
-the share sheet or the microphone in one press.
+the share sheet or the microphone in one press. Jan 3: the duplicate notepad
+More/Paste controls and their programmatic clipboard reader were removed;
+native paste and the shared pasted-content rules remain.
 
 ### Law 9, again: a photo only its own phone could show (2026-12-29)
 
@@ -4828,7 +4830,7 @@ Held by `chat-composer-attachments`, `chat-outbox`; the two rows by the pictures
 
 **Law 2, words thrown away for a picture of them.** Word, Excel and PowerPoint copy both. Real words
 go in as words; a picture copied from a page, with its address or its name beside it, is still a
-picture. One rule for every field (`lib/pasted`). Held by `pasted`, `read-clipboard`, `compose-page`,
+picture. One rule for every field (`lib/pasted`). Held by `pasted`, `inspiration-composer`, `compose-page`,
 `home-drop`.
 
 **Law 2, letters typed while home loads.** With unfinished words already there they were dropped;

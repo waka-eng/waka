@@ -13449,7 +13449,6 @@ const RETRY_READ_LIMIT_MS = 20_000;
           /* A drop while a save is in flight is refused in words, on the
              note's own line, never taken and lost (founder, 2026-12-27). */
           onRefusedDrop={() => setMouthNote(say('worldDropWhileSaving'))}
-          onRefusedPaste={() => setMouthNote(say('worldComposePasteRefused'))}
           onDropped={addArrivedFiles}
           onDocuments={files => { void addInspirationFiles(files, 'file'); }}
           noteBar={{ mic: noteBarMic, save: noteBarSave, state: noteBarState }}

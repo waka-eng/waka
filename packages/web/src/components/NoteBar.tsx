@@ -66,8 +66,8 @@ export function NoteBar(props: {
 export function NoteBarAttach(props: {
   photoLabel: string;
   fileLabel: string;
-  /** What stands on the file press: a sheet of paper is not read as a file by everybody. */
-  fileWord: string;
+  /** Optional visible word; otherwise an accessible file icon. */
+  fileWord?: string;
   onPhotos: (files: File[]) => void;
   /** Absent: no file press (a surface that takes photos only). */
   onFiles?: (files: File[]) => void;
@@ -99,8 +99,8 @@ export function NoteBarAttach(props: {
     {props.cameraLabel ? <button type="button" className={`waka-dock-tool${props.cameraClassName ? ` ${props.cameraClassName}` : ''}`} aria-label={props.cameraLabel} title={props.title ?? props.cameraLabel} disabled={props.disabled}
       onClick={() => camera.current?.click()}><HomeActionIcon kind="camera" /></button> : null}
     {props.between}
-    {props.onFiles ? <button type="button" className={`waka-dock-tool waka-dock-word${props.fileClassName ? ` ${props.fileClassName}` : ''}`} aria-label={props.fileLabel} title={props.title ?? props.fileLabel} disabled={props.disabled}
-      onClick={() => files.current?.click()}>{props.fileWord}</button> : null}
+    {props.onFiles ? <button type="button" className={`waka-dock-tool${props.fileWord ? " waka-dock-word" : ""}${props.fileClassName ? ` ${props.fileClassName}` : ''}`} aria-label={props.fileLabel} title={props.title ?? props.fileLabel} disabled={props.disabled}
+      onClick={() => files.current?.click()}>{props.fileWord ?? <HomeActionIcon kind="file" />}</button> : null}
     <input ref={photos} type="file" hidden multiple={props.multiple} accept={PHOTO_ACCEPT} onChange={take(props.onPhotos)} />
     {props.cameraLabel ? <input ref={camera} type="file" hidden accept={CAMERA_ACCEPT} capture="environment" onChange={take(props.onPhotos)} /> : null}
     {props.onFiles ? <input ref={files} type="file" hidden multiple={props.multiple} accept={FILE_ACCEPT} onChange={take(props.onFiles)} /> : null}

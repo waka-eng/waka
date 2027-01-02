@@ -38,8 +38,8 @@ it("holds the sentence's own line and the wait's place at every width", () => {
 });
 
 /* 2026-12-29, in a real WebKit at 390: "0:12" was cut to "0" while recording,
-   on any phone without dictation. More, dead then, gives the clock its place. */
+   on any phone without dictation. The file tool, disabled then, gives the clock its place. */
 it('leaves the recording clock room on a phone', () => {
   const css = readFileSync(join(__dirname, '../src/styles/claims.css'), 'utf8');
-  expect(css).toMatch(/@media \(max-width: 440px\) \{\s*\.jar-seek\.jar-inspiration-composer \.waka-note-bar:has\(\.waka-dock-cancel\) \.waka-compose-more\.waka-compose-more \{ display: none; \}/);
+  expect(css).toMatch(/@media \(max-width: 440px\) \{\s*\.jar-seek\.jar-inspiration-composer \.waka-note-bar:has\(\.waka-dock-cancel\) \.waka-compose-file\.waka-compose-file \{ display: none; \}/);
 });
