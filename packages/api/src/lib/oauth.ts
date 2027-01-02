@@ -332,24 +332,25 @@ export async function cleanupOAuthArtifacts(
   db: ReturnType<typeof getDb>,
   now = new Date(),
 ): Promise<{ authRequests: number; codes: number; tokens: number; clients: number; rateLimits: number }> {
-  const shortCutoff = new Date(now.getTime() - 60 * 60 * 1000);
-  const tokenCutoff = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-  const unusedClientCutoff = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-  const rateLimitCutoff = new Date(now.getTime() - 2 * 60 * 60 * 1000);
+  const shortCutoff = new Date(now.getTime() - 60 * 60 * 1000).toISOString();
+  const tokenCutoff = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
+  const unusedClientCutoff = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString();
+  const rateLimitCutoff = new Date(now.getTime() - 2 * 60 * 60 * 1000).toISOString();
+  const nowIso = now.toISOString();
 
   const countOf = (res: unknown): number =>
     (Array.isArray(res) ? res : (res as { rows?: unknown[] }).rows ?? []).length;
 
   const [authReqs, codes, tokens, clients, rateLimits] = await Promise.all([
-    db.execute(sql`DELETE FROM oauth_auth_requests WHERE expires_at < ${shortCutoff} RETURNING id`),
-    db.execute(sql`DELETE FROM oauth_codes WHERE expires_at < ${shortCutoff} RETURNING id`),
-    db.execute(sql`DELETE FROM oauth_tokens WHERE expires_at < ${tokenCutoff} AND (revoked_at IS NOT NULL OR kind = 'access') RETURNING id`),
+    db.execute(sql`DELETE FROM oauth_auth_requests WHERE expires_at < ${shortCutoff}::timestamptz RETURNING id`),
+    db.execute(sql`DELETE FROM oauth_codes WHERE expires_at < ${shortCutoff}::timestamptz RETURNING id`),
+    db.execute(sql`DELETE FROM oauth_tokens WHERE expires_at < ${tokenCutoff}::timestamptz AND (revoked_at IS NOT NULL OR kind = 'access') RETURNING id`),
     db.execute(sql`DELETE FROM oauth_clients c
-      WHERE c.created_at < ${unusedClientCutoff}
+      WHERE c.created_at < ${unusedClientCutoff}::timestamptz
         AND NOT EXISTS (SELECT 1 FROM oauth_grants g WHERE g.client_id = c.id)
-        AND NOT EXISTS (SELECT 1 FROM oauth_auth_requests r WHERE r.client_id = c.id AND r.expires_at > ${now})
+        AND NOT EXISTS (SELECT 1 FROM oauth_auth_requests r WHERE r.client_id = c.id AND r.expires_at > ${nowIso}::timestamptz)
       RETURNING c.id`),
-    db.execute(sql`DELETE FROM oauth_rate_limits WHERE updated_at < ${rateLimitCutoff} RETURNING bucket_key`),
+    db.execute(sql`DELETE FROM oauth_rate_limits WHERE updated_at < ${rateLimitCutoff}::timestamptz RETURNING bucket_key`),
   ]);
 
   return {

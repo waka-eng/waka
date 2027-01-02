@@ -104,6 +104,12 @@ export function visibilityForCapture(
 
 export type MayEnter = (tx: InspirationSaveTransaction) => Promise<void>;
 
+class InspirationWriteLimitError extends Error {
+  constructor(readonly retryAfter: number) {
+    super('inspiration_write_limit');
+  }
+}
+
 /**
  * POST /api/inspirations
  *
@@ -167,13 +173,6 @@ export function registerCaptureRoutes(
     if (!target.ok) return c.json(target.body, target.status);
     if (parsed.data.fromList && target.profileId !== session.profile.id) {
       return c.json({ error: "Save list items to your own profile." }, 403);
-    }
-    if (!session.guest) {
-      const writeQuota = await reserveAccountAction(db, session.account.id, 'inspiration_write', INSPIRATION_WRITE_QUOTA);
-      if (!writeQuota.allowed) {
-        c.header('Retry-After', String(writeQuota.retryAfter));
-        return c.json({ error: 'Too many saves right now. Please try again later.' }, 429);
-      }
     }
 
     /* A citation without a decision is a claim with nothing deciding — the
@@ -244,27 +243,36 @@ export function registerCaptureRoutes(
         experienceId = experienceRow?.id ?? null;
       }
 
-      const [inserted] = await tx
-        .insert(inspirations)
-        .values({
-          profileId: target.profileId,
-          text: parsed.data.text,
-          kind: parsed.data.kind ?? null,
-          /* The question WAKA asked is set only by the person's own app
-             session (onboarding), never by a standing key: a model reads it
-             as WAKA's own words (security review, 2026-11-26). */
-          ...(parsed.data.prompt && !standingKey(session) ? { prompt: parsed.data.prompt } : {}),
-          source,
-          ...(arrivedVia ? { arrivedVia } : {}),
-          /* absent means private, and that is the column's own default rather
-             than a value written here — one place decides what unset means */
-          ...(visibility ? { visibility } : {}),
-          ...(experienceId ? { experienceId } : {}),
-          createdAt: now,
-          updatedAt: now,
-        })
-        .returning(inspirationSelection);
+      // Pipeline durable per-account write quota alongside the insert so a
+      // save adds zero extra network round trips (`pages-sooner.db.test.ts`);
+      // throwing rolls back both cleanly when over budget.
+      const [writeQuota, [inserted]] = await together(
+        () => session.guest
+          ? Promise.resolve({ allowed: true as const, retryAfter: 0 })
+          : reserveAccountAction(tx, session.account.id, 'inspiration_write', INSPIRATION_WRITE_QUOTA),
+        () => tx
+          .insert(inspirations)
+          .values({
+            profileId: target.profileId,
+            text: parsed.data.text,
+            kind: parsed.data.kind ?? null,
+            /* The question WAKA asked is set only by the person's own app
+               session (onboarding), never by a standing key: a model reads it
+               as WAKA's own words (security review, 2026-11-26). */
+            ...(parsed.data.prompt && !standingKey(session) ? { prompt: parsed.data.prompt } : {}),
+            source,
+            ...(arrivedVia ? { arrivedVia } : {}),
+            /* absent means private, and that is the column's own default rather
+               than a value written here — one place decides what unset means */
+            ...(visibility ? { visibility } : {}),
+            ...(experienceId ? { experienceId } : {}),
+            createdAt: now,
+            updatedAt: now,
+          })
+          .returning(inspirationSelection),
+      );
 
+      if (!writeQuota.allowed) throw new InspirationWriteLimitError(writeQuota.retryAfter);
       if (!inserted) throw new Error("Failed to create inspiration");
       if(origin)await tx.insert(inspirationConversationOrigins).values({...origin,inspirationId:inserted.id});
       if (talk) await tieToTalk(tx, { profileId: target.profileId, inspirationId: inserted.id, momentId: talk, at: now });
@@ -366,6 +374,10 @@ export function registerCaptureRoutes(
     try {
       persisted = await persistInspiration();
     } catch (err) {
+      if (err instanceof InspirationWriteLimitError) {
+        c.header('Retry-After', String(err.retryAfter));
+        return c.json({ error: 'Too many saves right now. Please try again later.' }, 429);
+      }
       if (err instanceof InspirationAttachmentError) return c.json({ error: err.message, code: err.code }, err.status);
       if (err instanceof GuestSaveLimitError) return c.json({ error: "Keep what you saved to save more.", code: "guest_save_limit" }, 429);
       const failure = inspirationSaveFailure(err);

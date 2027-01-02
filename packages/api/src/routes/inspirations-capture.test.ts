@@ -102,6 +102,7 @@ function fakeDatabase(
   };
 
   const tx = {
+    execute: async () => [{ account_id: accountId }],
     select: () => ({ from: () => ({ where: () => ({ limit: async () => [] }) }) }),
     insert: (table: unknown) => ({
       values: (values: any) => ({

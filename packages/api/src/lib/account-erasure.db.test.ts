@@ -727,8 +727,8 @@ describe("erasing an account with mixed-action FK tables and launch-era state (H
       INSERT INTO reflections (profile_id, inspiration_id, question, answer)
       VALUES (${who.profileId}, ${insp!.id}, 'Why?', 'Because.') RETURNING id`;
     await t.sql`
-      INSERT INTO signal_evidence (profile_id, signal_id, owner_profile_id, inspiration_id, quote_reflection_id)
-      VALUES (${who.profileId}, ${sig!.id}, ${who.profileId}, ${insp!.id}, ${refl!.id})`;
+      INSERT INTO signal_evidence (profile_id, signal_id, owner_profile_id, inspiration_id, quote, quote_source, quote_reflection_id, quote_source_hash)
+      VALUES (${who.profileId}, ${sig!.id}, ${who.profileId}, ${insp!.id}, 'Because.', 'own', ${refl!.id}, 'hash-1')`;
     const [job] = await t.sql`
       INSERT INTO background_jobs (profile_id, type, payload)
       VALUES (${who.profileId}, 'derive_signals', '{}'::jsonb) RETURNING id`;
