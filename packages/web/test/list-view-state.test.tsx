@@ -150,3 +150,17 @@ it('comes back to the place in the list, and the row, after the page is loaded a
   await show();
   expect(surface().scrollTop).toBe(120);
 });
+
+it('returns to the chat result opened from history after a reload', async () => {
+  await show({ tab: 'chats' }); await search('walk'); await scrollTo(180);
+  const row = host.querySelector<HTMLButtonElement>('.waka-thread-row')!;
+  await act(async () => row.click());
+  await act(async () => root.unmount()); root = createRoot(host);
+  await show({ tab: 'chats' });
+  expect(host.querySelector('input')?.value).toBe('walk');
+  expect(surface().scrollTop).toBe(180);
+  expect(document.activeElement).toBe(host.querySelector('.waka-thread-row'));
+  expect(document.activeElement?.getAttribute('data-chat-row')).toBe('noah-chat');
+  // A new search never retains focus to the previous result.
+  await search('other'); expect(surface().scrollTop).toBe(0);
+});

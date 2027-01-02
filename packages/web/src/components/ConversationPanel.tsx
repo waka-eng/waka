@@ -205,7 +205,7 @@ const offlineNow=()=>typeof navigator!=='undefined'&&navigator.onLine===false;
 const refusalOf=(reason:unknown):MessageKey=>reason instanceof PhotoRefused?reason.reason
   :reason instanceof FileRefused?(reason.reason==='too_large'?'worldAttachTooLarge':reason.reason==='empty'?'worldPhotoEmpty':'worldAttachUnsupported'):'worldAttachFailed';
 
-type ConversationPanelProps={scope:ProfileStorageScope;id:string|null;initialPrincipleId?:string;initialConversation?:ApiConversation;locale:SupportedLocale;onChoose:(id:string|null)=>void;onCreated?:(row:ApiConversation)=>void;onHistory?:()=>void;
+type ConversationPanelProps={scope:ProfileStorageScope;id:string|null;initialPrincipleId?:string;initialConversation?:ApiConversation;matchPosition?:number;onMatchArrival?:()=>void;locale:SupportedLocale;onChoose:(id:string|null)=>void;onCreated?:(row:ApiConversation)=>void;onHistory?:()=>void;
   /** "Back to now" in the bar (2026-11-30): leaves the chat for home. The
       same handler the page's Escape and the platform's back gesture call;
       absent, the bar has no way out of its own (a host that frames it). */
@@ -220,7 +220,7 @@ type ConversationPanelProps={scope:ProfileStorageScope;id:string|null;initialPri
   /** Words of theirs said here are a save of theirs now: home answers it. */
   onKeptWords?:(made:Awaited<ReturnType<typeof createInspiration>>)=>void;
   /** Puts what WAKA brought away, for a chat about nothing yet (2026-12-29). */
-  onEmpty?:()=>void;
+  onEmpty?:(pressed?:boolean)=>void;
   /** Opens one save (a card under a reply, or under the line the chat is about). */
   onOpenSave?:(id:string)=>void;
   /** No question is offered to press, here or under an answer. */
@@ -228,7 +228,7 @@ type ConversationPanelProps={scope:ProfileStorageScope;id:string|null;initialPri
   /** The creature's question the chat was opened from ("Chat about this"
       under it on home): it asks it again here, in its own bubble, so the
       first message is an answer to it (founder, 2026-11-12). */
-  opener?:{/** They asked for an empty chat: words left unsent elsewhere stay where they are. */empty?:boolean;/** It stood here before the page was loaded again: not shown before the server says it still may be. */kept?:'stands'|'asking'|'gone';selection?:OpeningSelection;ask?:string;quote?:string;photoId?:string;wordless?:boolean;turn?:boolean;inspirationId?:string;sources?:ReadonlyArray<{id:string;preview:string;photoId?:string|null;wordless?:boolean}>;
+  opener?:{/** They asked for an empty chat: words left unsent elsewhere stay where they are. */empty?:boolean;/** An explicit new chat has its own draft, not the previous unfinished one. */blankId?:string;/** It stood here before the page was loaded again: not shown before the server says it still may be. */kept?:'stands'|'asking'|'gone';selection?:OpeningSelection;ask?:string;quote?:string;photoId?:string;wordless?:boolean;turn?:boolean;inspirationId?:string;sources?:ReadonlyArray<{id:string;preview:string;photoId?:string|null;wordless?:boolean}>;
     /** What the person might ask next about the line, to press (2026-12-28). */
     asks?:readonly string[];
     /** The one already pressed under the line on home: said at once. */
@@ -263,10 +263,12 @@ export function ConversationPanel(props:ConversationPanelProps){
       :<div className="chat-waiting chat-waiting--open" role="status"><span className="chat-thinking-dots" aria-hidden="true"><i/><i/><i/></span><span className="sr-only">{t(props.locale,'worldChatLoading')}</span></div>}
     {/* Its way out while the opening is read, or when it cannot be. */}
     {props.onClose?<footer className="chat-composer"><ChatBar locale={props.locale} onBack={props.onClose}/></footer>:null}</div></section>;
-  const plain=`new:${props.initialPrincipleId??'general'}`,key=props.id??(selection?instant??journal!.key:left?.journal??plain);
-  return <ConversationPanelBody {...props} resumes={Boolean(left)&&!props.id&&!selection} key={`${props.scope.accountId}:${props.scope.profileId}:${key}`} journal={key}/>;
+  const blank=props.opener?.empty&&props.opener.blankId&&/^[0-9a-f-]{36}$/i.test(props.opener.blankId)?`new:blank:${props.opener.blankId}`:null;
+  const resume=props.opener?.empty?null:left;
+  const plain=`new:${props.initialPrincipleId??'general'}`,key=props.id??(selection?instant??journal!.key:blank??resume?.journal??plain);
+  return <ConversationPanelBody {...props} resumes={Boolean(resume)&&!props.id&&!selection} key={`${props.scope.accountId}:${props.scope.profileId}:${key}`} journal={key}/>;
 }
-function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,locale,onChoose,onCreated,onHistory,onClose,onPastChats,onAnother,onKeptWords,onEmpty,onOpenSave,asksNothing=false,opener:requestedOpener,journal:boundJournal,resumes=false}:ConversationPanelProps&{journal:string;/** It opens on words left unsent: their draft names what they answer. */resumes?:boolean}){
+function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,matchPosition,onMatchArrival,locale,onChoose,onCreated,onHistory,onClose,onPastChats,onAnother,onKeptWords,onEmpty,onOpenSave,asksNothing=false,opener:requestedOpener,journal:boundJournal,resumes=false}:ConversationPanelProps&{journal:string;/** It opens on words left unsent: their draft names what they answer. */resumes?:boolean}){
   /* THE MIC AND THE ATTACH TOOLS LIVE IN THIS PANEL'S OWN NOTE BAR (`NoteBar`,
      2026-11-08): the page's bar no longer lends them a slot. */
   const [under,wrap]=useUnderWaka();
@@ -274,7 +276,9 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
   const journal=boundJournal;
   const [openingView,setOpeningView]=useState<ConversationOpeningView|null>(null),[openingBusy,setOpeningBusy]=useState(Boolean(!id&&(selection||resumes))),[openingFailed,setOpeningFailed]=useState(false),[openingReadFailed,setOpeningReadFailed]=useState(false),[openingAttempt]=useState(0);
   const openingViewRef=useRef(openingView);openingViewRef.current=openingView;
-  const initial=initialConversation?.id===id&&initialConversation.profileId===scope.profileId?initialConversation:null;
+  const [searchedAt]=useState(()=>id?matchPosition:undefined), arrival=useRef(searchedAt);
+  const initial=initialConversation?.id===id&&initialConversation.profileId===scope.profileId&&
+    (searchedAt===undefined||initialConversation.messages.some(message=>message.position===searchedAt))?initialConversation:null;
   /* What the press already asked for (`lib/opening-ahead.ts`), taken once. */
   const [ahead]=useState(()=>id?null:takeAhead(scope.profileId,selection));
   const bootstrap=useRef(initial);
@@ -474,6 +478,8 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
   const savedOrigin=conversation?.initialInspiration?.text.trim()?conversation.initialInspiration:null;
   const opening=conversation?.messages?.[0];
   const originRepeated=Boolean(savedOrigin&&(conversation?.messageWindowStart??1)<=1&&opening?.role==='user'&&opening.content.trim().startsWith(savedOrigin.text.trim()));
+  // An explicit search for the hidden first message is a request for its exact words.
+  const searchedOpening=searchedAt===1&&originRepeated;
   const replyUnconfirmed=Boolean(generationEnabled&&latestMessage?.role==='user'&&(!reply.state||reply.error));
   /* Only a 404 (`terminal`) is not a reply in flight: Send comes back and the
      notice offers a reload. An answer older than the screen (`behind`) keeps
@@ -530,6 +536,17 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
   // The send guards as they stand now, for code that resumes after an await.
   const guards=useRef({loading,awaitingReply,focusFailed,conversation,focusPrinciple});guards.current={loading,awaitingReply,focusFailed,conversation,focusPrinciple};
   useLayoutEffect(()=>{const node=body.current;if(!node||!conversation&&!sending&&!waitingVisible)return;const saved=restoredScroll.current;
+    if(arrival.current!==undefined&&conversation){
+      const target=node.querySelector<HTMLElement>(`[data-message-position="${arrival.current}"]`);
+      if(target){
+        arrival.current=undefined;restoredScroll.current=null;stands.current?.let();
+        // Keep the found words in the readable middle of this scroller, not behind its fading edges.
+        const box=node.getBoundingClientRect(), found=target.getBoundingClientRect();
+        node.scrollTop+=found.top-box.top-Math.max(32,(node.clientHeight-found.height)/2);
+        lastTop.current=node.scrollTop;nearBottom.current=node.scrollHeight-node.scrollTop-node.clientHeight<80;
+        target.focus({preventScroll:true});onScroll();onMatchArrival?.();return;
+      }
+    }
     if(prependScroll.current){const previous=prependScroll.current;node.scrollTop=previous.top+node.scrollHeight-previous.height;lastTop.current=node.scrollTop;prependScroll.current=null;prepended.current=true;nearBottom.current=node.scrollHeight-node.scrollTop-node.clientHeight<80;return;}
     if(saved){nearBottom.current=saved.nearBottom;node.scrollTop=saved.nearBottom?node.scrollHeight:saved.top;lastTop.current=node.scrollTop;restoredScroll.current=null;}
     /* STILL NO JUMP AWAY FROM WHAT YOU WERE READING. The "New messages ↓"
@@ -538,7 +555,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
        did not. If you are reading older words, nothing moves. */
     else if(stands.current?.settle()){lastTop.current=node.scrollTop;return;}
     else if(nearBottom.current){node.scrollTop=node.scrollHeight;lastTop.current=node.scrollTop;}
-  },[conversation?.messages.length,sending?.id,waitingVisible]);
+  },[conversation?.messages.length,conversation?.messageWindowStart,sending?.id,waitingVisible]);
   /* THEIR PRESS MAKES THE ROOM. From here to the next press nothing that arrives
      moves what they said. A new chat is drawn again when it gets its address, and
      goes on from the same place (`resumes`), its answer there already or not: with one
@@ -548,7 +565,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
   const pressedWords=saying??(busy?sending?.content:undefined)??null,wasPressed=useRef<string|null>(null),heldFor=useRef<{in:string;message:string}|null>(null);
   useLayoutEffect(()=>{const node=body.current;if(!node)return;const held=stands.current??=new TheirWordsStay(node);
     if(pressedWords!==null){if(wasPressed.current===null){sayRest();nearBottom.current=true;held.pressed(pressedWords);lastTop.current=node.scrollTop;}}
-    else if(!held.holds&&lastSaid!==undefined&&held.resumes(lastSaid)){nearBottom.current=true;restoredScroll.current=null;lastTop.current=node.scrollTop;}
+    else if(searchedAt===undefined&&!held.holds&&lastSaid!==undefined&&held.resumes(lastSaid)){nearBottom.current=true;restoredScroll.current=null;lastTop.current=node.scrollTop;}
     /* SAID FROM ANOTHER OF THEIR DEVICES, while they were at the end of the thread: it takes the place words sent here take,
        and its answer comes under it. Put at the end again, it went up 432px as the answer came (MEASURED at 390x664). */
     else if(wasPressed.current===null&&latestMessage?.role==='user'&&heldFor.current?.in===conversation?.id&&latestMessage.id!==heldFor.current?.message&&nearBottom.current){sayRest();node.scrollTop=node.scrollHeight;held.pressed(latestMessage.content);lastTop.current=node.scrollTop;}
@@ -651,7 +668,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
       loadHistory(owner);
       const target=id??(draftRef.current?.pending?draftRef.current.conversationId:null);
       if(target){const committed=bootstrap.current;bootstrap.current=null;
-        const pending=draftRef.current,from=conversationRef.current?.messageWindowStart??restoredScroll.current?.messageWindowStart;
+        const pending=draftRef.current,from=arrival.current!==undefined?Math.max(1,arrival.current-3):conversationRef.current?.messageWindowStart??restoredScroll.current?.messageWindowStart;
         let next=committed?.id===target&&committed.profileId===scope.profileId?committed:await run(signal=>from!==undefined?fetchConversation(scope.profileId,target,signal,from):fetchConversation(scope.profileId,target,signal));
         // An uncertain write may not exist. First read current state; expand
         // only when its expected position is hidden by a confirmed later tail.
@@ -1318,7 +1335,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
               is the creature's question. */}
           {/* A chat that already has words keeps them; its subject is simply not shown. The chat that could not begin on its subject is the creature's to say (`chat-gone`, above). */}
           {openingUnavailable&&id?<p className="chat-reply-status" role="status">{say('worldConversationOpeningUnavailable')}</p>:null}
-          {savedOrigin&&!hasOpeningQuote?<div className="chat-topic" data-about="save"><span>{say('worldConversationAboutSave')}</span><blockquote>{savedOrigin.called??(originRepeated?conversation!.messages[0]!.content:savedOrigin.text)}</blockquote></div>:null}
+          {savedOrigin&&!hasOpeningQuote&&!searchedOpening?<div className="chat-topic" data-about="save"><span>{say('worldConversationAboutSave')}</span><blockquote>{savedOrigin.called??(originRepeated?conversation!.messages[0]!.content:savedOrigin.text)}</blockquote></div>:null}
           {/* ═══ THE ONE YOU ARE TALKING TO IS ON SCREEN ════════════════
               Founder, of the home screen: "this is my only favorite screen
               of the experience." Of this one, empty: "nothing here feels
@@ -1396,7 +1413,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
               <div className="chat-bubble"><p className="chat-lead-line" lang={textLang(subjectText)}>{subjectText}</p></div>
               {(onAnother||onEmpty)&&unsaid&&!draft?.content.trim()&&!draft?.attachments?.length&&!uploads.length?<div className="chat-lead-ways">
                 {onAnother?<button type="button" className="chat-lead-another" onClick={onAnother}>{say('worldAnotherThought')}</button>:null}
-                {onEmpty?<button type="button" className="chat-lead-another" data-empties onClick={onEmpty}>{say('worldChatStartEmpty')}</button>:null}
+                {onEmpty?<button type="button" className="chat-lead-another" data-empties onClick={()=>onEmpty(true)}>{say('worldChatStartEmpty')}</button>:null}
               </div>:null}
             </article>:null}
             {/* ═══ THE CREATURE SENDS IT, IN FULL (founder, 2026-11-12: "it
@@ -1428,7 +1445,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
               </figure>)}
             </article>:null}
             {(conversation?.messages??[]).map((message,at,all)=>{
-              if(at===0&&originRepeated)return null;
+              if(at===0&&originRepeated&&!searchedOpening)return null;
               /* AND THE ONE BEING SENT IS A NEIGHBOUR LIKE ANY OTHER. The
                  draft used to be rendered after this `map` with a fixed
                  `data-run="fl"`, which made a question you had just pressed
@@ -1451,7 +1468,7 @@ function ConversationPanelBody({scope,id,initialPrincipleId,initialConversation,
               const before=all[at-1],after=all[at+1]??(sending?{role:'user' as const}:undefined);
               const run=`${before?.role===message.role?'m':'f'}${after?.role===message.role?'m':'l'}`;
               const comes=coming!==null&&coming.id===message.id,said=comes?coming:wereSaid.get(message.id),whole=[message.content,message.followUpQuestion].filter(Boolean).join('\n'),pieced=said?{whole,still:said.still,rest:said.rest}:null;
-              return <article key={message.id} className="chat-message" data-role={message.role} data-run={run} data-comes={comes?'1':undefined} style={comes?comesStyle(coming):undefined}>
+              return <article key={message.id} className="chat-message" data-message-position={message.position} tabIndex={searchedAt===message.position?-1:undefined} data-role={message.role} data-run={run} data-comes={comes?'1':undefined} style={comes?comesStyle(coming):undefined}>
                 <p className="chat-said">{say(message.role==='user'?'worldConversationYou':'worldConversationWaka')}</p>
                 {message.id===standsBy&&!wakaWaits&&!wakaRests?<WakaPlace/>:null}
                 {/* the label it stood in for goes as the first words come, never a blank between */}
