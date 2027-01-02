@@ -147,11 +147,23 @@ function formatSignalsMarkdown(payload: unknown): string {
 }
 
 function formatInspirationsMarkdown(payload: unknown): string {
-  const rows = (payload as { inspirations?: Array<{ id?: string; text?: string; createdAt?: string }> })?.inspirations;
+  const rows = (payload as {
+    inspirations?: Array<{
+      id?: string;
+      text?: string;
+      textPreview?: string;
+      createdAt?: string;
+      attachmentSummary?: Array<{ label?: string; readLine?: string }>;
+    }>;
+  })?.inspirations;
   if (!Array.isArray(rows) || rows.length === 0) return 'No saved inspirations yet.';
   return rows
     .map((row) => {
-      const snippet = String(row.text ?? '').replace(/\s+/g, ' ').trim();
+      const rawText = String(row.textPreview ?? row.text ?? '').replace(/\s+/g, ' ').trim();
+      const attachmentText = Array.isArray(row.attachmentSummary)
+        ? row.attachmentSummary.map((a) => a.readLine || a.label).filter(Boolean).join(' · ')
+        : '';
+      const snippet = rawText || attachmentText;
       const short = snippet.length > 220 ? `${snippet.slice(0, 217)}…` : snippet;
       const day = typeof row.createdAt === 'string' ? row.createdAt.slice(0, 10) : '';
       return `- ${day ? `[${day}] ` : ''}${short}`;

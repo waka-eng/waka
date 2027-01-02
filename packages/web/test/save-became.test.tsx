@@ -50,6 +50,8 @@ vi.mock("../src/lib/data", async (importOriginal) => ({
 
 let host: HTMLDivElement, root: Root, closeToBakery = true;
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(Date.UTC(2026, 10, 2, 19, 30));
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   reads.reaction.mockReset(); reads.close.mockReset();
   /* The cabin is close to the bakery; the bakery to nothing. */
@@ -59,7 +61,7 @@ beforeEach(() => {
   document.body.append(host);
   root = createRoot(host);
 });
-afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
+afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.useRealTimers(); });
 
 const BAKERY = { id: "bakery", words: rows.bakery.preview, photoId: null, savedAt: "2026-09-03T19:30:00Z" };
 const linked = (why: string) => ({ phase: "ready", outcome: "link_with_why", link: { save: BAKERY, why }, ask: null });

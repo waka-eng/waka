@@ -110,7 +110,7 @@ export function recordMcpReads(getDatabase: typeof getDb = getDb): MiddlewareHan
   };
 }
 
-export type RecentMcpRead = { id: string; tool: McpReadTool; detail: string | null; readAt: string; key: { kind: McpReadKeyKind; id: string; label: string | null; prefix: string | null; revoked: boolean } };
+export type RecentMcpRead = { id: string; tool: McpReadTool; detail: string | null; readAt: string; key: { kind: McpReadKeyKind; label: string | null; prefix: string | null; revoked: boolean } };
 
 /** The newest reads of the given profiles' memory, with each key's or OAuth grant's own name:
     only credentials on those profiles are named, so a stranger's label can never
@@ -137,7 +137,7 @@ export async function loadRecentMcpReads(db: ReturnType<typeof getDb>, profileId
   return rows.map(row => {
     const key = named.get(row.keyId);
     return { id: row.id, tool: row.tool, detail: row.detail, readAt: row.readAt.toISOString(),
-      key: { kind: row.keyKind, id: row.keyId, label: key?.label ?? null, prefix: key?.prefix ?? null, revoked: !key || key.revokedAt !== null } };
+      key: { kind: row.keyKind, label: key?.label ?? null, prefix: key?.prefix ?? null, revoked: !key || key.revokedAt !== null } };
   });
 }
 
