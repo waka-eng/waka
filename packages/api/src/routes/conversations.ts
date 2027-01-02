@@ -130,7 +130,46 @@ const firstSaid=(profileId:string)=>sql<string>`coalesce((SELECT left(trim(m.con
   WHERE m.profile_id=${profileId}::uuid AND m.conversation_id=conversations.id AND m.role='user' AND length(trim(m.content))>0
   ORDER BY CASE WHEN trim(m.content) IN (${sql.join(CONVERSATION_STARTERS.map(value=>sql`${value}`),sql`, `)}) THEN 1 ELSE 0 END,m.position LIMIT 1),'')`;
 
-export function createConversationRoutes(deps:{getDatabase?:typeof getDb;authMiddleware?:typeof requireAuth;deleteAttachmentObjects?:DeleteAttachmentObjects}={}){
+export const CONVERSATION_SEARCH_LIMIT = 30;
+export const CONVERSATION_SEARCH_WINDOW_MS = 60_000;
+const SEARCH_LIMITER_MAX_KEYS = 1_000;
+
+interface SearchRateLimitOptions {
+  max?: number;
+  windowMs?: number;
+  now?: () => number;
+}
+
+function createSearchRateLimiter(options: SearchRateLimitOptions = {}) {
+  const max = options.max ?? CONVERSATION_SEARCH_LIMIT;
+  const windowMs = options.windowMs ?? CONVERSATION_SEARCH_WINDOW_MS;
+  const now = options.now ?? Date.now;
+  const hitsByProfile = new Map<string, number[]>();
+  return (profileId: string): { allowed: true } | { allowed: false; retryAfterSeconds: number } => {
+    const current = now();
+    const cutoff = current - windowMs;
+    if (hitsByProfile.size > SEARCH_LIMITER_MAX_KEYS) {
+      for (const [key, timestamps] of hitsByProfile) {
+        const fresh = timestamps.filter((ts) => ts > cutoff);
+        if (fresh.length === 0) hitsByProfile.delete(key);
+        else hitsByProfile.set(key, fresh);
+      }
+    }
+    const recent = (hitsByProfile.get(profileId) ?? []).filter((ts) => ts > cutoff);
+    if (recent.length >= max) {
+      const oldest = recent[0] ?? current;
+      const retryAfterSeconds = Math.max(1, Math.ceil((oldest + windowMs - current) / 1000));
+      hitsByProfile.set(profileId, recent);
+      return { allowed: false, retryAfterSeconds };
+    }
+    recent.push(current);
+    hitsByProfile.set(profileId, recent);
+    return { allowed: true };
+  };
+}
+
+export function createConversationRoutes(deps:{getDatabase?:typeof getDb;authMiddleware?:typeof requireAuth;deleteAttachmentObjects?:DeleteAttachmentObjects;searchRateLimit?:SearchRateLimitOptions}={}){
+  const checkSearchRate = createSearchRateLimiter(deps.searchRateLimit);
   /* SAID, SET GOING, THEN SHOWN (founder, 2026-12-28: "답변 속도도 너무너무너무
      느리고"). What the person sent is committed; whoever answers it is woken
      at once, and the chat is read for this response beside that, not before
@@ -171,6 +210,13 @@ export function createConversationRoutes(deps:{getDatabase?:typeof getDb;authMid
        "가게를 언제 열까요". Words and particles as for inspirations (`find-words.ts`). `strpos`
        reads no wildcards. The row shows the message that says the most of it. */
     const query=(c.req.query('q')??'').trim().toLowerCase(),words=query?findWords(query):[];
+    if (query) {
+      const verdict = checkSearchRate(profileId);
+      if (!verdict.allowed) {
+        c.header('Retry-After', String(verdict.retryAfterSeconds));
+        return c.json({ error: 'Too many searches. Try again shortly.', code: 'conversation_search_rate_limited', retryAfterSeconds: verdict.retryAfterSeconds }, 429);
+      }
+    }
     const said=(low:ReturnType<typeof sql.raw>,word:string)=>sql`strpos(${low},${word})>0`;
     const whole=sql.raw('m.phrase'),low=sql.raw('m.low');
     const hits=query?database().$with('hits').as(database().select({id:sql<string>`m.conversation_id`.as('chat_id'),phrase:sql<boolean>`bool_or(${whole})`.as('has_phrase'),

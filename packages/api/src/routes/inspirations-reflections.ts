@@ -272,7 +272,8 @@ export function registerReflectionRoutes(
       )
       // The id tie-breaker keeps a multi-answer save deterministic even where
       // several rows share a timestamp.
-      .orderBy(asc(reflections.createdAt), asc(reflections.id));
+      .orderBy(asc(reflections.createdAt), asc(reflections.id))
+      .limit(MAX_TOTAL_REFLECTIONS_PER_INSPIRATION);
 
     return c.json({ reflections: rows.map(serializeReflection) }, 200);
   });

@@ -43,6 +43,7 @@ import {
   type SignalStatus,
 } from "../db/index.js";
 import { getDb } from "../lib/db.js";
+import { together } from "../lib/together.js";
 import { loadProfileSignalEvidence, truncateEvidencePreview as truncatePreview, type SignalEvidenceItem } from "../lib/signal-evidence-read.js";
 export { loadProfileSignalEvidence, type SignalEvidenceItem };
 import { feedbackWordingCurrent } from '../lib/feedback-revisions.js';
@@ -348,7 +349,7 @@ export async function listProfileSignals(
   db: WakaDb,
   input: ListSignalsInput,
 ): Promise<SignalSummary[]> {
-  const rows = await db
+  const signalsQuery = () => db
     .select({
       id: signals.id,
       statement: signals.statement,
@@ -404,13 +405,17 @@ export async function listProfileSignals(
     .orderBy(desc(signals.confidence), desc(signals.lastEvidenceAt), desc(signals.createdAt))
     .limit(input.limit);
 
-  let includeOrigins=false;
-  if(input.includeInspirationIds){
-    const [profile]=await db.select({type:profiles.type}).from(profiles).where(eq(profiles.id,input.profileId)).limit(1);
-    // Group sharing exposes statements, never members' original identities.
-    includeOrigins=profile?.type==='human'||profile?.type==='agent';
-  }
-  return decorateSignals(db, input.profileId, rows,includeOrigins);
+  const [rows, profileRows] = input.includeInspirationIds
+    ? await together(
+        signalsQuery,
+        () => db.select({ type: profiles.type }).from(profiles).where(eq(profiles.id, input.profileId)).limit(1),
+      )
+    : [await signalsQuery(), [] as Array<{ type: string }>];
+
+  // Group sharing exposes statements, never members' original identities.
+  const profileType = profileRows[0]?.type;
+  const includeOrigins = Boolean(input.includeInspirationIds && (profileType === 'human' || profileType === 'agent'));
+  return decorateSignals(db, input.profileId, rows, includeOrigins);
 }
 
 /**

@@ -467,19 +467,23 @@ export async function listTopOfMindVersions(
     .limit(input.limit);
   if (rows.length === 0) return [];
 
-  const entryRows = await db
-    .select({ id: topOfMindEntries.id, topOfMindId: topOfMindEntries.topOfMindId })
+  const countRows = await db
+    .select({
+      topOfMindId: topOfMindEntries.topOfMindId,
+      entryCount: sql<number>`count(*)::int`,
+    })
     .from(topOfMindEntries)
     .where(
       inArray(
         topOfMindEntries.topOfMindId,
         rows.map((row) => row.id),
       ),
-    );
+    )
+    .groupBy(topOfMindEntries.topOfMindId);
 
   const countByArtifact = new Map<string, number>();
-  for (const row of entryRows) {
-    countByArtifact.set(row.topOfMindId, (countByArtifact.get(row.topOfMindId) ?? 0) + 1);
+  for (const row of countRows) {
+    countByArtifact.set(row.topOfMindId, row.entryCount);
   }
 
   return rows.map((row) => ({

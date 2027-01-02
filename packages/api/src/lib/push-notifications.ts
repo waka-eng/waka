@@ -515,7 +515,7 @@ export async function readAdminPushOverview(
   const cohortsOn = deps.cohortsOn ?? cohortsAvailable();
   const sender = deps.sender ?? defaultPushSender;
 
-  const [totalsResult, ownDevices, recentRows] = await Promise.all([
+  const [totalsResult, ownDevices, recentRows, cohortRows] = await Promise.all([
     db.execute(sql`
       SELECT
         count(*)::int AS "totalDevices",
@@ -532,6 +532,17 @@ export async function readAdminPushOverview(
       .from(adminPushSends)
       .orderBy(desc(adminPushSends.createdAt), desc(adminPushSends.id))
       .limit(MAX_RECENT_SENDS),
+    cohortsOn
+      ? db
+          .select({
+            id: groups.id,
+            name: groups.name,
+            timezone: groups.timezone,
+          })
+          .from(groups)
+          .where(eq(groups.kind, 'cohort'))
+          .orderBy(desc(groups.createdAt), asc(groups.id))
+      : Promise.resolve([]),
   ]);
 
   const totalsRow = rowsOf<{
@@ -547,18 +558,7 @@ export async function readAdminPushOverview(
   };
 
   let cohorts: AdminPushCohortSummary[] = [];
-  if (cohortsOn) {
-    const cohortRows = await db
-      .select({
-        id: groups.id,
-        name: groups.name,
-        timezone: groups.timezone,
-      })
-      .from(groups)
-      .where(eq(groups.kind, 'cohort'))
-      .orderBy(desc(groups.createdAt), asc(groups.id));
-
-    if (cohortRows.length) {
+  if (cohortsOn && cohortRows.length) {
       const cohortIds = cohortRows.map((c) => c.id);
       const idsSql = sql.join(
         cohortIds.map((id) => sql`${id}::uuid`),
@@ -631,7 +631,6 @@ export async function readAdminPushOverview(
           talks: talksByGroup.get(c.id) ?? [],
         };
       });
-    }
   }
 
   const recent = await hydrateSendRecords(db, recentRows);

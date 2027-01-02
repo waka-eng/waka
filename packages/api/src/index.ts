@@ -36,6 +36,7 @@ import { HTTPException } from "hono/http-exception";
 import { safeErrorDiagnostic } from "./lib/error-diagnostics.js";
 import { handle } from "hono/aws-lambda";
 import { mobileCors } from './lib/mobile-cors.js';
+import { defaultJsonBodyLimit } from './lib/default-json-body-limit.js';
 import { edgeOriginLock } from './lib/edge-origin-lock.js';
 import { smallerAnswers } from './lib/smaller-answers.js';
 import { recordOperationalFault } from './lib/operational-fault.js';
@@ -133,6 +134,7 @@ app.use("*", async (c, next) => {
 });
 app.use('/api/*', smallerAnswers);
 app.use('/api/*', mobileCors);
+app.use('/api/*', defaultJsonBodyLimit);
 /* What each standing key read, on the owner's record (`lib/mcp-reads.ts`). */
 app.use('/api/*', recordMcpReads());
 
