@@ -320,29 +320,48 @@ export async function revokeOAuthGrant(
   });
 }
 
-/** Opportunistic cleanup of expired codes/requests and stale unused DCR clients. */
-let lastCleanupMs = 0;
-const CLEANUP_INTERVAL_MS = 60 * 60 * 1000;
+/**
+ * Scheduled cleanup of expired OAuth 2.1 auth requests, codes, tokens,
+ * unused DCR clients, and stale rate-limit windows.
+ *
+ * Security review (2027-01-02, H4): awaited inside `runScheduledSweeps` in
+ * `background-worker.ts` rather than fired-and-forgotten from a Lambda HTTP
+ * handler, with 1-hour retention on expired short-lived auth requests & codes.
+ */
+export async function cleanupOAuthArtifacts(
+  db: ReturnType<typeof getDb>,
+  now = new Date(),
+): Promise<{ authRequests: number; codes: number; tokens: number; clients: number; rateLimits: number }> {
+  const shortCutoff = new Date(now.getTime() - 60 * 60 * 1000);
+  const tokenCutoff = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+  const unusedClientCutoff = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+  const rateLimitCutoff = new Date(now.getTime() - 2 * 60 * 60 * 1000);
 
-export function maybeCleanupOAuthArtifacts(db: ReturnType<typeof getDb>): void {
-  const now = Date.now();
-  if (now - lastCleanupMs < CLEANUP_INTERVAL_MS) return;
-  lastCleanupMs = now;
-  const cutoff = new Date(now - 24 * 60 * 60 * 1000);
-  const unusedClientCutoff = new Date(now - 7 * 24 * 60 * 60 * 1000);
-  void Promise.all([
-    db.execute(sql`DELETE FROM oauth_auth_requests WHERE expires_at < ${cutoff}`),
-    db.execute(sql`DELETE FROM oauth_codes WHERE expires_at < ${cutoff}`),
-    db.execute(sql`DELETE FROM oauth_tokens WHERE expires_at < ${cutoff} AND (revoked_at IS NOT NULL OR kind = 'access')`),
+  const countOf = (res: unknown): number =>
+    (Array.isArray(res) ? res : (res as { rows?: unknown[] }).rows ?? []).length;
+
+  const [authReqs, codes, tokens, clients, rateLimits] = await Promise.all([
+    db.execute(sql`DELETE FROM oauth_auth_requests WHERE expires_at < ${shortCutoff} RETURNING id`),
+    db.execute(sql`DELETE FROM oauth_codes WHERE expires_at < ${shortCutoff} RETURNING id`),
+    db.execute(sql`DELETE FROM oauth_tokens WHERE expires_at < ${tokenCutoff} AND (revoked_at IS NOT NULL OR kind = 'access') RETURNING id`),
     db.execute(sql`DELETE FROM oauth_clients c
       WHERE c.created_at < ${unusedClientCutoff}
         AND NOT EXISTS (SELECT 1 FROM oauth_grants g WHERE g.client_id = c.id)
-        AND NOT EXISTS (SELECT 1 FROM oauth_auth_requests r WHERE r.client_id = c.id AND r.expires_at > now())`),
-  ]).catch(() => {
-    /* housekeeping only */
-  });
+        AND NOT EXISTS (SELECT 1 FROM oauth_auth_requests r WHERE r.client_id = c.id AND r.expires_at > ${now})
+      RETURNING c.id`),
+    db.execute(sql`DELETE FROM oauth_rate_limits WHERE updated_at < ${rateLimitCutoff} RETURNING bucket_key`),
+  ]);
+
+  return {
+    authRequests: countOf(authReqs),
+    codes: countOf(codes),
+    tokens: countOf(tokens),
+    clients: countOf(clients),
+    rateLimits: countOf(rateLimits),
+  };
 }
 
+/** Kept as a no-op export for tests that reset cleanup state between runs. */
 export function resetOAuthCleanupForTests(): void {
-  lastCleanupMs = 0;
+  // No in-process interval state remains; cleanup runs in background-worker sweeps.
 }

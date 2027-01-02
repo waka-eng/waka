@@ -135,6 +135,7 @@ function fakeDatabase(
   };
 
   const db: any = {
+    execute: async () => [{ account_id: accountId }],
     select: () => selectChain,
     transaction: async (fn: (t: unknown) => Promise<unknown>) => fn(tx),
   };

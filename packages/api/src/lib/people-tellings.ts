@@ -18,9 +18,9 @@
  * NO PROVIDER YET. A sender is an interface; nothing in the app calls it. The only
  * one that exists is the tests' own.
  */
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 
-import { peopleDevices, peopleTellings, type PeopleTellingKind } from "../db/index.js";
+import { peopleDevices, peopleTellings, profiles, type PeopleTellingKind } from "../db/index.js";
 import { all, dayThere, isNight, nightOf, type Db, type Reader, type Tx } from "./people-base.js";
 import { PEOPLE_GROUP_OPENED, PEOPLE_TELLINGS, peopleLocale } from "./people-words.js";
 import { DAY_STANDS } from "./people-week.js";
@@ -104,15 +104,43 @@ export async function sendTellings(db: Db, sender: TellingSender, now = new Date
   return result;
 }
 
-/** This installation, for whoever is signed in on it now. */
-export async function registerDevice(db: Db, input: { profileId: string; sessionId: string; installationId: string; platform: "ios" | "android"; token: string; nightFrom: number | null }): Promise<void> {
+export const MAX_PEOPLE_DEVICES_PER_PROFILE = 5;
+
+class PeopleInstallationConflictError extends Error {}
+
+/** This installation, for whoever is signed in on it now. Returns false if
+ * another active session holds this installation id with a different token
+ * (security review, 2027-01-02, M4). */
+export async function registerDevice(db: Db, input: { profileId: string; sessionId: string; installationId: string; platform: "ios" | "android"; token: string; nightFrom: number | null }): Promise<boolean> {
   const { profileId, sessionId, platform, token, nightFrom } = input;
-  await db.transaction(async (tx) => {
-    /* The provider gives a token to one installation; an old row holding it is of an app that was removed. */
-    await tx.delete(peopleDevices).where(and(eq(peopleDevices.token, token), sql`${peopleDevices.installationId} <> ${input.installationId}::uuid`));
-    await tx.insert(peopleDevices).values({ installationId: input.installationId, profileId, sessionId, platform, token, nightFrom })
-      .onConflictDoUpdate({ target: peopleDevices.installationId, set: { profileId, sessionId, platform, token, nightFrom, lastSeenAt: sql`now()` } });
-  });
+  try {
+    return await db.transaction(async (tx) => {
+      await tx.select({ id: profiles.id }).from(profiles).where(eq(profiles.id, profileId)).for("update");
+      /* The provider gives a token to one installation; an old row holding it is of an app that was removed. */
+      await tx.delete(peopleDevices).where(and(eq(peopleDevices.token, token), sql`${peopleDevices.installationId} <> ${input.installationId}::uuid`));
+      const upserted = await tx.insert(peopleDevices).values({ installationId: input.installationId, profileId, sessionId, platform, token, nightFrom })
+        .onConflictDoUpdate({
+          target: peopleDevices.installationId,
+          set: { profileId, sessionId, platform, token, nightFrom, lastSeenAt: sql`now()` },
+          setWhere: sql`${peopleDevices.profileId} = ${profileId}::uuid OR ${peopleDevices.token} = ${token} OR NOT EXISTS (SELECT 1 FROM sessions s WHERE s.id = ${peopleDevices.sessionId} AND s.expires_at > now())`,
+        })
+        .returning({ installationId: peopleDevices.installationId });
+      if (!upserted.length) throw new PeopleInstallationConflictError();
+      const existing = await tx
+        .select({ installationId: peopleDevices.installationId })
+        .from(peopleDevices)
+        .where(eq(peopleDevices.profileId, profileId))
+        .orderBy(desc(peopleDevices.lastSeenAt), desc(peopleDevices.installationId));
+      if (existing.length > MAX_PEOPLE_DEVICES_PER_PROFILE) {
+        const staleIds = existing.slice(MAX_PEOPLE_DEVICES_PER_PROFILE).map((row) => row.installationId);
+        await tx.delete(peopleDevices).where(inArray(peopleDevices.installationId, staleIds));
+      }
+      return true;
+    });
+  } catch (error) {
+    if (error instanceof PeopleInstallationConflictError) return false;
+    throw error;
+  }
 }
 export const forgetDevice = (db: Db, profileId: string, installationId: string) =>
   db.delete(peopleDevices).where(and(eq(peopleDevices.installationId, installationId), eq(peopleDevices.profileId, profileId)));

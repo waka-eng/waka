@@ -72,6 +72,15 @@ export const ADMIN_READ_DOORS: Record<string, string> = {
   'POST /:groupId/members': 'admin_members',
 };
 
+/**
+ * Shared-list reader doors whose answer may name classmates (`routes/lists.ts`,
+ * security review 2027-01-02 H12). Kept separate so `read-ledger-scope.test.ts`
+ * verifies every list route explicitly.
+ */
+export const LIST_READ_DOORS: Record<string, string> = {
+  'GET /:id': 'list_detail',
+};
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Every person an answer holds, other than the one who asked: each `profileId` in it, however deep. */

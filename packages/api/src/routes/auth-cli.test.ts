@@ -575,6 +575,7 @@ describe("POST /api/auth/cli/exchange", () => {
     expect(mockState.signSessionToken).toHaveBeenCalledWith({
       profileId: "profile-agent",
       email: "user@example.com",
+      cli: true,
     });
     expect(mockState.createSessionRow).toHaveBeenCalledWith({
       profileId: "profile-agent",

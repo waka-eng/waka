@@ -463,6 +463,24 @@ describe('broadcast lists authoring, revisions, heldBack counts (excluding owner
     expect(detail.list.items[0]!.saved?.inCohort).toBe(true);
     expect(detail.list.items[0]!.saved?.reflection).toBe('This reminded me of our first prototype.');
     expect(Array.isArray(detail.list.items[0]!.saved?.whoElse)).toBe(true);
+
+    // When another classmate saves the same phrase and places it in the cohort,
+    // GET /api/lists/:id must log both group_read_ledger ('list_detail') and who_else_first_shown (H12).
+    const classmate = await joinMember('Classmate', joinCode);
+    const cmSave = await appFor(classmate).request('/api/inspirations', json({ text: 'Build small first.' }));
+    const { inspiration: cmInsp } = await cmSave.json() as { inspiration: { id: string } };
+    expect((await appFor(classmate).request(`/api/inspirations/${cmInsp.id}/groups/${groupId}`, put({ momentId }))).status).toBe(200);
+
+    const detailWithWhoElse = await (await appFor(late).request(`/api/lists/${d1.id}`)).json() as {
+      list: { items: Array<{ saved: { whoElse: Array<{ profileId: string }> } | null }> };
+    };
+    const shownPeers = detailWithWhoElse.list.items[0]!.saved?.whoElse ?? [];
+    if (shownPeers.length > 0) {
+      const ledgerRows = await t.sql`SELECT door, read_profile_id FROM group_read_ledger WHERE reader_profile_id = ${late.profileId} AND door = 'list_detail'`;
+      expect(ledgerRows.length).toBeGreaterThanOrEqual(1);
+      const firstShown = await t.sql`SELECT 1 FROM who_else_first_shown WHERE group_id = ${groupId} AND profile_id = ${late.profileId}`;
+      expect(firstShown).toHaveLength(1);
+    }
   });
 });
 

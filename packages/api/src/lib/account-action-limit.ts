@@ -31,6 +31,36 @@ export const TOP_OF_MIND_REFRESH_QUOTA: AccountActionQuota = {
   maxPerDay: 4,
 };
 
+export const INSPIRATION_WRITE_QUOTA: AccountActionQuota = {
+  windowSeconds: 3600,
+  maxInWindow: 120,
+  maxPerDay: 500,
+};
+
+export const REFLECTION_WRITE_QUOTA: AccountActionQuota = {
+  windowSeconds: 3600,
+  maxInWindow: 60,
+  maxPerDay: 250,
+};
+
+export const COHORT_JOIN_QUOTA: AccountActionQuota = {
+  windowSeconds: 3600,
+  maxInWindow: 20,
+  maxPerDay: 60,
+};
+
+export const COHORT_DECLINE_QUOTA: AccountActionQuota = {
+  windowSeconds: 3600,
+  maxInWindow: 20,
+  maxPerDay: 60,
+};
+
+export const PUSH_DEVICE_WRITE_QUOTA: AccountActionQuota = {
+  windowSeconds: 3600,
+  maxInWindow: 30,
+  maxPerDay: 100,
+};
+
 export async function reserveAccountAction(
   db: Pick<ReturnType<typeof getDb>, 'execute'>,
   accountId: string,

@@ -29,6 +29,7 @@ import {
   type InspirationVisibility,
 } from "../db/index.js";
 import { getDb } from "../lib/db.js";
+import { INSPIRATION_WRITE_QUOTA, reserveAccountAction } from "../lib/account-action-limit.js";
 import { cohortsAvailable } from "../lib/cohorts.js";
 import { tieToTalk } from "../lib/moment-notes.js";
 import { listSaveRequestId, recordBroadcastItemSaveInTx } from "../lib/broadcast-lists.js";
@@ -166,6 +167,13 @@ export function registerCaptureRoutes(
     if (!target.ok) return c.json(target.body, target.status);
     if (parsed.data.fromList && target.profileId !== session.profile.id) {
       return c.json({ error: "Save list items to your own profile." }, 403);
+    }
+    if (!session.guest) {
+      const writeQuota = await reserveAccountAction(db, session.account.id, 'inspiration_write', INSPIRATION_WRITE_QUOTA);
+      if (!writeQuota.allowed) {
+        c.header('Retry-After', String(writeQuota.retryAfter));
+        return c.json({ error: 'Too many saves right now. Please try again later.' }, 429);
+      }
     }
 
     /* A citation without a decision is a claim with nothing deciding — the

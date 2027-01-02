@@ -47,6 +47,7 @@
  * phone; the time zone itself is not asked for.
  */
 import { Hono, type Context, type MiddlewareHandler } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 
 import { peopleReportReasons } from "../db/index.js";
@@ -84,7 +85,7 @@ const BODIES = {
   report: z.object({ person: z.string().uuid(), message: z.string().uuid().nullish().transform((value) => value ?? null), ...report }).strict(),
   open: z.object({ token: z.string().max(200) }).strict(),
   join: z.object({ token: z.string().max(200), as, night, answer: z.string().max(1000).nullish().transform((value) => value?.trim() || null) }).strict(),
-  device: z.object({ installation: z.string().uuid(), platform: z.enum(["ios", "android"]), token: z.string().min(8).max(4096), night }).strict(),
+  device: z.object({ installation: z.string().uuid(), platform: z.enum(["ios", "android"]), token: z.string().min(8).max(512), night }).strict(),
   forget: z.object({ installation: z.string().uuid() }).strict(),
 };
 const NOT_FOUND = { error: "Not found", code: "not_found" } as const;
@@ -254,13 +255,14 @@ export function createPeopleRoutes(deps: PeopleRouteDependencies = {}): Hono<Aut
     return done?.ok ? c.json({ ok: true }) : c.json(NOT_FOUND, 404);
   });
 
-  routes.put("/device", async (c) => {
+  routes.put("/device", bodyLimit({ maxSize: 8 * 1024 }), async (c) => {
     const input = await body(c, BODIES.device);
     if (!input) return invalid(c);
-    await registerDevice(db(), { profileId: me(c), sessionId: c.get("session").sessionId, installationId: input.installation, platform: input.platform, token: input.token, nightFrom: input.night });
+    const saved = await registerDevice(db(), { profileId: me(c), sessionId: c.get("session").sessionId, installationId: input.installation, platform: input.platform, token: input.token, nightFrom: input.night });
+    if (!saved) return c.json({ error: "Installation is active on another account", code: "installation_conflict" }, 409);
     return c.json({ ok: true });
   });
-  routes.delete("/device", async (c) => {
+  routes.delete("/device", bodyLimit({ maxSize: 4 * 1024 }), async (c) => {
     const input = await body(c, BODIES.forget);
     if (!input) return invalid(c);
     await forgetDevice(db(), me(c), input.installation);

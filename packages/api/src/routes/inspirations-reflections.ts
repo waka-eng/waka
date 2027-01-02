@@ -13,11 +13,12 @@
  * session does not hold over its human's profile.
  */
 
-import { and, asc, desc, eq, isNotNull } from "drizzle-orm";
+import { and, asc, desc, eq, isNotNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 
 import { backgroundJobs, inspirations, reflections } from "../db/index.js";
+import { REFLECTION_WRITE_QUOTA, reserveAccountAction } from "../lib/account-action-limit.js";
 import { getDb } from "../lib/db.js";
 import type { AuthEnv } from "../lib/middleware.js";
 import { enqueueReflectionQuestion, reflectionQuestionJobKey, wakeCommittedBackgroundJobs } from "../lib/queue.js";
@@ -37,6 +38,8 @@ import {
   reflectionInputSchema,
   uuidSchema,
 } from "./inspirations-validation.js";
+
+export const MAX_TOTAL_REFLECTIONS_PER_INSPIRATION = 30;
 
 export function registerReflectionRoutes(
   routes: Hono<AuthEnv>,
@@ -171,6 +174,12 @@ export function registerReflectionRoutes(
     const target = await resolveTargetProfile(db, session, query.data.profile, "write");
     if (!target.ok) return c.json(target.body, target.status);
 
+    const quota = await reserveAccountAction(db, session.account.id, 'reflection_write', REFLECTION_WRITE_QUOTA);
+    if (!quota.allowed) {
+      c.header('Retry-After', String(quota.retryAfter));
+      return c.json({ error: 'Too many reflections right now. Please try again later.' }, 429);
+    }
+
     try {
       const saved = await runInspirationSave(db, {
         profileId: target.profileId,
@@ -182,6 +191,13 @@ export function registerReflectionRoutes(
         const [parent] = await tx.select({ id: inspirations.id }).from(inspirations)
           .where(and(eq(inspirations.id, idCheck.data), eq(inspirations.profileId, target.profileId))).limit(1).for('no key update');
         if (!parent) throw new InspirationSaveError(404, 'inspiration_not_found', 'Inspiration not found');
+        const [existingCount] = await tx
+          .select({ count: sql<number>`cast(count(*) as int)` })
+          .from(reflections)
+          .where(and(eq(reflections.profileId, target.profileId), eq(reflections.inspirationId, parent.id)));
+        if (Number(existingCount?.count ?? 0) >= MAX_TOTAL_REFLECTIONS_PER_INSPIRATION) {
+          throw new InspirationSaveError(409, 'reflection_limit', `You can keep up to ${MAX_TOTAL_REFLECTIONS_PER_INSPIRATION} reflections on one inspiration.`);
+        }
         const [row] = await tx.insert(reflections).values({
           profileId: target.profileId,
           inspirationId: parent.id,

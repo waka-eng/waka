@@ -22,7 +22,7 @@ import { MCP_WRITES_PER_MINUTE } from '../lib/mcp-rate-limit.js';
 import { loadRecentMcpReads } from '../lib/mcp-reads.js';
 import { requireAuth, type AuthEnv } from '../lib/middleware.js';
 import { OAUTH_DCR_PER_HOST_HOUR, resetOAuthRateLimitPruneForTests } from '../lib/oauth-rate-limit.js';
-import { resetOAuthCleanupForTests } from '../lib/oauth.js';
+import { cleanupOAuthArtifacts, resetOAuthCleanupForTests } from '../lib/oauth.js';
 import type { AuthenticatedSession } from '../lib/session.js';
 import { createMcpRoutes } from './mcp.js';
 import { createOAuthDiscoveryRoutes, createOAuthRoutes } from './oauth.js';
@@ -415,5 +415,41 @@ describe('OAuth 2.1 + Hosted Remote MCP integration', () => {
     expect(decisionRes.status).toBe(200);
     const [grant] = await t.sql`SELECT client_host FROM oauth_grants WHERE client_id = ${clientId}`;
     expect(grant?.client_host).toBe('real-callback.example');
+  });
+
+  it('rejects unknown client_id on /token without bloating oauth_rate_limits and prunes expired artifacts cleanly', async () => {
+    const testApp = buildApp();
+    const fakeClientId = randomUUID();
+    const before = await t.sql`SELECT count(*)::int AS n FROM oauth_rate_limits WHERE bucket_key LIKE ${`%${fakeClientId}%`}`;
+    expect(before[0]!.n).toBe(0);
+
+    const unknownRes = await testApp.request('https://waka.im/api/oauth/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        grant_type: 'authorization_code',
+        client_id: fakeClientId,
+        code: 'fake-code',
+        code_verifier: 'v'.repeat(43),
+        redirect_uri: 'https://unknown.example/cb',
+        resource: 'https://waka.im/mcp',
+      }),
+    });
+    expect(unknownRes.status).toBe(400);
+    expect((await unknownRes.json()) as { error: string }).toMatchObject({ error: 'invalid_client' });
+
+    const after = await t.sql`SELECT count(*)::int AS n FROM oauth_rate_limits WHERE bucket_key LIKE ${`%${fakeClientId}%`}`;
+    expect(after[0]!.n).toBe(0);
+
+    // Seed expired auth request (> 1h old) and stale rate-limit row (> 2h old), then run scheduled cleanup.
+    const [staleClient] = await t.sql`INSERT INTO oauth_clients (client_name, client_host, redirect_uris) VALUES ('Stale', 'stale.example', ARRAY['https://stale.example/cb']::text[]) RETURNING id`;
+    await t.sql`INSERT INTO oauth_auth_requests (client_id, redirect_uri, code_challenge, resource, expires_at)
+      VALUES (${staleClient!.id}, 'https://stale.example/cb', ${'c'.repeat(43)}, 'https://waka.im/mcp', now() - interval '2 hours')`;
+    await t.sql`INSERT INTO oauth_rate_limits (bucket_key, window_started_at, count, updated_at)
+      VALUES ('stale_bucket:test', now() - interval '3 hours', 1, now() - interval '3 hours')`;
+
+    const cleaned = await cleanupOAuthArtifacts(t.db as never);
+    expect(cleaned.authRequests).toBeGreaterThanOrEqual(1);
+    expect(cleaned.rateLimits).toBeGreaterThanOrEqual(1);
   });
 });
