@@ -31,6 +31,6 @@ export function McpCopyBlock({ locale, text, copyLabel, prompt = false, scrollab
   return <div className="waka-session-command">
     {mode === 'full' ? controls : null}
     {prompt ? <blockquote className={`waka-mcp-commands${scrollable ? ' waka-mcp-prompt-scroll' : ''}`} tabIndex={scrollable ? 0 : undefined}>{text}</blockquote>
-      : <pre className="waka-mcp-commands"><code>{text}</code></pre>}
+      : <pre className="waka-mcp-commands" translate="no"><code>{text}</code></pre>}
   </div>;
 }

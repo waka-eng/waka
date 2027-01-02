@@ -131,6 +131,7 @@ beforeEach(() => {
     ].map(([id, deviceLabel, current, days]) => ({ id, deviceLabel, current, profile: { id: "p", name: "n", type: "human" }, createdAt: ago(300), lastSeenAt: ago(days as number), expiresAt: "2099-01-01T00:00:00Z" })) });
     if (path.endsWith("/profiles")) return Response.json({ profiles: [{ id: "p", accountId: "a", type: "human", name: "Someone" }] });
     if (path.endsWith("/keeper-keys")) return Response.json({ keys: [] });
+    if (path.endsWith("/oauth/grants")) return Response.json({ grants: [] });
     if (path.includes("/mcp-reads")) return Response.json({ reads: [] });
     if (path.endsWith("/auth/passkeys")) return Response.json({ passkeys: [{ id: "k1", synced: true, createdAt: ago(1) }, { id: "k2", synced: false, createdAt: ago(1) }] });
     return Response.json({ ok: true });

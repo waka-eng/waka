@@ -5533,13 +5533,13 @@ body:has(> .waka-page > .waka-over--line) :is(.waka-cohort-week, .waka-together-
 .waka-connect-tool-head:focus-visible { outline: 2px solid color-mix(in srgb, var(--ink) 40%, transparent); outline-offset: -2px; }
 .waka-connect-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: color-mix(in srgb, var(--ink) 22%, transparent); }
 .waka-connect-tool--on .waka-connect-dot { background: var(--moon-warm); box-shadow: 0 0 8px color-mix(in srgb, var(--moon-warm) 70%, transparent), 0 0 18px color-mix(in srgb, var(--moon-warm) 35%, transparent); }
-.waka-connect-tool-name { flex: 1; display: flex; flex-direction: column; gap: var(--sp-2); font-size: var(--t-body); }
+.waka-connect-tool-name { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-2); font-size: var(--t-body); }
 .waka-connect-tool-status { color: var(--muted); font-size: var(--t-ui); }
 .waka-connect-steps { margin: 0; padding: 0 var(--sp-14) var(--sp-14) calc(var(--sp-14) + var(--sp-20)); display: flex; flex-direction: column; gap: var(--sp-14); }
 .waka-connect-steps > li { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-8); color: var(--muted); }
 .waka-connect-steps > li::marker { color: var(--muted); font-size: var(--t-ui); }
 .waka-connect-step-title { color: var(--ink); font-size: var(--t-ui); line-height: 1.45; }
-.waka-connect-allow { display: flex; align-items: center; gap: var(--sp-8); color: var(--muted); font-size: var(--t-ui); cursor: pointer; }
+.waka-connect-allow { display: flex; align-items: center; gap: var(--sp-8); min-height: 36px; color: var(--muted); font-size: var(--t-ui); cursor: pointer; touch-action: manipulation; }
 /* EVERY ACT IN A TOOL'S ROW IS A WORD IN FULL INK (desktop audit,
    2026-12-27, SET-02; `.waka-over-clear`, dressed for this page below).
    Make a key, Copy, Done and Disconnect wore a grey filled pill, and Cancel
@@ -5548,9 +5548,29 @@ body:has(> .waka-page > .waka-over--line) :is(.waka-cohort-week, .waka-together-
    every page under Settings. Replaces "the tool card's own filled pill"
    (2026-11-27). */
 .waka-connect-pair { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-12); width: 100%; }
+.waka-connect-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-16); }
+.waka-connect-fallback { padding: 0 var(--sp-14) var(--sp-14) calc(var(--sp-14) + var(--sp-20)); }
+.waka-connect-reopen { width: 100%; padding-top: var(--sp-8); }
+.waka-connect-reopen .waka-connect-steps { padding-inline: var(--sp-20) 0; padding-bottom: 0; }
+.waka-connect-reopen .waka-connect-fallback { padding-inline: var(--sp-20) 0; padding-bottom: 0; }
+.waka-connect-link { display: inline-flex; align-items: center; text-decoration: none; }
+.waka-connect-name-field { display: block; width: 100%; }
+.waka-connect-input {
+  box-sizing: border-box; width: 100%; padding: var(--sp-8) var(--sp-12);
+  border: 1px solid var(--line); border-radius: var(--sp-10);
+  background: color-mix(in srgb, var(--ink) 4%, transparent); color: var(--ink);
+  font-family: inherit; font-size: var(--t-input); line-height: 1.4;
+}
+.waka-connect-input:focus-visible { outline: 2px solid color-mix(in srgb, var(--ink) 40%, transparent); outline-offset: 1px; }
+@media (prefers-reduced-motion: no-preference) {
+  .waka-account .waka-over-clear { transition: transform 150ms var(--ease-settle), color 150ms var(--ease-settle); }
+  .waka-account .waka-over-clear:active:not(:disabled) { transform: scale(0.97); }
+}
 .waka-connect-connected { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-8); padding: 0 var(--sp-14) var(--sp-14) calc(var(--sp-14) + 8px + var(--sp-12)); }
 .waka-connect-reads { list-style: none; margin: 0; padding: 0; width: 100%; display: flex; flex-direction: column; gap: var(--sp-4); font-size: var(--t-ui); color: var(--ink); }
-.waka-connect-reads > li { display: flex; justify-content: space-between; gap: var(--sp-12); }
+.waka-connect-reads > li { display: flex; justify-content: space-between; align-items: baseline; gap: var(--sp-12); }
+.waka-connect-reads > li > :first-child { min-width: 0; overflow-wrap: anywhere; }
+.waka-connect-reads > li > .waka-connect-tool-status { flex: none; white-space: nowrap; }
 /* Inside a tool's row notes are small, and the key reads as one quiet line
    of type, not a boxed form. */
 .waka-connect-steps { list-style: none; counter-reset: waka-step; }
