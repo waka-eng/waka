@@ -127,6 +127,12 @@ export interface SessionPayload extends JWTPayload {
    * ends when it was first said to.
    */
   stays?: true;
+  /**
+   * Minted only by `POST /api/auth/cli/exchange`: marks a loopback CLI/MCP
+   * session so middleware blocks account-management, credential-minting,
+   * destructive, and admin routes (security review, 2027-01-02, H7).
+   */
+  cli?: true;
 }
 
 /**
@@ -159,6 +165,8 @@ export async function signSessionToken(input: {
   email: string;
   /** a person's own sign-in: see `SessionPayload.stays` */
   stays?: true;
+  /** a CLI loopback session: see `SessionPayload.cli` */
+  cli?: true;
 }): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
   const payload: SessionPayload = {
@@ -167,6 +175,7 @@ export async function signSessionToken(input: {
     iat: now,
     exp: now + (input.stays ? SESSION_LONGEST_SECONDS : SESSION_TTL_SECONDS),
     ...(input.stays ? { stays: true as const } : {}),
+    ...(input.cli ? { cli: true as const } : {}),
     // 16 bytes = 128 bits of entropy. Without it, two tokens minted for the
     // same profile inside one wall-clock second would be byte-identical and
     // collide on the `sessions.token_hash` unique index.

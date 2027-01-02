@@ -23,7 +23,7 @@ function fixture(signupMode='closed'){
  const managed=[{PolicyArn:'arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole'}];
  const read=(args:string[])=>{
   if(args[0]==='sts')return {Account:'123456789012'};
-  if(args[1]==='get-function-configuration')return args.some(x=>x.includes(':function:'))?{FunctionArn:functionArn,Role:roleArn,Timeout:30,Environment:{Variables:consumerEnv}}:{FunctionName:args.at(-1),FunctionArn:`arn:aws:lambda:us-west-2:123456789012:function:${args.at(-1)}`,Environment:{Variables:{...env,...(args.at(-1)===outputs.apiFunctionName?{WAKA_ENROLL_NEW_EMPTY_HUMAN_EMBEDDING_2:'1',WAKA_SIGNUP_ADMISSION:expected.signupMode,...(expected.signupMode==='turnstile'?{WAKA_TURNSTILE_SITE_KEY:expected.turnstileSiteKey,WAKA_TURNSTILE_SECRET:expected.turnstileSecret}:{})}:{})}}};
+  if(args[1]==='get-function-configuration')return args.some(x=>x.includes(':function:'))?{FunctionArn:functionArn,Role:roleArn,Timeout:30,Environment:{Variables:consumerEnv}}:{FunctionName:args.at(-1),FunctionArn:`arn:aws:lambda:us-west-2:123456789012:function:${args.at(-1)}`,Environment:{Variables:{...env,...(args.at(-1)===outputs.apiFunctionName?{WAKA_EDGE_ORIGIN_LOCK:'1',WAKA_TRUSTED_PROXY_HOPS:'1',WAKA_ENROLL_NEW_EMPTY_HUMAN_EMBEDDING_2:'1',WAKA_SIGNUP_ADMISSION:expected.signupMode,...(expected.signupMode==='turnstile'?{WAKA_TURNSTILE_SITE_KEY:expected.turnstileSiteKey,WAKA_TURNSTILE_SECRET:expected.turnstileSecret}:{})}:{})}}};
   if(args[1]==='get-bucket-notification-configuration')return {QueueConfigurations:[{Events:['s3:ObjectCreated:*'],QueueArn:arn}]};
   if(args[1]==='get-queue-url')return {QueueUrl:args.includes('waka-production-dlq')?'dlq':'queue'};
   if(args[1]==='get-queue-attributes')return {Attributes:args.includes('dlq')?{MessageRetentionPeriod:'1209600'}:{Policy:JSON.stringify(policy),VisibilityTimeout:'180',MessageRetentionPeriod:'1209600',RedrivePolicy:JSON.stringify({maxReceiveCount:5,deadLetterTargetArn:'arn:aws:sqs:us-west-2:123456789012:waka-production-dlq'})}};
@@ -37,7 +37,7 @@ function fixture(signupMode='closed'){
 }
 it('accepts stage-scoped runtime and durable event wiring without returning credential values',async()=>{
  const {auditProductionRelease}=await load(),f=fixture(),r=auditProductionRelease(f);
- expect(r.passed).toBe(true);expect(Object.keys(r.checks)).toHaveLength(59);expect(r.checks.proxyHopsUnset).toBe(true);expect(r.checks.tiroSecretIsolated).toBe(true);expect(r.checks.pushSecretIsolated).toBe(true);expect(r.checks.apiNewHumanEnrollmentEnabled).toBe(true);expect(r.checks).not.toHaveProperty('apiNewHumanEnrollmentOff');expect(JSON.stringify(r)).not.toMatch(/PRIVATE_DB|PRIVATE_KEY/);
+ expect(r.passed).toBe(true);expect(Object.keys(r.checks)).toHaveLength(60);expect(r.checks.edgeOriginLocked).toBe(true);expect(r.checks.proxyHopsSafe).toBe(true);expect(r.checks.tiroSecretIsolated).toBe(true);expect(r.checks.pushSecretIsolated).toBe(true);expect(r.checks.apiNewHumanEnrollmentEnabled).toBe(true);expect(r.checks).not.toHaveProperty('apiNewHumanEnrollmentOff');expect(JSON.stringify(r)).not.toMatch(/PRIVATE_DB|PRIVATE_KEY/);
  expect(r.checks.sendPolicyScoped).toBe(true);expect(r.checks.cleanupIamIsolated).toBe(true);
  expect(r.actualLatePutExercise).toBe(false);expect(r.externalAlertDeliveryVerified).toBe(false);
 });
@@ -147,7 +147,7 @@ it('keeps closed-mode human secrets absent in API/worker/principle/cleanup',asyn
 // Actual stage configuration changes what the API must carry; other roles stay keyless.
 it('requires exact production human-verification inputs and preserves worker/cleanup isolation',async()=>{
  const {auditProductionRelease}=await load();const accepted=auditProductionRelease(fixture('turnstile'));
- expect(accepted.passed).toBe(true);expect(Object.keys(accepted.checks)).toHaveLength(59);expect(accepted.checks.apiNewHumanEnrollmentEnabled).toBe(true);expect(accepted.checks).not.toHaveProperty('apiNewHumanEnrollmentOff');expect(JSON.stringify(accepted)).not.toContain('PRIVATE_HUMAN');
+ expect(accepted.passed).toBe(true);expect(Object.keys(accepted.checks)).toHaveLength(60);expect(accepted.checks.apiNewHumanEnrollmentEnabled).toBe(true);expect(accepted.checks).not.toHaveProperty('apiNewHumanEnrollmentOff');expect(JSON.stringify(accepted)).not.toContain('PRIVATE_HUMAN');
  for(const patch of [{WAKA_TURNSTILE_SECRET:undefined},{WAKA_TURNSTILE_SECRET:'wrong'},{WAKA_TURNSTILE_SITE_KEY:'foreign'},{WAKA_SIGNUP_ADMISSION:'closed'},{PUBLIC_WEB_URL:'https://dev.waka.im'}]){const f=fixture('turnstile'),read=f.read;const r=auditProductionRelease({...f,read:(args:string[])=>{const row=read(args);return args.at(-1)===f.outputs.apiFunctionName?{...row,Environment:{Variables:{...row.Environment!.Variables,...patch}}}:row;}});expect(r.checks.signupAdmissionIsolated).toBe(false);expect(r.passed).toBe(false);expect(JSON.stringify(r)).not.toContain('PRIVATE_HUMAN');}
  expect(auditProductionRelease(fixture('invalid')).passed).toBe(false);
  const dummy=fixture('turnstile');dummy.expected.turnstileSecret='1x0000000000000000000000000000000AA';expect(auditProductionRelease(dummy).checks.signupAdmissionIsolated).toBe(false);
@@ -161,7 +161,7 @@ it('accepts explicit production off only on the canonical API with no challenge 
  const accepted=auditProductionRelease(off);
  expect(accepted.passed).toBe(true);
  expect(Object.keys(accepted.checks).sort()).toEqual(Object.keys(auditProductionRelease(fixture()).checks).sort());
- expect(Object.keys(accepted.checks)).toHaveLength(59);
+ expect(Object.keys(accepted.checks)).toHaveLength(60);
  for (const patch of [
   {PUBLIC_WEB_URL:'https://dev.waka.im'},{PUBLIC_WEB_URL:undefined},{WAKA_SIGNUP_ADMISSION:undefined},
   {WAKA_STAGE:'development'},{SST_RESOURCE_App:'{"name":"other","stage":"production"}'},
@@ -196,13 +196,35 @@ it('verifies Claude on all three production consumers and rejects an inactive cr
  expect(auditProductionRelease(f).passed).toBe(false);
 });
 
-it('refuses any proxy hop count in production until the API origin is private',async()=>{
+it('requires the edge origin lock on the API and refuses unsafe proxy hops or worker leakage',async()=>{
  const {auditProductionRelease}=await load();
- for(const hops of ['0','1']){
+ // Missing edge origin lock fails both edgeOriginLocked and proxyHopsSafe when hops=1.
+ {
+  const f=fixture(),read=f.read;
+  const report=auditProductionRelease({...f,read:(args:string[])=>{const row=read(args);if(args.at(-1)!==f.outputs.apiFunctionName||!('Environment' in row))return row;
+   return {...row,Environment:{Variables:{...row.Environment!.Variables,WAKA_EDGE_ORIGIN_LOCK:undefined,WAKA_TRUSTED_PROXY_HOPS:'1'}}};}});
+  expect(report.checks.edgeOriginLocked).toBe(false);expect(report.checks.proxyHopsSafe).toBe(false);expect(report.passed).toBe(false);
+ }
+ // Invalid hop count (e.g. 0 or 2) fails even when edge locked.
+ for(const hops of ['0','2']){
   const f=fixture(),read=f.read;
   const report=auditProductionRelease({...f,read:(args:string[])=>{const row=read(args);if(args.at(-1)!==f.outputs.apiFunctionName||!('Environment' in row))return row;
    return {...row,Environment:{Variables:{...row.Environment!.Variables,WAKA_TRUSTED_PROXY_HOPS:hops}}};}});
-  expect(report.checks.proxyHopsUnset).toBe(false);expect(report.passed).toBe(false);
+  expect(report.checks.proxyHopsSafe).toBe(false);expect(report.passed).toBe(false);
+ }
+ // Temporarily unsetting hops on a locked API remains valid.
+ {
+  const f=fixture(),read=f.read;
+  const report=auditProductionRelease({...f,read:(args:string[])=>{const row=read(args);if(args.at(-1)!==f.outputs.apiFunctionName||!('Environment' in row))return row;
+   return {...row,Environment:{Variables:{...row.Environment!.Variables,WAKA_TRUSTED_PROXY_HOPS:undefined}}};}});
+  expect(report.checks.edgeOriginLocked).toBe(true);expect(report.checks.proxyHopsSafe).toBe(true);expect(report.passed).toBe(true);
+ }
+ // Workers and cleanup must never carry edge lock or proxy hops.
+ for(const role of ['backgroundWorkerFunctionName','principleRefreshFunctionName'] as const){
+  const f=fixture(),read=f.read;
+  const report=auditProductionRelease({...f,read:(args:string[])=>{const row=read(args);if(args.at(-1)!==f.outputs[role]||!('Environment' in row))return row;
+   return {...row,Environment:{Variables:{...row.Environment!.Variables,WAKA_TRUSTED_PROXY_HOPS:'1'}}};}});
+  expect(report.checks.edgeOriginLocked).toBe(false);expect(report.passed).toBe(false);
  }
 });
 

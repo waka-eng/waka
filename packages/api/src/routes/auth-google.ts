@@ -52,6 +52,7 @@ import {
   wantsSecureCookie,
 } from "../lib/auth.js";
 import { getDb } from "../lib/db.js";
+import { bindOAuthLegalConsent, OAUTH_LEGAL_COOKIE_NAME, readOAuthLegalConsent } from "../lib/legal-consent.js";
 import { isSupportedLocale, type SupportedLocale } from "../lib/locales.js";
 import { databaseSqlState } from "../lib/error-diagnostics.js";
 import { createSessionRow, describeUserAgent } from "../lib/session.js";
@@ -296,6 +297,7 @@ googleAuthRoutes.get("/login", async (c) => {
   const codeChallenge = await sha256Base64Url(codeVerifier);
   await bindOAuthSignup(c,()=>getDb(),'google',state,codeVerifier);
   await bindGoogleKeep(c, state);
+  bindOAuthLegalConsent(c, 'google', state, tempCookieOptions());
 
   setCookie(c, STATE_COOKIE_NAME, state, tempCookieOptions());
   setCookie(c, PKCE_COOKIE_NAME, codeVerifier, tempCookieOptions());
@@ -368,15 +370,17 @@ export async function handleGoogleCallback(c: Context): Promise<Response> {
   let preferredLocale: SupportedLocale | undefined;
 
   function failTo(reason: string): Response {
-    const continueMobile=!!mobileBinding&&reason.startsWith("signup_");
+    const continueMobile=!!mobileBinding&&(reason.startsWith("signup_")||reason==="legal_consent_required");
     // Best-effort cleanup so a stale state cookie doesn't poison a retry.
     deleteCookie(c, STATE_COOKIE_NAME, { path: "/" });
     deleteCookie(c, PKCE_COOKIE_NAME, { path: "/" });
     deleteCookie(c, RETURN_TO_COOKIE_NAME, { path: "/" });
     deleteCookie(c, LOCALE_COOKIE_NAME, { path: "/" });
+    deleteCookie(c, OAUTH_LEGAL_COOKIE_NAME, { path: "/" });
     if(!continueMobile)deleteCookie(c, MOBILE_BINDING_COOKIE, { path: '/' });
     if (mobileBinding&&!continueMobile) return c.redirect(mobileCallback(mobileBinding, { error: reason === 'oauth_denied' ? 'cancelled' : 'failed' }), 302);
     const target = new URL("/login", webOrigin);
+    if (reason === "legal_consent_required") target.searchParams.set("signup", "1");
     target.searchParams.set("error", reason);
     if (continueMobile) {
       target.searchParams.set("mobile", "1");
@@ -514,7 +518,9 @@ export async function handleGoogleCallback(c: Context): Promise<Response> {
      merged into: that would hand the guest's browser a session into
      somebody's existing account. The person is told, and signs in instead. */
   const keeping = mobileBinding ? null : await readGoogleKeep(c, stateCookie);
+  const legalConsent = readOAuthLegalConsent(c, 'google', stateCookie);
   deleteCookie(c, KEEP_COOKIE_NAME, { path: "/" });
+  deleteCookie(c, OAUTH_LEGAL_COOKIE_NAME, { path: "/" });
   if (keeping) {
     const [existing] = await db.select({ id: accounts.id }).from(accounts)
       .where(or(eq(accounts.googleSub, claims.sub), eq(accounts.email, normalizedEmail))).limit(1);
@@ -522,7 +528,7 @@ export async function handleGoogleCallback(c: Context): Promise<Response> {
     let kept: KeepOutcome;
     try {
       kept = await db.transaction(async (tx) => {
-        const outcome = await keepGuestAccount(tx, { accountId: keeping.account.id, sessionId: keeping.sessionId, email: normalizedEmail, googleSub: claims.sub, verified: true });
+        const outcome = await keepGuestAccount(tx, { accountId: keeping.account.id, sessionId: keeping.sessionId, email: normalizedEmail, googleSub: claims.sub, verified: true, legalConsent });
         if (outcome.kept && claims.picture) {
           await tx.update(profiles).set({ avatarUrl: claims.picture, updatedAt: new Date() })
             .where(and(eq(profiles.id, outcome.profileId), isNull(profiles.avatarUrl)));
@@ -550,12 +556,13 @@ export async function handleGoogleCallback(c: Context): Promise<Response> {
     name: claims.name ?? '', avatarUrl: claims.picture ?? null, preferredLocale,
     admission: () => readOAuthSignupGrant(c, 'google', stateFromUrl, pkceCookie),
     invite: inviteIn(returnTo),
+    legalConsent,
   });
   if (!resolved.ok && resolved.reason === 'password_first') {
     /* they made this account with a password: nothing is changed, no session,
        and one page asks (`lib/password-first.ts`). The app's browser asks
        there too, then goes back to the app. */
-    for (const name of [STATE_COOKIE_NAME, PKCE_COOKIE_NAME, RETURN_TO_COOKIE_NAME, LOCALE_COOKIE_NAME, MOBILE_BINDING_COOKIE]) deleteCookie(c, name, { path: '/' });
+    for (const name of [STATE_COOKIE_NAME, PKCE_COOKIE_NAME, RETURN_TO_COOKIE_NAME, LOCALE_COOKIE_NAME, OAUTH_LEGAL_COOKIE_NAME, MOBILE_BINDING_COOKIE]) deleteCookie(c, name, { path: '/' });
     await waitInBrowser(c, resolved.held, { returnTo, ...(mobileBinding ? { binding: mobileBinding } : {}) });
     const page = new URL(PASSWORD_FIRST_PATH, webOrigin);
     /* the browser the app opened may not know which language they read */
@@ -579,6 +586,7 @@ export async function handleGoogleCallback(c: Context): Promise<Response> {
     deleteCookie(c, PKCE_COOKIE_NAME, { path: '/' });
     deleteCookie(c, RETURN_TO_COOKIE_NAME, { path: '/' });
     deleteCookie(c, LOCALE_COOKIE_NAME, { path: '/' });
+    deleteCookie(c, OAUTH_LEGAL_COOKIE_NAME, { path: '/' });
     deleteCookie(c, MOBILE_BINDING_COOKIE, { path: '/' });
     return c.redirect(mobileCallback(mobileBinding, { code }), 302);
   }

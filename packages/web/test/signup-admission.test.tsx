@@ -42,6 +42,7 @@ it.each(['en-US','ko-KR'] as const)('an unknown outcome says so and leaves the p
  auth.signup.mockRejectedValueOnce(new ApiError({status:0,message:'network unknown'}));vi.mocked(fetchSignupAdmission).mockResolvedValue({mode:'off'});
  await render(createElement(MemoryRouter,null,createElement(SignupForm,{locale})));
  for(const [name,value] of [['email','synthetic@example.test'],['password','synthetic-password-123']]){await act(async()=>{const field=host.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(field,value);field.dispatchEvent(new Event('input',{bubbles:true}));});}
+ await act(async()=>{host.querySelector<HTMLInputElement>('input[name="legalAccepted"]')!.click();});
  const form=host.querySelector('form')!;await act(async()=>form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));expect(auth.signup).toHaveBeenCalledOnce();expect(host.textContent).toContain(t(locale,'signupPressAgain'));expect(host.querySelector<HTMLButtonElement>('button[type=submit]')!.disabled).toBe(false);expect(fetchSignupAdmission).toHaveBeenCalledOnce();
  /* 2026-12-28, REPLACES the hold: that button was off for good, a dead end. What makes a second press safe is the server (one account an address, a used check refused); see `signup-way-on.test.tsx`. */
  auth.signup.mockRejectedValueOnce(new ApiError({status:409,message:'taken'}));await act(async()=>form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));expect(auth.signup).toHaveBeenCalledTimes(2);expect(auth.signup.mock.calls[1]).toEqual(auth.signup.mock.calls[0]);expect(host.textContent).toContain(t(locale,'signupEmailTaken'));
@@ -50,6 +51,7 @@ it('a check the first press used up is refused by the server, and only then is a
  auth.signup.mockRejectedValueOnce(new ApiError({status:500,message:'unknown'})).mockRejectedValueOnce(new ApiError({status:403,message:'used',code:'signup_admission_used'}));
  await render(createElement(MemoryRouter,null,createElement(SignupForm,{locale:'en-US'})));
  for(const [name,value] of [['email','synthetic@example.test'],['password','synthetic-password-123']])await act(async()=>{const field=host.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(field,value);field.dispatchEvent(new Event('input',{bubbles:true}));});
+ await act(async()=>{host.querySelector<HTMLInputElement>('input[name="legalAccepted"]')!.click();});
  const submit=()=>act(async()=>host.querySelector('form')!.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));const button=()=>host.querySelector<HTMLButtonElement>('button[type=submit]')!;
  expect(button().disabled).toBe(true);await act(async()=>callback('first-token'));await submit();expect(fetchSignupAdmission).toHaveBeenCalledTimes(1);expect(button().disabled).toBe(false);
  await submit();expect(auth.signup).toHaveBeenCalledTimes(2);expect(fetchSignupAdmission).toHaveBeenCalledTimes(2);expect(button().disabled).toBe(true);
@@ -79,6 +81,7 @@ it('starts the expiry budget BEFORE a slow bootstrap and never mounts a late wid
 it('invalidates definite duplicate-email409 proof and offers fresh verification before a different signup',async()=>{
  auth.signup.mockRejectedValueOnce(new ApiError({status:409,message:'An account with this email already exists'}));await render(createElement(MemoryRouter,null,createElement(SignupForm,{locale:'en-US'})));
  for(const [name,value] of [['email','synthetic@example.test'],['password','synthetic-password-123']])await act(async()=>{const field=host.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(field,value);field.dispatchEvent(new Event('input',{bubbles:true}));});
+ await act(async()=>{host.querySelector<HTMLInputElement>('input[name="legalAccepted"]')!.click();});
  await act(async()=>callback('first-token'));expect(host.textContent).toContain(t('en-US','signupVerified'));await act(async()=>host.querySelector('form')!.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));
  expect(auth.signup).toHaveBeenCalledOnce();expect(fetchSignupAdmission).toHaveBeenCalledTimes(2);expect(host.textContent).not.toContain(t('en-US','signupVerified'));expect(host.querySelector<HTMLButtonElement>('button[type=submit]')!.disabled).toBe(true);
  await act(async()=>callback('second-token'));expect(host.querySelector<HTMLButtonElement>('button[type=submit]')!.disabled).toBe(false);

@@ -43,8 +43,8 @@ export class ModelCeilingReached extends Error {
  * Before a request leaves for a provider. Throws {@link ModelCeilingReached}
  * when this work's meter says the ceiling is reached; the ceiling is read
  * once per piece of work, and only if it calls a model at all. A ceiling
- * that cannot be read does not stop the work: that is a database fault, and
- * it is the request's to fail on.
+ * that cannot be read fails closed and refuses the model call, so a database
+ * fault never opens an unbounded model-spend bypass.
  *
  * Null, not a promise, where no ceiling applies (the queue, a tool, a test):
  * the caller then sends in the same tick it always did.
@@ -52,7 +52,12 @@ export class ModelCeilingReached extends Error {
 export function refuseAtModelCeiling(): Promise<void> | null {
   const open = meter.getStore();
   if (!open?.atCeiling) return null;
-  open.verdict ??= open.atCeiling().catch(() => false);
+  // Fail closed on spend-check errors so a database fault never opens an
+  // unbounded model-spend bypass (security review, 2027-01-02).
+  open.verdict ??= open.atCeiling().catch(() => {
+    console.warn('[model-ceiling] spend check failed; refusing model call');
+    return true;
+  });
   return open.verdict.then((reached) => {
     if (!reached) return;
     if (!open.refused) console.log('[model-ceiling] a signed-in request was refused its model call');

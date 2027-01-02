@@ -61,7 +61,7 @@ function Line({ line, added, refused, help, locale, onAdd, onOpen }: {
   );
 }
 const wordOf = (added: LineAdded) => added === "waiting" ? "programLineWaits" as const : added ? "programLineAdded" as const : "programLineAdd" as const;
-const hostOf = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return null; } };
+const hostOf = (url: string) => { try { const parsed = new URL(url); return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.hostname.replace(/^www\./, "") : null; } catch { return null; } };
 
 export function ProgramDays({ programId, timezone, months, now, locale, added, refused, open, pinned, onUnfold, onWhole, onAdd, onOpenSave, onSeen, onLeave, talkState }: {
   programId: string;

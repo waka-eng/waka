@@ -28,6 +28,7 @@ import {
   groupMembershipEvents,
   groupMoments,
   groups,
+  profiles,
   inspirations,
   notes,
   talkRecordings,
@@ -113,12 +114,15 @@ export async function setJoinLink(db: Db, groupId: string, open: boolean): Promi
 
 export type JoinCohortResult =
   | { ok: true; groupId: string; name: string; alreadyMember: boolean }
-  | { ok: false; reason: 'not_found' | 'stale_notice' };
+  | { ok: false; reason: 'not_found' | 'stale_notice' | 'name_required' };
 
 /** Join with an explicit yes to the current notice; the yes is stored with its version.
     A member seated directly by an admin without prior consent can still accept the notice later,
     and through a closed link too: closing stops new people, and they are not new. */
-export async function joinCohort(db: Db, input: { code: string; profileId: string; noticeVersion: string; locale: SupportedLocale }): Promise<JoinCohortResult> {
+export async function joinCohort(
+  db: Db,
+  input: { code: string; profileId: string; noticeVersion: string; locale: SupportedLocale; name?: string },
+): Promise<JoinCohortResult> {
   if (input.noticeVersion !== COHORT_NOTICE_VERSION) return { ok: false, reason: 'stale_notice' };
   return db.transaction(async (tx) => {
     /* held while they are seated, so nobody gets in after the closing was said to be done */
@@ -129,6 +133,15 @@ export async function joinCohort(db: Db, input: { code: string; profileId: strin
       const [seat] = await tx.select({ id: groupMembers.id }).from(groupMembers)
         .where(and(eq(groupMembers.groupId, group.id), eq(groupMembers.profileId, input.profileId))).limit(1);
       if (!seat) return { ok: false as const, reason: 'not_found' as const };
+    }
+    /* Security review (2027-01-02, M5): validate the open join code BEFORE
+       filling a blank profile name so invalid or closed codes never mutate
+       profile state. */
+    const [current] = await tx.select({ name: profiles.name }).from(profiles).where(eq(profiles.id, input.profileId));
+    if (!current?.name.trim()) {
+      if (!input.name) return { ok: false as const, reason: 'name_required' as const };
+      await tx.update(profiles).set({ name: input.name, updatedAt: new Date() })
+        .where(and(eq(profiles.id, input.profileId), sql`btrim(${profiles.name}) = ''`));
     }
     const seated = await tx.insert(groupMembers).values({ groupId: group.id, profileId: input.profileId, role: 'member' })
       .onConflictDoNothing().returning({ id: groupMembers.id });

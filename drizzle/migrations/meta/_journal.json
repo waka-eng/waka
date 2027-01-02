@@ -1198,6 +1198,20 @@
       "when": 1798851981118,
       "tag": "0170_oauth_mcp",
       "breakpoints": true
+    },
+    {
+      "idx": 171,
+      "version": "7",
+      "when": 1798867663804,
+      "tag": "0171_account_legal_consent",
+      "breakpoints": true
+    },
+    {
+      "idx": 172,
+      "version": "7",
+      "when": 1798880617814,
+      "tag": "0172_account_model_spend_and_action_limits",
+      "breakpoints": true
     }
   ]
 }

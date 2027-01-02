@@ -77,3 +77,11 @@ it('never offers a save that left memory', async () => {
   await t.sql`UPDATE inspirations SET memory_excluded_at = now() WHERE id = ${gone}`;
   expect((await p.search('craft that takes time')).meaning).toBeUndefined();
 });
+
+it('skips query embedding and recall budget spend when the profile has no indexed embeddings', async () => {
+  const p = await person();
+  const result = await p.search('anything at all');
+  expect(result.meaning).toBeUndefined();
+  expect(asked).toBe(0);
+  expect(await t.sql`SELECT 1 FROM account_recall_limits WHERE account_id = ${p.accountId}`).toHaveLength(0);
+});

@@ -76,7 +76,7 @@ class Browser {
 /** Apple's side of the web round trip: the authorize redirect, the person
     agreeing, Apple's cross-site form post (no cookies), our relay page,
     and the browser posting it on to /finish. */
-async function startApple(browser: Browser, query = '') {
+async function startApple(browser: Browser, query = '?legalAccepted=1') {
   const start = await browser.get(`/api/auth/apple/login${query}`);
   expect(start.status).toBe(302);
   const location = new URL(start.headers.get('Location')!);
@@ -102,7 +102,8 @@ async function finishApple(browser: Browser, fields: Record<string, string>) {
 }
 async function webSignIn(browser: Browser, identity: { sub: string; email?: string | null; verified?: boolean | string; relay?: boolean; aud?: string },
   options: { query?: string; user?: unknown } = {}) {
-  const { state: oauthState, rawNonce } = await startApple(browser, options.query);
+  const query = options.query ? (options.query.includes('legalAccepted=') ? options.query : `${options.query}&legalAccepted=1`) : '?legalAccepted=1';
+  const { state: oauthState, rawNonce } = await startApple(browser, query);
   const idToken = apple.token(appleClaims({ aud: identity.aud ?? SERVICES_ID, rawNonce, ...identity }));
   return finishApple(browser, { state: oauthState, id_token: idToken, ...(options.user ? { user: JSON.stringify(options.user) } : {}) });
 }
@@ -113,7 +114,7 @@ async function accountBySub(sub: string) { return (await t.sql`SELECT * FROM acc
 async function passwordOwner() {
   const browser = new Browser();
   const email = `${randomUUID()}@example.test`;
-  const signed = await browser.send('POST', '/api/auth/signup', { json: { email, password: 'synthetic-password-123', name: 'Owner' } });
+  const signed = await browser.send('POST', '/api/auth/signup', { json: { email, password: 'synthetic-password-123', name: 'Owner', agreedToTerms: true, attestedAdult: true } });
   expect(signed.status).toBe(201);
   const { token } = await signed.json() as { token: string };
   return { email, token, browser };
@@ -330,6 +331,7 @@ describe('in the installed app', () => {
   it('signs in natively with a session token, once per nonce', async () => {
     const raw = await nonce();
     const body = { appId: NATIVE_ID, nonce: raw, givenName: 'Grace', familyName: 'Hopper', preferredLocale: 'en-US',
+      agreedToTerms: true, attestedAdult: true,
       identityToken: apple.token(appleClaims({ sub: 'apple-native', aud: NATIVE_ID, rawNonce: raw, email: `${randomUUID()}@example.test` })) };
     const response = await native(body);
     expect(response.status).toBe(200);
@@ -360,10 +362,18 @@ describe('in the installed app', () => {
     const raw = await nonce();
     expect((await native({ appId: NATIVE_ID, nonce: raw, identityToken: apple.token(appleClaims({ sub: 'apple-existing', aud: NATIVE_ID, rawNonce: raw })) })).status).toBe(200);
     const fresh = await nonce();
-    const refused = await native({ appId: NATIVE_ID, nonce: fresh, identityToken: apple.token(appleClaims({ sub: 'apple-brand-new', aud: NATIVE_ID, rawNonce: fresh })) });
+    const refused = await native({ appId: NATIVE_ID, nonce: fresh, agreedToTerms: true, attestedAdult: true, identityToken: apple.token(appleClaims({ sub: 'apple-brand-new', aud: NATIVE_ID, rawNonce: fresh })) });
     expect(refused.status).toBe(403);
     expect(await refused.json()).toMatchObject({ code: 'signup_verify_required' });
     expect(await accountBySub('apple-brand-new')).toBeUndefined();
+  });
+
+  it('refuses a brand-new native Apple signup without legal consent while letting returning sign-in through', async () => {
+    const fresh = await nonce();
+    const refused = await native({ appId: NATIVE_ID, nonce: fresh, identityToken: apple.token(appleClaims({ sub: 'apple-no-consent', aud: NATIVE_ID, rawNonce: fresh })) });
+    expect(refused.status).toBe(400);
+    expect(await refused.json()).toMatchObject({ code: 'legal_consent_required' });
+    expect(await accountBySub('apple-no-consent')).toBeUndefined();
   });
 });
 
@@ -442,7 +452,7 @@ describe('when Apple is not answering', () => {
 
 describe('a relay address and a password', () => {
   it('is refused at password signup, pointing at Apple', async () => {
-    const refused = await new Browser().send('POST', '/api/auth/signup', { json: { email: `${randomUUID()}@privaterelay.appleid.com`, password: 'synthetic-password-123' } });
+    const refused = await new Browser().send('POST', '/api/auth/signup', { json: { email: `${randomUUID()}@privaterelay.appleid.com`, password: 'synthetic-password-123', agreedToTerms: true, attestedAdult: true } });
     expect(refused.status).toBe(400);
     expect(await refused.json()).toMatchObject({ code: 'apple_relay_email', error: expect.stringContaining('Continue with Apple') });
   });

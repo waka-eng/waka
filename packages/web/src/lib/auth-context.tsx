@@ -41,6 +41,7 @@ import {
 import {forgetChatSubjects} from './chat-subjects';
 import {chatStands, forgetChatStands, noteChatStands, onChatStands} from './chat-stands';
 import {clearUnsentDrafts} from './draft-eviction';
+import {forgetWaitingSaves} from './week-outbox';
 import {unregisterNoticesForSignOut} from './notices';
 import {setInspirationSnapshotOwner} from './inspiration-snapshots';
 import { endOwedSession, oweSignOut, signOutOwed, watchSignOut, whileSigningIn } from './sign-out-owed';
@@ -681,10 +682,13 @@ export function AuthProvider({ children }: AuthProviderProps): JSX.Element {
 
   const deleteAccount = useCallback(async (currentPassword?: string): Promise<void> => {
     const startedAt = authMutationRef.current;
-    const leavingProfileId = viewerRef.current?.profile?.id ?? null;
+    const leaving = viewerRef.current
+      ? { accountId: viewerRef.current.account.id, profileId: viewerRef.current.profile.id }
+      : null;
     await apiDeleteAccount(currentPassword);
+    if (leaving) await forgetWaitingSaves(leaving);
     if (isMobileBuild && aliveRef.current && startedAt === authMutationRef.current) {
-      await unregisterNoticesForSignOut(leavingProfileId);
+      await unregisterNoticesForSignOut(leaving?.profileId ?? null);
     }
     if (aliveRef.current && startedAt === authMutationRef.current) applyViewer(null);
   }, [applyViewer]);

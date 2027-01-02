@@ -28,7 +28,7 @@ import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
 
-import { ADMIN_READ_DOORS, READ_DOORS } from './read-ledger.js';
+import { ADMIN_READ_DOORS, LIST_READ_DOORS, READ_DOORS } from './read-ledger.js';
 
 const SRC = fileURLToPath(new URL('..', import.meta.url));
 function files(dir: string): string[] {
@@ -81,6 +81,17 @@ const ADMIN_NO_OTHER_PERSON = [
   'POST /:groupId/lists/:listId/archive',
 ];
 
+/** Every shared-list reader route whose answer holds no other person's id or name. */
+const LIST_NO_OTHER_PERSON = [
+  'GET /',
+  'GET /items',
+  'GET /lines',
+  'PUT /items/:itemId/dismiss',
+  'DELETE /items/:itemId/dismiss',
+  'PUT /:id/opened',
+  'PUT /:id/cue-dismissed',
+];
+
 it('only the listed files name the ledger, and no route file does', () => {
   const found = naming(LEDGER).filter((file) => file !== 'db/index.ts');
   expect(found).toEqual(Object.keys(LEDGER_NAMED_BY).sort());
@@ -110,7 +121,19 @@ it('the door stands in front of every cohort route: mounted on every path of the
   expect(underSave).toEqual(['/:id/who-else']);
   for (const path of underSave) expect(placement).toContain(`routes.use('${path}', readLedger(`);
   /* and nothing else in the API mounts or writes it */
-  expect(naming(/\breadLedger\s*\(|\bnoteReads\s*\(/)).toEqual(['lib/read-ledger.ts', 'routes/admin-cohorts.ts', 'routes/cohorts.ts']);
+  expect(naming(/\breadLedger\s*\(|\bnoteReads\s*\(/)).toEqual(['lib/read-ledger.ts', 'routes/admin-cohorts.ts', 'routes/cohorts.ts', 'routes/lists.ts']);
+});
+
+it('every shared-list route is listed as naming another person or not, and stands behind readLedger', () => {
+  const source = readFileSync(join(SRC, 'routes/lists.ts'), 'utf8');
+  const declared = [...source.matchAll(/routes\.(get|put|post|delete|patch)\('([^']+)'/g)].map(
+    (match) => `${match[1]!.toUpperCase()} ${match[2]}`,
+  );
+  expect([...declared].sort()).toEqual([...Object.keys(LIST_READ_DOORS), ...LIST_NO_OTHER_PERSON].sort());
+  expect(Object.keys(LIST_READ_DOORS).filter((route) => LIST_NO_OTHER_PERSON.includes(route))).toEqual([]);
+  const mounted = source.indexOf('readLedger({');
+  expect(mounted).toBeGreaterThan(source.indexOf("routes.use('*', humanSessionsOnly)"));
+  expect(mounted).toBeLessThan(source.search(/routes\.(get|put|post|delete|patch)\('/));
 });
 
 it('every admin-cohort route is listed as naming another person or not, and stands behind readLedger', () => {

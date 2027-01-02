@@ -50,6 +50,7 @@
 
 import { and, eq, isNull } from "drizzle-orm";
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 
 import { accounts, agentKeys, cliLoginCodes, keeperKeys, profiles, sessions, type ProfileType } from "../db/index.js";
@@ -245,7 +246,7 @@ function renderConsentPage(input: {
       const label = profile.name.trim() || (profile.type === "human" ? "You" : "Agent");
       const hint =
         profile.type === "human"
-          ? "Your personal memory. This connection has full account access and settings."
+          ? "Your personal memory. Read and save your memory without account, password, or admin settings."
           : "Agent profile: read and write only this profile’s memory. No access to your personal memory or other agents’ memory.";
       return `
         <label class="choice">
@@ -593,7 +594,7 @@ const exchangeSchema = z
   })
   .strict();
 
-cliAuthRoutes.post("/exchange", async (c) => {
+cliAuthRoutes.post("/exchange", bodyLimit({ maxSize: 16_384, onError: (c) => c.json({ error: "Request is too large" }, 413) }), async (c) => {
   let rawBody: unknown;
   try {
     rawBody = await c.req.json();
@@ -659,6 +660,7 @@ cliAuthRoutes.post("/exchange", async (c) => {
   const token = await signSessionToken({
     profileId: profile.id,
     email: profile.email,
+    cli: true,
   });
   await createSessionRow({
     profileId: profile.id,

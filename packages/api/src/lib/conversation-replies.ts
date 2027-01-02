@@ -13,7 +13,7 @@ import {getDefaultModelProvider,type ConversationReplyInput} from './model-provi
 import {conversationInputForReply,parseConversationReply,parseConversationOpener} from '../queue/gemini.js';
 import {REPLY_LIMITS,gateConversationOpener,hardProblems,type ReplyProblem,judgeConversationReply,mendAtOnce,openerRepairLines,replyRepairLines,setAside,settleConversationReply,withoutAsking,hereLine} from './conversation-reply-gates.js';
 import {weary} from './weary-words.js';
-import {cohortSpendHold} from './cohort-spend.js';
+import {combinedSpendHold} from './account-spend.js';
 import {CARE_WAIT_MS,careInTransaction,careNow,careWords} from './care-now.js';
 import {heavyTalk,leansOnEarlier,turnMove} from './conversation-turn.js';
 import {citedLine} from './cited-line.js';
@@ -320,7 +320,7 @@ async function replyStateAsked(db:Reader,profileId:string,id:string){
        the queue looks again within the hour. Lights alone said "in a moment". */
     held,
     /* And whether it is the month that is spent: a yes for this person alone, and never why or how much. */
-    ...(held&&state.accountId&&await cohortSpendHold(db as Db,state.accountId,now)?{resting:true as const}:{}),
+    ...(held&&state.accountId&&await combinedSpendHold(db as Db,state.accountId,now)?{resting:true as const}:{}),
     runAfter:phase==='pending'&&job?.status==='pending'&&job.runAfter.getTime()>now.getTime()?job.runAfter.toISOString():null,
     failureCode:opener?null:row?.failureCode??null,/* How often a reply to this message has been asked for, a full hour aside: once more by itself, then a press. */tries:opener?0:row?.tries??0,retryAfter,canRetry:conversationRepliesEnabled()&&Boolean(messageId)&&conversation.revision<200&&!retryAfter&&!spent&&['idle','failed','stopped','stale'].includes(phase),generationEnabled:conversationRepliesEnabled()};
 }

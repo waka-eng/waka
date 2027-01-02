@@ -10,16 +10,24 @@ const app=new Hono().post('/signup',signupHandler).post('/login',loginHandler);
 beforeEach(()=>{database.mockClear();});
 afterEach(()=>{vi.unstubAllEnvs();});
 it.each(['a'.repeat(73),'가'.repeat(25),'😀'.repeat(19),'a'.repeat(69)+'😀'])('refuses oversized UTF-8 passwords before account lookup',async password=>{
-  const response=await app.request('/signup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:'synthetic@example.test',password})});
+  const response=await app.request('/signup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:'synthetic@example.test',password,agreedToTerms:true,attestedAdult:true})});
   expect(response.status).toBe(400);
   const body=await response.json() as {details:{password:string[]}};expect(body.details.password.join(' ')).toMatch(/72.*bytes|bytes.*72/);
   expect(database).not.toHaveBeenCalled();
 });
 it.each(['password\uD800x','password\uDC00x','password\uD800','password\uDC00'])('refuses malformed Unicode before account lookup',async password=>{
-  const response=await app.request('/signup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:'synthetic@example.test',password})});
+  const response=await app.request('/signup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:'synthetic@example.test',password,agreedToTerms:true,attestedAdult:true})});
   expect(response.status).toBe(400);
   const body=await response.json() as {details:{password:string[]}};
   expect(body.details.password.join(' ')).toContain('invalid Unicode');
+  expect(database).not.toHaveBeenCalled();
+});
+
+it('refuses signup without explicit terms agreement, 18+ confirmation, or current version before account lookup',async()=>{
+  for(const extra of [{},{agreedToTerms:true},{attestedAdult:true},{agreedToTerms:false,attestedAdult:true},{agreedToTerms:true,attestedAdult:false},{agreedToTerms:true,attestedAdult:true,termsVersion:'2026-11-18'},{agreedToTerms:true,attestedAdult:true,privacyVersion:'2026-11-18'}]){
+    const response=await app.request('/signup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:'synthetic@example.test',password:'synthetic-password-123',...extra})});
+    expect(response.status).toBe(400);
+  }
   expect(database).not.toHaveBeenCalled();
 });
 

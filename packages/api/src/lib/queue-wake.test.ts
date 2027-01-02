@@ -7,8 +7,9 @@ vi.mock('@aws-sdk/client-lambda',()=>({
   LambdaClient:class {send=send;},
   InvokeCommand:class {constructor(readonly input:unknown){}},
 }));
-import {wakeCommittedBackgroundJobs,warmReplyWorker} from './queue.js';
+import {resetWorkerWakeCoalesceForTests,wakeCommittedBackgroundJobs,warmReplyWorker} from './queue.js';
 beforeEach(()=>{
+  resetWorkerWakeCoalesceForTests();
   send.mockReset().mockResolvedValue({StatusCode:202});
   vi.stubEnv('WAKA_BACKGROUND_JOB_AUTODRAIN','0');
   vi.stubEnv('WAKA_BACKGROUND_WORKER_FUNCTION','synthetic-worker');
@@ -20,6 +21,10 @@ it('marks the existing async enqueue wake so only it opts into bounded native re
   const command=send.mock.calls[0][0];
   expect(command.input).toMatchObject({FunctionName:'synthetic-worker',InvocationType:'Event'});
   expect(JSON.parse(new TextDecoder().decode(command.input.Payload))).toEqual({mode:'enqueue'});
+  // Coalesces redundant bare wakes inside the short window, while explicit wakes still dispatch.
+  await wakeCommittedBackgroundJobs();expect(send).toHaveBeenCalledOnce();
+  await wakeCommittedBackgroundJobs([{id:'11111111-1111-4111-8111-111111111111',profileId:'22222222-2222-4222-8222-222222222222',requestVersion:'1'}]);
+  expect(send).toHaveBeenCalledTimes(2);
 });
 it('does not self-invoke the worker when its drain enqueues downstream work',async()=>{
   vi.stubEnv('AWS_LAMBDA_FUNCTION_NAME','synthetic-worker');

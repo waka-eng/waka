@@ -65,6 +65,16 @@ export const accounts = pgTable(
     onboardingCompletedAt: timestamp("onboarding_completed_at", { withTimezone: true }),
 
     /**
+     * Terms of Service / Privacy Policy agreement and 18+ age attestation
+     * recorded at sign-up (`lib/legal-consent.ts`). Nullable so pre-existing
+     * accounts remain untouched and returning sign-ins are never blocked.
+     */
+    termsVersion: text("terms_version"),
+    privacyVersion: text("privacy_version"),
+    legalAgreedAt: timestamp("legal_agreed_at", { withTimezone: true }),
+    ageAttestedAt: timestamp("age_attested_at", { withTimezone: true }),
+
+    /**
      * A FIRST VISIT THAT HAS NOT BEEN KEPT (founder, 2026-11-29: "the
      * onboarding experience needs to come first"). Set only on an account
      * made for a visitor before they chose a way back in; null on every

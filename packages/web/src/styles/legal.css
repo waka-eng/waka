@@ -93,4 +93,61 @@
     border-top: 1px solid var(--w-edge);
     padding-top: var(--sp-8);
   }
+
+  .waka-legal-consent-group {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--sp-4);
+    width: 100%;
+  }
+
+  .waka-legal-consent {
+    display: inline-flex;
+    align-items: flex-start;
+    gap: var(--sp-10);
+    min-height: var(--sp-44);
+    padding: var(--sp-8) var(--sp-4);
+    box-sizing: border-box;
+    font-size: var(--t-ui);
+    line-height: 1.4;
+    cursor: pointer;
+    touch-action: manipulation;
+    user-select: none;
+  }
+
+  .waka-legal-consent__input {
+    flex: 0 0 auto;
+    width: 18px;
+    height: 18px;
+    margin: 2px 0 0;
+    cursor: pointer;
+    accent-color: var(--w-ink);
+  }
+
+  .waka-legal-consent__input:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+  }
+
+  .waka-legal-consent__text {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    text-align: left;
+  }
+
+  .waka-legal-consent__note {
+    max-width: 30rem;
+    margin: 0;
+    color: var(--w-muted);
+    font-size: var(--t-meta);
+    line-height: 1.45;
+    text-align: center;
+    text-wrap: pretty;
+  }
+
+  .waka-legal-consent__error {
+    display: block;
+    text-align: center;
+  }
 }

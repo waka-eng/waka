@@ -131,7 +131,8 @@ export default $config({
     /** OpenRouter supplies Embedding2, audio and GIF/HEIF descriptions. */
     const openRouterApiKey = new sst.Secret("OpenRouterApiKey");
     const { hostedModelProfile } = await import('./infra/hosted-generation.mjs');
-    const { SHARE_IN_INJECTION, WEB_FILE_OPTIONS } = await import('./infra/share-in.mjs');
+    const { SHARE_IN_INJECTION, WEB_FILE_OPTIONS, apiViewerIpCode, mcpAuthChallengeCode } = await import('./infra/share-in.mjs');
+    const { deriveEdgeOriginToken, EDGE_ORIGIN_VERIFY_HEADER } = await import('./infra/edge-origin-token.mjs');
     const modelProfile = hostedModelProfile(isModelProfileStage ? process.env.WAKA_GENERATION_PROVIDER : undefined);
     const openAiApiKey = isModelProfileStage && modelProfile.WAKA_GENERATION_PROVIDER === "openai" ? new sst.Secret("OpenAiApiKey") : undefined;
     const anthropicApiKey = isModelProfileStage && modelProfile.WAKA_GENERATION_PROVIDER === "anthropic" ? new sst.Secret("AnthropicApiKey") : undefined;
@@ -338,64 +339,6 @@ export default $config({
         : {}),
     };
 
-    const responseHeaders = publicDomain
-      ? new aws.cloudfront.ResponseHeadersPolicy("PublicResponseHeaders", {
-          securityHeadersConfig: {
-            contentSecurityPolicy: {
-              contentSecurityPolicy: "base-uri 'self'; frame-ancestors 'none'; object-src 'none'",
-              override: true,
-            },
-            contentTypeOptions: { override: true },
-            frameOptions: { frameOption: "DENY", override: true },
-            referrerPolicy: { referrerPolicy: "strict-origin-when-cross-origin", override: true },
-            strictTransportSecurity: {
-              accessControlMaxAgeSec: 2592000,
-              includeSubdomains: false,
-              preload: false,
-              override: true,
-            },
-          },
-          customHeadersConfig: {
-            items: [{
-              header: "Permissions-Policy",
-              value: "geolocation=(), payment=(), usb=()",
-              override: true,
-            }],
-          },
-        })
-      : undefined;
-
-    const router = publicDomain && responseHeaders
-      ? new sst.aws.Router("Router", {
-          // A picture shared while the phone has no share worker (infra/share-in.mjs).
-          edge: { viewerRequest: { injection: SHARE_IN_INJECTION } },
-          transform: {
-            cdn: (args) => {
-              args.defaultCacheBehavior = $util.all([args.defaultCacheBehavior, responseHeaders.id])
-                .apply(([behavior, responseHeadersPolicyId]) => ({ ...behavior, responseHeadersPolicyId }));
-              if (args.origins) {
-                args.origins = $util.output(args.origins).apply((origins) =>
-                  origins.map((origin) =>
-                    origin.customOriginConfig
-                      ? { ...origin, customOriginConfig: { ...origin.customOriginConfig, originReadTimeout: 60 } }
-                      : origin,
-                  ),
-                );
-              }
-            },
-          },
-          domain: {
-            name: publicDomain,
-            // Route53 already has live waka.im/dev.waka.im records from the
-            // legacy CloudFront distributions. Let SST attach the CloudFront
-            // alias using the existing ACM cert, then manually UPSERT
-            // Route53 after deployment to avoid unmanaged-record conflicts.
-            dns: false,
-            cert: WAKA_CERT_ARN,
-          },
-        })
-      : undefined;
-
     /**
      * The background worker, defined before the API so the API can hold a
      * reference to it.
@@ -449,35 +392,18 @@ export default $config({
     const api = new sst.aws.Function("Api", {
       handler: "packages/api/src/lambda.handler",
       logging: { retention: "1 month" },
-      url: router
+      url: publicDomain
         ? {
             // Hono owns the exact native-origin policy on the shared domain.
             // Function URL's default wildcard appends a second allow-origin
             // header, which browsers reject even when both layers allow it.
-            // Keep sandbox cross-origin web hosting unchanged below.
+            // Do NOT attach `router` inside `Function.url`: SST overrides
+            // `api.url` with the Router's own domain when `url.router` is set,
+            // which causes additional `router.route(..., api.url)` calls (/mcp,
+            // /.well-known/oauth-*) to loop back into CloudFront (403). Keep
+            // `api.url` as the raw Lambda Function URL and register all four
+            // API prefixes via `router.route(...)` below.
             cors: false,
-            router: {
-              instance: router,
-              path: "/api",
-              /**
-               * Never cache an API response at the edge.
-               *
-               * Every response is scoped to one session's profile, so two
-               * callers asking the same URL are owed different answers. The
-               * default distribution behaviour keys on the URL and does not
-               * vary on `Authorization`, which on the deployed stage served a
-               * non-member's 404 for a group wall back to that group's owner
-               * — and would, in the other order, have served a member's wall
-               * to someone who never joined.
-               *
-               * The API also sends `Cache-Control: no-store`; this is the
-               * half that does not depend on the distribution choosing to
-               * honour an origin header.
-               *
-               * `4135ea2d-…` is AWS's managed **CachingDisabled** policy.
-               */
-              cachePolicy: "4135ea2d-6df8-44a3-9df3-4b5a84be39ad",
-            },
           }
         : true,
       link: runtimeLinks,
@@ -523,6 +449,17 @@ export default $config({
         // Forwarded only to the API Lambda when explicitly set for that stage.
         ...(process.env.WAKA_ADMIN_HUB ? { WAKA_ADMIN_HUB: process.env.WAKA_ADMIN_HUB } : {}),
         ...(process.env.WAKA_ADMIN_EMAILS ? { WAKA_ADMIN_EMAILS: process.env.WAKA_ADMIN_EMAILS } : {}),
+        // Lock the public API Function URL to CloudFront via the derived
+        // `x-waka-edge-verify` origin custom header and enable unforgeable
+        // per-IP throttling (`x-waka-viewer-ip` from CloudFront `event.viewer.ip`).
+        // Set `WAKA_TRUSTED_PROXY_HOPS=off` in stage variables if a single-NAT
+        // venue Wi-Fi event requires temporarily suspending source-IP buckets.
+        ...(publicDomain ? {
+          WAKA_EDGE_ORIGIN_LOCK: "1",
+          ...(process.env.WAKA_TRUSTED_PROXY_HOPS === "off"
+            ? {}
+            : { WAKA_TRUSTED_PROXY_HOPS: process.env.WAKA_TRUSTED_PROXY_HOPS || "1" }),
+        } : {}),
         WAKA_BACKGROUND_JOB_WAKE_GROUP: jobWakeGroup.name,
       },
       // Waking the worker is the whole point of the push model; without this
@@ -542,11 +479,262 @@ export default $config({
       timeout: "60 seconds",
     });
 
-    // Hosted Remote MCP (/mcp) and OAuth 2.1 discovery metadata (RFC 9728 &
-    // RFC 8414). Route only these exact prefixes — never wildcard /.well-known
-    // — so StaticSite keeps /.well-known/apple-app-site-association and
+    const responseHeaders = publicDomain
+      ? new aws.cloudfront.ResponseHeadersPolicy("PublicResponseHeaders", {
+          securityHeadersConfig: {
+            contentSecurityPolicy: {
+              // `override: false` preserves route-specific CSPs such as
+              // `/api/auth/apple/callback`'s per-request nonce policy while
+              // applying this default policy to the S3 SPA and all other
+              // responses that do not emit their own CSP header.
+              // `connect-src` pins exclusively to our regional S3 bucket rather
+              // than `*.amazonaws.com` (security review, 2027-01-02).
+              contentSecurityPolicy: attachmentsBucket.name.apply((bucket) => [
+                "default-src 'self'",
+                "base-uri 'self'",
+                "frame-ancestors 'none'",
+                "object-src 'none'",
+                "script-src 'self' https://challenges.cloudflare.com",
+                "style-src 'self' 'unsafe-inline'",
+                "img-src 'self' data: blob: https:",
+                "media-src 'self' data: blob: https:",
+                "font-src 'self' data:",
+                `connect-src 'self' blob: data: https://us.i.posthog.com https://eu.i.posthog.com https://${bucket}.s3.${AWS_REGION}.amazonaws.com https://challenges.cloudflare.com`,
+                "frame-src https://challenges.cloudflare.com",
+                "form-action 'self' https://accounts.google.com https://appleid.apple.com",
+                "worker-src 'self' blob:",
+                "manifest-src 'self'",
+              ].join("; ")),
+              override: false,
+            },
+            contentTypeOptions: { override: true },
+            frameOptions: { frameOption: "DENY", override: true },
+            referrerPolicy: { referrerPolicy: "strict-origin-when-cross-origin", override: true },
+            strictTransportSecurity: {
+              accessControlMaxAgeSec: 31536000,
+              includeSubdomains: false,
+              preload: false,
+              override: true,
+            },
+          },
+          customHeadersConfig: {
+            items: [{
+              header: "Permissions-Policy",
+              value: "geolocation=(), payment=(), usb=()",
+              override: true,
+            }],
+          },
+        })
+      : undefined;
+
+    const mcpAuthChallenge = publicDomain
+      ? new aws.cloudfront.Function("McpAuthChallenge", {
+          runtime: "cloudfront-js-2.0",
+          publish: true,
+          code: mcpAuthChallengeCode(publicDomain),
+        })
+      : undefined;
+
+    const apiViewerIp = publicDomain
+      ? new aws.cloudfront.Function("ApiViewerIp", {
+          runtime: "cloudfront-js-2.0",
+          publish: true,
+          code: apiViewerIpCode(),
+        })
+      : undefined;
+
+    const edgeOriginToken = publicDomain
+      ? sessionSecret.value.apply((secret) => deriveEdgeOriginToken(secret, $app.stage, publicDomain))
+      : undefined;
+
+    // Optional CloudFront WAFv2 IP rate-limiting WebACL (us-east-1, CLOUDFRONT
+    // scope). Opt-in via `WAKA_WAF_ENABLED=1` because AWS WAFv2 incurs a fixed
+    // monthly fee (~$9/mo/stage) against the $5/mo AWS budget alert.
+    const wafProvider = publicDomain && process.env.WAKA_WAF_ENABLED === "1"
+      ? new aws.Provider("WafUsEast1Provider", { region: "us-east-1" })
+      : undefined;
+    const wafWebAcl = publicDomain && wafProvider
+      ? new aws.wafv2.WebAcl("PublicEdgeWaf", {
+          scope: "CLOUDFRONT",
+          defaultAction: { allow: {} },
+          visibilityConfig: {
+            cloudWatchMetricsEnabled: true,
+            metricName: `waka-${$app.stage}-edge-waf`,
+            sampledRequestsEnabled: false,
+          },
+          rules: [
+            {
+              name: "RateLimitAuth",
+              priority: 1,
+              action: { block: { customResponse: { responseCode: 429 } } },
+              visibilityConfig: { cloudWatchMetricsEnabled: true, metricName: `waka-${$app.stage}-waf-auth`, sampledRequestsEnabled: false },
+              statement: {
+                rateBasedStatement: {
+                  limit: 100,
+                  aggregateKeyType: "IP",
+                  scopeDownStatement: {
+                    byteMatchStatement: {
+                      fieldToMatch: { uriPath: {} },
+                      positionalConstraint: "STARTS_WITH",
+                      searchString: "/api/auth/",
+                      textTransformations: [{ priority: 0, type: "LOWERCASE" }],
+                    },
+                  },
+                },
+              },
+            },
+            {
+              name: "RateLimitOAuth",
+              priority: 2,
+              action: { block: { customResponse: { responseCode: 429 } } },
+              visibilityConfig: { cloudWatchMetricsEnabled: true, metricName: `waka-${$app.stage}-waf-oauth`, sampledRequestsEnabled: false },
+              statement: {
+                rateBasedStatement: {
+                  limit: 100,
+                  aggregateKeyType: "IP",
+                  scopeDownStatement: {
+                    byteMatchStatement: {
+                      fieldToMatch: { uriPath: {} },
+                      positionalConstraint: "STARTS_WITH",
+                      searchString: "/api/oauth/",
+                      textTransformations: [{ priority: 0, type: "LOWERCASE" }],
+                    },
+                  },
+                },
+              },
+            },
+            {
+              name: "RateLimitMcp",
+              priority: 3,
+              action: { block: { customResponse: { responseCode: 429 } } },
+              visibilityConfig: { cloudWatchMetricsEnabled: true, metricName: `waka-${$app.stage}-waf-mcp`, sampledRequestsEnabled: false },
+              statement: {
+                rateBasedStatement: {
+                  limit: 300,
+                  aggregateKeyType: "IP",
+                  scopeDownStatement: {
+                    byteMatchStatement: {
+                      fieldToMatch: { uriPath: {} },
+                      positionalConstraint: "STARTS_WITH",
+                      searchString: "/mcp",
+                      textTransformations: [{ priority: 0, type: "LOWERCASE" }],
+                    },
+                  },
+                },
+              },
+            },
+            {
+              name: "RateLimitGlobalIp",
+              priority: 4,
+              action: { block: { customResponse: { responseCode: 429 } } },
+              visibilityConfig: { cloudWatchMetricsEnabled: true, metricName: `waka-${$app.stage}-waf-global`, sampledRequestsEnabled: false },
+              statement: {
+                rateBasedStatement: {
+                  limit: 2000,
+                  aggregateKeyType: "IP",
+                },
+              },
+            },
+          ],
+        }, { provider: wafProvider })
+      : undefined;
+
+    const router = publicDomain && responseHeaders && mcpAuthChallenge && apiViewerIp && edgeOriginToken
+      ? new sst.aws.Router("Router", {
+          // A picture shared while the phone has no share worker (infra/share-in.mjs).
+          // Keep Router's viewerRequest minimal — SST's base router function is
+          // already ~9.8 KB out of CloudFront's 10,240-byte hard limit.
+          edge: {
+            viewerRequest: { injection: SHARE_IN_INJECTION },
+          },
+          transform: {
+            cdn: (args) => {
+              if (wafWebAcl) {
+                args.webAclId = wafWebAcl.arn;
+              }
+              args.defaultCacheBehavior = $util.all([args.defaultCacheBehavior, responseHeaders.id])
+                .apply(([behavior, responseHeadersPolicyId]) => ({ ...behavior, responseHeadersPolicyId }));
+              args.origins = $util.all([args.origins ?? [], api.url, edgeOriginToken]).apply(([origins, apiUrl, verifyToken]) => [
+                ...origins.map((origin) =>
+                  origin.customOriginConfig
+                    ? { ...origin, customOriginConfig: { ...origin.customOriginConfig, originReadTimeout: 60 } }
+                    : origin,
+                ),
+                {
+                  originId: "mcp-api",
+                  domainName: new URL(apiUrl).hostname,
+                  customHeaders: [
+                    { name: EDGE_ORIGIN_VERIFY_HEADER, value: verifyToken },
+                  ],
+                  customOriginConfig: {
+                    httpPort: 80,
+                    httpsPort: 443,
+                    originProtocolPolicy: "https-only",
+                    originReadTimeout: 60,
+                    originSslProtocols: ["TLSv1.2"],
+                  },
+                },
+              ]);
+              // Dedicated ordered behaviors route /mcp, /api, and OAuth 2.1
+              // discovery directly to the `mcp-api` origin with CloudFront's
+              // `x-waka-edge-verify` origin secret header and `x-waka-viewer-ip`
+              // viewer-request stamping. `/mcp` additionally enforces the
+              // RFC 9728 401 challenge at the edge without waking Lambda.
+              args.orderedCacheBehaviors = $util.all([
+                args.orderedCacheBehaviors ?? [],
+                responseHeaders.id,
+                mcpAuthChallenge.arn,
+                apiViewerIp.arn,
+              ])
+                .apply(([behaviors, responseHeadersPolicyId, mcpFunctionArn, apiIpFunctionArn]) => {
+                  const apiBehavior = (pathPattern, functionArn) => ({
+                    pathPattern,
+                    targetOriginId: "mcp-api",
+                    viewerProtocolPolicy: "redirect-to-https",
+                    allowedMethods: ["DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT"],
+                    cachedMethods: ["GET", "HEAD"],
+                    compress: false,
+                    // AWS Managed-CachingDisabled
+                    cachePolicyId: "4135ea2d-6df8-44a3-9df3-4b5a84be39ad",
+                    // AWS Managed-AllViewerExceptHostHeader
+                    originRequestPolicyId: "b689b0a8-53d0-40ab-baf2-68738e2966ac",
+                    responseHeadersPolicyId,
+                    functionAssociations: [{ eventType: "viewer-request", functionArn }],
+                  });
+                  return [
+                    ...behaviors,
+                    ...["/mcp", "/mcp/*"].map((pathPattern) => apiBehavior(pathPattern, mcpFunctionArn)),
+                    ...[
+                      "/api",
+                      "/api/*",
+                      "/.well-known/oauth-protected-resource",
+                      "/.well-known/oauth-protected-resource/*",
+                      "/.well-known/oauth-authorization-server",
+                      "/.well-known/oauth-authorization-server/*",
+                    ].map((pathPattern) => apiBehavior(pathPattern, apiIpFunctionArn)),
+                  ];
+                });
+            },
+          },
+          domain: {
+            name: publicDomain,
+            // Route53 already has live waka.im/dev.waka.im records from the
+            // legacy CloudFront distributions. Let SST attach the CloudFront
+            // alias using the existing ACM cert, then manually UPSERT
+            // Route53 after deployment to avoid unmanaged-record conflicts.
+            dns: false,
+            cert: WAKA_CERT_ARN,
+          },
+        })
+      : undefined;
+
+    // Route /api, Hosted Remote MCP (/mcp), and OAuth 2.1 discovery metadata
+    // (RFC 9728 & RFC 8414) directly to the raw Lambda Function URL (`api.url`).
+    // Route only these exact prefixes — never wildcard /.well-known — so
+    // StaticSite keeps /.well-known/apple-app-site-association and
     // assetlinks.json free for mobile universal/app links.
     if (router) {
+      router.route("/api", api.url, { readTimeout: "60 seconds" });
       router.route("/mcp", api.url, { readTimeout: "60 seconds" });
       router.route("/.well-known/oauth-protected-resource", api.url);
       router.route("/.well-known/oauth-authorization-server", api.url);
@@ -906,7 +1094,7 @@ export default $config({
       apiFunctionName: api.name,
       backgroundWorkerFunctionName: backgroundWorker.name,
       principleRefreshFunctionName: principleRefresh.nodes.function.name,
-      apiUrl: api.url,
+      apiUrl: publicApiUrl ? `${publicApiUrl}/api` : api.url,
       webUrl: web.url,
       attachmentsBucket: attachmentsBucket.name,
       vaultBucket: vaultBucket.name,

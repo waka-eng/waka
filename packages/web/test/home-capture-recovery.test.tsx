@@ -17,13 +17,14 @@ import {installCanvasStub,setViewport} from './helpers/canvas-stub';
 import {apiMockFrom,dataMockFrom,mountWorld,VIEWER_ID,type MountedWorld} from './helpers/render-home';
 import {ApiError,createInspiration,fetchInspiration,fetchInspirationSaveRequest,presignAttachment,uploadToPresignedUrl,type ApiInspiration} from '../src/lib/api';
 import {loadInspirationDraft,newInspirationDraft,writeInspirationDraft} from '../src/lib/inspiration-draft-store';
+import {loadDictationClips,putDictationClip} from '../src/lib/dictation-clip-store';
 import {profileStorageKey} from '../src/lib/profile-storage';
 import {WeekOutboxFlush} from '../src/components/WeekOutboxFlush';
 import {enqueueWeekSaves,refusedSave,weekOutboxWaiting} from '../src/lib/week-outbox';
 import {createRoot,type Root} from 'react-dom/client';
 
 const facts=vi.hoisted(()=>({inspirations:[]}));
-const storage=vi.hoisted(()=>({readHold:null as Promise<void>|null,hold:null as Promise<void>|null,entered:false,writeHold:null as Promise<void>|null,writeEntered:false}));
+const storage=vi.hoisted(()=>({readHold:null as Promise<void>|null,hold:null as Promise<void>|null,entered:false,writeHold:null as Promise<void>|null,writeEntered:false,writeFail:false}));
 vi.mock('../src/lib/data',async original=>{const made=dataMockFrom(facts);return {...await original<typeof import('../src/lib/data')>(),...made,loadInspirations:async()=>{await storage.readHold;return made.loadInspirations();}};});
 vi.mock('../src/lib/api',async original=>({...await original<typeof import('../src/lib/api')>(),...apiMockFrom(facts),
   fetchInspirationSaveRequest:vi.fn(async()=>{throw new ApiError({status:404,code:'save_not_found',message:'No committed save'});}),
@@ -37,7 +38,7 @@ vi.mock('../src/lib/auth-context',async original=>{
 vi.mock('../src/lib/inspiration-draft-store',async original=>{
   const actual=await original<typeof import('../src/lib/inspiration-draft-store')>();
   return {...actual,writeInspirationDraft:async(...args:Parameters<typeof actual.writeInspirationDraft>)=>{
-    storage.writeEntered=true;await storage.writeHold;return actual.writeInspirationDraft(...args);
+    storage.writeEntered=true;await storage.writeHold;if(storage.writeFail)throw new Error("Synthetic disk failure");return actual.writeInspirationDraft(...args);
   },settleInspirationMediaDraft:async(...args:Parameters<typeof actual.settleInspirationMediaDraft>)=>{
     storage.entered=true;await storage.hold;return actual.settleInspirationMediaDraft(...args);
   }};
@@ -50,7 +51,7 @@ const journals=()=>Object.keys(localStorage).filter(key=>key.includes(':pendingS
 async function type(text:string){await act(async()=>{Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value')!.set!.call(field(),text);field().dispatchEvent(new Event('input',{bubbles:true}));});}
 beforeAll(()=>{installCanvasStub();setViewport(1280,900);(globalThis as {IS_REACT_ACT_ENVIRONMENT?:boolean}).IS_REACT_ACT_ENVIRONMENT=true;});
 beforeEach(()=>{
-  vi.stubGlobal('indexedDB',new IDBFactory());vi.stubGlobal('Blob',Blob);localStorage.clear();sessionStorage.clear();storage.hold=null;storage.entered=false;storage.writeHold=null;storage.writeEntered=false;
+  vi.stubGlobal('indexedDB',new IDBFactory());vi.stubGlobal('Blob',Blob);localStorage.clear();sessionStorage.clear();storage.hold=null;storage.entered=false;storage.writeHold=null;storage.writeEntered=false;storage.writeFail=false;
   vi.mocked(presignAttachment).mockReset().mockImplementation(async input=>({profileId:VIEWER_ID,key:`objects/${input.filename}`,uploadUrl:'https://objects.test/upload',expiresAt:'',headers:{'Content-Type':input.contentType,'Content-Length':String(input.size)}}));
   vi.mocked(uploadToPresignedUrl).mockReset().mockResolvedValue(undefined);
   vi.mocked(fetchInspirationSaveRequest).mockReset().mockRejectedValue(new ApiError({status:404,code:'save_not_found',message:'No committed save'}));
@@ -379,6 +380,63 @@ it('letters typed on the way from the cohort go on a line after the draft that w
   (document.activeElement as HTMLInputElement).value='typed on the way';
   world=await mountWorld(facts);
   await vi.waitFor(async()=>{await act(async()=>{});expect(field()?.value).toBe('What was there.\ntyped on the way');});
+});
+
+it('keeps a group writing handoff separate from earlier private words and a waiting recording',async()=>{
+  vi.stubGlobal('matchMedia',(query:string)=>({matches:query.includes('coarse'),media:query,addEventListener(){},removeEventListener(){},addListener(){},removeListener(){}}));
+  const prior={...newInspirationDraft('Private unfinished thought.'),revision:1};
+  await writeInspirationDraft(scope,prior,0);
+  await putDictationClip(scope,{id:'old-spoken',surface:`notepad:${prior.id}`,blob:new Blob(['private audio'],{type:'audio/webm'}),mimeType:'audio/webm',createdAt:Date.now()});
+  const {handToHome}=await import('../src/lib/bar-handoff');handToHome({kind:'write',groupId:'g-1'});
+  (document.activeElement as HTMLInputElement).value='typed for this group';
+  world=await mountWorld(facts);
+  await vi.waitFor(async()=>{await act(async()=>{});expect(field()?.value).toBe('typed for this group');});
+  expect(world.container.querySelector('.waka-dictation-recovery')).toBeNull();
+  expect((await loadInspirationDraft(scope,prior.id))?.text).toBe('Private unfinished thought.');
+  expect((await loadDictationClips(scope)).map(c=>c.surface)).toEqual([`notepad:${prior.id}`]);
+  await vi.waitFor(async()=>{await act(async()=>{});expect(save()?.disabled).toBe(false);});
+  await act(async()=>save().click());
+  await vi.waitFor(async()=>{await act(async()=>{});expect(createInspiration).toHaveBeenCalledOnce();});
+  expect(vi.mocked(createInspiration).mock.calls[0]![0].text).toBe('typed for this group');
+});
+
+it('refuses a fresh photo when the previous draft could not be durably set aside, without mixing its recording',async()=>{
+  const prior={...newInspirationDraft('Earlier draft'),revision:1};
+  await writeInspirationDraft(scope,prior,0);
+  await putDictationClip(scope,{id:'old-spoken',surface:`notepad:${prior.id}`,blob:new Blob(['audio'],{type:'audio/webm'}),mimeType:'audio/webm',createdAt:Date.now()});
+  world=await mountWorld(facts,{initialEntries:['/?compose=1']});
+  await vi.waitFor(async()=>{await act(async()=>{});expect(field()?.value).toBe('Earlier draft');});
+  storage.writeFail=true; storage.writeEntered=false;
+  await type('Earlier draft with unsaved words');
+  await vi.waitFor(async()=>{await act(async()=>{});expect(storage.writeEntered).toBe(true);});
+  await act(async()=>{await new Promise(r=>setTimeout(r,30));field().dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));});
+  await vi.waitFor(async()=>{await act(async()=>{});expect(field()).toBeNull();});
+  const input=world.container.querySelector<HTMLInputElement>('input[data-capture-door="photos"]')!;
+  const photo=new File([new Uint8Array([137,80,78,71])],'new.png',{type:'image/png'});
+  await act(async()=>{Object.defineProperty(input,'files',{value:[photo],configurable:true});input.dispatchEvent(new Event('change',{bubbles:true}));});
+  await act(async()=>{await new Promise(r=>setTimeout(r,60));});
+  expect(field()).toBeNull();
+  expect(world.container.textContent).toContain('Finish the previous draft first');
+  expect(createInspiration).not.toHaveBeenCalled();
+  expect((await loadDictationClips(scope)).map(c=>c.surface)).toEqual([`notepad:${prior.id}`]);
+  expect((await loadInspirationDraft(scope,prior.id))?.media).toEqual([]);
+});
+
+it('blocks a note commit if the recording lookup failed while its draft database is available',async()=>{
+  const original=indexedDB.open.bind(indexedDB);
+  const openDb=vi.spyOn(indexedDB,'open').mockImplementation((name,version)=>{
+    if(name==='waka-dictation-clips')throw new Error('Synthetic clip store failure');
+    return original(name,version);
+  });
+  try {
+    world=await mountWorld(facts,{initialEntries:['/?compose=1']});
+    await vi.waitFor(async()=>{await act(async()=>{});expect(field()).toBeTruthy();});
+    await type('A typed beginning');
+    await vi.waitFor(async()=>{await act(async()=>{});expect(world.container.textContent).toContain('Couldn’t load recordings. Reload to try again.');});
+    expect(save()?.disabled).toBe(true);
+    await act(async()=>{field().dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',ctrlKey:true,bubbles:true}));});
+    expect(createInspiration).not.toHaveBeenCalled();
+  } finally { openDb.mockRestore(); }
 });
 
 /* THE VOICE PRESSED IN A TALK (January 10 walked, 2026-12-30): home's arrival shut the note the press had opened,

@@ -11,6 +11,7 @@
  *     deleted whole each time the app opens.
  */
 import { forgetClipsOf } from './archive-clip-store';
+import { forgetDictationClipsOf } from './dictation-clip-store';
 import { forgetDraftsOf } from './inspiration-draft-store';
 import { dropSharedPictures } from './shared-pictures';
 
@@ -18,6 +19,9 @@ export const DEVICE_STORES: Readonly<Record<string, { signingOut: 'goes' | 'unse
   'waka-inspiration-drafts': { signingOut: 'unsent stays', forget: forgetDraftsOf },
   /* A recording is only here until the server has it. */
   'waka-archive-clips': { signingOut: 'stays', forget: forgetClipsOf },
+  /* Spoken dictation not yet submitted: cleared on sign-out and account delete
+     so raw voice PII never survives logout on shared devices (security review, 2027-01-02). */
+  'waka-dictation-clips': { signingOut: 'goes', forget: forgetDictationClipsOf },
   /* Names nobody (`shared-pictures`), and holds one for minutes: all of it. */
   'waka-shared-pictures': { signingOut: 'goes', forget: dropSharedPictures },
   /* Retired: `forgetLegacyHeldStores`. */

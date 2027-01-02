@@ -92,3 +92,4 @@ export * from './schema-brought-back';
 export * from './schema-admin-analytics';
 export * from './schema-push';
 export * from './schema-oauth';
+export * from './schema-account-spend';
