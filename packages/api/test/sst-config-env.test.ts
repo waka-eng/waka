@@ -401,7 +401,10 @@ it('a program is off unless it is set to "1", and off it names nobody', () => {
  expect(sstConfig.match(/WAKA_COHORTS: /g), 'given to the server and the worker from one place').toHaveLength(1);
 });
 
-it('routes hosted MCP and OAuth discovery prefixes on Router without hijacking /.well-known deep links', () => {
+it('routes /api, hosted MCP, and OAuth discovery directly to the raw Lambda Function URL without CloudFront loops or hijacking /.well-known deep links', () => {
+ const apiFn = sstConfig.match(/new sst\.aws\.Function\("Api", \{([\s\S]*?)\n    \}\);/)?.[1] ?? '';
+ expect(apiFn).not.toMatch(/url:\s*router[\s\S]*?router:\s*\{/);
+ expect(sstConfig).toContain('router.route("/api", api.url, { readTimeout: "60 seconds" });');
  expect(sstConfig).toContain('router.route("/mcp", api.url, { readTimeout: "60 seconds" });');
  expect(sstConfig).toContain('router.route("/.well-known/oauth-protected-resource", api.url);');
  expect(sstConfig).toContain('router.route("/.well-known/oauth-authorization-server", api.url);');
