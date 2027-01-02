@@ -67,6 +67,7 @@ import {
 } from "../lib/api";
 import { markListOpened, type ApiProgramLine } from "../lib/api/lists";
 import { firstOpen, programMonths } from "../lib/program-days";
+import { notifyBroadcastFeedChanged } from "../lib/use-together-door";
 import { useProgramLines } from "../lib/use-program-lines";
 import { ProgramDays, closedDayOf, wholeOf } from "./ProgramDays";
 import { attachToNote } from "../lib/attach-to-note";
@@ -1542,7 +1543,28 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
   /* ── A PROGRAM'S PLACE ── */
   const told = useRef(programs?.onAdded); told.current = programs?.onAdded;
   const lineAdded = useCallback((line: ApiProgramLine) => { told.current?.(line.id); void load(false, true); }, [load]);
-  const program = useProgramLines(scope, seats.length > 0, lineAdded);
+  const currentProgramRecorder = useRef(recorder); currentProgramRecorder.current = recorder;
+  const removeProgramCopy = useCallback(async (id: string, revision: string) => {
+    if (!scope || scope.profileId !== profileId || await anotherAccountHere(scope.accountId) || !mounted.current) throw new Error("owner changed");
+    const current = currentProgramRecorder.current;
+    if (current.isSending(id, profileId)
+      || (current.forNote?.noteId === id && current.phase !== "idle") || readNoteEdit(scope, id)) throw new Error("copy busy");
+    beginDelete(id); trackInspirationDelete(scope, id);
+    try {
+      await deleteInspiration(id, { profile: scope.profileId, sourceRevision: revision, keepalive: true });
+    } catch (error) {
+      unforgetNote(id, profileId);
+      throw error;
+    } finally {
+      finishInspirationDelete(scope, id); markDeleting(id, profileId, false);
+    }
+    forgetFilmPick(scope, id); forgetCardLine(scope, id);
+    setRows(was => was.filter(row => row.id !== id));
+    setHiddenSearchIds(was => new Set(was).add(id));
+    onArchiveChanged?.(id); refreshSearch(); void loadTrash(); void load(false, true);
+    notifyBroadcastFeedChanged(scope.profileId);
+  }, [scope, profileId, beginDelete, markDeleting, unforgetNote, onArchiveChanged, refreshSearch, loadTrash, load]);
+  const program = useProgramLines(scope, seats.length > 0, lineAdded, removeProgramCopy);
   const seat = seats.find((one) => one.id === shelf) ?? null;
   const months = useMemo(() => (seat ? programMonths(seat, program.lines, now) : []), [seat, program.lines, now]);
   /* Back from a talk's page: as it was left, and as far down. Read once, as it opens. */
@@ -2087,9 +2109,9 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
                   <p className="waka-over-status waka-over-empty" role="alert">{say("worldInspirationsFail")} <button type="button" onClick={program.again}>{say("worldRetry")}</button></p>
                 ) : months.length ? (
                   <ProgramDays programId={seat.id} timezone={seat.timezone} months={months} now={now} locale={locale}
-                    added={program.added} refused={program.refused} open={openSessions} pinned={pinned}
+                    added={program.added} refused={program.refused} removeRefused={program.removeRefused} confirmation={program.confirmation} open={openSessions} pinned={pinned}
                     onToggleSession={toggleSession} onWhole={(key) => unfold([wholeOf(key)])}
-                    onAdd={(line) => void program.add(line)} onOpenSave={openAdded} onSeen={listsSeen} onLeave={() => memory.keep?.()} talkState={BACK_HERE} />
+                    onAdd={(line) => void program.add(line)} onRemove={(line, approved) => void program.remove(line, approved)} onCancelRemove={program.cancelRemove} onOpenSave={openAdded} onSeen={listsSeen} onLeave={() => memory.keep?.()} talkState={BACK_HERE} />
                 ) : <p className="waka-over-status waka-over-empty" data-program-empty>{say("programPlaceEmpty")}</p>
               ) : listPhase === "loading" ? (
                 /* WAITING IS THE APP'S THREE LIGHTS, NOT A SENTENCE (founder,
