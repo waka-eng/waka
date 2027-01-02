@@ -68,7 +68,7 @@ import {
 import { markListOpened, type ApiProgramLine } from "../lib/api/lists";
 import { firstOpen, programMonths } from "../lib/program-days";
 import { useProgramLines } from "../lib/use-program-lines";
-import { ProgramDays, wholeOf } from "./ProgramDays";
+import { ProgramDays, closedDayOf, wholeOf } from "./ProgramDays";
 import { attachToNote } from "../lib/attach-to-note";
 import { useArchiveRecorderContext } from "../lib/archive-recorder";
 import { canKeep, KEEP_WORDS_LIMIT, whyNotKept, type KeepReadiness } from "../lib/keep-ready";
@@ -1640,9 +1640,17 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
   }, [seats, shelf, memory]);
   /* Left the program, or it ended for them: the place goes, theirs stays. */
   useEffect(() => { if (shelf !== OWN && !seats.some((one) => one.id === shelf)) goTo(OWN); }, [seats, shelf, goTo]);
-  const unfold = useCallback((keys: readonly string[]) => setOpenSessions((was) => {
-    if (keys.every((key) => was.has(key))) return was;
-    const next = new Set([...was, ...keys]); memory.openSessions = [...next]; return next;
+  const unfold = useCallback((keys: readonly string[], revealDate?: string) => setOpenSessions((was) => {
+    if (keys.every((key) => was.has(key)) && (!revealDate || !was.has(revealDate))) return was;
+    const next = new Set([...was, ...keys]);
+    if (revealDate) next.delete(revealDate);
+    memory.openSessions = [...next]; return next;
+  }), [memory]);
+  const toggleSession = useCallback((key: string) => setOpenSessions(was => {
+    const next = new Set(was);
+    if (next.has(key)) next.delete(key); else next.add(key);
+    memory.openSessions = [...next];
+    return next;
   }), [memory]);
   /* THE NEWEST DAY STANDS OPEN, and the session a list was opened for. Once for
      each time the place is opened, so a day that arrives later moves nothing. */
@@ -1663,11 +1671,12 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
     openedFor.current = seat.id;
     if (leftAt.current !== null) {
       const down = leftAt.current; leftAt.current = null;
-      if (memory.openSessions?.length) { requestAnimationFrame(() => { if (listScroll.ref.current) listScroll.ref.current.scrollTop = down; }); return; }
+      if (memory.openSessions !== undefined) { requestAnimationFrame(() => { if (listScroll.ref.current) listScroll.ref.current.scrollTop = down; }); return; }
     }
     const mine = askedLine?.groupId === seat.id ? wanted : null;
-    unfold(firstOpen(months, mine));
-    const session = mine ? months.flatMap((month) => month.days).flatMap((day) => day.sessions).find((one) => one.lines.some((line) => line.listId === mine)) : undefined;
+    const day = mine ? months.flatMap(month => month.days).find(day => day.sessions.some(one => one.lines.some(line => line.listId === mine))) : undefined;
+    unfold(firstOpen(months, mine), day ? closedDayOf(seat.id, day.key) : undefined);
+    const session = day?.sessions.find(one => one.lines.some(line => line.listId === mine));
     if (session) requestAnimationFrame(() => document.querySelector(`[data-session="${session.key}"]`)?.scrollIntoView({ block: "start" }));
   }, [seat, program.phase, months, askedLine, wanted, unfold, memory, listScroll.ref]);
   const seenLists = useRef(new Set<string>());
@@ -2148,7 +2157,7 @@ export function SavesOverlay({ cohort, programs, returned = false, canReview, on
                 ) : months.length ? (
                   <ProgramDays programId={seat.id} timezone={seat.timezone} months={months} now={now} locale={locale}
                     added={program.added} refused={program.refused} open={openSessions} pinned={pinned}
-                    onUnfold={(key) => unfold([key])} onWhole={(key) => unfold([wholeOf(key)])}
+                    onToggleSession={toggleSession} onWhole={(key) => unfold([wholeOf(key)])}
                     onAdd={(line) => void program.add(line)} onOpenSave={openAdded} onSeen={listsSeen} onLeave={() => memory.keep?.()} talkState={BACK_HERE} />
                 ) : <p className="waka-over-status waka-over-empty" data-program-empty>{say("programPlaceEmpty")}</p>
               ) : listPhase === "loading" ? (

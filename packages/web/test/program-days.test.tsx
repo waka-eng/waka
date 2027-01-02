@@ -145,10 +145,49 @@ it('takes the press back when the server refuses it, and says so under that row'
 it('shows an older day as its sessions\' names, opens one where it stands, and leads on to the talk', async () => {
   await show(); await press('[data-shelf="g1"]');
   expect(row('a'), 'an older day stood open').toBeNull();
-  await press('[data-session="m1"] [data-act="unfold-session"]');
+  await press('[data-session="m1"] [data-act="toggle-session"]');
   expect(row('a')).not.toBeNull();
   expect(host.querySelector('[data-session="m1"] [data-act="open-talk"]')?.getAttribute('href')).toBe('/together/c/g1/t/m1');
 });
+it('lets the person collapse a long session without navigating away, and reopens it at the same extent', async () => {
+  net.lines = Array.from({ length: 9 }, (_, i) => line(`n${i}`, 'm1', { position: i })).concat(line('b', 'm2'));
+  await show(); await press('[data-shelf="g1"]');
+  const head = () => host.querySelector<HTMLButtonElement>('[data-session="m1"] [aria-expanded]');
+  expect(head()?.getAttribute('aria-expanded')).toBe('false');
+  await act(async () => { head()!.focus(); head()!.click(); }); await settle();
+  expect(head()?.getAttribute('aria-expanded')).toBe('true');
+  await press('[data-act="whole-session"]');
+  expect(row('n8')).not.toBeNull();
+  await act(async () => { head()!.focus(); head()!.click(); }); await settle();
+  expect(head()?.getAttribute('aria-expanded')).toBe('false');
+  expect(row('n0')).toBeNull();
+  expect(document.activeElement).toBe(head());
+  expect(host.querySelector('[data-session="m1"] [data-act="open-talk"]')?.getAttribute('href')).toBe('/together/c/g1/t/m1');
+  await press('[data-session="m1"] [aria-expanded]');
+  expect(row('n8'), 'the session reset to its first five cards').not.toBeNull();
+  expect(net.save).not.toHaveBeenCalled();
+});
+
+it('collapses the whole date without forgetting open sessions or marking hidden cards read', async () => {
+  await show(); await press('[data-shelf="g1"]');
+  const day = () => host.querySelector<HTMLButtonElement>('[data-day="2027-01-20"] [data-act="toggle-day"]');
+  expect(day()?.getAttribute('aria-expanded')).toBe('true');
+  expect(row('b')).not.toBeNull();
+  await act(async () => { day()!.click(); }); await settle();
+  expect(day()?.getAttribute('aria-expanded')).toBe('false');
+  expect(row('b')).toBeNull();
+  expect(net.opened).not.toHaveBeenCalled();
+  expect(document.activeElement).toBe(day());
+  await act(async () => { day()!.click(); }); await settle();
+  expect(row('b')).not.toBeNull();
+});
+it('reveals a collapsed date when opened from a specific shared list', async () => {
+  const view = { query: '', category: null, scrollTop: 0, place: 'g1', openSessions: ['day:g1:2027-01-18'], keep: vi.fn() };
+  await show('list-m1', { viewState: view });
+  expect(row('a')).not.toBeNull();
+  expect(host.querySelector('[data-day="2027-01-18"] [aria-expanded="true"]')).not.toBeNull();
+});
+
 it('opens at the session a list was opened for, and marks as read only what was on the screen', async () => {
   await show('list-m1');
   expect(host.querySelector('[data-shelf="g1"]')?.getAttribute('aria-selected')).toBe('true');
@@ -183,8 +222,8 @@ it('says it waits while there is no connection, never that it is saved, in one v
 it('keeps the keyboard where it was when a session opens and when the rest of one does', async () => {
   net.lines = Array.from({ length: 9 }, (_, i) => line(`n${i}`, 'm1', { position: i })).concat(line('b', 'm2'));
   await show(); await press('[data-shelf="g1"]');
-  await press('[data-session="m1"] [data-act="unfold-session"]');
-  expect((document.activeElement as HTMLElement).dataset.act).toBe('open-talk');
+  await press('[data-session="m1"] [data-act="toggle-session"]');
+  expect((document.activeElement as HTMLElement).dataset.act).toBe('toggle-session');
   await press('[data-act="whole-session"]');
   expect(document.activeElement!.closest('[data-line]')!.getAttribute('data-line')).toBe('n5');
 });
@@ -218,4 +257,21 @@ it('comes back from a talk to the place and the sessions left open, though their
   expect(row('b'), 'a session they had not opened was opened').toBeNull();
   await press('[data-session="m1"] [data-act="open-talk"]');
   expect(view.keep, 'where it stood was not written down before leaving').toHaveBeenCalled();
+});
+
+it.each([
+  { zone: 'Pacific/Honolulu', day: '2026-12-31', month: '2026-12', label: 'December' },
+  { zone: 'Asia/Seoul', day: '2027-01-01', month: '2027-01', label: 'January' },
+])('labels today and the current year by the program clock in $zone, even at New Year', async ({ zone, day, month, label }) => {
+  vi.setSystemTime(Date.parse('2027-01-01T05:00:00Z'));
+  const traveling = { ...seat, timezone: zone, moments: [
+    talk('m1', 'Earlier', '2026-12-31T05:00:00Z'),
+    talk('m2', 'Later', '2026-12-31T18:00:00Z'),
+  ] } as typeof seat;
+  net.lines = [line('a', 'm1'), line('b', 'm2')];
+  await show(null, { programs: { seats: [traveling], asked: true, list: null, onAdded } });
+  await press('[data-shelf="g1"]');
+  const today = host.querySelector('.waka-days-light--today')?.closest('.waka-days-day');
+  expect(today?.querySelector('[data-day]')?.getAttribute('data-day')).toBe(day);
+  expect(host.querySelector(`[data-month="${month}"]`)?.getAttribute('aria-label')).toBe(label);
 });

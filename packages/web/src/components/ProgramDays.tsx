@@ -10,9 +10,9 @@
  * check and the row stays lit, in the same size, where it stood. Pressed
  * again it opens their own copy. Nothing here says who else added it.
  *
- * AN OLDER DAY IS ITS SESSIONS' NAMES until one is pressed: twenty sessions
- * of a week are one screen to look down, not nine. A session standing open
- * leads by its name to that talk's own page.
+ * An older day starts as its sessions' names. The same disclosure opens
+ * and closes the cards, while the separate quiet link opens the talk itself.
+ * Neither action changes meaning after a press.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -24,13 +24,14 @@ import { t, type SupportedLocale } from "../lib/i18n";
 import type { ProgramMonth, ProgramSession } from "../lib/program-days";
 import { textLang } from "../lib/text-lang";
 import type { LineAdded } from "../lib/use-program-lines";
-import { dayKey } from "../lib/archive-days";
-import { dayWords, monthWords, timeIn } from "../lib/words";
+import { dayWords, monthWords, timeIn, wallTimeIn } from "../lib/words";
 import { HeldMonth, ThreadDay } from "./ArchiveDays";
 import { HelpHere } from "./HelpHere";
 
 /** A session shown to its last line, in the same set as those standing open. */
 export const wholeOf = (session: string): string => `${session}*`;
+/** Closed dates use an isolated, program-qualified key in the remembered view. */
+export const closedDayOf = (programId: string, day: string): string => `day:${programId}:${day}`;
 /** A session's first lines; the rest are one press away, so the next session is never far. */
 const FIRST_LINES = 5;
 /** Half of a line on the screen is a line seen. */
@@ -63,7 +64,7 @@ function Line({ line, added, refused, help, locale, onAdd, onOpen }: {
 const wordOf = (added: LineAdded) => added === "waiting" ? "programLineWaits" as const : added ? "programLineAdded" as const : "programLineAdd" as const;
 const hostOf = (url: string) => { try { const parsed = new URL(url); return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.hostname.replace(/^www\./, "") : null; } catch { return null; } };
 
-export function ProgramDays({ programId, timezone, months, now, locale, added, refused, open, pinned, onUnfold, onWhole, onAdd, onOpenSave, onSeen, onLeave, talkState }: {
+export function ProgramDays({ programId, timezone, months, now, locale, added, refused, open, pinned, onToggleSession, onWhole, onAdd, onOpenSave, onSeen, onLeave, talkState }: {
   programId: string;
   timezone: string;
   months: readonly ProgramMonth[];
@@ -76,7 +77,7 @@ export function ProgramDays({ programId, timezone, months, now, locale, added, r
   open: ReadonlySet<string>;
   /** A phone: the month is a small word in the thread, as it is in their own list there. */
   pinned: boolean;
-  onUnfold: (session: string) => void;
+  onToggleSession: (session: string) => void;
   onWhole: (session: string) => void;
   onAdd: (line: ApiProgramLine) => void;
   onOpenSave: (id: string) => void;
@@ -97,7 +98,7 @@ export function ProgramDays({ programId, timezone, months, now, locale, added, r
     const to = next.current && place.current?.querySelector<HTMLElement>(next.current);
     if (to) { next.current = null; to.focus({ preventScroll: true }); }
   });
-  const read = months.flatMap((month) => month.days).flatMap((day) => day.sessions).filter((session) => open.has(session.key)).flatMap((session) => session.lines.map((line) => line.listId));
+  const read = months.flatMap((month) => month.days).filter(day => !open.has(closedDayOf(programId, day.key))).flatMap((day) => day.sessions).filter((session) => open.has(session.key)).flatMap((session) => session.lines.map((line) => line.listId));
   const seen = [...new Set(read)].join(" ");
   /* Read is what was on the screen, not what stood open further down. */
   useEffect(() => {
@@ -110,33 +111,46 @@ export function ProgramDays({ programId, timezone, months, now, locale, added, r
     there.querySelectorAll("[data-list]").forEach((line) => watch.observe(line));
     return () => watch.disconnect();
   }, [seen, open, onSeen]);
-  const today = dayKey(now);
+  /* Grouping, session clocks, today and the month heading must all use
+     the program's calendar, not the visitor's device timezone. `monthWords`
+     reads local date parts, as does the synthetic month.ms built by
+     programMonths; put the program calendar date on that same basis. */
+  const today = wallTimeIn(now, timezone).slice(0, 10);
+  const calendarToday = new Date(`${today}T12:00:00`).getTime();
   const session = (one: ProgramSession) => {
     const stands = open.has(one.key) || !one.lines.length, all = open.has(wholeOf(one.key)) || one.lines.length <= FIRST_LINES + 1;
-    const name = <span className="waka-from-name" lang={textLang(one.title)}>{one.title}</span>;
+    const name = <span className="waka-from-title">
+      <span className="waka-from-name" lang={textLang(one.title)}>{one.title}</span>
+      {one.momentId ? <span className="waka-from-time">{timeIn(one.ms, timezone, locale)}</span> : null}
+    </span>;
+    const cardsId = `program-cards-${programId}-${one.key}`;
     return (
       <li key={one.key} className="waka-from-session" data-session={one.key} data-empty={one.lines.length ? undefined : ""}>
         <span className="waka-from-light" aria-hidden="true" />
         <h5 className="waka-from-head">
-          {!stands ? (
-            <button type="button" className="waka-from-door" aria-expanded={false} data-act="unfold-session" onClick={() => { next.current = `[data-session="${one.key}"] .waka-from-door:not([data-act="unfold-session"])`; onUnfold(one.key); }}>
-              {name}<svg className="waka-from-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+          {one.lines.length ? (
+            <button type="button" className="waka-from-door" aria-expanded={stands} aria-controls={cardsId} data-act="toggle-session"
+              onClick={event => { event.currentTarget.focus({ preventScroll: true }); onToggleSession(one.key); }}>
+              {name}<svg className="waka-from-mark" viewBox="0 0 24 24" aria-hidden="true"><path d={stands ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6"} /></svg>
             </button>
           ) : one.momentId ? (
             <Link className="waka-from-door" data-act="open-talk" to={`/together/c/${programId}/t/${one.momentId}`} state={talkState} onClick={onLeave}>
               {name}<svg className="waka-from-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
             </Link>
           ) : <span className="waka-from-door" tabIndex={-1}>{name}</span>}
-          {one.momentId ? <span className="waka-from-time">{timeIn(one.ms, timezone, locale)}</span> : null}
+          {one.lines.length && one.momentId ? <Link className="waka-from-open" data-act="open-talk" aria-label={`${t(locale, "programOpenSession")}: ${one.title}`}
+            to={`/together/c/${programId}/t/${one.momentId}`} state={talkState} onClick={onLeave}>
+            <svg className="waka-from-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" /></svg>
+          </Link> : null}
         </h5>
-        {!one.lines.length ? <p className="waka-from-none">{t(locale, one.on ? "weekNoteLabel" : "programSessionNone")}</p> : stands ? (
-          <ul className="waka-from-lines">
-            {(all ? one.lines : one.lines.slice(0, FIRST_LINES)).map((line) => (
+        {!one.lines.length ? <p className="waka-from-none">{t(locale, one.on ? "weekNoteLabel" : "programSessionNone")}</p> : (
+          <ul id={cardsId} className="waka-from-lines" hidden={!stands}>
+            {(stands ? (all ? one.lines : one.lines.slice(0, FIRST_LINES)) : []).map((line) => (
               <Line key={line.id} line={line} added={added(line)} refused={refused === line.id} help={heard.get(line.id) ?? null} locale={locale} onAdd={() => { setPressed(line); const help = helpIn(formatListItemSaveText(line)); if (help) setHeard((was) => new Map(was).set(line.id, help)); onAdd(line); }} onOpen={onOpenSave} />
             ))}
-            {all ? null : <li><button type="button" className="waka-from-more" data-act="whole-session" onClick={() => { next.current = `[data-line="${one.lines[FIRST_LINES]!.id}"] .waka-from-row`; onWhole(one.key); }}>{t(locale, "worldMoreInspirations")}</button></li>}
+            {!stands || all ? null : <li><button type="button" className="waka-from-more" data-act="whole-session" onClick={() => { next.current = `[data-line="${one.lines[FIRST_LINES]!.id}"] .waka-from-row`; onWhole(one.key); }}>{t(locale, "worldMoreInspirations")}</button></li>}
           </ul>
-        ) : null}
+        )}
       </li>
     );
   };
@@ -145,14 +159,15 @@ export function ProgramDays({ programId, timezone, months, now, locale, added, r
       {/* One voice for the page: what became of the last press. A refusal speaks for itself, under its line. */}
       <p className="sr-only" role="status">{pressed && added(pressed) ? t(locale, wordOf(added(pressed))) : ""}</p>
       {months.map((month) => {
-        const name = monthWords(month.ms, now, locale);
+        const name = monthWords(month.ms, calendarToday, locale);
         return (
           <section key={month.key} className="waka-days-month" data-month={month.key} aria-label={name}>
             {pinned ? <h3 className="waka-days-month-mark">{name}</h3>
               : <HeldMonth refresh={seen}><header className="waka-days-month-head"><h3 className="waka-days-month-name">{name}</h3></header></HeldMonth>}
             <div className="waka-days-thread">
               {month.days.map((day) => (
-                <ThreadDay key={day.key} label={dayWords(day.ms, locale)} count={day.sessions.reduce((sum, one) => sum + one.lines.length, 0)} today={day.key === today} day={day.key}>
+                <ThreadDay key={day.key} label={dayWords(day.ms, locale)} count={day.sessions.reduce((sum, one) => sum + one.lines.length, 0)} today={day.key === today} day={day.key}
+                  disclosure={{ id: `program-day-${programId}-${day.key}`, expanded: !open.has(closedDayOf(programId, day.key)), onToggle: () => onToggleSession(closedDayOf(programId, day.key)) }}>
                   {day.sessions.map(session)}
                 </ThreadDay>
               ))}
