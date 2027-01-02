@@ -36,12 +36,14 @@ const LONG = Array.from({ length: 40 }, (_, i) => `line ${String(i).padStart(2, 
 const state = vi.hoisted(() => ({
   row: null as null | Record<string, unknown>,
   text: "",
+  detailAttachments: null as null | Array<Record<string, unknown>>,
   written: [] as Array<{ id: string; text: string }>,
   reads: [] as Array<{ resolve: () => void; reject: () => void }>,
   /* whose profile each read, write and delete named */
   profiles: [] as Array<{ act: string; profile?: string }>,
   saved: [] as Array<{ id: string; text: string }>,
   failUpload: false,
+  finalizes: 0,
   holdUpload: false,
   /* rows listed after the one under test */
   more: [] as Array<Record<string, unknown>>,
@@ -63,10 +65,11 @@ vi.mock("../src/lib/api", async (importOriginal) => ({
   presignAttachment: async (input: { filename: string; contentType: string }) =>
     ({ uploadUrl: "https://bucket.test/put", key: `k/${input.filename}`, headers: {}, profileId: "p", expiresAt: "" }) as never,
   uploadToPresignedUrl: async () => undefined,
-  finalizeAttachment: async () => {
+  finalizeAttachment: async (input: { inspirationId: string; type: string; name: string }) => {
     if (state.holdUpload) await new Promise(() => {});
     if (state.failUpload) throw new Error("upload refused");
-    return { id: "att-1" } as never;
+    state.finalizes += 1;
+    return { id: "file-4", inspirationId: input.inspirationId, type: input.type, name: input.name, url: "https://bucket.test/file-4", enrichment: {} } as never;
   },
   fetchInspiration: async (id: string) =>
     ({ id, text: state.text, attachments: [{ id: "att-1", type: "file", name: "notes.pdf", url: "" }], reflections: [] }) as never,
@@ -79,7 +82,7 @@ vi.mock("../src/lib/data", async (importOriginal) => ({
   loadInspiration: (_id: string, profile?: string) => new Promise((done, fail) => {
     state.profiles.push({ act: "read", profile });
     state.reads.push({
-      resolve: () => done({ ...state.row, text: state.text, reflections: [] }),
+      resolve: () => done({ ...state.row, text: state.text, reflections: [], ...(state.detailAttachments ? { attachments: state.detailAttachments } : {}) }),
       reject: () => fail(new Error("offline")),
     });
   }),
@@ -95,8 +98,10 @@ beforeEach(() => {
   state.profiles.length = 0;
   state.saved.length = 0;
   state.failUpload = false;
+  state.finalizes = 0;
   state.holdUpload = false;
   state.more = [];
+  state.detailAttachments = null;
   vi.stubGlobal("URL", class extends URL {
     static createObjectURL(): string { return "blob:x"; }
     static revokeObjectURL(): void {}
@@ -407,12 +412,15 @@ it("ends a full-text read that never answers as a failed read with Try again", a
 });
 
 it('reopens every saved photo, recording and file through an owned read URL', async () => {
-  await openSave({ ...longRow, attachments: [
+  const attachments = [
     { id: 'photo-one', type: 'image', label: 'First photo' },
     { id: 'photo-two', type: 'image', label: 'Second photo' },
     { id: 'recording', type: 'audio', label: 'Recording.m4a' },
     { id: 'document', type: 'file', label: 'notes.txt' },
-  ] }, LONG);
+  ];
+  // The archive returns at most three; the full note contains the fourth.
+  state.detailAttachments = attachments;
+  await openSave({ ...longRow, attachments: attachments.slice(0, 3) }, LONG);
   await answer(true);
   /* Each picture is the page's own (`NotePicture`, 2026-11-27). */
   expect([...host.querySelectorAll('.waka-note-picture img')].map(image => image.getAttribute('src')))
@@ -423,8 +431,9 @@ it('reopens every saved photo, recording and file through an owned read URL', as
      `controls` and the press beside it carries the name. */
   expect(host.querySelector('audio')?.hasAttribute('controls')).toBe(false);
   expect(host.querySelector('.waka-voice-press')?.getAttribute('aria-label')).toBe('Play Recording.m4a');
-  const file = [...host.querySelectorAll('a')].find(link => link.textContent === 'notes.txt');
-  expect(file?.href).toBe('https://bucket.test/document');
+  const file = host.querySelector<HTMLButtonElement>('.jar-saved-file');
+  expect(file?.textContent).toContain('notes.txt');
+  expect(file?.disabled).toBe(false);
   expect(host.querySelector('img[src*="preview-image"]')).toBeNull();
   expect(state.written).toEqual([]);
 });
@@ -540,4 +549,63 @@ it("a moment of a talk says which moment it is, over a quiet field that can be w
 it("any other empty save still says what it needs", async () => {
   await openSave({ ...longRow, id: "bare", preview: "Inspiration", attachments: [] }, "");
   await answer(true); expect(host.querySelector(".waka-note-moment")).toBeNull(); expect(page().placeholder).toMatch(/photo/);
+});
+
+it("offers Share for a photo with no caption, after its detail is loaded", async () => {
+  await openSave({
+    id: "photo-share",
+    preview: "Photo",
+    capturedMs: Date.UTC(2026, 9, 8),
+    category: null,
+    attachments: [{ id: "a1", type: "image", label: "IMG_0001.jpg" }],
+  }, "");
+  await answer(true);
+  await openNoteActions();
+  expect(document.querySelector('[aria-label="Share this inspiration"]')).not.toBeNull();
+  expect(state.written).toEqual([]);
+});
+
+it("keeps the complete attachment list and unsaved words after adding another file", async () => {
+  const attachments = Array.from({ length: 3 }, (_, index) => ({ id: `file-${index + 1}`, type: "file", label: `file-${index + 1}.pdf` }));
+  state.detailAttachments = attachments;
+  await openSave({ ...longRow, attachments: attachments.slice(0, 3) }, LONG);
+  await answer(true);
+  const labels = () => [...host.querySelectorAll(".jar-saved-file > span:first-of-type")].map(label => label.textContent);
+  expect(labels()).toEqual(attachments.map(item => item.label));
+  await write();
+  const draft = LONG + " one more thought";
+  await type(draft);
+  state.detailAttachments = [...attachments, { id: "file-4", type: "file", label: "file-4.pdf" }];
+  const input = [...slot.querySelectorAll<HTMLInputElement>('input[type="file"]')].find(node => node.accept.includes("application/pdf"))!;
+  Object.defineProperty(input, "files", { configurable: true, value: [new File(["%PDF-1.7"], "file-4.pdf", { type: "application/pdf" })] });
+  await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true })); });
+  for (let turn = 0; turn < 20 && state.reads.length < 2; turn += 1) await act(async () => { await new Promise(done => setTimeout(done, 0)); });
+  expect(state.reads).toHaveLength(2);
+  await answer(true);
+  expect(labels()).toEqual(state.detailAttachments.map(item => item.label));
+  expect(page().value).toBe(draft);
+  expect(state.written).toEqual([]);
+});
+
+it.each([false, true])("shows a confirmed attachment when its refresh is failed or stale (%s), without inviting a duplicate upload", async (staleRead) => {
+  const attachments = Array.from({ length: 3 }, (_, index) => ({ id: `file-${index + 1}`, type: "file", label: `file-${index + 1}.pdf` }));
+  state.detailAttachments = attachments;
+  await openSave({ ...longRow, attachments }, LONG);
+  await answer(true);
+  await write();
+  const draft = LONG + " still editing";
+  await type(draft);
+  const input = [...slot.querySelectorAll<HTMLInputElement>('input[type="file"]')].find(node => node.accept.includes("application/pdf"))!;
+  Object.defineProperty(input, "files", { configurable: true, value: [new File(["%PDF-1.7"], "file-4.pdf", { type: "application/pdf" })] });
+  await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true })); });
+  for (let turn = 0; turn < 20 && state.reads.length < 2; turn += 1) await act(async () => { await new Promise(done => setTimeout(done, 0)); });
+  expect(state.finalizes).toBe(1);
+  const labels = () => [...host.querySelectorAll(".jar-saved-file > span:first-of-type")].map(label => label.textContent);
+  expect(labels()).toContain("file-4.pdf");
+  await answer(staleRead);
+  expect(labels()).toContain("file-4.pdf");
+  expect(bar()).not.toContain("upload");
+  expect(page().value).toBe(draft);
+  expect(state.written).toEqual([]);
+  expect(state.finalizes).toBe(1);
 });

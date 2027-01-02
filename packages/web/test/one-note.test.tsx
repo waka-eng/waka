@@ -115,7 +115,8 @@ vi.mock("../src/lib/data", async (importOriginal) => {
     ...actual,
     loadInspirations: async () => ({ inspirations: [ROW], total: 1, short: false }),
     /* The full-text read a note now waits on before it can be edited. */
-    loadInspiration: async () => ({ ...ROW, text: ROW.preview, reflections: [] }),
+    loadInspiration: async () => ({ ...ROW, text: ROW.preview, reflections: [],
+      attachments: ROW.attachments.map(item => ({ ...item, url: item.url || "https://example.test/essay" })) }),
   };
 });
 
@@ -358,7 +359,7 @@ it("lends the bar a Save that lights only on an unsaved change, and goes out onc
  * so a note about an essay had lost the essay. The link's own card sits
  * under the words — and only the card. The note's states live in the bar
  * ("states should show and disappear in the bottom bar only"), so the card
- * is absent while it loads and says nothing about itself once it has. A
+ * is usable immediately and says nothing about itself while it loads. A
  * pending analysis is re-read silently, so the card fills in when the title
  * arrives; a failed read falls back to the bare link, never to nothing. */
 const LINK = "https://example.test/essay";
@@ -386,7 +387,7 @@ it("shows a saved link's card under the words of the opened note, filling in sil
   try {
     await savedNote();
     expect(details.calls).toBe(1);
-    expect(card(), "a loading card drew on the note page").toBeNull();
+    expect(card()!.querySelector("a")?.href, "the saved link needs no metadata").toBe(LINK);
     expect(host.textContent).not.toContain("Loading preview");
 
     /* Pending: the bare link, no word about the wait. */
@@ -442,7 +443,7 @@ it("keeps the bare link on the note when its details cannot be read", async () =
   ROW.attachments = [{ id: "link-1", type: "link", label: LINK, url: LINK }];
   try {
     await savedNote();
-    expect(card()).toBeNull();
+    expect(card()!.querySelector("a")?.href).toBe(LINK);
     await act(async () => details.fail(new Error("private provider text")));
     expect(card(), "a failed read took the link off the note").not.toBeNull();
     expect(card()!.querySelector("a")?.href).toBe(LINK);
@@ -452,4 +453,20 @@ it("keeps the bare link on the note when its details cannot be read", async () =
   } finally {
     ROW.attachments = [];
   }
+});
+
+it("shows a link-only note as one card, without a duplicate address field", async () => {
+  const prior = ROW.preview;
+  ROW.preview = LINK;
+  // Lists carry the preview title, not the complete original address.
+  ROW.attachments = [{ id: "link-1", type: "link", label: "An essay on dusk", url: "" }];
+  try {
+    await savedNote();
+    expect(card()!.querySelector("a")?.href).toBe(LINK);
+    expect(host.querySelector(".waka-note-page")).toBeNull();
+    await act(async () => details.finish(detailsOf(false)));
+    expect(card()!.textContent).toContain("An essay on dusk");
+    expect(host.querySelector(".waka-note-page")).toBeNull();
+    expect(written.some(row => row.text === LINK)).toBe(false);
+  } finally { ROW.preview = prior; ROW.attachments = []; }
 });

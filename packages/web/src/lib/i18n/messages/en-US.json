@@ -763,6 +763,7 @@
   "worldShareName": "Show my name",
   "worldShareNoHistory": "This principle hasn’t changed yet, so there’s nothing to compare.",
   "worldShareOriginal": "Use original wording",
+  "worldSharePhotoLoadFailed": "Couldn’t load the photo.",
   "worldSharePhotoLeftOut": "The photo couldn’t go on this card, so it carries your words.",
   "worldSharePrinciple": "Share",
   "worldShareProof": "{principles, plural, one {This is what stayed.} other {These are what stayed.}}",

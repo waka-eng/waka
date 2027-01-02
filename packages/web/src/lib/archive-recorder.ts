@@ -1,5 +1,6 @@
 import { Fragment, createContext, createElement, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
+import type { ApiAttachment } from "./api";
 import { attachToNote, NoteGoneError } from "./attach-to-note";
 import { loadArchiveClips, putArchiveClip, removeArchiveClip } from './archive-clip-store';
 import type { ProfileStorageScope } from './profile-storage';
@@ -73,7 +74,7 @@ export function useArchiveRecorder(options: { blocked?: boolean; enabled?: boole
   /* THE RECENT LANDINGS, oldest first and numbered, so a reader that looks
      once per render sees every one since it last looked (review,
      2026-10-22). Bounded: a reader is never more than a few behind. */
-  const [landed, setLanded] = useState<ReadonlyArray<{ target: ClipTarget; seq: number }>>([]);
+  const [landed, setLanded] = useState<ReadonlyArray<{ target: ClipTarget; seq: number; attachment: ApiAttachment }>>([]);
   const [failures, setFailuresState] = useState<ClipFailure[]>([]);
   const failuresRef = useRef<ClipFailure[]>([]);
   const setFailures = useCallback((next: (all: ClipFailure[]) => ClipFailure[]) => {
@@ -113,7 +114,7 @@ export function useArchiveRecorder(options: { blocked?: boolean; enabled?: boole
         catch (error) { storageFailed = true; if (uploadedKey) throw error; }
       }
       if (deleting.current.has(key)) throw new Error('Note being deleted');
-      await attachToNote(file, { noteId: to.noteId, profileId: to.profileId ?? options.ownerProfileId ?? null, type: "audio" }, () => enabledRef.current, {
+      const attachment = await attachToNote(file, { noteId: to.noteId, profileId: to.profileId ?? options.ownerProfileId ?? null, type: "audio" }, () => enabledRef.current, {
         uploadedKey,
         onUploaded: async key => {
           uploadedKey = key;
@@ -126,7 +127,7 @@ export function useArchiveRecorder(options: { blocked?: boolean; enabled?: boole
       if (scope) await removeArchiveClip(scope, draftId);
       landedSeq.current += 1;
       const seq = landedSeq.current;
-      setLanded((was) => [...was.slice(-31), { target: to, seq }]);
+      setLanded((was) => [...was.slice(-31), { target: to, seq, attachment }]);
     } catch (reason) {
       failureSeq.current += 1;
       const id = failureSeq.current;

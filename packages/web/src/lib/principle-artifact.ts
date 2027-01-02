@@ -41,9 +41,8 @@ export interface PrincipleArtifactContent {
   /**
    * A PHOTO ABOVE THE WORDS, for a save that is a picture. Decoded by the
    * caller so this stays a pure drawing step; absent for principles,
-   * which are words only. Cropped to fill its band, never
-   * stretched, because a squashed photo of someone's own moment is the one
-   * thing on the card they would notice first.
+   * which are words only. Fit the whole image without cropping or stretching:
+   * the words on a saved screenshot may be the reason it was kept.
    */
   photo?:CanvasImageSource&{width:number;height:number}|null;
 }
@@ -193,11 +192,19 @@ export async function cardFace(words:string):Promise<{family:string;fallbackFont
   return {family:fallbackFont?DEVICE_FACE:FACE,fallbackFont};
 }
 
+/** Fit a photo inside its paper without cutting off the top or bottom of a screenshot. */
+export function fitSharePhoto(width:number,height:number,maxWidth:number,maxHeight:number):{width:number;height:number}{
+  const scale=Math.min(maxWidth/width,maxHeight/height);
+  return {width:Math.max(1,Math.round(width*scale)),height:Math.max(1,Math.round(height*scale))};
+}
+
 /** The preview and exported file use these same pixels. No evidence, ids or
  * private metadata are accepted by the renderer. Principles, saves and the
  * top of mind all draw here, so the three cards are one family. */
 export async function renderShareCard(content:PrincipleArtifactContent):Promise<{blob:Blob;width:number;height:number;fallbackFont:boolean;layout:ShareCardLayout}>{
-  if(!content.items.length||content.items.length>3||content.items.some(item=>!item.text.trim()))throw new ArtifactLayoutError('empty');
+  const photo=content.photo&&content.photo.width>0&&content.photo.height>0&&Number.isFinite(content.photo.width)&&Number.isFinite(content.photo.height)?content.photo:null;
+  const photoOnly=content.kind==='inspiration'&&Boolean(photo)&&content.items.length===1&&!content.items[0]!.text.trim();
+  if(!content.items.length||content.items.length>3||!photoOnly&&content.items.some(item=>!item.text.trim()))throw new ArtifactLayoutError('empty');
   if(content.items.some(item=>item.text.length>2000)||content.name.length>100)throw new ArtifactLayoutError('too_long');
   if(content.proof&&content.proof.length>160)throw new ArtifactLayoutError('too_long');
   const words=content.items.map(item=>item.text).join('\n');
@@ -267,27 +274,44 @@ export async function renderShareCard(content:PrincipleArtifactContent):Promise<
      leading, in a narrower bubble with deeper padding — the words held, not
      shouted. A principle, which stands alone in the sky, keeps its scale. */
   const held=kind!=='principle';
-  const inset=held?112:margin;
-  const pad=held?64:56;
-  const bubbleW=width-inset*2,textW=bubbleW-pad*2;
+  const pad=photo?32:held?64:56;
+  const photoBox=photoOnly&&photo?fitSharePhoto(photo.width,photo.height,width-224-pad*2,bubbleBottomMax-bubbleTop-pad*2):null;
+  let inset=photoBox?(width-photoBox.width-pad*2)/2:held?112:margin;
+  let bubbleW=width-inset*2;
+  const textW=bubbleW-pad*2;
   /* ═══ VERY SLIGHTLY BIGGER WORDS ═════════════════════════════════════
      Founder, 2026-10-18: "make the font very slightly bigger." Every kind's
      words are ~6% larger where they have room: the held and
      principle fits START that much higher (`fitSizes`). The
      floors do not move, so nothing that fitted before stops fitting. */
   const leading=held?1.42:1.32;
-  const photo=content.photo&&content.photo.width>0&&content.photo.height>0?content.photo:null;
-  const photoH=photo?Math.round(Math.min((bubbleBottomMax-bubbleTop)*0.42,textW*photo.height/photo.width)):0;
-  const photoSpace=photo?photoH+36:0;
+  // Reserve at least the previous image band while the words fit. Then
+  // the image can use the remaining space instead of cropping to a strip.
+  const photoGap=photoOnly?0:24;
+  const reservedPhotoH=photoBox?.height??(photo?Math.round(Math.min((bubbleBottomMax-bubbleTop)*0.42,textW*photo.height/photo.width)):0);
+  let photoSpace=photo?reservedPhotoH+photoGap:0;
   const available=bubbleBottomMax-bubbleTop-pad*2-photoSpace;
-  let selected:{size:number;height:number;items:Array<{lines:string[];label?:string;date?:string}>}|null=null;
-    for(const size of fitSizes(held?'held':'principle')){
+  let selected:{size:number;height:number;items:Array<{lines:string[];label?:string;date?:string}>}|null=photoOnly?{size:fitSizes('held')[0]!,height:0,items:[]}:null;
+    for(const size of photoOnly?[]:fitSizes(held?'held':'principle')){
       ctx.font=`${wordWeight} ${size}px ${family}`;
       const items=content.items.map(item=>({...item,lines:(held?wrapArtifactText:balanceArtifactText)(item.text,textW,value=>ctx.measureText(value).width)}));
       const total=items.reduce((sum,item)=>sum+item.lines.length*size*leading+(item.label||item.date?50:0),0)+(items.length-1)*44;
       if(total<=available){selected={size,height:total,items};break;}
     }
   if(!selected)throw new ArtifactLayoutError('too_long');
+  const fittedPhoto=photoBox??(photo?fitSharePhoto(photo.width,photo.height,textW,
+    Math.max(1,Math.floor(bubbleBottomMax-bubbleTop-pad*2-selected.height-photoGap))):null);
+  if(fittedPhoto){
+    photoSpace=fittedPhoto.height+photoGap;
+    // A short caption on a vertical screenshot needs a note, not an almost
+    // empty landscape page. Keep the full width for long or labelled text.
+    if(!photoOnly&&held&&selected.items.length===1&&!selected.items[0]!.label&&!selected.items[0]!.date){
+      ctx.font=`${wordWeight} ${selected.size}px ${family}`;
+      const captionWidth=Math.ceil(Math.max(...selected.items[0]!.lines.map(line=>ctx.measureText(line).width)))+4;
+      const innerWidth=Math.min(textW,Math.max(360,fittedPhoto.width,captionWidth));
+      bubbleW=innerWidth+pad*2;inset=(width-bubbleW)/2;
+    }
+  }
   const bubbleH=pad*2+photoSpace+selected.height;
   /* THE BUBBLE AND THE ONE SAYING IT MOVE AS ONE, into the middle of the
      card. Anchored to the foot, a short sentence on the tall card left half
@@ -350,13 +374,8 @@ export async function renderShareCard(content:PrincipleArtifactContent):Promise<
   ctx.shadowColor='transparent';
 
   let y=bubbleY+pad;
-  if(photo){
-    const band={x:inset+pad,y,w:textW,h:photoH};
-    const scale=Math.max(band.w/photo.width,band.h/photo.height);
-    const sw=band.w/scale,sh=band.h/scale,sx=(photo.width-sw)/2,sy=(photo.height-sh)/2;
-    ctx.save();ctx.beginPath();
-    const pr=kind==='inspiration'?8:20;ctx.moveTo(band.x+pr,band.y);ctx.arcTo(band.x+band.w,band.y,band.x+band.w,band.y+band.h,pr);ctx.arcTo(band.x+band.w,band.y+band.h,band.x,band.y+band.h,pr);ctx.arcTo(band.x,band.y+band.h,band.x,band.y,pr);ctx.arcTo(band.x,band.y,band.x+band.w,band.y,pr);ctx.closePath();ctx.clip();
-    ctx.drawImage(photo,sx,sy,sw,sh,band.x,band.y,band.w,band.h);ctx.restore();
+  if(photo&&fittedPhoto){
+    ctx.drawImage(photo,(width-fittedPhoto.width)/2,y,fittedPhoto.width,fittedPhoto.height);
     y+=photoSpace;
   }
   const textTop=y;

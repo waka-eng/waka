@@ -83,17 +83,19 @@ export function LegalArticle({ kind, korean = KOREAN_LEGAL_SHOWN, original = fal
   kind: keyof typeof legalPaths; korean?: boolean;
   /** The governing English, asked for from the translation. */
   original?: boolean;
-  onOpen?: (kind: keyof typeof legalPaths, original: boolean) => void;
+  onOpen?: (kind: keyof typeof legalPaths, original: boolean, link: number) => void;
 }) {
   const language = legalLanguage(korean && !original);
   const follow = (event: MouseEvent<HTMLElement>) => {
     if (!onOpen || event.metaKey || event.ctrlKey || event.shiftKey) return;
-    const href = (event.target as Element).closest?.("a")?.getAttribute("href") ?? "";
+    const anchor = (event.target as Element).closest?.("a");
+    if (!anchor) return;
+    const href = anchor.getAttribute("href") ?? "";
     const [path, query] = href.split("?");
     const next = path === legalPaths.terms ? "terms" as const : path === legalPaths.privacy ? "privacy" as const : null;
     if (!next) return;
     event.preventDefault();
-    onOpen(next, original || query === ORIGINAL);
+    onOpen(next, original || query === ORIGINAL, [...event.currentTarget.querySelectorAll("a")].indexOf(anchor));
   };
   const [titleLine, ...blocks] = drafts[language][kind].trim().replace(/\r\n/g, "\n").split(/\n[ \t]*\n/);
   return (
