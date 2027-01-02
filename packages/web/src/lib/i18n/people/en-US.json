@@ -6,7 +6,7 @@
   "title": "Find people",
   "seen": "This is all they will see.",
   "asColour": "A colour instead of your name, and a different one with each person.",
-  "asName": "People in the same program also see your name: {name}",
+  "asName": "In one-to-one matches from your program, they can also see your name: {name}. Groups start with colours.",
   "colourAgain": "See another colour",
   "edit": "Change the line",
   "editField": "The one line others will see",

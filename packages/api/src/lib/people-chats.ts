@@ -145,13 +145,16 @@ export interface Comes { profileId: string; colour: string | null; facing: strin
 /** WAKA opens a talk between people who each said yes. Called with their locks held. */
 export async function openChat(tx: Tx, input: { kind: "two" | "group"; topicKey: string | null; programId: string | null; comes: readonly Comes[]; now: Date }): Promise<string> {
   const [chat] = await tx.insert(peopleChats).values({ kind: input.kind, topicKey: input.topicKey, programId: input.programId }).returning({ id: peopleChats.id });
+  // Matched groups start with colours, even within one program. A name in
+  // a group must come from that member's explicit choice, not membership.
+  const namesKnown = input.kind === "two" && input.programId !== null;
   const taken = new Set<string>();
   for (const who of input.comes) {
     const colour = who.colour ?? drawColour(taken)!;
     taken.add(colour);
-    await tx.insert(peopleChatMembers).values({ chatId: chat!.id, profileId: who.profileId, colour, facing: who.facing, showsName: input.programId !== null, nightFrom: who.nightFrom });
+    await tx.insert(peopleChatMembers).values({ chatId: chat!.id, profileId: who.profileId, colour, facing: who.facing, showsName: namesKnown, nightFrom: who.nightFrom });
   }
-  await openWithQuestion(tx, chat!.id, input.kind, input.programId !== null, input.now);
+  await openWithQuestion(tx, chat!.id, input.kind, namesKnown, input.now);
   return chat!.id;
 }
 /** The last place there is in a talk now: somebody who comes reads from after it. */

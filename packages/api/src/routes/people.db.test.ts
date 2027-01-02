@@ -291,6 +291,62 @@ describe("a gathering", () => {
     const [parted] = await t.sql`SELECT count(*)::int AS n FROM people_pairs WHERE kind = 'group' AND parted_at IS NOT NULL`;
     expect(parted!.n).toBe(4);
   });
+  it("a matched group stays anonymous in a shared program, including a late yes; revealing a name is individual", async () => {
+    const people = await five();
+    const program = await cohort(people);
+    await t.sql`DELETE FROM people_pairs`;
+    for (const p of people) {
+      const other = await person();
+      const [f] = await t.sql`INSERT INTO people_found(kind,asked,closes_at) VALUES ('two',2,now()+interval '9 days') RETURNING id`;
+      for (const id of [p.profileId, other.profileId]) await t.sql`INSERT INTO people_found_sides(found_id,profile_id,colour,facing,created_at) VALUES (${f!.id},${id},'sky','rose',now()-interval '3 days')`;
+    }
+    expect(await look(people[0]!)).toBe("group");
+    const doors = people.map(p => as(p));
+    const ids = await Promise.all(doors.map(async r => (await r.state()).found.find((one: any) => one.kind === "group")));
+    expect((await t.sql`SELECT program_id FROM people_found WHERE kind = 'group'`)[0]!.program_id).toBe(program);
+    for (const i of [0,1]) await doors[i]!.post(`/found/${ids[i].id}/answer`, {answer:"yes"});
+    const opened = (await doors[2]!.post(`/found/${ids[2].id}/answer`, {answer:"yes"})).json.chat;
+    expect(opened.me.name).toBeNull();
+    expect(opened.people.every((one: any) => one.name === null)).toBe(true);
+    const late = (await doors[3]!.post(`/found/${ids[3].id}/answer`, {answer:"yes"})).json.chat;
+    expect(late.me.name).toBeNull();
+    expect(late.people.every((one: any) => one.name === null)).toBe(true);
+    await doors[0]!.post(`/chats/${opened.id}/name`, {shown:true});
+    const after = await doors[3]!.chat(opened.id);
+    expect(after.people.filter((one: any) => one.name !== null)).toHaveLength(1);
+    expect(after.me.name).toBeNull();
+  });
+
+  it("turning matching off withdraws unaccepted invitations to a group that has opened, without leaving an existing chat", async () => {
+    const people = await five();
+    await t.sql`DELETE FROM people_pairs`;
+    for (const p of people) {
+      const other = await person();
+      const [f] = await t.sql`INSERT INTO people_found(kind,asked,closes_at) VALUES ('two',2,now()+interval '9 days') RETURNING id`;
+      for (const id of [p.profileId, other.profileId]) await t.sql`INSERT INTO people_found_sides(found_id,profile_id,colour,facing,created_at) VALUES (${f!.id},${id},'sky','rose',now()-interval '3 days')`;
+    }
+    expect(await look(people[0]!)).toBe("group");
+    const doors = people.map(p => as(p));
+    const invites = await Promise.all(doors.map(async r => (await r.state()).found.find((one: any) => one.kind === "group")));
+    for (const i of [0, 1]) await doors[i]!.post(`/found/${invites[i].id}/answer`, {answer:"yes"});
+    const opened = (await doors[2]!.post(`/found/${invites[2].id}/answer`, {answer:"yes"})).json.chat;
+    const off = async (i: number) => doors[i]!.put("/finding", {on:false, revision:(await doors[i]!.state()).finding.revision});
+    expect((await off(0)).status).toBe(200);
+    expect((await doors[0]!.chat(opened.id)).id).toBe(opened.id);
+    expect((await off(3)).status).toBe(200);
+    expect((await doors[3]!.state()).found).toEqual([]);
+    expect((await doors[3]!.post(`/found/${invites[3].id}/answer`, {answer:"yes"})).status).toBe(404);
+    await doors[3]!.put("/finding", {on:true, revision:(await doors[3]!.state()).finding.revision});
+    expect((await doors[3]!.post(`/found/${invites[3].id}/answer`, {answer:"yes"})).status).toBe(404);
+    expect(await t.sql`SELECT id FROM people_chat_members WHERE chat_id = ${opened.id} AND profile_id = ${people[3]!.profileId}`).toHaveLength(0);
+    // Old rows left pending by earlier code cannot bypass the current preference.
+    await t.sql`UPDATE people_finding SET enabled = false WHERE profile_id = ${people[4]!.profileId}`;
+    expect((await doors[4]!.state()).found).toEqual([]);
+    expect((await doors[4]!.post(`/found/${invites[4].id}/answer`, {answer:"yes"})).status).toBe(404);
+    await doors[4]!.put("/finding", {on:true, revision:(await doors[4]!.state()).finding.revision});
+    expect((await doors[4]!.post(`/found/${invites[4].id}/answer`, {answer:"yes"})).status).toBe(404);
+    expect(await t.sql`SELECT id FROM people_chat_members WHERE chat_id = ${opened.id} AND profile_id = ${people[4]!.profileId}`).toHaveLength(0);
+  });
   it("somebody who blocked one of them is never brought into the same talk", async () => {
     const [a, b, c] = [await person(), await person(), await person()]; for (const p of [a, b, c]) { await mind(p); await as(p).on(null); }
     await t.sql`INSERT INTO people_blocks(blocker_id,blocked_id) VALUES (${b.profileId},${a.profileId})`;
