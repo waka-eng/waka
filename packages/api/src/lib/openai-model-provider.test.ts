@@ -47,7 +47,7 @@ const cases:Array<[string,(p:ModelProvider)=>Promise<unknown>,unknown,string?,nu
   ['principles',p=>p.distillPrinciples({...profile,signals:[],currentPrinciples:[],currentEntries:[]}),{candidates:[]},'gpt-6.1-sol'],
   ['grounding',p=>p.assessPrincipleGrounding({...locale,signals:[],candidates:[]}),{assessments:[]},'gpt-6.1-sol',512],
   ['principle matching',p=>p.judgePrincipleRelation({...locale,candidateStatement:source.text,existingPrinciples:[{id:'p',statement:source.text}]}),{relations:[{principleId:'p',relation:'independent'}]},undefined,1600],
-  ['declaration',p=>p.routeDeclaration({...locale,statement:source.text}),{route:'inspiration',type:null}],
+  ['declaration',p=>p.routeDeclaration({...locale,statement:source.text}),{route:'inspiration',type:null},undefined,512],
 ];
 describe('all native task paths retain real output contracts',()=>{
   it.each(cases)('%s dispatches one stateless native request',async(_name,invoke,payload,model='gpt-6.1-terra',cap=8192)=>{

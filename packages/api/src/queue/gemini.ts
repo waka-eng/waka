@@ -2315,6 +2315,7 @@ export function buildDeclarationRouteRequest(
     contents: [{ role: "user", parts: [{ text: prompt }] }],
     generationConfig: {
       temperature: 0,
+      maxOutputTokens: 512,
       responseMimeType: "application/json",
       responseSchema: declarationRouteResponseSchema,
     },

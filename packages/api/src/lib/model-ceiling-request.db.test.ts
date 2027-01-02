@@ -27,7 +27,7 @@ vi.mock('./db.js', () => ({ getDb: () => state.db }));
 import { signSessionToken } from './auth.js';
 import { spendMonth } from './cohort-spend.js';
 import { requireAuth, type AuthEnv } from './middleware.js';
-import { COHORT_MODEL_CEILING_USD } from './model-budget.js';
+import { ACCOUNT_MONTHLY_MODEL_CEILING_USD, COHORT_MODEL_CEILING_USD } from './model-budget.js';
 import { ModelCeilingReached } from './model-spend-meter.js';
 import { callOpenRouter } from './openrouter-http.js';
 import { createSessionRow } from './session.js';
@@ -163,4 +163,20 @@ it('with the cohort flag off nothing is refused and nothing is written', async (
   expect(await asks(jimin)).toEqual(['answered', 'answered']);
   expect(provider).toHaveBeenCalledTimes(2);
   expect(await ledger(jimin.accountId)).toBe(micros(COHORT_MODEL_CEILING_USD.cohort));
+});
+
+it('tracks and enforces the universal $10/month ceiling even outside cohorts and with WAKA_COHORTS=0', async () => {
+  vi.stubEnv('WAKA_COHORTS', '0');
+  const solo = await person('Solo');
+  const { provider, asks } = door(0.003);
+
+  expect(await asks(solo)).toEqual(['answered', 'answered']);
+  expect(provider).toHaveBeenCalledTimes(2);
+  const [afterFirst] = await t.sql`SELECT micros FROM account_model_spend WHERE account_id = ${solo.accountId} AND month = ${spendMonth(new Date())}`;
+  expect(Number(afterFirst?.micros ?? 0)).toBe(micros(0.006));
+
+  await t.sql`UPDATE account_model_spend SET micros = ${micros(ACCOUNT_MONTHLY_MODEL_CEILING_USD)} WHERE account_id = ${solo.accountId} AND month = ${spendMonth(new Date())}`;
+  provider.mockClear();
+  expect(await asks(solo)).toEqual(['refused', 'refused']);
+  expect(provider).not.toHaveBeenCalled();
 });

@@ -349,7 +349,7 @@ it("adds a host-only security policy to the public router without changing its o
   expect(start).toBeGreaterThan(0);
   expect(end).toBeGreaterThan(start);
 
-  const evaluate = new Function("publicDomain", "aws", "sst", "$util", "WAKA_CERT_ARN", "SHARE_IN_INJECTION", "mcpAuthChallengeCode", "api",
+  const evaluate = new Function("publicDomain", "aws", "sst", "$util", "WAKA_CERT_ARN", "SHARE_IN_INJECTION", "mcpAuthChallengeCode", "api", "attachmentsBucket", "AWS_REGION",
     sstConfig.slice(start, end) + "\nreturn router;");
   const resources: string[] = [];
   let responseHeadersArgs: any;
@@ -371,10 +371,11 @@ it("adds a host-only security policy to the public router without changing its o
   const util = { all: (values: unknown[]) => ({ apply: (read: (input: unknown[]) => unknown) => read(values) }) };
   const mcpStub = (domain: string) => `function handler(event){return "${domain}";}`;
   const fakeApi = { url: "https://abc123.lambda-url.us-west-2.on.aws/" };
-  expect(evaluate(undefined, aws, sst, util, "cert", "share rule", mcpStub, fakeApi)).toBeUndefined();
+  const fakeBucket = { name: { apply: (read: (name: string) => string) => read("waka-attachments-fixture") } };
+  expect(evaluate(undefined, aws, sst, util, "cert", "share rule", mcpStub, fakeApi, fakeBucket, "us-west-2")).toBeUndefined();
   expect(resources).toEqual([]);
 
-  const router = evaluate("waka.im", aws, sst, util, "cert", "share rule", mcpStub, fakeApi);
+  const router = evaluate("waka.im", aws, sst, util, "cert", "share rule", mcpStub, fakeApi, fakeBucket, "us-west-2");
   expect(router.args.edge.viewerRequest).toEqual({ injection: "share rule" });
   expect(router.args.edge.viewerResponse).toBeUndefined();
   expect(resources).toEqual(["PublicResponseHeaders", "McpAuthChallenge", "Router"]);
@@ -412,7 +413,8 @@ it("adds a host-only security policy to the public router without changing its o
   expect(csp).toContain("frame-ancestors 'none'");
   expect(csp).toContain("object-src 'none'");
   expect(csp).toContain("script-src 'self' https://challenges.cloudflare.com");
-  expect(csp).toContain("connect-src 'self' blob: data: https://us.i.posthog.com https://eu.i.posthog.com https://*.amazonaws.com https://challenges.cloudflare.com");
+  expect(csp).toContain("connect-src 'self' blob: data: https://us.i.posthog.com https://eu.i.posthog.com https://waka-attachments-fixture.s3.us-west-2.amazonaws.com https://challenges.cloudflare.com");
+  expect(csp).not.toContain("*.amazonaws.com");
   expect(csp).not.toContain("'unsafe-eval'");
   expect(responseHeadersArgs.securityHeadersConfig.strictTransportSecurity).toEqual({
     accessControlMaxAgeSec: 31536000,

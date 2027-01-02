@@ -169,7 +169,8 @@ import { ModelConfigurationError } from './model-routing.js';
 import {recordPerformanceStage} from './performance-stages.js';
 import { z } from 'zod';
 import { BackgroundJobHeldError } from './background-job-hold.js';
-import { chargeCohortSpend, cohortSpendHold, type CohortSpendHold } from './cohort-spend.js';
+import { chargeModelSpend, combinedSpendHold } from './account-spend.js';
+import type { CohortSpendHold } from './cohort-spend.js';
 import { meterModelSpend } from './model-spend-meter.js';
 import { recordOperationalFault } from './operational-fault.js';
 import {QUEUE_RECOVERY_LIMITS,type QueueRecoveryState} from './queue-recovery.js';
@@ -856,7 +857,7 @@ export async function enqueueAnotherHunch(profileId: string, db: Pick<ReturnType
   if (guest || reading) return null;
   /* While WAKA rests it would only wait, and take this week's turn when nothing was written. */
   const [theirs] = await db.select({ accountId: profiles.accountId }).from(profiles).where(eq(profiles.id, profileId)).limit(1);
-  if (!theirs?.accountId || await cohortSpendHold(db as ReturnType<typeof getDb>, theirs.accountId, new Date())) return null;
+  if (!theirs?.accountId || await combinedSpendHold(db as ReturnType<typeof getDb>, theirs.accountId, new Date())) return null;
   return upsertProfileHunch(profileId, db, { immediate: true, another: true });
 }
 
@@ -1600,9 +1601,12 @@ export type ClaimedBackgroundJob = BackgroundJob & {
    "체팅 경험 너무 느리고"), so a press waits for nothing (`chat-openings.ts`). */
 async function writeOpeningsAhead(profileId: string): Promise<void> {
   try {
+    const db = getDb();
+    const [owner] = await db.select({ accountId: profiles.accountId }).from(profiles).where(eq(profiles.id, profileId)).limit(1);
+    if (owner?.accountId && await combinedSpendHold(db, owner.accountId, new Date())) return;
     const [{ writeChatOpenings }, { openerSavesFor, openerWork }, { getDefaultModelProvider }] = await Promise.all([
       import('./chat-openings.js'), import('./conversation-replies.js'), import('./model-provider.js')]);
-    await writeChatOpenings(getDb(), profileId, { provider: await getDefaultModelProvider(), openerSavesFor, openerWork });
+    await writeChatOpenings(db, profileId, { provider: await getDefaultModelProvider(), openerSavesFor, openerWork });
   } catch (error) { console.warn("[background-jobs] chat openings not written", safeErrorDiagnostic(error)); }
 }
 
@@ -2967,9 +2971,9 @@ export const postgresBackgroundJobStore: BackgroundJobStore = {
   headOfQueue: readBackgroundJobQueueHead,
   claimNext: claimNextBackgroundJob,
   usageForAccount: readAccountModelUsage,
-  cohortSpendHold: (accountId, now) => cohortSpendHold(getDb(), accountId, now),
+  cohortSpendHold: (accountId, now) => combinedSpendHold(getDb(), accountId, now),
   careBeforePuttingOff: async (accountIds, now) => (await import('./care-now.js')).careBeforePuttingOff(getDb(), accountIds, now),
-  chargeCohortSpend: (profileId, micros, now) => chargeCohortSpend(getDb(), profileId, micros, now),
+  chargeCohortSpend: (profileId, micros, now) => chargeModelSpend(getDb(), profileId, micros, now),
   deferAccountBacklog: deferAccountBacklogForBudget,
   settleRetiredGroupWork: settleRetiredGroupWorkInPlace,
   markSucceeded: markJobSucceeded,

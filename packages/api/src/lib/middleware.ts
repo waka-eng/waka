@@ -23,7 +23,7 @@ import { buildSessionCookie, SESSION_COOKIE_NAME, type SessionPayload, verifySes
 import { type AuthenticatedSession, lookupSession, stayLonger } from "./session.js";
 import { firstVisitEnabled } from "./first-visit.js";
 import { getDb } from "./db.js";
-import { chargeCohortSpend, cohortSpendHold } from "./cohort-spend.js";
+import { chargeModelSpend, combinedSpendHold } from "./account-spend.js";
 import { meterModelSpend } from "./model-spend-meter.js";
 import { recordOperationalFault } from "./operational-fault.js";
 
@@ -223,8 +223,8 @@ export const requireAuth: MiddlewareHandler<AuthEnv> = async (c, next) => {
      (`model-spend-meter.ts`). The ceiling is read only if the request calls
      a model, and with `WAKA_COHORTS` off none of this touches the database. */
   await meterModelSpend(() => next(),
-    async (micros) => { try { await chargeCohortSpend(getDb(), session.profile.id, micros, new Date()); } catch { recordOperationalFault('maintenance'); } },
-    async () => (await cohortSpendHold(getDb(), session.account.id, new Date())) !== null);
+    async (micros) => { try { await chargeModelSpend(getDb(), session.profile.id, micros, new Date()); } catch { recordOperationalFault('maintenance'); } },
+    async () => (await combinedSpendHold(getDb(), session.account.id, new Date())) !== null);
   /* THE LAST USE COUNTS (`stayLonger`), asked once the answer is made: signing
      out, a new password and deleting the account have ended the row by then,
      and what is not there is not given more days.

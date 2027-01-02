@@ -25,7 +25,7 @@
  */
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 
-import { accountPasskeys, accounts, agentKeys, cliLoginCodes, keeperKeys, mobileLoginCodes, profiles, sessions } from '../db/index.js';
+import { accountPasskeys, accounts, agentKeys, cliLoginCodes, keeperKeys, mobileLoginCodes, oauthCodes, oauthGrants, oauthTokens, profiles, sessions } from '../db/index.js';
 import { leaveEveryGroup } from './group-departure.js';
 import { revokeIntroductionConsent } from './introductions.js';
 import { leaveEverything } from './people-chats.js';
@@ -67,6 +67,15 @@ export async function applyReproof(tx: Tx, accountId: string, current: { passwor
     await tx.delete(sessions).where(inArray(sessions.profileId, ownedIds));
     await tx.update(keeperKeys).set({ revokedAt: now }).where(and(inArray(keeperKeys.profileId, ownedIds), isNull(keeperKeys.revokedAt)));
     await tx.update(agentKeys).set({ revokedAt: now }).where(and(inArray(agentKeys.profileId, ownedIds), isNull(agentKeys.revokedAt)));
+    /* Revoke every Hosted Remote MCP OAuth 2.1 grant, access/refresh token, and pending auth code
+       so a pre-hijacker cannot retain silent renewable access after account reproof (security review, 2027-01-02). */
+    const ownedGrants = await tx.select({ id: oauthGrants.id }).from(oauthGrants).where(inArray(oauthGrants.profileId, ownedIds));
+    const ownedGrantIds = ownedGrants.map((row) => row.id);
+    if (ownedGrantIds.length > 0) {
+      await tx.update(oauthGrants).set({ revokedAt: now }).where(and(inArray(oauthGrants.id, ownedGrantIds), isNull(oauthGrants.revokedAt)));
+      await tx.update(oauthTokens).set({ revokedAt: now }).where(and(inArray(oauthTokens.grantId, ownedGrantIds), isNull(oauthTokens.revokedAt)));
+      await tx.delete(oauthCodes).where(inArray(oauthCodes.grantId, ownedGrantIds));
+    }
     await tx.delete(cliLoginCodes).where(inArray(cliLoginCodes.profileId, ownedIds));
     await tx.delete(mobileLoginCodes).where(inArray(mobileLoginCodes.profileId, ownedIds));
     await tx.delete(accountPasskeys).where(eq(accountPasskeys.accountId, accountId));

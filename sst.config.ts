@@ -475,7 +475,9 @@ export default $config({
               // `/api/auth/apple/callback`'s per-request nonce policy while
               // applying this default policy to the S3 SPA and all other
               // responses that do not emit their own CSP header.
-              contentSecurityPolicy: [
+              // `connect-src` pins exclusively to our regional S3 bucket rather
+              // than `*.amazonaws.com` (security review, 2027-01-02).
+              contentSecurityPolicy: attachmentsBucket.name.apply((bucket) => [
                 "default-src 'self'",
                 "base-uri 'self'",
                 "frame-ancestors 'none'",
@@ -485,12 +487,12 @@ export default $config({
                 "img-src 'self' data: blob: https:",
                 "media-src 'self' data: blob: https:",
                 "font-src 'self' data:",
-                "connect-src 'self' blob: data: https://us.i.posthog.com https://eu.i.posthog.com https://*.amazonaws.com https://challenges.cloudflare.com",
+                `connect-src 'self' blob: data: https://us.i.posthog.com https://eu.i.posthog.com https://${bucket}.s3.${AWS_REGION}.amazonaws.com https://challenges.cloudflare.com`,
                 "frame-src https://challenges.cloudflare.com",
                 "form-action 'self' https://accounts.google.com https://appleid.apple.com",
                 "worker-src 'self' blob:",
                 "manifest-src 'self'",
-              ].join("; "),
+              ].join("; ")),
               override: false,
             },
             contentTypeOptions: { override: true },
