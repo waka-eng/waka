@@ -7364,9 +7364,39 @@ body .jar-seek.jar-inspiration-composer, body .jar-seek.jar-inspiration-composer
   .waka-listening-done:active:not(:disabled), .waka-listening-act:active:not(:disabled) { transform: none; }
 }
 /* Discard and Pause beside Done: one row, Done the full-ink word. */
-.waka-listening-foot--row { flex-direction: row; justify-content: center; gap: var(--sp-8); }
+.waka-listening-foot--row { flex-direction: row; flex-wrap: wrap; justify-content: center; gap: var(--sp-4) var(--sp-8); }
 .waka-listening-act, .jar-inspiration-composer .waka-listening-act, .chat-page .waka-listening-act { color: var(--muted); }
 .waka-listening-act:hover, .waka-listening-act:focus-visible { color: var(--ink); }
+
+/* Waiting spoken clip recovery strip (shown only when an un-transcribed recording waits on this surface). */
+.waka-dictation-recovery {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-6) var(--sp-12);
+  width: 100%; max-width: var(--bar-width, 640px); margin: var(--sp-8) auto; padding: var(--sp-8) var(--sp-12);
+  box-sizing: border-box; border-radius: var(--r-card);
+  border: 1px solid var(--edge); background: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+.waka-dictation-recovery-label {
+  margin: 0; min-width: 0; overflow-wrap: anywhere;
+  color: var(--muted); font-family: var(--waka-face); font-size: var(--t-meta); font-weight: 400;
+}
+.waka-dictation-recovery-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4); }
+.waka-dictation-recovery-act, .jar-inspiration-composer .waka-dictation-recovery-act, .chat-page .waka-dictation-recovery-act {
+  min-height: 36px; padding: 0 var(--sp-8); border: 0; border-radius: var(--r-pill); background: none; box-shadow: none;
+  color: var(--muted); font-family: var(--waka-face); font-size: var(--t-meta); font-weight: 400; cursor: pointer;
+  touch-action: manipulation;
+  transition: color 160ms var(--ease-settle), opacity 160ms var(--ease-settle);
+}
+.waka-dictation-recovery-act--primary, .jar-inspiration-composer .waka-dictation-recovery-act--primary, .chat-page .waka-dictation-recovery-act--primary {
+  color: var(--ink);
+}
+.waka-dictation-recovery-act:hover, .waka-dictation-recovery-act:focus-visible { color: var(--ink); }
+.waka-dictation-recovery-act:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.waka-dictation-recovery-act:disabled { opacity: 0.4; cursor: default; }
+@media (prefers-reduced-motion: reduce) {
+  .waka-dictation-recovery-act, .jar-inspiration-composer .waka-dictation-recovery-act, .chat-page .waka-dictation-recovery-act {
+    transition: none;
+  }
+}
 }
 
 @layer chrome {

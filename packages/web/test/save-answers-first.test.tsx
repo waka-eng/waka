@@ -28,7 +28,7 @@ import { flushWeekOutbox } from '../src/lib/week-outbox';
 
 const FACTS = vi.hoisted(() => ({ inspirations: [1, 2].map(daysAgo => ({ id: `kept-${daysAgo}`, text: `Something ${daysAgo}`, daysAgo })) }));
 const HAS = vi.hoisted(() => ({ entries: [] as unknown[], hunch: null as unknown, claims: [] as unknown[], principles: [] as unknown[], back: null as unknown, intro: null as unknown, shared: [] as unknown[], film: false, notices: false, night: null as unknown, pair: null as unknown,
-  goes: null as null | Promise<unknown>, says: (async () => ({ phase: 'none' })) as (id: string) => Promise<unknown>, still: (async () => false) as () => Promise<unknown>, saves: 0, landed: new Map<string, { id: string; text: string }>(), before: null as null | (() => Promise<void>), chat: null as null | ((made: unknown) => void), close: () => {} }));
+  goes: null as null | Promise<unknown>, says: (async () => ({ phase: 'none' })) as (id: string) => Promise<unknown>, still: (async () => false) as () => Promise<unknown>, saves: 0, landed: new Map<string, { id: string; text: string }>(), before: null as null | (() => Promise<void>), chat: null as null | ((made: unknown) => void), close: () => {}, spoken: 'three words said' }));
 const made = vi.hoisted(() => (text: string, id: string, pictures: unknown[] = []) => ({ id, profileId: 'profile-viewer', text, kind: 'note', source: 'app', visibility: 'private', attachments: pictures.map((_, at) => ({ id: `${id}-${at}`, type: 'image', url: '', name: 'a.png' })), reflections: [], createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }));
 /** How long the list of their saves is on its way. */
 const SLOW = vi.hoisted(() => ({ list: 0 }));
@@ -74,6 +74,7 @@ const EARLIER: Record<string, readonly [() => void, string]> = {
 };
 const plays = async (input: RequestInfo | URL, init?: RequestInit) => { const url = new URL(String(input instanceof Request ? input.url : input), 'http://localhost'), path = url.pathname, method = init?.method ?? 'GET', says = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
   if (path.includes('/inspirations/save-requests/')) { const id = path.split('/').at(-1)!, landed = HAS.landed.get(id); return landed ? says({ saveRequest: { requestId: id, operation: 'inspiration', inspirationId: landed.id, reflectionId: null, processing: { inspirationId: landed.id, profileId: 'profile-viewer' }, createdAt: at } }) : says({ error: 'Not saved yet', code: 'save_not_found' }, 404); }
+  if (/\/audio\/transcribe$/.test(path) && method === 'POST') return says({ transcript: HAS.spoken });
   if (/\/inspirations$/.test(path) && method === 'POST') { const sent = JSON.parse(String(init!.body)) as { text: string; attachments?: unknown[] }, id = new Headers(init!.headers).get('idempotency-key') ?? ''; await HAS.goes; await HAS.before?.(); HAS.saves += 1; const row = made(sent.text, `new-${HAS.saves}`, sent.attachments); HAS.landed.set(id, row); return says({ inspiration: row, knowsTalks: true }, 201); }
   if (/\/reaction$/.test(path)) return says(await HAS.says(path.split('/').at(-2)!));
   const known = [...HAS.landed.values()].find(row => path.endsWith(`/inspirations/${row.id}`)); if (known) return says({ inspiration: known });
@@ -126,10 +127,10 @@ describe.each(Object.keys(EARLIER))('%s waits, and they save', waits => {
 /** Each way a save comes in: it stands with its words, or that it waits, and answered it lets go. */
 const DOORS: Record<string, (text: string) => Promise<void>> = {
   'written': save,
-  'spoken': async () => { vi.stubGlobal('MediaRecorder', class { static isTypeSupported = () => true; state = 'inactive'; mimeType = 'audio/webm'; ondataavailable?: (event: { data: Blob }) => void; onstop?: () => void; start() { this.state = 'recording'; } stop() { this.state = 'inactive'; this.ondataavailable?.({ data: new Blob(['three words said'], { type: 'audio/webm' }) }); this.onstop?.(); } });
+  'spoken': async text => { HAS.spoken = text; vi.stubGlobal('MediaRecorder', class { static isTypeSupported = () => true; state = 'inactive'; mimeType = 'audio/webm'; ondataavailable?: (event: { data: Blob }) => void; onstop?: () => void; start() { this.state = 'recording'; } stop() { this.state = 'inactive'; this.ondataavailable?.({ data: new Blob(['three words said'], { type: 'audio/webm' }) }); this.onstop?.(); } });
     Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: async () => ({ getTracks: () => [Object.assign(new EventTarget(), { stop: () => undefined })] }) } });
-    await pressHomeBar(world.container, 'New inspiration'); await settle(3); await act(async () => all('.waka-note-bar [aria-label="Your voice"]')[0]!.click()); await settle(6); expect(all('.waka-dock-tool--live'), 'it is not recording').toHaveLength(1);
-    looks(); await act(async () => all('.waka-compose-save')[0]!.click()); },
+    await pressHomeBar(world.container, 'New inspiration'); await settle(3); await act(async () => all('.waka-note-bar [aria-label="Your voice"]')[0]!.click()); await settle(6); expect(all('.waka-listening'), 'it is not listening').toHaveLength(1);
+    looks(); await act(async () => all('.waka-listening-done')[0]!.click()); },
   'of one picture': async () => { const input = world.container.querySelector<HTMLInputElement>('input[data-import-door="photos"]')!; looks();
     await act(async () => { Object.defineProperty(input, 'files', { configurable: true, value: [new File([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])], 'a.png', { type: 'image/png' })] }); input.dispatchEvent(new Event('change', { bubbles: true })); }); },
   'shared in from another app': async text => { sessionStorage.setItem(SHARED_KEY, JSON.stringify([{ id: 's1', title: '', text, url: '', via: 'bookmarklet', at: Date.now() }])); world.unmount(); world = await mount(); await settle(16);
