@@ -30,6 +30,7 @@ const net = vi.hoisted(() => ({
   feed: { shared: [], archived: [] } as ApiReaderBroadcastFeed,
   askedCohorts: 0,
   askedFeed: 0,
+  hold: null as Promise<void> | null,
 }));
 
 vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
@@ -40,7 +41,7 @@ vi.mock('../src/lib/api/cohorts', async (importOriginal) => ({
 
 vi.mock('../src/lib/api/lists', async (importOriginal) => ({
   ...await importOriginal<typeof import('../src/lib/api/lists')>(),
-  fetchBroadcastFeed: async () => { net.askedFeed += 1; return net.feed; },
+  fetchBroadcastFeed: async () => { net.askedFeed += 1; const rows = net.feed, hold = net.hold; if (hold) await hold; return rows; },
 }));
 
 import { forgetCohortMembership } from '../src/lib/cohort-membership';
@@ -79,7 +80,7 @@ beforeEach(() => {
   net.cohorts = [];
   net.feed = { shared: [], archived: [] };
   net.askedCohorts = 0;
-  net.askedFeed = 0;
+  net.askedFeed = 0; net.hold = null;
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -152,6 +153,25 @@ it('with a seated cohort and broadcasted items, useBroadcastFeed exposes cohort 
   expect(host.querySelector('[data-archived-count]')?.textContent).toBe('1');
 });
 
+it('a new account never sees the previous feed while its own request waits', async () => {
+  const row = { id: 'old', listId: 'l', listTitle: 'Old list', groupId: 'g', groupName: 'Old group', position: 0, kind: 'text' as const, body: 'Previous account only', secondaryText: null, attribution: null, url: null, revision: 1, saveTimes: 0, publishedAt: '', dismissedAt: null };
+  const FeedProbe = ({ own }: { own: typeof scope }) => { const feed = useBroadcastFeed(own); return <p>{feed.shared.map(item => item.body).join(' | ')}</p>; };
+  net.feed = { shared: [row], archived: [] };
+  await act(async () => root.render(<FeedProbe own={scope} />)); await act(async () => { await Promise.resolve(); });
+  expect(host.textContent).toContain(row.body);
+  let release!: () => void; net.hold = new Promise<void>(resolve => { release = resolve; }); net.feed = { shared: [], archived: [] };
+  await act(async () => root.render(<FeedProbe own={{ accountId: 'account-b', profileId: 'profile-b' }} />));
+  expect(host.textContent).not.toContain(row.body); await act(async () => release()); expect(host.textContent).not.toContain(row.body);
+});
+it('an in-flight read cannot be reused by a different account with the same profile-shaped key', async () => {
+  const old = { id: 'old', listId: 'l', listTitle: 'List', groupId: 'g', groupName: 'Group', position: 0, kind: 'text' as const, body: 'Previous account only', secondaryText: null, attribution: null, url: null, revision: 1, saveTimes: 0, publishedAt: '', dismissedAt: null };
+  const FeedProbe = ({ own }: { own: typeof scope }) => { const feed = useBroadcastFeed(own); return <p>{feed.shared.map(item => item.body).join(' | ')}</p>; };
+  let release!: () => void; net.hold = new Promise<void>(resolve => { release = resolve; }); net.feed = { shared: [old], archived: [] };
+  await act(async () => root.render(<FeedProbe own={scope} />)); expect(net.askedFeed).toBe(1);
+  net.hold = null; net.feed = { shared: [], archived: [] };
+  await act(async () => root.render(<FeedProbe own={{ accountId: 'account-b', profileId: scope.profileId }} />)); expect(net.askedFeed).toBe(2);
+  await act(async () => release()); expect(host.textContent).not.toContain(old.body);
+});
 it('in Home, main, and RequireAuth: left door is gone, broadcast arrives via center character with glasses, cohort UI is hidden from users, and CohortConsole is admin-only', () => {
   const home = readFileSync(resolve(__dirname, '../src/pages/Home.tsx'), 'utf8');
   /* No top-left Together / cohort corner door on Home */
