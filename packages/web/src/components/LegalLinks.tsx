@@ -47,10 +47,13 @@ export function LegalConsent({
           checked={checked}
           onChange={(event) => onChange(event.target.checked)}
           aria-invalid={error ? true : undefined}
-          aria-describedby={error ? "signup-legal-error" : undefined}
+          aria-describedby={error ? "signup-legal-error signup-legal-ai-note" : "signup-legal-ai-note"}
         />
         <span className="waka-legal-consent__text">{t(locale, "signupLegalAgree")}</span>
       </label>
+      <p id="signup-legal-ai-note" className="waka-legal-consent__note" lang={locale}>
+        {t(locale, "signupLegalAiDisclosure")}
+      </p>
       {error ? (
         <span id="signup-legal-error" className="field-error waka-legal-consent__error" role="alert">
           {error}

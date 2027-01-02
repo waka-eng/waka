@@ -42,7 +42,7 @@ const headings = (text: string) => text.split('\n').filter((line) => /^#{1,3} /.
 const blocks = (text: string) => text.trim().split(/\n[ \t]*\n/).map((block) => block.startsWith('#') ? 'h' : block.startsWith('- ') ? 'l' + block.split('\n').length : 'p').join(' ');
 const links = (text: string) => [...text.matchAll(/\]\(([^)]+)\)/g)].map((hit) => hit[1]).sort();
 
-it('a Korean reader reads Korean, under the line that says it is a translation and the English governs', async () => {
+it('a Korean reader reads Korean, with Korean consumer law preserved and English one press away', async () => {
   expect(KOREAN_LEGAL_SHOWN).toBe(true);
   await act(async () => root.render(<LegalDocument document="privacy" />));
   expect(host.querySelector('h1')?.textContent).toBe('개인정보 처리방침');
@@ -50,14 +50,18 @@ it('a Korean reader reads Korean, under the line that says it is a translation a
   expect(host.textContent).toContain('최종 수정');
   expect(host.querySelector('time')?.textContent).toBe('2027년 1월 2일');
   expect(host.textContent).toContain('Google 로그인');
+  expect(host.textContent).toContain('민감정보');
+  expect(host.textContent).toContain('개인정보침해신고센터');
   const note = host.querySelector('[data-translation-note]')!;
-  expect(note.textContent).toBe('영문 원문을 한국어로 옮긴 번역본이에요. 내용이 다르면 영문 원문이 우선해요. 영문 원문 보기');
+  expect(note.textContent).toBe('한국어와 영문으로 함께 제공되며, 대한민국 이용자에게는 한국어 본문과 국내 강행 법령이 적용돼요. 영문 보기');
   expect(note.compareDocumentPosition(host.querySelector('h1')!) & Node.DOCUMENT_POSITION_FOLLOWING, 'the note stands above the title').toBeTruthy();
   expect(note.querySelector('a')?.getAttribute('href')).toBe('/legal/privacy?text=en');
   await act(async () => root.render(<LegalDocument document="terms" />));
   expect(host.querySelector('h1')?.textContent).toBe('이용약관');
+  expect(host.textContent).toContain('고의 또는 중대한 과실');
+  expect(host.textContent).toContain('대한민국 민법상 만 18세');
   expect(host.querySelector('[data-translation-note] a')?.getAttribute('href')).toBe('/legal/terms?text=en');
-  /* links in the translation go to the same two pages and nowhere else */
+  /* links in the translation include the privacy policy and contact link */
   const hrefs = [...host.querySelectorAll('a')].map((a) => a.getAttribute('href'));
   expect(hrefs).toEqual(expect.arrayContaining(['/legal/privacy', 'mailto:team@waka.im']));
   /* the labels no longer send a Korean reader to "(영문)" */

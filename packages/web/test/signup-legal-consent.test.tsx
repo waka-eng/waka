@@ -93,6 +93,9 @@ it("blocks Google and email sign-up on RememberScreen until the 18+ and terms bo
 
   const checkbox = host.querySelector<HTMLInputElement>('input[name="legalAccepted"]')!;
   expect(checkbox.checked).toBe(false);
+  expect(host.querySelector("#signup-legal-ai-note")?.textContent).toContain("OpenAI");
+  expect(host.querySelector("#signup-legal-ai-note")?.textContent).toContain("Google Gemini");
+  expect(checkbox.getAttribute("aria-describedby")).toContain("signup-legal-ai-note");
 
   const googleBtn = host.querySelector<HTMLButtonElement>(`button[aria-label="${t("en-US", "loginGoogleContinue")}"]`)!;
   await act(async () => { googleBtn.click(); });
