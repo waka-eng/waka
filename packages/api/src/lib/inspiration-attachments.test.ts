@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createInspirationSchema } from '../routes/inspirations-validation.js';
 import { prepareInspirationAttachments, type AttachmentHead } from './inspiration-attachments.js';
-import { ALLOWED_ATTACHMENT_CONTENT_TYPE, attachmentReadOverrides } from './inspiration-attachment-input.js';
+import { ALLOWED_ATTACHMENT_CONTENT_TYPE, IMAGE_CONTENT_TYPE, attachmentReadOverrides } from './inspiration-attachment-input.js';
 const owner = { uploaderProfileId: 'profile-a', profileId: 'profile-a', inspirationId: 'inspiration-a' };
 const audio = { type: 'audio' as const, key: 'profiles/profile-a/attachments/123-voice.webm', name: 'Recording.webm', contentType: 'audio/webm;codecs=opus', size: 120 };
 afterEach(() => vi.unstubAllEnvs());
@@ -23,15 +23,24 @@ describe('one capture manifest', () => {
     expect(ALLOWED_ATTACHMENT_CONTENT_TYPE.test('audio/webm;codecs=opus')).toBe(true);
     expect(ALLOWED_ATTACHMENT_CONTENT_TYPE.test('audio/mp4')).toBe(true);
     expect(ALLOWED_ATTACHMENT_CONTENT_TYPE.test('application/x-msdownload')).toBe(false);
-    /* A page or a script is never signed for upload: nothing in the product
-       keeps one, and a stored one is a document a browser would run
-       (security review, 2026-12-27). Plain text still is. */
-    for (const type of ['text/html', 'TEXT/HTML', 'text/xml', 'text/javascript', 'text/css', 'text/xsl', 'text/ecmascript', 'text/vbscript', 'text/x-component']) {
-      expect(ALLOWED_ATTACHMENT_CONTENT_TYPE.test(type)).toBe(false);
+    /* A page, script, or SVG document is never signed for upload: nothing in
+       the product keeps one, and a stored one is a document a browser would
+       run (security review 2026-12-27; SVG upload refusal 2027-01-02). Plain
+       text and raster photos still are. */
+    for (const type of ['text/html', 'TEXT/HTML', 'text/xml', 'text/javascript', 'text/css', 'text/xsl', 'text/ecmascript', 'text/vbscript', 'text/x-component', 'image/svg+xml', 'IMAGE/SVG+XML', 'image/svg', 'image/svg+xml;charset=utf-8']) {
+      expect(ALLOWED_ATTACHMENT_CONTENT_TYPE.test(type), type).toBe(false);
     }
-    for (const type of ['text/plain', 'text/markdown', 'text/csv', 'text/calendar', 'image/svg+xml', 'application/pdf']) {
-      expect(ALLOWED_ATTACHMENT_CONTENT_TYPE.test(type)).toBe(true);
+    expect(IMAGE_CONTENT_TYPE.test('image/svg+xml')).toBe(false);
+    expect(IMAGE_CONTENT_TYPE.test('IMAGE/SVG+XML')).toBe(false);
+    expect(IMAGE_CONTENT_TYPE.test('image/svg')).toBe(false);
+    expect(IMAGE_CONTENT_TYPE.test('image/png')).toBe(true);
+    expect(createInspirationSchema.safeParse({
+      attachments: [{ type: 'image', key: 'profiles/profile-a/attachments/1.svg', contentType: 'image/svg+xml', size: 120 }],
+    }).success).toBe(false);
+    for (const type of ['text/plain', 'text/markdown', 'text/csv', 'text/calendar', 'image/png', 'image/heic', 'application/pdf']) {
+      expect(ALLOWED_ATTACHMENT_CONTENT_TYPE.test(type), type).toBe(true);
     }
+    /* Pre-existing stored SVG rows still receive a forced download disposition. */
     expect(attachmentReadOverrides('image/svg+xml')).toEqual({ ResponseContentDisposition: 'attachment' });
     expect(attachmentReadOverrides('image/png')).toEqual({});
   });
