@@ -352,11 +352,12 @@ it("adds a host-only security policy to the public router without changing its o
   const evaluate = new Function("publicDomain", "aws", "sst", "$util", "WAKA_CERT_ARN", "SHARE_IN_INJECTION", "mcpAuthChallengeCode", "api",
     sstConfig.slice(start, end) + "\nreturn router;");
   const resources: string[] = [];
+  let responseHeadersArgs: any;
   const aws = {
     cloudfront: {
       ResponseHeadersPolicy: class {
         id = "header-policy";
-        constructor(name: string, public args: any) { resources.push(name); }
+        constructor(name: string, public args: any) { resources.push(name); responseHeadersArgs = args; }
       },
       Function: class {
         arn = "arn:aws:cloudfront::123:function/McpAuthChallenge";
@@ -404,6 +405,21 @@ it("adds a host-only security policy to the public router without changing its o
     functionAssociations: [{ eventType: "viewer-request", functionArn: "arn:aws:cloudfront::123:function/McpAuthChallenge" }],
   });
   expect(cdn.orderedCacheBehaviors[1]?.["pathPattern"]).toBe("/mcp/*");
+  expect(responseHeadersArgs.securityHeadersConfig.contentSecurityPolicy.override).toBe(false);
+  const csp = responseHeadersArgs.securityHeadersConfig.contentSecurityPolicy.contentSecurityPolicy as string;
+  expect(csp).toContain("default-src 'self'");
+  expect(csp).toContain("base-uri 'self'");
+  expect(csp).toContain("frame-ancestors 'none'");
+  expect(csp).toContain("object-src 'none'");
+  expect(csp).toContain("script-src 'self' https://challenges.cloudflare.com");
+  expect(csp).toContain("connect-src 'self' blob: data: https://us.i.posthog.com https://eu.i.posthog.com https://*.amazonaws.com https://challenges.cloudflare.com");
+  expect(csp).not.toContain("'unsafe-eval'");
+  expect(responseHeadersArgs.securityHeadersConfig.strictTransportSecurity).toEqual({
+    accessControlMaxAgeSec: 31536000,
+    includeSubdomains: false,
+    preload: false,
+    override: true,
+  });
   expect(sstConfig.slice(start, end)).toContain("includeSubdomains: false");
   expect(sstConfig.slice(start, end)).toContain("preload: false");
 });
