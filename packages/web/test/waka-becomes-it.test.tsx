@@ -1,6 +1,6 @@
 /**
  * WHAT THEY PRESS IS WHAT WAKA BECOMES (founder, 2026-12-31: "depending on the reaction user selects, the
- * character should react similarily"). Seven faces, seven moves, and the pose of each is the pose of its face.
+ * character should react similarily"). Seven compact symbols and seven corresponding full-character moves.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): nothing. The moves are pure and time is passed in; the faces are drawn
  * to a string. That home plays one at the press and none when it is taken back is `line-reactions-home.test.tsx`.
@@ -42,7 +42,7 @@ describe.each(SEVEN)('%s', (kind) => {
     for (const pose of all(kind)) { expect(Math.abs(pose.dx)).toBeLessThan(0.06); expect(pose.lift).toBeGreaterThan(-0.25); expect(pose.lift).toBeLessThan(0.01); }
   });
   it('has a face of its own, WAKA\'s body in it', () => {
-    const drawn = SEVEN.map(of => renderToStaticMarkup(<Face of={of} />));
+    const drawn = SEVEN.map(of => renderToStaticMarkup(<Face of={of} />).replace(/ data-face="[^"]+"/, ''));
     expect(new Set(drawn).size).toBe(SEVEN.length);
     expect(renderToStaticMarkup(<Face of={kind} />)).toContain('M-.43 .105');
   });
@@ -59,6 +59,17 @@ describe('the pose is the face', () => {
     const poses = all('no'), looks = poses.map(pose => pose.lookX); expect(Math.min(...looks)).toBeLessThan(-0.4); expect(Math.max(...looks)).toBeGreaterThan(0.3);
     expect(held('no').lid).toBe(1); for (const pose of poses) { expect(pose.sy).toBeGreaterThan(0.97); expect(pose.lift).toBeCloseTo(0, 5); }
   });
+});
+
+it('the tiny friendly mark is one silhouette and two expressive eyes, with accessible labeling', () => {
+  const mark = renderToStaticMarkup(<Face of="me" label="That's me" />);
+  expect(mark.match(/<path\b/g)).toHaveLength(3);
+  expect(mark.match(/data-body=/g)).toHaveLength(1);
+  expect(mark).not.toMatch(/<circle|<ellipse|<linearGradient|filter=|fill="url/);
+  expect(mark).toContain('viewBox="0 0 40 40"');
+  expect(mark).toContain('role="img"');
+  expect(mark).toContain('aria-label="That&#x27;s me"');
+  expect(css).toMatch(/min-height: var\(--sp-44\)/);
 });
 
 it('a hand in front is the hand at its side', () => { expect(NEAR.lit).toEqual(NUB_LIT); expect(NEAR.dim).toEqual(NUB_DIM); expect(NEAR.r).toBeCloseTo(NUB_R_LIT * 1.12, 6); });
