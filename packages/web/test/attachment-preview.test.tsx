@@ -108,3 +108,12 @@ it('what was read off a picture is said without the labels it is filed under', (
   expect(readOffPicture('**Words:** none\n**Image:** A cat on a sofa.')).toBe('A cat on a sofa.');
   expect(readOffPicture('Words matter here: a poster.')).toBe('Words matter here: a poster.');
 });
+
+it('never turns a truncated archive label into an actionable destination', async () => {
+  let finish!: (value: ApiAttachmentDetails) => void;
+  vi.mocked(fetchAttachmentDetails).mockImplementationOnce(() => new Promise(done => { finish = done; }));
+  await act(async () => root.render(<AttachmentPreview item={{ id: 'link', type: 'link', label: 'https://example.test/a-very-long…' }} locale="en-US" quiet />));
+  expect(host.querySelector('a')).toBeNull();
+  await act(async () => finish(current));
+  expect(host.querySelector('a')?.href).toBe(current.attachment.url);
+});

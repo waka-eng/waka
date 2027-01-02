@@ -162,7 +162,7 @@ export function createConversationRoutes(deps:{getDatabase?:typeof getDb;authMid
     const profileId=c.get('conversationProfileId');
     /* A PAGE AT A TIME (2026-12-28): `limit` rows, then the ones after `before`,
        the last chat already listed. It is looked up as this person's own, so
-       another's id lists nothing. A search is one page. */
+       another's id lists nothing. Search pages follow the same phrase-first order. */
     const limit=Number(c.req.query('limit')??CONVERSATION_LIMITS.conversations),before=c.req.query('before');
     if(!Number.isInteger(limit)||limit<1||limit>CONVERSATION_LIMITS.conversations||before!==undefined&&!uuid.safeParse(before).success)return c.json({error:'Invalid page'},400);
     const after=before?sql`EXISTS(SELECT 1 FROM conversations last WHERE last.id=${before}::uuid AND last.profile_id=${profileId}::uuid
@@ -174,14 +174,19 @@ export function createConversationRoutes(deps:{getDatabase?:typeof getDb;authMid
     const said=(low:ReturnType<typeof sql.raw>,word:string)=>sql`strpos(${low},${word})>0`;
     const whole=sql.raw('m.phrase'),low=sql.raw('m.low');
     const hits=query?database().$with('hits').as(database().select({id:sql<string>`m.conversation_id`.as('chat_id'),phrase:sql<boolean>`bool_or(${whole})`.as('has_phrase'),
-        match:sql<string>`(array_agg(m.near order by ${whole} desc, m.words desc, m.position))[1]`.as('near_words')})
+        match:sql<string>`(array_agg(m.near order by ${whole} desc, m.words desc, m.position))[1]`.as('near_words'),
+        matchPosition:sql<number>`(array_agg(m.position order by ${whole} desc, m.words desc, m.position))[1]`.as('match_position')})
       .from(sql`(SELECT m.*,${said(low,query)} AS phrase,${sql.join([sql`0`,...words.map(word=>sql`(${said(low,word)})::int`)],sql`+`)} AS words,
           substring(m.content from greatest(1,coalesce(${sql.join([query,...words].map(word=>sql`nullif(strpos(${low},${word}),0)`),sql`,`)},1)-40) for 180) AS near
         FROM (SELECT conversation_id,position,content,lower(content) AS low FROM conversation_messages WHERE profile_id=${profileId}::uuid OFFSET 0) m) m`)
       .groupBy(sql`m.conversation_id`)
       .having(sql`bool_or(${whole})${words.length?sql` or (${sql.join(words.map(word=>sql`bool_or(${said(low,word)})`),sql` and `)})`:sql``}`)):null;
-    const listed=hits?database().with(hits).select({id:conversations.id,profileId:conversations.profileId,updatedAt:conversations.updatedAt,revision:conversations.revision,match:hits.match,phrase:hits.phrase,preview:firstSaid(profileId)})
-        .from(conversations).innerJoin(hits,eq(hits.id,conversations.id)).where(listedConversation(profileId)).orderBy(desc(hits.phrase),desc(conversations.updatedAt),asc(conversations.id))
+    const afterSearch=before&&hits?sql`EXISTS(SELECT 1 FROM conversations last INNER JOIN hits last_hit ON last_hit.chat_id=last.id
+      WHERE last.id=${before}::uuid AND last.profile_id=${profileId}::uuid AND (
+      hits.has_phrase<last_hit.has_phrase OR (hits.has_phrase=last_hit.has_phrase AND
+        (${conversations.updatedAt}<last.updated_at OR ${conversations.updatedAt}=last.updated_at AND ${conversations.id}>last.id))))`:undefined;
+    const listed=hits?database().with(hits).select({id:conversations.id,profileId:conversations.profileId,updatedAt:conversations.updatedAt,revision:conversations.revision,match:hits.match,matchPosition:hits.matchPosition,phrase:hits.phrase,preview:firstSaid(profileId)})
+        .from(conversations).innerJoin(hits,eq(hits.id,conversations.id)).where(and(listedConversation(profileId),afterSearch)).orderBy(desc(hits.phrase),desc(conversations.updatedAt),asc(conversations.id))
       /* What is listed is what `profileHasStandingChat` answers for: one
          predicate, so home's Chat is never drawn onto an empty list. */
       :database().select({id:conversations.id,profileId:conversations.profileId,updatedAt:conversations.updatedAt,revision:conversations.revision,preview:firstSaid(profileId)})

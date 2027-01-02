@@ -9,7 +9,7 @@
  *   - a picture taller than any phone shows its top and says it goes on, and
  *     whole it is read down at the window's width;
  *   - a picture's empty line says it can be written on, in the notepad's words;
- *   - a link saved as its address is its card first, the address under it;
+ *   - a link saved as its address is one actionable card; Edit reveals the exact address;
  *   - a recording's words are on its page: open when it is all there is,
  *     folded beside words of the person's own;
  *   - a drawing is never wider than its column.
@@ -96,9 +96,13 @@ it('shows a phone screenshot with no empty line under it, and the line says what
   expect($<HTMLTextAreaElement>('.waka-note-page')!.placeholder).toBe('Add a word (optional)');
 });
 
-it('puts a link saved as its address behind the card that says what it is, and under words of their own', async () => {
+it('shows one card for a bare link, keeps its exact editable address, and puts the card under authored words', async () => {
   const link = { id: 'link', type: 'link', label: 'shop.example', url: 'https://shop.example/stand' };
   await open('https://shop.example/stand', [link]);
+  expect($('.jar-attachment-preview a')?.getAttribute('href')).toBe(link.url);
+  expect($('.waka-note-page')).toBeNull();
+  await write();
+  expect($<HTMLTextAreaElement>('.waka-note-page')?.value).toBe(link.url);
   expect(follows($('.jar-attachment-preview')!, $('.waka-note-page')!)).toBe(true);
   await act(async () => root.unmount()); root = createRoot(host);
   await open('read it again\nhttps://shop.example/stand', [link]);

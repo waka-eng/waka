@@ -62,7 +62,7 @@ vi.mock("../src/lib/api", async (original) => ({
   finalizeAttachment: async (input: { inspirationId: string }) => {
     S.finalized.push(input.inspirationId);
     if (S.failFinalize) throw new Error('Response interrupted');
-    return { id: "att" };
+    return { id: "att", inspirationId: input.inspirationId, type: "audio", name: "Recording.webm", url: "https://bucket.test/clip", enrichment: {} };
   },
 }));
 
@@ -133,6 +133,7 @@ it("keeps each note's upload its own while two are in flight", async () => {
   await act(async () => { await Promise.resolve(); });
   expect(S.finalized).toEqual(["b"]);
   expect(recorder.isSending("b", "me")).toBe(false);
+  expect(recorder.landed[0]?.attachment).toMatchObject({ id: "att", inspirationId: "b", type: "audio" });
   expect(recorder.isSending("a", "me"), "the first note's upload was cleared by the second's").toBe(true);
   await act(async () => { S.held[0]!.land(); await Promise.resolve(); });
   await act(async () => { await Promise.resolve(); });

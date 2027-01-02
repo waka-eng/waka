@@ -51,6 +51,7 @@ import {
   fetchSignal,
   fetchSignals,
   fetchTopOfMind,
+  type ApiAttachment,
   type ApiAttachmentSummary,
   type ApiInspiration,
   type ApiInspirationKind,
@@ -565,6 +566,22 @@ export async function loadInspiration(id: string, profile?: string, signal?: Abo
   return toInspirationDetail(row);
 }
 
+export function toAttachmentSummary(a: ApiAttachment): ApiAttachmentSummary {
+  return {
+    id: a.id,
+    type: a.type,
+    label: a.name ?? (a.type === 'audio' ? 'Recording' : a.type === 'image' ? 'Photo' : a.url),
+    /* The two words above are English whatever the reader reads. They
+       stay as the stand-in for code that wants some string; the screen
+       asks `shownAttachmentLabel`, which says 사진 / 녹음 to a Korean
+       reader (audit NOTE, 2026-12-27). */
+    ...(!a.name && (a.type === 'audio' || a.type === 'image') ? { unnamed: true } : {}),
+    ...(a.type === 'link' ? { url: a.url } : {}),
+    ...(a.type === 'image' && a.enrichment?.words ? { words: a.enrichment.words } : {}),
+    ...(a.enrichment?.image?.width && a.enrichment.image.height ? { size: { width: a.enrichment.image.width, height: a.enrichment.image.height } } : {}),
+  };
+}
+
 export function toInspirationDetail(row: Awaited<ReturnType<typeof fetchInspiration>>): InspirationDetail {
   return {
     id: row.id,
@@ -576,19 +593,7 @@ export function toInspirationDetail(row: Awaited<ReturnType<typeof fetchInspirat
     category: row.category ?? null,
     capturedMs: ms(row.createdAt),
     updatedMs: ms(row.updatedAt) || ms(row.createdAt),
-    attachments: (row.attachments ?? []).map((a) => ({
-      id: a.id,
-      type: a.type,
-      label: a.name ?? (a.type === 'audio' ? 'Recording' : a.type === 'image' ? 'Photo' : a.url),
-      /* The two words above are English whatever the reader reads. They
-         stay as the stand-in for code that wants some string; the screen
-         asks `shownAttachmentLabel`, which says 사진 / 녹음 to a Korean
-         reader (audit NOTE, 2026-12-27). */
-      ...(!a.name && (a.type === 'audio' || a.type === 'image') ? { unnamed: true } : {}),
-      ...(a.type === 'link' ? { url: a.url } : {}),
-      ...(a.type === 'image' && a.enrichment?.words ? { words: a.enrichment.words } : {}),
-      ...(a.enrichment?.image?.width && a.enrichment.image.height ? { size: { width: a.enrichment.image.width, height: a.enrichment.image.height } } : {}),
-    })),
+    attachments: (row.attachments ?? []).map(toAttachmentSummary),
     reflectionCount: (row.reflections ?? []).filter((r) => !r.skipped && r.answer).length,
     conversationOrigin:row.conversationOrigin??null,
     ...(row.fromProgram ? { fromProgram: row.fromProgram } : {}),

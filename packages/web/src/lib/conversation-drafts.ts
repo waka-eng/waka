@@ -42,6 +42,7 @@ export function leftUnsent(scope:ProfileStorageScope,principleId?:string,now=Dat
   const base=profileStorageKey(scope,'conversation:');if(!base)return null;
   let newest:{journal:string;value:ConversationDraft}|null=null;
   try{for(const key of Object.keys(localStorage)){
+    if(!key.startsWith(base))continue;
     const at=key.lastIndexOf(':draft:'),journal=key.slice(base.length,at);
     if(at<0||!(journal.startsWith('new:')||begun&&uuid(journal))||key.slice(at+7).includes(':'))continue;
     let value:ConversationDraft;try{value=JSON.parse(localStorage.getItem(key)!) as ConversationDraft;if(!valid(value))continue;}catch{continue;}

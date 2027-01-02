@@ -29,6 +29,7 @@ const net = vi.hoisted(() => ({
   cohortsSlow: false,
   cohortsDown: false,
   lists: [] as Array<Record<string, unknown>>,
+  listsHold: null as Promise<void> | null,
   left: [] as string[],
   tonight: null as null | { id: string; evening: string; body: string; saves: never[]; verdict: null; novelty: null },
   weekOffer: false,
@@ -73,7 +74,7 @@ vi.mock('../src/lib/api/http', async (importOriginal) => { const real = await im
 
 vi.mock('../src/lib/api/lists', async (importOriginal) => ({
   ...await importOriginal<typeof import('../src/lib/api/lists')>(),
-  fetchReadableLists: async () => net.lists,
+  fetchReadableLists: async () => { const rows = net.lists, hold = net.listsHold; if (hold) await hold; return rows; },
 }));
 
 vi.mock('../src/lib/api/notes', async (importOriginal) => ({
@@ -98,6 +99,7 @@ beforeEach(() => {
     cohorts: [{ id: 'cohort-1', name: 'SNUTI 2027', timezone: 'Asia/Seoul' }],
     cohortsSlow: false,
     cohortsDown: false,
+    listsHold: null,
     lists: [
       {
         id: 'list-1',
@@ -165,6 +167,14 @@ it('/week redirects straight into the program page (no tabs, no save bar, no cre
   expect(host.querySelector('[data-list-summary="list-1"]')?.getAttribute('href')).toBe('/?open=saves&list=list-1');
   expect(host.querySelector('[data-talks] [data-moment="m-2"]')).not.toBeNull();
   expect(host.querySelector('[data-act="open-people"]')?.textContent).toBe('사람들');
+});
+
+it('switching profiles in the same program hides previous private list summaries while the new read waits', async () => {
+  await mountAt('/together/c/cohort-1'); expect(host.querySelector('[data-list-summary="list-1"]')).not.toBeNull();
+  let release!: () => void; net.listsHold = new Promise<void>((resolve) => { release = resolve; }); net.lists = [];
+  (globalThis as { run?: number }).run! += 1; await mountAt('/together/c/cohort-1');
+  expect(host.querySelector('[data-cohort-home="cohort-1"]')).not.toBeNull(); expect(host.querySelector('[data-list-summary="list-1"]')).toBeNull();
+  await act(async () => release()); await settle(); expect(host.querySelector('[data-list-summary="list-1"]')).toBeNull();
 });
 
 it('with 2+ programs, /together shows a plain list of programs with no pills or merged feed', async () => {

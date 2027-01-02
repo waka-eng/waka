@@ -12,10 +12,11 @@
  * - Preserves visibility re-read, auto-retry on network trouble, waiting presses,
  *   and never repeating lines already lit in the note.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { useAgainByItself } from "../lib/again-by-itself";
+import { ApiError } from "../lib/api/http";
 import {
   listCohortSaves,
   readCohortAfter,
@@ -88,19 +89,7 @@ function formatListDate(iso: string, locale: SupportedLocale): string {
   return Number.isFinite(ms) ? dateWords(ms, Date.now(), locale) : "";
 }
 
-export function CohortTalk({
-  scope,
-  cohortId,
-  cohortName,
-  moment,
-  timezone,
-  locale,
-  lists = [],
-  fromPath,
-  autoFocusNote = false,
-  onBack,
-  onHandToHome,
-}: {
+type CohortTalkProps = {
   scope?: ProfileStorageScope;
   cohortId: string;
   cohortName?: string;
@@ -112,7 +101,27 @@ export function CohortTalk({
   autoFocusNote?: boolean;
   onBack: () => void;
   onHandToHome?: (press: BarPress) => void;
-}): JSX.Element {
+};
+
+/** Never reuse private session rows or a note across account, profile, group or moment. */
+export function CohortTalk(props: CohortTalkProps): JSX.Element {
+  const key = JSON.stringify([props.scope?.accountId, props.scope?.profileId, props.cohortId, props.moment.id]);
+  return <CohortTalkBody key={key} {...props} />;
+}
+
+function CohortTalkBody({
+  scope,
+  cohortId,
+  cohortName,
+  moment,
+  timezone,
+  locale,
+  lists = [],
+  fromPath,
+  autoFocusNote = false,
+  onBack,
+  onHandToHome,
+}: CohortTalkProps): JSX.Element {
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const now = Date.now();
   const isLive = isOn(moment, now);
@@ -137,43 +146,41 @@ export function CohortTalk({
     return kept?.what === "save" && kept.in;
   };
 
-  const look = useCallback(async (): Promise<SeenTalk> => {
-    let unread = false;
-    const none = <T,>(nothing: T) => () => { unread = true; return nothing; };
+  /* A visibility return, a retry or a note receipt can overlap. Abort the
+   * preceding read and only land the latest one, even when an adapter ignores
+   * the abort signal. An authorization refusal clears both sources. */
+  const reading = useRef<AbortController | null>(null);
+  const alive = useRef(true);
+  const look = useCallback(async (): Promise<void> => {
+    if (!alive.current) return;
+    reading.current?.abort();
+    const controller = new AbortController(); reading.current = controller;
+    let unread = false, refused = false;
+    const none = <T,>(nothing: T) => (reason: unknown) => {
+      unread = true;
+      if (reason instanceof ApiError && [401, 403, 404].includes(reason.status)) refused = true;
+      return nothing;
+    };
     const [saves, after] = await Promise.all([
-      listCohortSaves(cohortId, moment.id).catch(none([] as ApiCohortSave[])),
-      readCohortAfter(cohortId, moment.id).catch(none(null)),
+      listCohortSaves(cohortId, moment.id, controller.signal).catch(none([] as ApiCohortSave[])),
+      readCohortAfter(cohortId, moment.id, controller.signal).catch(none(null)),
     ]);
-    return { saves, after, ...(unread ? { unread } : {}) };
+    if (!alive.current || controller.signal.aborted || reading.current !== controller) return;
+    setSeen({ saves: refused ? [] : saves, after: refused ? null : after, ...(unread ? { unread } : {}) });
   }, [cohortId, moment.id]);
 
   useEffect(() => {
-    let alive = true;
-    setSeen({ saves: [], after: null, waiting: true });
-    setLineInCohort(false);
-    setLit([]);
-    setOut([]);
-    setInto([]);
-    setAll(false);
-    void look().then((result) => {
-      if (alive) setSeen(result);
-    });
-    return () => { alive = false; };
+    alive.current = true;
+    void look();
+    return () => { alive.current = false; reading.current?.abort(); };
   }, [look]);
 
-  /* Retry automatically when a dead hall could not answer the talk's saves. */
-  useAgainByItself(Boolean(seen.unread), () => {
-    void look().then((result) => setSeen(result));
-  });
+  /* Retry automatically when a hall could not answer the talk's saves. */
+  useAgainByItself(Boolean(seen.unread), look);
 
   /* Re-read on visibility return so anything someone made private disappears. */
   useEffect(() => {
-    const again = () => {
-      if (document.hidden) return;
-      void look().then((result) => {
-        if (!result.unread) setSeen((cur) => (cur.waiting ? cur : result));
-      });
-    };
+    const again = () => { if (!document.hidden) void look(); };
     document.addEventListener("visibilitychange", again);
     return () => document.removeEventListener("visibilitychange", again);
   }, [look]);
@@ -251,7 +258,7 @@ export function CohortTalk({
                 onlyWritten={!isLive}
                 onMarked={() => setLineInCohort(false)}
                 onLanded={(inCohort) => {
-                  if (inCohort) void look().then((result) => setSeen(result));
+                  if (inCohort) void look();
                 }}
                 onLit={setLit}
                 beside={

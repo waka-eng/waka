@@ -38,7 +38,7 @@
  * under it. Each is answered where it stands below.
  */
 import { useAgainByItself } from "../lib/again-by-itself";
-import { Fragment, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 
 import { deleteConversation, listConversations, type ConversationSummary } from "../lib/api/conversations";
 import { DialogSurface } from "./DialogSurface";
@@ -66,8 +66,8 @@ type Phase = "loading" | "ready" | "failed";
    newline — the first line is the title nobody had to write, the rest is the
    second line — and a transcript preview answers to exactly that shape once
    the markdown is off it. One anatomy, two readers. */
-function plain(row: ConversationSummary): string[] {
-  return row.preview
+function plain(value: string): string {
+  return value
     /* `\u0060` IS A BACKTICK, written as an escape on purpose.
        `scripts/check-vocabulary.mjs` hand-scans this file for identifiers and
        treats a bare backtick as the start of a template literal — which, for
@@ -78,7 +78,8 @@ function plain(row: ConversationSummary): string[] {
     .replace(/[*\u0060]/g, "")
     .split(/\r?\n/)
     .map((line) => line.trim())
-    .filter(Boolean);
+    .filter(Boolean)
+    .join(" ");
 }
 
 /* ═══ THE ROW SAYS HOW THE CHAT BEGAN, WHOLE, AND THE STYLE SHEET CUTS IT
@@ -89,12 +90,16 @@ function plain(row: ConversationSummary): string[] {
    ellipsis by `.waka-thread-words`; the second line is the hour alone.
    REPLACES "then whatever did not fit on the first line" (2026-12-06). */
 function lead(row: ConversationSummary): string {
-  return plain(row).join(" ");
+  return plain(row.preview);
 }
 
-/* Only a search has a second thing to say: where the words were found. */
+/* A search's second line earns its place only if it says something the
+   opening does not already show. Compare the displayed words, not the raw
+   markdown; a different excerpt (including a longer match) stays visible. */
 function rest(row: ConversationSummary): string {
-  return row.match ?? "";
+  const match = plain(row.match ?? "");
+  const sameWords = (value: string) => value.replace(/\s+/g, " ").trim().normalize("NFC");
+  return sameWords(match) === sameWords(lead(row)) ? "" : match;
 }
 
 /**
@@ -137,10 +142,23 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
   onBack: () => void;
   /** The page's address, for the native back gestures. */
   gesture?: string | null;
-  onOpen: (conversationId: string | null) => void;
+  onOpen: (conversationId: string | null, matchPosition?: number) => void;
 }): JSX.Element {
   const searchField = useRef<HTMLInputElement>(null);
   const { query, setQuery, memory } = useListFilters(viewState);
+  const changeQuery = (value: string) => {
+    if (value !== query) memory.from = undefined;
+    setQuery(value);
+  };
+  const openChat = (id: string | null, matchPosition?: number) => {
+    // The selected result, not the search field or the first row, is where
+    // a return from the chat belongs. The owner-scoped list already remembers
+    // its query and scroll; use the same memory for this one row.
+    memory.from = id ?? undefined;
+    memory.keep?.();
+    if (id && matchPosition !== undefined) onOpen(id, matchPosition);
+    else onOpen(id);
+  };
   const [search, setSearch] = useState(query.trim());
   useEffect(() => {
     const timer = setTimeout(() => setSearch(query.trim()), 200);
@@ -148,12 +166,23 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
   }, [query]);
   const [rows, setRows] = useState<ConversationSummary[]>([]);
   const [phase, setPhase] = useState<Phase>("loading");
+  const [loadedSearch, setLoadedSearch] = useState<string | null>(null);
   /** The last chat listed, while there are more after it. */
   const [next, setNext] = useState<string | null>(null);
   const [more, setMore] = useState<"idle" | "loading" | "failed">("idle");
-  const asked = useRef(search); asked.current = search;
-  const listScroll = useListScroll(memory, phase === 'ready' && search === query.trim(), query, topRequest);
-  useNothingFound(memory, phase === 'ready' && rows.length === 0 && Boolean(search));
+  const request = useRef<AbortController | null>(null), paging = useRef(false);
+  const ready = phase === 'ready' && loadedSearch === search && search === query.trim();
+  const listScroll = useListScroll(memory, ready, query, topRequest);
+  useNothingFound(memory, ready && rows.length === 0 && Boolean(search));
+  useLayoutEffect(() => {
+    if (!ready || !memory.from) return;
+    const row = [...(listScroll.ref.current?.querySelectorAll<HTMLButtonElement>('[data-chat-row]') ?? [])]
+      .find(each => each.dataset.chatRow === memory.from);
+    memory.from = undefined;
+    memory.keep?.();
+    row?.focus({ preventScroll: true });
+    row?.scrollIntoView?.({ block: 'nearest' });
+  }, [ready, rows, memory, listScroll.ref]);
   /**
    * ERASING ONE: IN THE ROW'S OWN ⋯, NEVER ON THE ROW'S PRESS (founder,
    * 2026-12-27, on a desktop with a mouse: "삭제 위치도 좀 이상하고").
@@ -221,19 +250,35 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
   useEffect(() => {
     if (!profileId) return;
     const controller = new AbortController();
+    request.current = controller; paging.current = false;
     setPhase((now) => now === "failed" ? now : "loading"); setNext(null); setMore("idle");
-    /* As far as had been read, so coming back to the list lands where it was left. */
-    void (search ? listConversations(profileId, controller.signal, search)
-      : listConversations(profileId, controller.signal, "", { limit: Math.min(MOST, PAGE * (memory.archivePages ?? 1)) }))
-      .then((body) => {
+    /* As far as had been read, so coming back to the list lands where it was left.
+       Search has its own pages; the ordinary history depth does not change. */
+    void (async () => {
+      try {
+        const body = await (search ? listConversations(profileId, controller.signal, search)
+          : listConversations(profileId, controller.signal, "", { limit: Math.min(MOST, PAGE * (memory.archivePages ?? 1)) }));
+        const seen = new Map(body.conversations.map(row => [row.id, row]));
+        let cursor = body.more ? body.conversations.at(-1)?.id ?? null : null;
+        const wanted = search ? memory.searchPages ?? 1 : 1;
+        let pages = 1;
+        while (!controller.signal.aborted && cursor && pages < wanted) {
+          const nextPage = await listConversations(profileId, controller.signal, search, { limit: PAGE, before: cursor });
+          for (const row of nextPage.conversations) seen.set(row.id, row);
+          const last = nextPage.more ? nextPage.conversations.at(-1)?.id ?? null : null;
+          cursor = cursor === last ? null : last;
+          pages++;
+        }
         if (!live.current || controller.signal.aborted) return;
-        setRows(body.conversations);
-        setNext(body.more ? body.conversations.at(-1)?.id ?? null : null);
+        setRows([...seen.values()]);
+        setLoadedSearch(search);
+        setNext(cursor);
+        if (search && memory.query.trim() === search) memory.searchPages = pages;
         setPhase("ready");
-      })
-      .catch(() => {
+      } catch {
         if (live.current && !controller.signal.aborted) setPhase("failed");
-      });
+      }
+    })();
     return () => controller.abort();
   }, [profileId, attempt, search]);
 
@@ -246,17 +291,29 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
   const endOfList = useRef<HTMLDivElement>(null);
   const readOn = useRef<() => void>(() => undefined);
   const further = async () => {
-    if (!profileId || !next || more === "loading") return;
+    const controller = request.current;
+    if (!profileId || !next || !ready || !controller || controller.signal.aborted || paging.current) return;
+    paging.current = true;
     setMore("loading");
     try {
-      const body = await listConversations(profileId, undefined, "", { limit: PAGE, before: next });
-      if (!live.current || asked.current !== search) return;
+      const body = await listConversations(profileId, controller.signal, search, { limit: PAGE, before: next });
+      if (!live.current || controller.signal.aborted || memory.query.trim() !== search) return;
       /* A chat that moved up meanwhile is already here. */
       setRows((all) => { const here = new Set(all.map((row) => row.id)); return [...all, ...body.conversations.filter((row) => !here.has(row.id))]; });
-      setNext(body.more ? body.conversations.at(-1)?.id ?? null : null);
-      memory.archivePages = (memory.archivePages ?? 1) + 1;
+      const last = body.more ? body.conversations.at(-1)?.id ?? null : null;
+      setNext(next === last ? null : last);
+      if (search) memory.searchPages = (memory.searchPages ?? 1) + 1;
+      else memory.archivePages = (memory.archivePages ?? 1) + 1;
+      memory.keep?.();
       setMore("idle");
-    } catch { if (live.current) setMore("failed"); }
+    } catch {
+      if (live.current && !controller.signal.aborted && memory.query.trim() === search) setMore("failed");
+    } finally {
+      if (request.current === controller && !controller.signal.aborted) {
+        paging.current = false;
+        if (memory.query.trim() !== search) setMore("idle");
+      }
+    }
   };
   readOn.current = () => { if (more === "idle") void further(); };
   useEffect(() => {
@@ -329,6 +386,7 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
      once there is a chat to find, and it earns its place with one chat,
      because it reads inside the chats, not only their first lines. */
   const [finding, setFinding] = useState(false);
+  const leftFind = useRef(false);
   useEffect(() => { if (finding) searchField.current?.focus({ preventScroll: true }); }, [finding]);
   const findOpen = finding || Boolean(query);
   /* On a phone the field opens at the foot, by the thumb, and the title keeps its line. */
@@ -361,12 +419,20 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
             <span className="waka-over-find-glyph" aria-hidden="true" />
             <input ref={searchField} className="waka-over-search" type="search" maxLength={200}
               aria-label={say("worldChatsSearch")} placeholder={say("worldChatsSearch")}
-              value={query} onChange={event => setQuery(event.target.value)}
-              onBlur={() => { if (!query.trim()) setFinding(false); }} />
+              value={query} onChange={event => changeQuery(event.target.value)}
+              onBlur={() => { if (!query.trim()) setFinding(false); }}
+              onKeyDown={event => {
+                // Like inspiration search: Escape closes this field, not
+                // the whole history. The next Escape leaves the list.
+                if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
+                event.preventDefault(); event.stopPropagation();
+                leftFind.current = true; changeQuery(""); setFinding(false);
+              }} />
             {query ? <button type="button" className="waka-over-find-clear" aria-label={say("worldInspirationsSearchClear")} title={say("worldInspirationsSearchClear")}
-              onClick={() => { setQuery(''); setFinding(true); searchField.current?.focus(); }} /> : null}
+              onClick={() => { changeQuery(''); setFinding(true); searchField.current?.focus(); }} /> : null}
           </div> : (
-            <button type="button" className="waka-days-find-open" aria-label={say("worldChatsSearch")} title={say("worldChatsSearch")} onClick={() => setFinding(true)}>
+            <button type="button" ref={node => { if (node && leftFind.current && ready) { leftFind.current = false; node.focus({ preventScroll: true }); } }}
+              className="waka-days-find-open" aria-label={say("worldChatsSearch")} title={say("worldChatsSearch")} onClick={() => setFinding(true)}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
             </button>
           )}
@@ -388,12 +454,12 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
             <button type="button" onClick={() => { setPhase("loading"); setAttempt((n) => n + 1); }}>{say("worldRetry")}</button></p>
         ) : rows.length === 0 && search ? (
           <p className="waka-over-status waka-over-empty"><span role="status">{say("worldChatsNoMatches")}</span>
-            <button type="button" onClick={() => onOpen(null)}>{say("worldConversationNew")}</button></p>
+            <button type="button" onClick={() => openChat(null)}>{say("worldConversationNew")}</button></p>
         ) : rows.length === 0 ? (
           /* the empty list gives its one step (founder, 2026-12-28), as the
              empty saves list does */
           <p className="waka-over-status waka-over-empty"><span className="waka-chats-none">{say("worldChatsEmpty")}</span>
-            <button type="button" onClick={() => onOpen(null)}>{say("worldConversationNew")}</button></p>
+            <button type="button" onClick={() => openChat(null)}>{say("worldConversationNew")}</button></p>
         ) : (
           /* ═══ THE SAME LIST THE ARCHIVE IS ═══════════════════════════
               Founder: "chat and inspirations should have same look and feel
@@ -423,7 +489,7 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
                   {month.days.map((day) => (
                     <ThreadDay key={day.key} label={day.label} count={day.rows.length} today={day.today} level={month.name ? 4 : 3}>
                       {day.rows.map((row) => (
-                        <ChatRow key={row.id} locale={locale} lead={lead(row)} rest={rest(row)} clock={clock(row, locale)}
+                        <ChatRow key={row.id} id={row.id} locale={locale} lead={lead(row)} rest={rest(row)} clock={clock(row, locale)}
                           going={going === row.id} failed={failed === row.id}
                           onMenu={(open) => {
                             if (menuOpen.current && !open) {
@@ -434,7 +500,7 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
                           }}
                           onOpen={() => {
                             if (pressClosed.current) { pressClosed.current = false; return; }
-                            onOpen(row.id);
+                            openChat(row.id, ready && search ? row.matchPosition : undefined);
                           }}
                           onErase={(li) => erase(row.id, li)} />
                       ))}
@@ -462,7 +528,7 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
              page's own word is it, and the round door beside it was the
              same press twice. */
           action={phase === "ready" && rows.length === 0 ? undefined : <button ref={foot} type="button" className="chat-list-new waka-home-bar-round"
-            onClick={() => onOpen(null)}><span>{say("worldConversationNew")}</span></button>} />
+            onClick={() => openChat(null)}><span>{say("worldConversationNew")}</span></button>} />
       </DialogSurface>
     </div>
   );
@@ -476,7 +542,8 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
  * Delete is in it. A finger has no hover, so a row pulled left or held opens
  * the same menu.
  */
-function ChatRow({ locale, lead, rest, clock, going, failed, onOpen, onErase, onMenu }: {
+function ChatRow({ id, locale, lead, rest, clock, going, failed, onOpen, onErase, onMenu }: {
+  id: string;
   locale: SupportedLocale;
   lead: string;
   rest: string;
@@ -518,7 +585,7 @@ function ChatRow({ locale, lead, rest, clock, going, failed, onOpen, onErase, on
   return (
     <li ref={item} className="waka-rail-item" data-reached={menu.open ? "" : undefined} data-going={going ? "" : undefined}
       onPointerDown={down} onPointerMove={move} onPointerUp={letGo} onPointerCancel={letGo}>
-      <button type="button" className="waka-list-row waka-thread-row" disabled={going} onClick={() => {
+      <button type="button" className="waka-list-row waka-thread-row" data-chat-row={id} disabled={going} onClick={() => {
         if (gestured.current) { gestured.current = false; return; }
         onOpen();
       }}>
@@ -529,13 +596,11 @@ function ChatRow({ locale, lead, rest, clock, going, failed, onOpen, onErase, on
         <span className="waka-list-lead waka-thread-words" lang={textLang(lead)}>
           {lead || say("worldConversationNew")}
         </span>
-        {/* THE SECOND LINE IS THE ONE THAT DECIDES IT: the day is at the
-            left of the thread, so this carries the hour, which is what
-            tells two chats on one day apart; in a search, where the words
-            were found. */}
+        {/* A distinct match is useful reading, not part of the timestamp.
+            It has its own short line so that a narrow phone can show it. */}
+        {rest ? <span className="waka-list-rest" lang={textLang(rest)}>{rest}</span> : null}
         <span className="waka-list-meta">
           <span className="waka-list-date">{clock}</span>
-          {rest ? <span className="waka-list-rest">{rest}</span> : null}
         </span>
       </button>
       <span ref={menu.wrap} className="jar-note-actions waka-row-acts">

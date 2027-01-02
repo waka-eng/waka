@@ -3,6 +3,8 @@ import { profileStorageKey, type ProfileStorageScope } from './profile-storage';
 
 export type ListViewState = {
   query: string;
+  /** One-shot request from the home search shortcut; never persisted. */
+  findOnOpen?: boolean;
   category: string | null;
   scrollTop: number;
   searchPages?: number;

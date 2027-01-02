@@ -55,7 +55,7 @@ const LEVEL = ["waka-days-light--0", "waka-days-light--1", "waka-days-light--2",
  * IN a row stays each list's own: a save's pictures and words, a chat's
  * first words, its hour and its Delete.
  */
-export function ThreadDay({ label, count, today = false, day, level = 4, children }: {
+export function ThreadDay({ label, count, today = false, day, level = 4, disclosure, children }: {
   /** When, in the list's own words ("Fri 25", "Yesterday"). */
   label: string;
   /** How many rows the day holds: a busier day's light burns a step brighter. */
@@ -65,14 +65,21 @@ export function ThreadDay({ label, count, today = false, day, level = 4, childre
   day?: string;
   /** The heading's level under whatever names the list above it. */
   level?: 3 | 4;
+  /** Only program lists collapse an entire date; personal archives stay unchanged. */
+  disclosure?: { id: string; expanded: boolean; onToggle: () => void };
   children: ReactNode;
 }): JSX.Element {
   const Heading = level === 3 ? "h3" : "h4";
   return (
     <div className="waka-days-day">
-      <Heading className="waka-days-date" {...(day ? { "data-day": day, tabIndex: -1 } : {})}>{label}</Heading>
+      <Heading className="waka-days-date" {...(day ? { "data-day": day, tabIndex: -1 } : {})}>{disclosure ? (
+        <button className="waka-days-toggle" type="button" aria-expanded={disclosure.expanded} aria-controls={disclosure.id}
+          data-act="toggle-day" onClick={event => { event.currentTarget.focus({ preventScroll: true }); disclosure.onToggle(); }}>
+          {label}<svg viewBox="0 0 24 24" aria-hidden="true"><path d={disclosure.expanded ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6"} /></svg>
+        </button>
+      ) : label}</Heading>
       <span className={`waka-days-knot ${LEVEL[lightLevel(count)]}${today ? " waka-days-light--today" : ""}`} aria-hidden="true" />
-      <ul className="waka-days-saves">{children}</ul>
+      <ul className="waka-days-saves" id={disclosure?.id} hidden={disclosure ? !disclosure.expanded : undefined}>{!disclosure || disclosure.expanded ? children : null}</ul>
     </div>
   );
 }

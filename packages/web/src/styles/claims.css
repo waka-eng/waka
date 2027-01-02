@@ -3297,13 +3297,13 @@ body:has(> .waka-page > .waka-over--line) :is(.waka-cohort-week, .waka-together-
   flex: 0 0 auto;
 }
 
-/* Whatever did not fit on the lead line, clipped rather than wrapped: this
-   line is for deciding whether this is the one, not for reading. */
+/* Only a distinct chat search excerpt. Two quiet lines for context,
+   rather than cramming the match beside the hour and More. */
 .waka-list-rest {
-  overflow: hidden;
-  min-width: 0;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
+  overflow: hidden; min-width: 0; overflow-wrap: anywhere;
+  white-space: normal; text-overflow: ellipsis;
+  font-size: var(--t-ui); line-height: 1.4; color: var(--muted);
 }
 
 .waka-list-row:hover .waka-list-lead,
@@ -10434,39 +10434,49 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
    it met each smaller light leaving under it. The date alone stays, and says whose they are. */
 .waka-from .waka-days-knot { position: relative; top: auto; }
 .waka-from .waka-days-saves { flex-flow: column nowrap; gap: 0; }
+.waka-from .waka-days-saves[hidden] { display: none; }
+.waka-days-toggle { all: unset; box-sizing: border-box; display: inline-flex; align-items: flex-start; gap: var(--sp-2); min-height: var(--sp-44); padding-top: var(--sp-8); max-width: 100%; cursor: pointer; color: inherit; }
+.waka-days-toggle > svg { width: 11px; height: 11px; margin-top: var(--sp-2); flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.waka-days-toggle:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+.waka-from .waka-days-date:has(.waka-days-toggle) { padding-top: 0; }
 .waka-days-saves > .waka-from-session.waka-from-session { position: relative; display: block; flex: none; min-width: 0; margin-bottom: var(--from-gap); scroll-margin-top: var(--sp-12); }
 .waka-from-session::before, .waka-from-light {
   position: absolute; left: calc(-1 * (var(--from-in) + var(--from-light))); pointer-events: none;
 }
 .waka-from-session::before { content: ""; top: var(--sp-14); bottom: calc(-1 * (var(--from-gap) + var(--sp-14))); width: 1px; background: color-mix(in srgb, var(--mat-warm) 24%, transparent); }
 /* Names alone stand closer: a day of them is looked down, not read. */
-.waka-days-saves > .waka-from-session.waka-from-session:not(:has(> .waka-from-lines)) { --from-gap: var(--sp-14); }
+.waka-days-saves > .waka-from-session.waka-from-session:not(:has(> .waka-from-lines:not([hidden]))) { --from-gap: var(--sp-14); }
 .waka-days-saves > .waka-from-session.waka-from-session:last-child { margin-bottom: 0; }
 .waka-from-session:last-child::before { bottom: calc(-1 * (var(--from-day) + var(--sp-14))); }
 .waka-from-session:only-child::before, .waka-from-session:first-child::before { top: var(--sp-16); }
-.waka-days-month:last-child .waka-days-day:last-child .waka-from-session:last-child::before { content: none; }
+.waka-days-month:last-child .waka-days-day:last-child .waka-from-session:last-child::before,
+.waka-days-day:has(+ .waka-days-day > .waka-days-saves[hidden]) .waka-from-session:last-child::before { content: none; }
 .waka-from-light {
   top: calc(var(--sp-14) - 3px); width: 6px; height: 6px; translate: calc(-50% + 0.5px) 0; border-radius: 50%;
   background: color-mix(in srgb, var(--ink) 86%, transparent); box-shadow: 0 0 9px color-mix(in srgb, var(--mat-warm) 45%, transparent);
 }
 .waka-from-session:first-child > .waka-from-light { display: none; }
 .waka-from-session[data-empty] > .waka-from-light { background: var(--bg); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mat-warm) 55%, transparent); }
-.waka-from-head { margin: 0; font-weight: 400; }
+.waka-from-head { margin: 0; font-weight: 400; display: flex; align-items: center; gap: var(--sp-4); }
 .waka-from-door {
-  all: unset; box-sizing: border-box; display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-8);
-  width: 100%; min-height: var(--sp-28); padding: var(--sp-4) 0 0; position: relative;
+  all: unset; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-8);
+  flex: 1 1 auto; min-width: 0; min-height: var(--sp-44); position: relative;
   color: var(--ink); font-family: var(--waka-face); font-size: var(--t-body); line-height: 1.35; text-align: start;
 }
 :is(a, button).waka-from-door { cursor: pointer; }
-/* 44px to press, without 44px of air between a name and its time. */
-:is(a, button).waka-from-door::after { content: ""; position: absolute; inset: calc(-1 * var(--sp-8)) 0; }
+/* Separate stable disclosure and navigation, each with a 44px target. */
+.waka-from-title { display: grid; min-width: 0; gap: var(--sp-2); }
+.waka-from-open { display: grid; place-items: center; min-width: var(--sp-44); min-height: var(--sp-44); flex: none; color: var(--ink); border-radius: var(--sp-8); }
+.waka-from-open > .waka-from-mark { width: 16px; height: 16px; color: color-mix(in srgb, var(--ink) 48%, transparent); }
+:is(.waka-from-open, .waka-from-door):focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
 :is(a, button).waka-from-door:is(:hover, :focus-visible) { text-shadow: var(--glow-quiet); }
 :is(a, button).waka-from-door:focus-visible { text-shadow: var(--glow-lit); }
 .waka-from-name { min-width: 0; text-wrap: balance; overflow-wrap: anywhere; }
 .waka-from-mark { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; color: color-mix(in srgb, var(--ink) 72%, transparent); }
-.waka-from-door > .waka-from-mark { margin: 1px var(--sp-14) 0 0; color: color-mix(in srgb, var(--ink) 42%, transparent); }
+.waka-from-door > .waka-from-mark { margin: 0 var(--sp-4) 0 0; color: color-mix(in srgb, var(--ink) 42%, transparent); }
 .waka-from-time { display: block; color: color-mix(in srgb, var(--ink) 50%, transparent); font-size: var(--t-ui); line-height: 1.5; }
 .waka-from-none { margin: var(--sp-6) 0 0; color: color-mix(in srgb, var(--ink) 50%, transparent); font-size: var(--t-ui); }
+.waka-from-lines[hidden] { display: none; }
 .waka-from-lines { display: grid; gap: var(--sp-10); margin: var(--sp-10) 0 0; padding: 0; list-style: none; }
 .waka-from-line { min-width: 0; }
 .waka-list-row.waka-thread-row.waka-from-row { display: flex; flex-flow: row nowrap; align-items: flex-start; gap: var(--sp-12); padding-inline-end: var(--sp-14); }
@@ -10482,6 +10492,18 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 .waka-from-refused { margin: var(--sp-8) var(--sp-16) 0; color: color-mix(in srgb, var(--ink) 72%, transparent); font-size: var(--t-ui); }
 .waka-from-more { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; min-height: var(--sp-44); padding: 0 var(--sp-16); cursor: pointer; color: color-mix(in srgb, var(--ink) 60%, transparent); font-size: var(--t-ui); }
 .waka-from-more:is(:hover, :focus-visible) { color: var(--ink); text-shadow: var(--glow-quiet); }
+/* MEASURED in a Korean program session at 480px: the three-column layout
+   gives a long title 282px and two lines; the date above gives it 318px and
+   one line. At 320px, the title grows from 122px to 198px, three lines to two.
+   Both actions retain 44px targets. Chronology remains in the headings. */
+@media (max-width: 480px) {
+  .waka-from .waka-days-day { grid-template-columns: minmax(0, 1fr); row-gap: var(--sp-4); padding-bottom: var(--sp-16); }
+  .waka-from .waka-days-date { position: static; }
+  .waka-from .waka-days-knot, .waka-from .waka-from-light { display: none; }
+  .waka-from .waka-days-saves { padding-inline-start: var(--sp-12); }
+  .waka-from .waka-from-session::before { content: none; }
+}
+
 /* IN 내 영감, what was added from a session: its name, small, over its rows. */
 .waka-days-saves > .waka-days-from.waka-days-from { display: block; min-width: 0; }
 .waka-days-from-name { margin: 0; padding-top: var(--sp-6); color: color-mix(in srgb, var(--ink) 58%, transparent); font-size: var(--t-ui); font-weight: 400; line-height: 1.45; overflow-wrap: anywhere; }

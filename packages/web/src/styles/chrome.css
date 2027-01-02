@@ -1973,6 +1973,20 @@ body:has(.jar-seek:is(.jar-thing-share, .jar-principle-share)) .waka-surface-foo
 @media (max-width: 600px) { .jar-attachment-transcript textarea { font-size: var(--t-lead); } }
 .jar-saved-attachment a { color: var(--w-ink); overflow-wrap: anywhere; }
 .jar-saved-attachment button { min-height: var(--sp-44); padding: var(--sp-8) var(--sp-12); color: var(--w-ink); background: none; border: 1px solid var(--w-edge); border-radius: var(--sp-8); font: inherit; cursor: pointer; }
+/* A document is an action, not a tiny line of body text. Use the same
+   quiet surface as a saved link without needing its height or metadata. */
+.jar-saved-attachment .jar-saved-file {
+  display: flex; align-items: center; gap: var(--sp-8);
+  width: 100%; min-height: var(--sp-44); box-sizing: border-box;
+  padding: var(--sp-8) var(--sp-12); border: 0;
+  border-radius: var(--save-card-r); background: var(--save-card-fill);
+  color: var(--ink); text-align: start; font-size: var(--t-ui);
+}
+.jar-saved-file > svg { flex: none; width: 18px; height: 18px; color: var(--muted); }
+.jar-saved-file > span:first-of-type { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.jar-saved-file-arrow { flex: none; color: var(--muted); }
+.jar-saved-file:focus-visible { outline: 2px solid var(--w-ink); outline-offset: 2px; }
+.jar-saved-file:disabled { opacity: .65; cursor: progress; }
 @media (max-width: 600px) { .jar-inspiration-composer { padding: var(--sp-16); } .jar-composer-actions { justify-content: flex-end; } .jar-inspiration-composer .jar-composer-text { font-size: var(--t-input); } }
 
 /* Personal actions share a readable scale; the world and its artwork stay quiet. */

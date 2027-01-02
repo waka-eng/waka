@@ -1193,3 +1193,22 @@ it('a message over the limit is whole in the field, says so, and is not sent unt
   await type(long.slice(1));expect(host.textContent).not.toContain('Too long for one message.');
   await click('Send');expect(saveConversationMessage).toHaveBeenCalledOnce();
 });
+
+it('opens an earlier search match in one owned read, overriding remembered scroll but not sending',async()=>{
+ const full=Array.from({length:80},(_,i)=>({id:'message-'+(i+1),position:i+1,conversationId:id,profileId:scope.profileId,role:'user' as const,content:i===6?'Search matched this earlier thought.':'Conversation turn '+(i+1),createdAt:stored.createdAt}));
+ stored={...stored,revision:80,messages:full.slice(3),messageWindowStart:4};
+ const arrival=vi.fn();
+ await act(async()=>root.render(<ConversationPanel scope={scope} id={id} locale="en-US" matchPosition={7} onMatchArrival={arrival} onChoose={choose}/>));
+ expect(fetchConversation).toHaveBeenCalledWith(scope.profileId,id,expect.any(AbortSignal),4);
+ const found=host.querySelector<HTMLElement>('[data-message-position="7"]')!;
+ expect(found.textContent).toContain('Search matched this earlier thought.');
+ expect(document.activeElement).toBe(found);expect(arrival).toHaveBeenCalledTimes(1);
+ expect(saveConversationMessage).not.toHaveBeenCalled();expect(createConversation).not.toHaveBeenCalled();
+});
+it('shows the actual first searched words even when chat normally collapses the saved origin',async()=>{
+ const content='Saved words, with additional conversation context.';
+ stored={...stored,revision:1,initialInspiration:{id:'saved',text:'Saved words',called:'Title'},messages:[{id:'first',position:1,conversationId:id,profileId:scope.profileId,role:'user',content,createdAt:stored.createdAt}]};
+ await act(async()=>root.render(<ConversationPanel scope={scope} id={id} locale="en-US" matchPosition={1} onChoose={choose}/>));
+ expect(host.querySelector('[data-message-position="1"]')?.textContent).toContain(content);
+ expect(host.querySelector('.chat-topic')).toBeNull();
+});

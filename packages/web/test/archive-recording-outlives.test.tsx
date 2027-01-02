@@ -90,7 +90,7 @@ vi.mock("../src/lib/api", async (original) => {
     if (S.objectMissing > 0) { S.objectMissing -= 1; throw new actual.ApiError({ status: 404, message: "S3 object not found at the supplied key. Did the PUT succeed?" }); }
     if (S.failFinalize > 0) { S.failFinalize -= 1; throw new Error("offline"); }
     S.finalized.push(input.inspirationId);
-    return { id: "att-1" };
+    return { id: "att-1", inspirationId: input.inspirationId, type: "audio", name: "Recording.webm", url: "https://bucket.test/clip", enrichment: {} };
   },
   };
 });

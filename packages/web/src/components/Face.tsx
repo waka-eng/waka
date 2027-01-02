@@ -1,49 +1,56 @@
 /**
- * ═══ WAKA, AS IT ANSWERS WHAT THEY FELT (founder, 2026-12-31: "make prettier, and also depending
- * on the reaction user selects, the character should react similarily") ═══
- *
- * Seven little WAKAs: its own body, its light from the upper left and its two hands, each a still of
- * the move WAKA makes when that one is pressed (`character/answers.ts`). Where the pose alone is not
- * told apart at this size it has one small light beside it, and so has WAKA. All stand on one line
- * and weigh the same. The words are always under them.
- *
- * REPLACED: a blob, a cloud, an X, a flame and a moon with eyes, flat, of which none was WAKA.
+ * The reactions use WAKA's signature silhouette rather than miniature
+ * character poses. At 18–26 px, hands and detailed shading turn into bumps.
+ * A single expression or accent conveys the reaction; the full character
+ * still performs its corresponding gesture (`character/answers.ts`).
  */
 import type { Shape } from '../lib/line-answers';
 
 /** The body's own outline (`bodyPath` at the owner's shape), about its middle, one across. */
 const BODY = 'M-.43 .105C-.43-.464 .378-.494 .43 .06C.447 .269 .258 .404 .017 .404C-.275 .404-.447 .284-.43 .105Z';
-/* A flat ivory mark at small sizes: no gradient or repeated SVG IDs. */
-const LIT = '#ece4d5', LIGHT = '#fbf4e6', INK = '#2b2822';
-type Eyes = 'open' | 'wide' | 'glad' | 'shut';
-/** Where it stands and how it is bent, its eyes with it. `e`: where they look. */
-const waka = (eyes: Eyes, [x, y, turn = 0, lean = 0, wide = 1, tall = 1]: number[], [ex, ey, gap = 5.6]: number[]) =>
-  <g transform={`translate(${x} ${y! + 13.3 * (1 - tall)}) rotate(${turn}) skewX(${-lean})`}><path d={BODY} transform={`scale(${33 * wide} ${33 * tall})`} fill={LIT}/>
-    {[ex! - gap, ex! + gap].map(at => eyes === 'open' || eyes === 'wide' ? <ellipse key={at} cx={at} cy={ey} rx={eyes === 'wide' ? 3.2 : 2.25} ry={eyes === 'wide' ? 3.3 : 2.65} fill={INK}/>
-      : <path key={at} d={eyes === 'glad' ? `M${at - 2.6} ${ey! + 1.2}q2.6-3.8 5.2 0` : `M${at - 2.6} ${ey! - 0.6}q2.6 3.2 5.2 0`} stroke={INK} strokeWidth="1.8"/>)}</g>;
-/** A hand, and in front of the body the soft edge that keeps it from being lost there. */
-const hand = (x: number, y: number, front = false) => <>{front ? <circle cx={x} cy={y + 0.6} r="4.5" fill={INK} opacity=".2"/> : null}<circle cx={x} cy={y} r={front ? 4.1 : 3.8} fill={LIT}/></>;
-const light = (d: string) => <path d={d} stroke={LIGHT} strokeWidth="2.1"/>;
+const IVORY = '#ece4d5', INK = '#2b2822';
+type Eyes = 'open' | 'wide' | 'glad' | 'sleep' | 'no';
+type Pose = { eyes: Eyes; x?: number; y?: number; turn?: number; wide?: number; tall?: number; ex?: number; ey?: number; accent?: JSX.Element };
+
+const waka = ({ eyes, x = 20, y = 21, turn = 0, wide = 1, tall = 1, ex = 0, ey = -2, accent }: Pose) =>
+  <g transform={`translate(${x} ${y}) rotate(${turn})`}>
+    <path data-body="" d={BODY} transform={`scale(${32 * wide} ${32 * tall})`} fill={IVORY}/>
+    {[-5.5, 5.5].map((offset, i) => {
+      const at = ex + offset;
+      return eyes === 'open' || eyes === 'wide'
+        ? <ellipse key={i} cx={at} cy={ey} rx={eyes === 'wide' ? 2.9 : 2.05} ry={eyes === 'wide' ? 3.25 : 2.5} fill={INK}/>
+        : <path key={i} d={eyes === 'glad'
+          ? `M${at - 2.7} ${ey + 1.1}q2.7-4.2 5.4 0`
+          : eyes === 'sleep'
+            ? `M${at - 2.7} ${ey - .5}q2.7 2.8 5.4 0`
+            : `M${at - 2.3} ${ey}h4.6`}
+          stroke={INK} strokeWidth="2.2"/>;
+    })}
+    {accent}
+  </g>;
+
+const mark = (d: string) => <path d={d} stroke={IVORY} strokeWidth="2.2"/>;
 
 const SHAPES: Record<Shape, JSX.Element> = {
-  /* It raises a hand, and beams. */
-  me: <>{hand(4.6, 29.6)}{/* one soft arm that swells to its hand, and no ball on a stick */}<path d="M29.8 23.4L38 11.8A3.9 3.9 0 0 0 31.4 7.6L25.6 19.6Z" fill="#e6decf"/>{waka('glad', [18.8, 22, -5], [0, -2])}</>,
-  /* It holds it to itself. */
-  moved: <>{waka('glad', [20, 22, 0, 0, 1.03, 0.98], [0, -4.4])}<path d="M20 34.4C15.4 31.3 13 28.9 13 25.8A3.7 3.7 0 0 1 20 24A3.7 3.7 0 0 1 27 25.8C27 28.9 24.6 31.3 20 34.4Z" fill={LIGHT} stroke={INK} strokeWidth=".8" strokeOpacity=".2"/>{hand(11.8, 29.8, true)}{hand(28.2, 29.8, true)}</>,
-  /* Up in the air, with its eyes wide. */
-  oh: <>{hand(3.6, 24)}{hand(36.4, 24)}{waka('wide', [20, 20.8, 0, 0, 0.94, 1.04], [0, -3])}{light('M20 3V0')}</>,
-  /* Leaning in, off already. */
-  try: <>{hand(8.6, 27)}{waka('open', [22.4, 21.6, 6, 13, 1.04, 1.03], [2.6, -2.8, 5.6])}{hand(38, 29.6, true)}{light('M1 17H8')}</>,
-  /* A hand to its chin, looking up at what it thinks. */
-  think: <>{hand(4, 31.2)}{waka('open', [19, 22, -8, 0, 1.06], [3, -5.4])}{hand(24.4, 30, true)}<circle cx="35" cy="5" r="2.8" fill={LIGHT}/></>,
-  /* Down, and asleep under a moon. */
-  later: <>{hand(3, 31.6)}{hand(37, 31.6)}{waka('shut', [20, 22, 0, 0, 1.12, 0.86], [0, 0])}<path d="M33.6-2.4A6.4 6.4 0 1 0 38 6.4A5.5 5.5 0 0 1 33.6-2.4Z" fill={LIGHT}/></>,
-  /* It shakes its head, its eyes shut and a hand held out: no, and no harm done. */
-  no: <>{hand(3.8, 30)}{waka('shut', [18.8, 22], [-2, -2.6])}{hand(32, 27.4, true)}{light('M1.6 11.6Q-1 16.8 .6 22M36.4 10.8Q39.4 15 38.8 20')}</>,
+  // I relate: a quiet, friendly smile, no arm.
+  me: waka({ eyes: 'glad' }),
+  // That one: the heart is a single cutout, never a second silhouette.
+  moved: waka({ eyes: 'glad', ey: -4, accent: <path d="M0 8.7C-4.5 5.9-5.3 3.3-3 2.2C-1.8 1.5-.6 2.1 0 3.2C.6 2.1 1.8 1.5 3 2.2C5.3 3.3 4.5 5.9 0 8.7Z" fill={INK}/> }),
+  // Oh: wide eyes, a small rising spark.
+  oh: <>{waka({ eyes: 'wide', y: 22, tall: 1.02 })}{mark('M20 1.8V5.2')}</>,
+  // Try: a slight forward lean and one directional mark.
+  try: <>{waka({ eyes: 'open', x: 22, turn: 7, ex: 2.3, ey: -3 })}{mark('M1.8 20H5.6')}</>,
+  // Hmm: looking towards a single thought dot.
+  think: <>{waka({ eyes: 'open', x: 19, turn: -5, ex: 1.8, ey: -3.8 })}<circle cx="34" cy="7" r="2.4" fill={IVORY}/></>,
+  // Later: settled, with a small crescent.
+  later: <>{waka({ eyes: 'sleep', tall: .83, y: 23, wide: 1.05, ey: -.8 })}<path d="M32.8 1.8a5.3 5.3 0 1 0 5.3 7.4 4.7 4.7 0 0 1-5.3-7.4Z" fill={IVORY}/></>,
+  // Not quite: a neutral closed-eye tilt; the animation carries the head shake.
+  no: waka({ eyes: 'no', turn: -5 }),
 };
 
 /** `label`: said aloud when nothing beside it says what it is. */
 export const Face = ({ of, label }: { of: Shape; label?: string }) =>
   <svg className="waka-face" data-face={of} viewBox="0 0 40 40" focusable="false"
     role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
-    {SHAPES[of]}</svg>;
+    {SHAPES[of]}
+  </svg>;

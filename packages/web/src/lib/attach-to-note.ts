@@ -1,4 +1,4 @@
-import { ApiError, finalizeAttachment, presignAttachment, uploadToPresignedUrl } from "./api";
+import { ApiError, finalizeAttachment, presignAttachment, uploadToPresignedUrl, type ApiAttachment } from "./api";
 import { cleanedForUpload } from "./clean-upload";
 import { smallPicture } from "./small-picture";
 
@@ -32,7 +32,7 @@ export async function attachToNote(
   to: { noteId: string; profileId: string | null; type: "image" | "file" | "audio" },
   canContinue: () => boolean = () => true,
   recovery?: { uploadedKey?: string; onUploaded: (key: string) => Promise<void> },
-): Promise<void> {
+): Promise<ApiAttachment> {
   const checkOwner = () => { if (!canContinue()) throw new Error("Recording owner is no longer signed in"); };
   checkOwner();
   /* Before the size is signed: a picture goes without its place and device.
@@ -54,7 +54,7 @@ export async function attachToNote(
   const small = to.type === 'image' ? await smallPicture(file) : null;
   checkOwner();
   try {
-    await finalizeAttachment({
+    return await finalizeAttachment({
       type: to.type,
       inspirationId: to.noteId,
       key,

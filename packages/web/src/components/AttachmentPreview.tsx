@@ -27,20 +27,20 @@ import { attachmentPreviewImageUrl, fetchAttachmentDetails, retryAttachmentAnaly
 import { formatMessage, t, type SupportedLocale } from '../lib/locales';
 import { timeOf } from '../lib/words';
 
-function httpUrl(value?: string | null) {
+export function httpUrl(value?: string | null) {
   try { const url = new URL(value ?? ''); return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password ? url.toString() : null; }
   catch { return null; }
 }
 /* QUIET IS FOR A PAGE WHOSE STATES LIVE ELSEWHERE. The opened note has one
    rule for states — "states should show and disappear in the bottom bar
-   only" — so there this card says nothing about itself: it is absent until
-   its details have been read once, then it is only the card (thumbnail,
-   title ↗, site, description). No status or alert lines, no buttons, and
+   only" — so there this card says nothing about itself: the saved address is usable
+   immediately, with its title, site, description and thumbnail filled in when
+   the details arrive. No status or alert lines, no buttons, and
    no "Page text" disclosure either: that is the machine's reading of the
    page behind a press, not something you kept. It still re-reads while the
    analysis is pending (the same bounded loop), silently, so the card fills
-   in when the title arrives. And if the read FAILS it falls back to a bare
-   card built from the row alone — the note must never lose its link. */
+   in when the title arrives. If the read fails or hangs, the original card
+   built from the row remains — the note must never lose its link. */
 /** What was read off a picture, without the two English labels it is filed under. */
 export const readOffPicture = (text: string) => text.replace(/^[*#_ \t]*(?:words|image)[*_ \t]*:[*_ \t]*(?:none[.]?[ \t]*(?=\n|$))?/gimu, '').trim();
 
@@ -101,7 +101,10 @@ function Preview({ item,locale,readOnly,quiet }: { item: ApiAttachmentSummary;lo
      that state says, which is also how every other surface in this product is
      written (`say(...)` at the point of render, never in the callback). */
   const row = data?.attachment, link = row?.enrichment.link;
-  const original = httpUrl(row?.url ?? item.url ?? (item.type === 'link' ? item.label : null));
+  // An archive label may be a truncated address or a page title. A quiet
+  // note uses the actual URL from its summary/full note read or verified
+  // details, never a guessed destination from a label.
+  const original = httpUrl(row?.url ?? item.url ?? (!quiet && item.type === 'link' ? item.label : null));
   /* A LINK IS ITS TITLE AND WHERE IT IS (audit NOTE-06, 2026-12-27). With no
      title of its own (a pasted address; some sites give the address back as
      the title) the card said the whole address, query string and all, over
@@ -118,7 +121,7 @@ function Preview({ item,locale,readOnly,quiet }: { item: ApiAttachmentSummary;lo
     {link?.description ? <p className="jar-link-description" lang={textLang(link.description)}>{link.description}</p> : null}
   </> : null;
   const label = say(item.type === 'link' ? 'worldAttachmentLinkPreview' : 'worldAttachmentImageDescription');
-  if (quiet) return data || (loadError && item.type === 'link') ? <section className="jar-attachment-preview" aria-label={label}>{card}</section> : null;
+  if (quiet) return (item.type === 'link' && (original || loadError)) || data ? <section className="jar-attachment-preview" aria-label={label}>{card}</section> : null;
   return <section className="jar-attachment-preview" aria-label={label}>
     {card}
     {!data && !loadError ? <p role="status">{say('worldAttachmentPreviewLoading')}</p> : null}
