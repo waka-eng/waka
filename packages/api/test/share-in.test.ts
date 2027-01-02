@@ -13,12 +13,13 @@ import { join, resolve } from "node:path";
 import { Hono } from "hono";
 import { expect, it } from "vitest";
 
-import { SHARE_IN_INJECTION, WEB_FILE_OPTIONS } from "../../../infra/share-in.mjs";
+import { SHARE_IN_INJECTION, WEB_FILE_OPTIONS, mcpAuthChallengeInjection } from "../../../infra/share-in.mjs";
 import { createLocalWebApp } from "../src/local-web.js";
 
 const config = readFileSync(resolve(__dirname, "../../../sst.config.ts"), "utf8");
-const edge = new Function("event", `${SHARE_IN_INJECTION}; return "goes on";`) as (event: unknown) => unknown;
-const ask = (method: string, uri: string) => edge({ request: { method, uri } });
+const edge = new Function("event", `${SHARE_IN_INJECTION}${mcpAuthChallengeInjection("waka.im")}; return "goes on";`) as (event: unknown) => unknown;
+const ask = (method: string, uri: string, headers: Record<string, { value: string }> = {}) =>
+  edge({ request: { method, uri, headers } });
 
 it("sends that one POST to the page that says so, and lets everything else on", () => {
   expect(ask("POST", "/share/in")).toMatchObject({ statusCode: 303, headers: { location: { value: "/share?missed=1" } } });
@@ -47,7 +48,21 @@ it("never holds the worker or the manifests, and still holds scripts, fonts and 
   expect(readFileSync(resolve(__dirname, "../../web/public/share-worker.js"), "utf8")).toContain("const ON = ");
 });
 
+it("emits RFC 9728 401 + WWW-Authenticate for unauthenticated /mcp requests and passes Bearer or OPTIONS through", () => {
+  const unauth = ask("POST", "/mcp") as { statusCode: number; headers: Record<string, { value: string }>; body: { encoding: string; data: string } };
+  expect(unauth.statusCode).toBe(401);
+  expect(unauth.headers["www-authenticate"]?.value).toBe(
+    'Bearer resource_metadata="https://waka.im/.well-known/oauth-protected-resource/mcp", scope="memory:read memory:capture"',
+  );
+  expect(unauth.body).toEqual({ encoding: "text", data: '{"error":"Authentication required"}' });
+  expect((ask("GET", "/mcp") as { statusCode: number }).statusCode).toBe(401);
+  expect((ask("POST", "/mcp/sub", { authorization: { value: "Basic abc" } }) as { statusCode: number }).statusCode).toBe(401);
+  expect(ask("OPTIONS", "/mcp")).toBe("goes on");
+  expect(ask("POST", "/mcp", { authorization: { value: "Bearer wko_live_token" } })).toBe("goes on");
+  expect(ask("GET", "/.well-known/oauth-protected-resource/mcp")).toBe("goes on");
+});
+
 it("is what the hosting uses", () => {
-  expect(config).toContain("viewerRequest: { injection: SHARE_IN_INJECTION }");
+  expect(config).toContain("viewerRequest: { injection: SHARE_IN_INJECTION + mcpAuthChallengeInjection(publicDomain) }");
   expect(config).toContain("assets: { fileOptions: [...WEB_FILE_OPTIONS] }");
 });
