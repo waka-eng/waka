@@ -139,12 +139,12 @@ import { publicWebOrigin } from '../lib/public-origins';
 import { createConversation, listConversations } from "../lib/api/conversations";
 import { useChatStands } from "../lib/chat-stands";
 import { DialogSurface } from "../components/DialogSurface";
+import { SurfaceBoundary } from "../components/SurfaceBoundary";
 import { SurfaceHeader, useNativeBack } from "../components/SurfaceHeader";
 import { principleAnswers, principleSaves, strainingSave } from "../components/PrincipleEvidence";
 import { useNavigate, useNavigationType } from "react-router-dom";
 import { useViewNavigation } from '../lib/use-view-navigation';
 import { EMPTY_VIEW, readViewLocation, resolveViewWall, viewHref, type ViewLocation, type ViewOpen } from '../lib/view-location';
-import { InspirationSearch } from '../components/InspirationSearch';
 
 import { useDismissAway } from "../lib/dismiss";
 import { isEditableTarget } from "../lib/surface-input";
@@ -164,7 +164,7 @@ import { useSettingsWrites } from '../lib/use-settings-writes';
 import { DraftProblem, draftProblem, forkDraftAndClear } from '../lib/draft-problem';
 import { supportedRecordingType, useAudioRecording } from '../lib/use-audio-recording';
 import { ArchiveRecorderFallback, useArchiveClips } from '../lib/archive-recorder';
-import { useVisits, HarvestReasons, HelpHere, PeopleList, PeopleTalk, ConversationPanel, ConversationsOverlay, HomePicture, InspirationAttachments, InspirationComposer, LinePage, PairShare, PastThoughts, PrincipleShare, PrinciplesOverlay, SavesOverlay, ThenNowShare, ShareSheet, SomebodyThere, fetchLatePieces, fetchLatePiecesWhenQuiet, bringHands, wakaHands } from '../components/home-pieces';
+import { useVisits, BringNotes, HarvestReasons, HelpHere, InspirationSearch, PeopleList, PeopleTalk, ConversationPanel, ConversationsOverlay, HomePicture, InspirationAttachments, InspirationComposer, LinePage, PairShare, PastThoughts, PrincipleShare, PrinciplesOverlay, SavesOverlay, ThenNowShare, ShareSheet, SomebodyThere, fetchLatePieces, fetchLatePiecesWhenQuiet, bringHands, wakaHands } from '../components/home-pieces';
 import { SecretAsk } from '../components/SecretAsk';
 import { SECRET_ON, useSecret } from '../lib/waka-secret';
 import { attachmentLabel } from '../lib/attachment-label';
@@ -338,9 +338,9 @@ import {
   type ApiInspiration,
 } from "../lib/api";
 import { aiChatText } from "../lib/ai-chat-share";
-import { FEW_SAVES, bringInImports, importAnswered, rememberImportAnswer, siftNotes, type ImportDoor } from "../lib/day-one-import";
+import { FEW_SAVES, importAnswered, rememberImportAnswer, type ImportDoor } from "../lib/day-one-import-state";
 import { pairLast, readBrought } from "../lib/many-notes";
-import { BringNotes, type NotesToBring } from "../components/BringNotes";
+import type { NotesToBring } from "../components/BringNotes";
 import { ImportAsk, ImportPickers } from "../components/ImportAsk";
 import { FirstAsk } from "../components/FirstAsk";
 import { LoadingHome } from "../components/LoadingHome";
@@ -6884,12 +6884,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
     if (!reviewingRef.current) since.say(say('worldImportBringing'));
     const flights: Promise<void>[] = [], first = noneSavedRef.current, guessedBefore = hunchRef.current?.id, brought = new Set<string>();
     let newest: ApiInspiration | null = null;
-    void bringInImports({ files, door, profileId: storageScope.profileId, signal: controller.signal, fromMoment,
+    void import("../lib/day-one-import").then(({ bringInImports }) => bringInImports({ files, door, profileId: storageScope.profileId, signal: controller.signal, fromMoment,
       /* A picture the network would not take waits as any save does. */
       onUnsent: async save => { await enqueueWeekSaves(storageScope, [save], null); outboxTryFailed(storageScope); }, onLanded: (made, from) => {
       newest = made; brought.add(made.id);
       flights.push(takenByWaka(made, from, () => controller.signal.aborted));
-    } }).then(async ({ landed, leftOut, capacity }) => {
+    } })).then(async ({ landed, leftOut, capacity }) => {
       await Promise.all(flights);
       heapAway();
       if (controller.signal.aborted) return;
@@ -6930,6 +6930,12 @@ const RETRY_READ_LIMIT_MS = 20_000;
         setImportNotice([landed ? 'worldImportFewLeftOut' : 'worldImportNoneCameIn', ...(next ? [next] : [])]);
         importTimers.current.push(window.setTimeout(() => setImportNotice(null), IMPORT_NOTICE_MS));
       } else if (landed && (!stillSaid || guessed) && !waits && !reads) saysOverBar([IMPORT_ALL_IN]);
+    }).catch(() => {
+      heapAway();
+      if (controller.signal.aborted) return;
+      importAbort.current = null; importSince.current = null;
+      setImportRun(null);
+      setImportNotice(['settingsBringOpenFileFailed']);
     });
   };
   /* THE SAME DOORS, FROM SETTINGS, WHERE THEY ARE FINISHED (`SettingsBringIn`):
@@ -6996,7 +7002,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       return;
     }
     setImportNotice(null); // what the last file could not do is not said over this one
-    void siftNotes(files, myName).then(({ rest, notes, others, nothing, unread, singleText, ...how }) => {
+    void import("../lib/day-one-import").then(({ siftNotes }) => siftNotes(files, myName)).then(({ rest, notes, others, nothing, unread, singleText, ...how }) => {
       if (!readingMountedRef.current) return;
       // A file is inspected for chat exports and multiple notes before it
       // can be a singleton. ZIPs and uncertain ownership retain review.
@@ -13528,6 +13534,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
            before this one was correct and could not have been sufficient.
            One element, contents turning like pages; what a new memory must
            reset — the scroll — is reset explicitly where `panel.id` changes. */
+        <SurfaceBoundary surface="the save card" onLeave={() => { simApiRef.current?.release(); setSelectedId(null); }}>
         <DialogSurface
           ref={panelRef}
           active={panelOpen}
@@ -13992,6 +13999,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
             </p>
           ) : null}
         </DialogSurface>
+        </SurfaceBoundary>
       ) : null}
 
       {/* ================= WHERE A STATEMENT CAME FROM =================
@@ -14010,6 +14018,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
           field, which cost you the place you were reading from to find out
           where it came from — ruled out by the founder outright. */}
       {prov !== null ? (
+        <SurfaceBoundary surface="where this came from" onLeave={closeProv}>
         <DialogSurface
           className="jar-prov-room"
           onClose={closeProv}
@@ -14067,6 +14076,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
             </div>:null}
           </div>
         </DialogSurface>
+        </SurfaceBoundary>
       ) : null}
 
       {/* the one ask before a delete used to float here as its own sheet —

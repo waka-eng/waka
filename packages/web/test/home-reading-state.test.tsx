@@ -12,7 +12,7 @@ import {apiMockFrom,closeOverlay,dataMockFrom,mountWorld,VIEWER_ID,type MountedW
 import type {TopOfMind} from '../src/lib/data';
 import {profileStorageKey} from '../src/lib/profile-storage';
 import {t} from '../src/lib/i18n';
-import {rememberImportAnswer} from '../src/lib/day-one-import';
+import {rememberImportAnswer} from '../src/lib/day-one-import-state';
 const facts=vi.hoisted(()=>({inspirations:[{id:'source-one',text:'A synthetic source',daysAgo:0}],groups:[]}));
 const reads=vi.hoisted(()=>({owner:'profile-viewer',datedAt:null as number|null,requests:[] as Array<{profile?:string;signal?:AbortSignal;resolve:(value:TopOfMind|null)=>void;reject:(reason:Error)=>void}>}));
 vi.mock('../src/lib/api',async original=>({...await original<typeof import('../src/lib/api')>(),...apiMockFrom(facts),refreshTopOfMind:vi.fn(),fetchInspirationProcessing:vi.fn(),fetchPrincipleStatus:vi.fn()}));

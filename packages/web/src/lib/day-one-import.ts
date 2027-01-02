@@ -32,19 +32,8 @@ import { smallPicture } from './small-picture';
 import { aiChatText } from './ai-chat-share';
 import { inspectInspirationPhoto } from './inspiration-photo';
 import { MANY_NOTES_LIMIT, looksPrivate, morePeople, readBrought, type BroughtNote } from './many-notes';
-import { readProfileText, writeProfileText, type ProfileStorageScope } from './profile-storage';
 import { isZip, wordsInZip } from './zip-words';
-
-/** Which of the ask's two doors the files came through. */
-export type ImportDoor = 'photos' | 'files';
-
-/**
- * "A NEW PERSON": FEWER THAN THIS MANY SAVES. Onboarding keeps up to three
- * answers as saves, so a person fresh from it already has three; the ask is
- * still theirs then, and a couple more saves of their own do not make the
- * pile in their other apps any smaller.
- */
-export const FEW_SAVES = 6;
+import type { ImportDoor } from './day-one-import-state';
 
 /**
  * AT MOST THIS MANY AT ONCE, and this many bytes: the account's hourly upload
@@ -60,18 +49,6 @@ const IMPORT_MAX_NOTES = 100;
 
 /** Modest: a phone on a café's network, not a desktop on fibre. */
 const IMPORT_CONCURRENCY = 3;
-
-/* ═══ THE ASK IS ONCE, PER PROFILE ════════════════════════════════════════
-   Any answer settles it: Photos and Files because the bulk door was used, Not now because it was declined. The
-   bubble goes back to what it says; Settings retains the bulk door. Remembered on the device
-   per profile, like the weekly card's offer. */
-const ASKED = 'import:asked';
-export function importAnswered(scope: ProfileStorageScope | null): boolean {
-  return readProfileText(scope, ASKED) !== '';
-}
-export function rememberImportAnswer(scope: ProfileStorageScope | null, answer: ImportDoor | 'not_now'): void {
-  writeProfileText(scope, ASKED, answer);
-}
 
 /** One picked file, checked and typed, ready for the three steps. */
 interface Upload { blob: File; type: 'image' | 'file'; contentType: string; name?: string }

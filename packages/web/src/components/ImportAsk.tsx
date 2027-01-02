@@ -17,7 +17,7 @@ import type { ChangeEvent, RefObject } from 'react';
 
 import { FILE_ACCEPT } from '../lib/api/file-accept';
 import { PHOTO_ACCEPT } from '../lib/inspiration-photo';
-import type { ImportDoor } from '../lib/day-one-import';
+import type { ImportDoor } from '../lib/day-one-import-state';
 import { t, type SupportedLocale } from '../lib/locales';
 import { BreathWords } from './BreathWords';
 

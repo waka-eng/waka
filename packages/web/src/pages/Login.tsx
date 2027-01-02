@@ -199,6 +199,7 @@ function PasswordForm({
   const [fieldErrors, setFieldErrors] = useState<SignupFieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const [shown, setShown] = useState(false);
   const [ownLegalAccepted, setOwnLegalAccepted] = useState(false);
   const [ownLegalError, setOwnLegalError] = useState(false);
@@ -241,7 +242,7 @@ function PasswordForm({
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>): Promise<void> {
     e.preventDefault();
-    if (submitting||!admissionReady) return;
+    if (submittingRef.current || !admissionReady) return;
 
     // Cheap pre-flight validation so common typos don't even hit the network.
     const local: SignupFieldErrors = {};
@@ -271,6 +272,7 @@ function PasswordForm({
       return;
     }
 
+    submittingRef.current = true;
     setSubmitting(true);
     onSubmitting?.();
     setFormError(null);
@@ -349,6 +351,7 @@ function PasswordForm({
         setFormError(t(locale, "signupPressAgain"));
       }
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   }
@@ -418,7 +421,7 @@ function PasswordForm({
         />
       ) : null}
       {!admissionOff&&<SignupAdmission key={admissionRevision} flow="password" locale={locale} onReady={setAdmissionReady}/>}
-      <button className="btn-primary btn-doorway" type="submit" disabled={submitting||!admissionReady}>
+      <button className="btn-primary btn-doorway" type="submit" aria-busy={submitting || undefined} disabled={submitting||!admissionReady}>
         {submitting ? t(locale, "loginCreatingAccount") : t(locale, submitLabel)}
       </button>
     </form>
@@ -478,6 +481,7 @@ export function LoginForm({ locale = readStoredLocale(), email: carried = "", sa
    */
   const [wrongCredentials, setWrongCredentials] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const [shown, setShown] = useState(false);
   /* The fields were off while it asked, so focus fell to the page: at a desk
      the caret goes back to the password, the one to type again. */
@@ -505,7 +509,7 @@ export function LoginForm({ locale = readStoredLocale(), email: carried = "", sa
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>): Promise<void> {
     e.preventDefault();
-    if (submitting) return;
+    if (submittingRef.current) return;
 
     // Pre-flight: presence only. We deliberately do NOT enforce the password
     // length floor on the login form — existing accounts created before any
@@ -521,6 +525,7 @@ export function LoginForm({ locale = readStoredLocale(), email: carried = "", sa
       return;
     }
 
+    submittingRef.current = true;
     setSubmitting(true);
     onSubmitting?.();
     setFormError(null);
@@ -565,6 +570,7 @@ export function LoginForm({ locale = readStoredLocale(), email: carried = "", sa
         );
       }
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   }
@@ -620,7 +626,7 @@ export function LoginForm({ locale = readStoredLocale(), email: carried = "", sa
           save or onboarding's. `.login-card` is shared by four screens, so
           the weight this control needs had to be asked for by name rather
           than inherited by ancestor. */}
-      <button className="btn-primary btn-doorway" type="submit" disabled={submitting}>
+      <button className="btn-primary btn-doorway" type="submit" aria-busy={submitting || undefined} disabled={submitting}>
         {submitting ? t(locale, "loginSigningIn") : t(locale, "loginTab")}
       </button>
 

@@ -34,6 +34,8 @@ export const HarvestReasons = latePiece(() => import('./HarvestReasons').then(m 
 /** A talk with people, and the list of them: asked for only once one is opened. */
 export const PeopleTalk = latePiece(() => import('./people/PeopleTalk').then(m => m.PeopleTalk), { name: 'the talk', leave: p => p.onClose });
 export const PeopleList = latePiece(() => import('./people/PeopleList').then(m => m.PeopleList), { name: 'talks with people', place: 'inside' });
+export const BringNotes = latePiece(() => import('./BringNotes').then(m => m.BringNotes), { name: 'bringing notes', leave: p => p.onBack });
+export const InspirationSearch = latePiece(() => import('./InspirationSearch').then(m => m.InspirationSearch), { name: 'searching saves', leave: p => p.onClose });
 /** Somebody at the door, or WAKA's offer to look for somebody: brought only when the server says there is one.
     Until it is here, and if it never comes, home says what it would have said. */
 const loadVisits = { visit: () => import('./IntroductionVisit'), people: () => import('./people/PeopleDoor') };
@@ -53,7 +55,7 @@ export const wakaHands: { current: typeof import('../lib/give-to-waka') | null }
 export const bringHands = () => import('../lib/give-to-waka').then(hands => wakaHands.current = hands);
 
 /** In the order they are asked for: what is pressed most, first. */
-const PIECES = [SomebodyThere, HelpHere, InspirationComposer, ConversationPanel, SavesOverlay, LinePage, PrinciplesOverlay, SettingsPanel, ConversationsOverlay, InspirationAttachments, HomePicture, ShareSheet, PairShare, ThenNowShare, PrincipleShare, PastThoughts, HarvestReasons];
+const PIECES = [SomebodyThere, HelpHere, InspirationComposer, ConversationPanel, SavesOverlay, LinePage, PrinciplesOverlay, SettingsPanel, ConversationsOverlay, InspirationAttachments, HomePicture, ShareSheet, PairShare, ThenNowShare, PrincipleShare, PastThoughts, HarvestReasons, BringNotes, InspirationSearch];
 
 /** Bring every one, quietly. A failure is nobody's news until a page is pressed, except that a phone
     whose network was gone asks again when it is back. Resolves when all have settled. */

@@ -45,7 +45,7 @@ import { DialogSurface } from "./DialogSurface";
 import { ChatBar } from "./ChatBar";
 import { usePageFollowsKeyboard } from "../lib/use-page-follows-keyboard";
 import { useNativeBack } from "./SurfaceHeader";
-import { t, type SupportedLocale } from "../lib/locales";
+import { formatMessage, t, type SupportedLocale } from "../lib/locales";
 import { dayWords, monthWords, timeOf } from "../lib/words";
 import { dayKey, monthKey } from "../lib/archive-days";
 import { useDockMenu } from "../lib/use-dock-menu";
@@ -207,6 +207,7 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
    * failed, and the honest message is "it is still here".
    */
   const [going, setGoing] = useState<string | null>(null);
+  const goingRef = useRef(false);
   const [failed, setFailed] = useState<string | null>(null);
   /* A press that puts a row's menu away is that and nothing more: it does
      not also open the chat under it. */
@@ -218,6 +219,8 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
   const SAME_PRESS_MS = 80;
   const foot = useRef<HTMLButtonElement>(null);
   const erase = (id: string, li: HTMLElement | null) => {
+    if (goingRef.current) return;
+    goingRef.current = true;
     /* Where the keyboard goes once the row is gone: the next chat, the one
        before, or New chat. */
     const all = [...(li?.closest("nav")?.querySelectorAll<HTMLButtonElement>(".waka-rail-item > .waka-thread-row") ?? [])];
@@ -229,7 +232,7 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
       /* The list holds what was loaded, so it agrees without a refetch. */
       .then(() => { onGone?.(id); setRows((all) => all.filter((item) => item.id !== id)); (next ?? foot.current)?.focus(); })
       .catch(() => setFailed(id))
-      .finally(() => setGoing(null));
+      .finally(() => { goingRef.current = false; setGoing(null); });
   };
   const live = useRef(true);
   /* BUMPED BY "Try again". The list is fetched by the effect below, so a
@@ -480,6 +483,11 @@ export function ConversationsOverlay({ locale, profileId, title, onBack, gesture
               pressedAt.current = performance.now();
               pressClosed.current = menuOpen.current || pressedAt.current - closedAt.current < SAME_PRESS_MS;
             }}>
+            {search && phase === "ready" && rows.length > 0 ? (
+              <p className="sr-only" role="status" aria-live="polite" data-chat-search-count>
+                {formatMessage(locale, "worldChatSearchResultCount", { count: rows.length })}
+              </p>
+            ) : null}
             {groups.map((group) => <Fragment key={group.how}>
             {group.label ? <p className="waka-over-status waka-search-meaning">{group.label}</p> : null}
             {group.months.map((month) => (

@@ -532,17 +532,20 @@ function useIntroductions(): { state: { available: boolean; enabled: boolean } |
   const [state, setState] = useState<{ available: boolean; enabled: boolean } | null>(null);
   const [people, setPeople] = useState<{ say: PeopleSay } | null>(null);
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let live = true;
-    const read = (event?: Event) => (event as CustomEvent<{ source?: string }> | undefined)?.detail?.source === "settings" ? undefined : void fetchIntroductions()
-      .then((next) => { if (live) { if (next.people) void import("../lib/people-words").then((words) => { if (live) setPeople({ say: words.peopleSay }); }, () => undefined); setState({ available: next.available, enabled: next.consent.enabled }); } }).catch(() => undefined);
+    const controller = new AbortController();
+    const read = (event?: Event) => (event as CustomEvent<{ source?: string }> | undefined)?.detail?.source === "settings" ? undefined : void fetchIntroductions(controller.signal)
+      .then((next) => { if (live && !controller.signal.aborted) { if (next.people) void import("../lib/people-words").then((words) => { if (live) setPeople({ say: words.peopleSay }); }, () => undefined); setState({ available: next.available, enabled: next.consent.enabled }); } }).catch(() => undefined);
     read();
     window.addEventListener(INTRODUCTIONS_CHANGED, read);
-    return () => { live = false; window.removeEventListener(INTRODUCTIONS_CHANGED, read); };
+    return () => { live = false; controller.abort(); window.removeEventListener(INTRODUCTIONS_CHANGED, read); };
   }, []);
   const flip = () => {
-    if (!state) return;
+    if (!state || busyRef.current) return;
+    busyRef.current = true;
     const enabled = !state.enabled;
     setBusy(true); setFailed(false);
     /* Home hears it too, so its bubble never speaks for the old switch. */
@@ -550,7 +553,7 @@ function useIntroductions(): { state: { available: boolean; enabled: boolean } |
       setState({ ...state, enabled });
       window.dispatchEvent(new CustomEvent(INTRODUCTIONS_CHANGED, { detail: { enabled, source: "settings" } }));
     })
-      .catch(() => setFailed(true)).finally(() => setBusy(false));
+      .catch(() => setFailed(true)).finally(() => { busyRef.current = false; setBusy(false); });
   };
   return { state, people: people?.say ?? null, shown: Boolean(state && (state.available || state.enabled)), busy, failed, flip };
 }
@@ -570,14 +573,17 @@ function PasskeyRows({ locale, signIn }: { locale: SupportedLocale; signIn: Retu
   const say = (key: MessageKey) => t(locale, key);
   const [asked, setAsked] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   const [problem, setProblem] = useState<"last" | "failed" | null>(null);
   const question = useRef<HTMLParagraphElement>(null);
   useEffect(() => { if (asked) question.current?.focus({ preventScroll: true }); }, [asked]);
   const remove = (id: string) => {
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusy(true); setProblem(null);
     void removePasskey(id).then(() => signIn.dropPasskey(id))
       .catch((reason: unknown) => setProblem(reason instanceof ApiError && reason.code === "last_way_in" ? "last" : "failed"))
-      .finally(() => { setBusy(false); setAsked(null); });
+      .finally(() => { busyRef.current = false; setBusy(false); setAsked(null); });
   };
   return (
     <>
@@ -612,6 +618,7 @@ function ProfileConnections({ locale }: { locale: SupportedLocale }): JSX.Elemen
   const [sessions, setSessions] = useState<ApiSession[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
+  const busyRef = useRef(false);
   const [error, setError] = useState<"load" | "end" | null>(null);
   const [confirm, setConfirm] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
@@ -628,26 +635,32 @@ function ProfileConnections({ locale }: { locale: SupportedLocale }): JSX.Elemen
      word stood beside "Sign out everywhere else", a second act on a line
      that had one. Opening the page reads the list; when the read fails, the
      trouble line carries Try again, as trouble does everywhere. */
+  const loadAbort = useRef<AbortController | null>(null);
   const load = useCallback(async () => {
+    loadAbort.current?.abort();
+    const controller = new AbortController();
+    loadAbort.current = controller;
     setLoading(true);
     setError(null);
     try {
-      const rows = await fetchSessions();
-      if (alive.current) setSessions(rows);
+      const rows = await fetchSessions(controller.signal);
+      if (alive.current && !controller.signal.aborted) setSessions(rows);
     } catch {
-      if (alive.current) setError("load");
+      if (alive.current && !controller.signal.aborted) setError("load");
     } finally {
-      if (alive.current) setLoading(false);
+      if (alive.current && !controller.signal.aborted) setLoading(false);
     }
   }, []);
   useEffect(() => {
     alive.current = true;
     void load();
-    return () => { alive.current = false; };
+    return () => { alive.current = false; loadAbort.current?.abort(); };
   }, [load]);
   useAgainByItself(error === "load", load);
 
   const disconnect = async (session: ApiSession) => {
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusy(session.id);
     setError(null);
     setNotice("");
@@ -661,6 +674,7 @@ function ProfileConnections({ locale }: { locale: SupportedLocale }): JSX.Elemen
     } catch {
       if (alive.current) setError("end");
     } finally {
+      busyRef.current = false;
       if (alive.current) setBusy(null);
     }
   };
@@ -676,20 +690,25 @@ function ProfileConnections({ locale }: { locale: SupportedLocale }): JSX.Elemen
      revokes one session at a time, so this asks once and then revokes each
      in turn; any that fail stay on screen with the error. */
   const disconnectOthers = async () => {
-    if (!others?.length) return;
+    if (!others?.length || busyRef.current) return;
+    busyRef.current = true;
     setBusy("others");
     setError(null);
     setNotice("");
-    const ended: string[] = [];
-    for (const session of others) {
-      try { await revokeSession(session.id); ended.push(session.id); } catch { /* reported below */ }
-      if (!alive.current) return;
+    try {
+      const ended: string[] = [];
+      for (const session of others) {
+        try { await revokeSession(session.id); ended.push(session.id); } catch { /* reported below */ }
+        if (!alive.current) return;
+      }
+      setSessions(rows => rows?.filter(row => !ended.includes(row.id)) ?? null);
+      setConfirm(null);
+      if (ended.length === others.length) setNotice(say("profileConnectionSignOutOthersDone"));
+      else setError("end");
+    } finally {
+      busyRef.current = false;
+      if (alive.current) setBusy(null);
     }
-    setSessions(rows => rows?.filter(row => !ended.includes(row.id)) ?? null);
-    setConfirm(null);
-    setBusy(null);
-    if (ended.length === others.length) setNotice(say("profileConnectionSignOutOthersDone"));
-    else setError("end");
   };
 
   const ask = (key: string, question: string, act: string, label: string | undefined, onYes: () => void) => (

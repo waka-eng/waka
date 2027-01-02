@@ -34,6 +34,21 @@ beforeEach(() => {
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.restoreAllMocks(); Object.defineProperty(window, 'location', { configurable: true, writable: true, value: trueLocation }); });
 
+it('a loaded piece that throws during render is contained by SurfaceBoundary and leaves siblings mounted', async () => {
+  const Boom: Page = () => { throw new Error('boom inside overlay'); };
+  const List = latePiece(async () => Boom, { name: 'the list', leave: (p) => p.onBack });
+  await List.bring();
+  act(() => root.render(<>
+    <div data-testid="world-sibling">still standing</div>
+    <List word="here" onBack={back} />
+  </>));
+  expect(host.querySelector('[data-testid="world-sibling"]')?.textContent).toBe('still standing');
+  expect(host.querySelector('[role="alert"]')?.textContent).toBeTruthy();
+  expect(reload).not.toHaveBeenCalled();
+  act(() => host.querySelector<HTMLButtonElement>('button')!.click());
+  expect(back).toHaveBeenCalledTimes(1);
+});
+
 it('once here, it is drawn in the same render as the press, with nothing before it', async () => {
   const List = piece(); const coming = List.bring(); keep(Real); await coming;
   const seen: string[] = []; const watch = new MutationObserver(() => seen.push(host.innerHTML)); watch.observe(host, { childList: true, subtree: true });
