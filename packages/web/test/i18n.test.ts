@@ -122,7 +122,8 @@ describe("i18n catalog", () => {
     /* THE FOUNDER'S EXCEPTION (2026-12-28: "그냥 영감 저장 이렇게만 해"): the
        hint in an empty save field, those words exactly. And, the same day, of
        "내가 저장한 것": "그냥 내 영감 이렇게 하는 게 나을 것 같아": the name of all
-       of them together, wherever it stands as a name. Nowhere else. */
+       of them together, wherever it stands as a name. The program toggle
+       names that same destination to distinguish it from the shared original. */
     const FOUNDER_SAID: Record<string, string> = {
       ...Object.fromEntries(["worldKeepPlaceholderMine", "worldKeepPlaceholderTouch", "worldComposeBodyPlaceholder", "worldBarThoughtPrompt", "worldBarKeepThought",
         /* and on an empty page, which begins one by the same press (2026-12-30) */
@@ -132,6 +133,12 @@ describe("i18n catalog", () => {
       lineCameFrom: "이런 영감에서 나왔어요",
       // The direct saved-reading control names related inspirations as such.
       worldNoteRelated: "관련 영감",
+      /* Jan 3: a shared program card must be removable from 내 영감; the
+         original remains visible. The name refers to the personal shelf. */
+      programLineRemove: "내 영감에서 빼기",
+      programLineRemoved: "내 영감에서 뺐어요",
+      programLineRemoveEdited: "수정한 내 영감은 휴지통으로 이동해요. 공유된 원본은 그대로예요.",
+      programLineRemoveError: "내 영감을 빼지 못했어요. 다시 시도해 주세요.",
     };
     const offenders: string[] = [];
     for (const locale of supportedLocaleValues) {

@@ -6,9 +6,8 @@
  * line. Each session of the day has a smaller light on the same line, its
  * name and its time, and under them what was said there.
  *
- * ONE PRESS A LINE. The whole row adds it to their own; the + turns to a
- * check and the row stays lit, in the same size, where it stood. Pressed
- * again it opens their own copy. Nothing here says who else added it.
+ * The save control adds or removes their personal copy. A saved row body
+ * opens that copy separately. Nothing here says who else added it.
  *
  * An older day starts as its sessions' names. The same disclosure opens
  * and closes the cards, while the separate quiet link opens the talk itself.
@@ -37,34 +36,43 @@ const FIRST_LINES = 5;
 /** Half of a line on the screen is a line seen. */
 const HALF = 0.5;
 
-function Line({ line, added, refused, help, locale, onAdd, onOpen }: {
-  /** What was heard in it as it was added on this visit. */ help: Help | null; line: ApiProgramLine; added: LineAdded; refused: boolean; locale: SupportedLocale;
-  onAdd: () => void; onOpen: (id: string) => void;
+function Line({ line, added, refused, removeRefused, confirmation, help, locale, onAdd, onRemove, onCancelRemove, onOpen }: {
+  help: Help | null; line: ApiProgramLine; added: LineAdded; refused: boolean; removeRefused: boolean; confirmation: boolean; locale: SupportedLocale;
+  onAdd: () => void; onRemove: (approved?: boolean) => void; onCancelRemove: () => void; onOpen: (id: string) => void;
 }): JSX.Element {
   const host = line.kind === "link" && line.url ? hostOf(line.url) : null;
+  const saved = added !== null && typeof added === "object";
+  const busy = added === "sending" || added === "waiting" || added === "removing";
+  const words = <>
+    <span className="waka-from-said" lang={textLang(line.body)}>{line.body}</span>
+    {line.secondaryText ? <span className="waka-from-by" lang={textLang(line.secondaryText)}>{line.secondaryText}</span> : null}
+    {line.attribution ? <span className="waka-from-by" lang={textLang(line.attribution)}>{line.attribution}</span> : null}
+  </>;
   return (
-    <li className="waka-from-line" data-line={line.id} data-list={line.listId} data-added={added ? "" : undefined}>
-      <button type="button" className="waka-list-row waka-thread-row waka-from-row" data-act={added ? "open-added" : "add-line"}
-        onClick={() => { if (!added) onAdd(); else if (typeof added === "object") onOpen(added.id); }}>
-        <span className="waka-from-words">
-          <span className="waka-from-said" lang={textLang(line.body)}>{line.body}</span>
-          {line.secondaryText ? <span className="waka-from-by" lang={textLang(line.secondaryText)}>{line.secondaryText}</span> : null}
-          {line.attribution ? <span className="waka-from-by" lang={textLang(line.attribution)}>{line.attribution}</span> : null}
-        </span>
-        <svg className="waka-from-mark" viewBox="0 0 24 24" aria-hidden="true"><path d={added === "waiting" ? "M6 12h.01M12 12h.01M18 12h.01" : added ? "M5 12.5l4.5 4.5L19 7.5" : "M12 5v14M5 12h14"} /></svg>
-        <span className="sr-only">{t(locale, wordOf(added))}</span>
-      </button>
+    <li className="waka-from-line" data-line={line.id} data-list={line.listId} data-added={added ? "" : undefined} data-saved={saved ? "" : undefined}>
+      <div className="waka-list-row waka-thread-row waka-from-row">
+        {saved ? <button type="button" className="waka-from-words" data-act="open-added" onClick={() => onOpen(added.id)}>{words}</button>
+          : <span className="waka-from-words">{words}</span>}
+        <button type="button" className="waka-from-toggle" data-act={saved ? "remove-line" : "add-line"} aria-pressed={saved || added === "removing"}
+          aria-label={t(locale, saved ? "programLineRemove" : wordOf(added))} aria-busy={busy} disabled={busy}
+          onClick={() => saved ? onRemove() : onAdd()}>
+          <svg className="waka-from-mark" viewBox="0 0 24 24" aria-hidden="true"><path d={busy ? "M6 12h.01M12 12h.01M18 12h.01" : saved ? "M6 5h12v15l-6-4-6 4z" : "M12 5v14M5 12h14"} /></svg>
+        </button>
+      </div>
+      {confirmation ? <div className="waka-from-confirm"><p>{t(locale, "programLineRemoveEdited")}</p>
+        <button type="button" disabled={busy} onClick={() => onRemove(true)}>{t(locale, "programLineRemove")}</button>
+        <button type="button" disabled={busy} onClick={onCancelRemove}>{t(locale, "worldCancel")}</button></div> : null}
       {host ? <a className="waka-from-link" href={line.url!} target="_blank" rel="noopener noreferrer">{host}</a> : null}
       {added === "waiting" ? <p className="waka-from-refused" aria-hidden="true">{t(locale, "programLineWaits")}</p> : null}
-      {refused ? <p className="waka-from-refused" role="alert">{t(locale, "listSaveError")}</p> : null}
+      {refused || removeRefused ? <p className="waka-from-refused" role="alert">{t(locale, removeRefused ? "programLineRemoveError" : "listSaveError")}</p> : null}
       {help && added ? <HelpHere help={help} locale={locale} /> : null}
     </li>
   );
 }
-const wordOf = (added: LineAdded) => added === "waiting" ? "programLineWaits" as const : added ? "programLineAdded" as const : "programLineAdd" as const;
+const wordOf = (added: LineAdded) => added === "waiting" ? "programLineWaits" as const : added === "sending" ? "programLineSaving" as const : added === "removing" ? "programLineRemoving" as const : added ? "programLineAdded" as const : "programLineAdd" as const;
 const hostOf = (url: string) => { try { const parsed = new URL(url); return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.hostname.replace(/^www\./, "") : null; } catch { return null; } };
 
-export function ProgramDays({ programId, timezone, months, now, locale, added, refused, open, pinned, onToggleSession, onWhole, onAdd, onOpenSave, onSeen, onLeave, talkState }: {
+export function ProgramDays({ programId, timezone, months, now, locale, added, refused, removeRefused, confirmation, open, pinned, onToggleSession, onWhole, onAdd, onRemove, onCancelRemove, onOpenSave, onSeen, onLeave, talkState }: {
   programId: string;
   timezone: string;
   months: readonly ProgramMonth[];
@@ -73,6 +81,8 @@ export function ProgramDays({ programId, timezone, months, now, locale, added, r
   added: (line: ApiProgramLine) => LineAdded;
   /** The line whose add the server refused. */
   refused: string | null;
+  removeRefused: string | null;
+  confirmation: string | null;
   /** Sessions standing open, and those shown to their last line (`wholeOf`). */
   open: ReadonlySet<string>;
   /** A phone: the month is a small word in the thread, as it is in their own list there. */
@@ -80,6 +90,8 @@ export function ProgramDays({ programId, timezone, months, now, locale, added, r
   onToggleSession: (session: string) => void;
   onWhole: (session: string) => void;
   onAdd: (line: ApiProgramLine) => void;
+  onRemove: (line: ApiProgramLine, approved?: boolean) => void;
+  onCancelRemove: () => void;
   onOpenSave: (id: string) => void;
   /** The lists whose lines have been on the screen, so their light on the program's page goes. */
   onSeen: (listIds: string[]) => void;
@@ -89,7 +101,7 @@ export function ProgramDays({ programId, timezone, months, now, locale, added, r
   talkState: unknown;
 }): JSX.Element {
   const place = useRef<HTMLDivElement>(null);
-  const [pressed, setPressed] = useState<ApiProgramLine | null>(null);
+  const [pressed, setPressed] = useState<{ id: string; removal: boolean } | null>(null);
   const [heard, setHeard] = useState<ReadonlyMap<string, Help>>(() => new Map());
   /* THE KEYBOARD STAYS WHERE IT WAS: what was pressed goes as it opens, so
      focus moves to the session's name, or to the first line that came. */
@@ -126,7 +138,6 @@ export function ProgramDays({ programId, timezone, months, now, locale, added, r
     const cardsId = `program-cards-${programId}-${one.key}`;
     return (
       <li key={one.key} className="waka-from-session" data-session={one.key} data-empty={one.lines.length ? undefined : ""}>
-        <span className="waka-from-light" aria-hidden="true" />
         <h5 className="waka-from-head">
           {one.lines.length ? (
             <button type="button" className="waka-from-door" aria-expanded={stands} aria-controls={cardsId} data-act="toggle-session"
@@ -146,9 +157,9 @@ export function ProgramDays({ programId, timezone, months, now, locale, added, r
         {!one.lines.length ? <p className="waka-from-none">{t(locale, one.on ? "weekNoteLabel" : "programSessionNone")}</p> : (
           <ul id={cardsId} className="waka-from-lines" hidden={!stands}>
             {(stands ? (all ? one.lines : one.lines.slice(0, FIRST_LINES)) : []).map((line) => (
-              <Line key={line.id} line={line} added={added(line)} refused={refused === line.id} help={heard.get(line.id) ?? null} locale={locale} onAdd={() => { setPressed(line); const help = helpIn(formatListItemSaveText(line)); if (help) setHeard((was) => new Map(was).set(line.id, help)); onAdd(line); }} onOpen={onOpenSave} />
+              <Line key={line.id} line={line} added={added(line)} refused={refused === line.id} removeRefused={removeRefused === line.id} confirmation={confirmation === line.id} help={heard.get(line.id) ?? null} locale={locale} onAdd={() => { setPressed({ id: line.id, removal: false }); const help = helpIn(formatListItemSaveText(line)); if (help) setHeard((was) => new Map(was).set(line.id, help)); onAdd(line); }} onRemove={(approved) => { setPressed({ id: line.id, removal: true }); onRemove(line, approved); }} onCancelRemove={onCancelRemove} onOpen={onOpenSave} />
             ))}
-            {!stands || all ? null : <li><button type="button" className="waka-from-more" data-act="whole-session" onClick={() => { next.current = `[data-line="${one.lines[FIRST_LINES]!.id}"] .waka-from-row`; onWhole(one.key); }}>{t(locale, "worldMoreInspirations")}</button></li>}
+            {!stands || all ? null : <li><button type="button" className="waka-from-more" data-act="whole-session" onClick={() => { next.current = `[data-line="${one.lines[FIRST_LINES]!.id}"] .waka-from-toggle`; onWhole(one.key); }}>{t(locale, "worldMoreInspirations")}</button></li>}
           </ul>
         )}
       </li>
@@ -157,7 +168,7 @@ export function ProgramDays({ programId, timezone, months, now, locale, added, r
   return (
     <div ref={place} className="waka-days-months waka-from" data-program-place={programId}>
       {/* One voice for the page: what became of the last press. A refusal speaks for itself, under its line. */}
-      <p className="sr-only" role="status">{pressed && added(pressed) ? t(locale, wordOf(added(pressed))) : ""}</p>
+      <p className="sr-only" role="status">{pressed ? (() => { const latest = months.flatMap(m => m.days).flatMap(d => d.sessions).flatMap(s => s.lines).find(l => l.id === pressed.id); const state = latest ? added(latest) : null; return state ? t(locale, wordOf(state)) : pressed.removal && latest && removeRefused !== pressed.id ? t(locale, "programLineRemoved") : ""; })() : ""}</p>
       {months.map((month) => {
         const name = monthWords(month.ms, calendarToday, locale);
         return (

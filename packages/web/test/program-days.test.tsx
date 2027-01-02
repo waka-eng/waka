@@ -6,7 +6,8 @@
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): the network alone: `fetchProgramLines`,
  * `markListOpened` (`lib/api/lists`), `saveListItem` (`lib/save-list-item`), `listItemsWaiting` (`lib/week-outbox`),
- * the archive's own reads (`lib/data`) and `IntersectionObserver` (jsdom has
+ * the archive's own reads (`lib/data`), owned detail/deletion API (`lib/api/inspirations`),
+ * current-account lookup (`lib/whose-session`) and `IntersectionObserver` (jsdom has
  * none). It mounts through `helpers/archive`. The days, the place and the hook
  * are real.
  */
@@ -23,12 +24,18 @@ import { atTheirOwn, type ListViewState } from '../src/lib/list-view-state';
 import { firstOpen, programMonths } from '../src/lib/program-days';
 import { notifyBroadcastFeedChanged } from '../src/lib/use-together-door';
 
-const net = vi.hoisted(() => ({ lines: [] as unknown[], save: vi.fn(), opened: vi.fn(), reads: 0, waiting: new Set<string>() }));
+const net = vi.hoisted(() => ({ lines: [] as unknown[], save: vi.fn(), copy: vi.fn(), erase: vi.fn(), opened: vi.fn(), reads: 0, waiting: new Set<string>() }));
 vi.mock('../src/lib/api/lists', async (original) => ({
   ...(await original<typeof import('../src/lib/api/lists')>()),
   fetchProgramLines: async () => { net.reads += 1; return net.lines; },
   markListOpened: async (id: string) => { net.opened(id); },
 }));
+vi.mock('../src/lib/api/inspirations', async original => ({
+  ...(await original<typeof import('../src/lib/api/inspirations')>()),
+  fetchInspiration: net.copy,
+  deleteInspiration: net.erase,
+}));
+vi.mock('../src/lib/whose-session', () => ({ anotherAccountHere: async () => false }));
 vi.mock('../src/lib/save-list-item', async (original) => ({ ...(await original<typeof import('../src/lib/save-list-item')>()), saveListItem: net.save }));
 vi.mock('../src/lib/week-outbox', async (original) => ({ ...(await original<typeof import('../src/lib/week-outbox')>()), listItemsWaiting: () => net.waiting }));
 vi.mock('../src/lib/data', async (original) => ({
@@ -103,7 +110,7 @@ beforeEach(() => {
     disconnect() { this.mine.forEach((node) => watched.delete(node)); } takeRecords() { return []; }
   });
   Element.prototype.scrollIntoView = vi.fn();
-  net.lines = [line('a', 'm1'), line('b', 'm2'), line('c', 'm2', { position: 1 })]; net.reads = 0; net.waiting = new Set(); net.save.mockReset(); net.opened.mockReset();
+  net.lines = [line('a', 'm1'), line('b', 'm2'), line('c', 'm2', { position: 1 })]; net.reads = 0; net.waiting = new Set(); net.save.mockReset(); net.copy.mockReset(); net.erase.mockReset(); net.opened.mockReset();
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); localStorage.clear(); vi.useRealTimers(); vi.unstubAllGlobals(); });
@@ -274,4 +281,63 @@ it.each([
   const today = host.querySelector('.waka-days-light--today')?.closest('.waka-days-day');
   expect(today?.querySelector('[data-day]')?.getAttribute('data-day')).toBe(day);
   expect(host.querySelector(`[data-month="${month}"]`)?.getAttribute('aria-label')).toBe(label);
+});
+
+const savedLine = (more: Partial<ApiProgramLine> = {}) => line('b', 'm2', { inspirationId: 'mine', saveTimes: 1, ...more });
+const personalCopy = (more = {}) => ({ id: 'mine', profileId: 'p1', text: 'Said b', visibility: 'private', materialRevision: '1', attachments: [], reflections: [], ...more });
+const toggle = () => row('b')!.querySelector<HTMLButtonElement>('.waka-from-toggle')!;
+it('removes only the owned saved copy, then can re-add at the next save count', async () => {
+  net.lines = [savedLine(), line('c', 'm2', { inspirationId: 'mine', saveTimes: 1 })];
+  net.copy.mockResolvedValue(personalCopy());
+  net.erase.mockImplementation(async () => { net.lines = [savedLine({ inspirationId: null }), line('c', 'm2', { saveTimes: 1 })]; });
+  await show(); await press('[data-shelf="g1"]');
+  expect(toggle().getAttribute('aria-pressed')).toBe('true');
+  expect(row('b')!.querySelector('[data-act="open-added"]')).not.toBeNull();
+  await press('[data-line="b"] .waka-from-toggle');
+  expect(net.erase).toHaveBeenCalledExactlyOnceWith('mine', { profile: 'p1', sourceRevision: '1', keepalive: true });
+  expect(toggle().getAttribute('aria-pressed')).toBe('false');
+  expect(row('c')!.querySelector('.waka-from-toggle')?.getAttribute('aria-pressed')).toBe('false');
+  net.save.mockResolvedValue({ kind: 'landed', times: 2, inspiration: { id: 'mine-new' } });
+  await press('[data-line="b"] .waka-from-toggle');
+  expect(net.save.mock.calls[0]![0].item.saveTimes).toBe(1);
+  expect(toggle().getAttribute('aria-pressed')).toBe('true');
+});
+it('requires confirmation for an edited copy and never removes a different profile copy', async () => {
+  net.lines = [savedLine()];
+  net.copy.mockResolvedValue(personalCopy({ profileId: 'someone-else' }));
+  await show(); await press('[data-shelf="g1"]'); await press('[data-line="b"] .waka-from-toggle');
+  expect(net.erase).not.toHaveBeenCalled();
+  expect(toggle().getAttribute('aria-pressed')).toBe('true');
+  net.copy.mockResolvedValue(personalCopy({ text: 'My own edits', materialRevision: '2' }));
+  await press('[data-line="b"] .waka-from-toggle');
+  expect(net.erase).not.toHaveBeenCalled();
+  expect(row('b')!.querySelector('.waka-from-confirm')?.textContent).toContain('Your edited copy');
+  await press('[data-line="b"] .waka-from-confirm button:last-child');
+  expect(row('b')!.querySelector('.waka-from-confirm')).toBeNull();
+  await press('[data-line="b"] .waka-from-toggle');
+  net.copy.mockResolvedValue(personalCopy({ text: 'Newer edit', materialRevision: '3' }));
+  await press('[data-line="b"] .waka-from-confirm button:first-of-type');
+  expect(net.erase).not.toHaveBeenCalled();
+  await press('[data-line="b"] .waka-from-confirm button:first-of-type');
+  expect(net.erase).toHaveBeenCalledExactlyOnceWith('mine', { profile: 'p1', sourceRevision: '3', keepalive: true });
+});
+it('keeps the saved state on deletion refusal and locks repeated presses while in flight', async () => {
+  net.lines = [savedLine()]; net.copy.mockResolvedValue(personalCopy());
+  let reject!: (err: Error) => void;
+  net.erase.mockImplementation(() => new Promise((_, fail) => { reject = fail; }));
+  await show(); await press('[data-shelf="g1"]'); await press('[data-line="b"] .waka-from-toggle');
+  expect(toggle().disabled).toBe(true);
+  await press('[data-line="b"] .waka-from-toggle'); expect(net.erase).toHaveBeenCalledTimes(1);
+  await act(async () => reject(new Error('revision conflict'))); await settle();
+  expect(toggle().getAttribute('aria-pressed')).toBe('true');
+  expect(row('b')!.querySelector('[role="alert"]')?.textContent).toBe("Your copy wasn’t removed. Try again.");
+});
+it('does not delete a stale association, missing revision or a different copy id', async () => {
+  net.lines = [savedLine()]; net.copy.mockResolvedValue(personalCopy({ materialRevision: undefined }));
+  await show(); await press('[data-shelf="g1"]'); await press('[data-line="b"] .waka-from-toggle');
+  expect(net.erase).not.toHaveBeenCalled();
+  net.copy.mockResolvedValue(personalCopy({ id: 'another-note' }));
+  await press('[data-line="b"] .waka-from-toggle'); expect(net.erase).not.toHaveBeenCalled();
+  net.lines = [savedLine({ inspirationId: 'other' })];
+  await press('[data-line="b"] .waka-from-toggle'); expect(net.erase).not.toHaveBeenCalled();
 });
