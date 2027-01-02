@@ -81,14 +81,16 @@ export function auditProductionRelease({outputs,expected,read}){
    checks.tiroSecretIsolated=(checks.tiroSecretIsolated??true)&&noTiroSecret;
    const noPushSecret=['APNS_KEY_P8','SST_RESOURCE_ApnsKeyP8','FCM_SERVICE_ACCOUNT_JSON','SST_RESOURCE_FcmServiceAccountJson'].every(key=>env[key]===undefined);
    checks.pushSecretIsolated=(checks.pushSecretIsolated??true)&&noPushSecret;
+   const noEdgeFlags=['WAKA_EDGE_ORIGIN_LOCK','WAKA_TRUSTED_PROXY_HOPS'].every(key=>env[key]===undefined);
+   checks.edgeOriginLocked=(checks.edgeOriginLocked??true)&&noEdgeFlags;
   }
  }
  const a=environments.api??{};
- /* No proxy hop count in production yet: the Function URL is public, so the
-    X-Forwarded-For it would trust can be written by anyone going around
-    CloudFront. How to enable it once the origin is private is in
-    scripts/stage-env-policy.mjs. */
- checks.proxyHopsUnset=a.WAKA_TRUSTED_PROXY_HOPS===undefined||a.WAKA_TRUSTED_PROXY_HOPS==='';
+ /* The API Function URL is locked to CloudFront (`WAKA_EDGE_ORIGIN_LOCK=1`),
+    so `WAKA_TRUSTED_PROXY_HOPS=1` (or unset when temporarily suspended for a
+    single-NAT event) is safe on the API and stays absent on workers/cleanup. */
+ checks.edgeOriginLocked=(checks.edgeOriginLocked??true)&&a.WAKA_EDGE_ORIGIN_LOCK==='1';
+ checks.proxyHopsSafe=a.WAKA_TRUSTED_PROXY_HOPS===undefined||a.WAKA_TRUSTED_PROXY_HOPS===''||(a.WAKA_EDGE_ORIGIN_LOCK==='1'&&a.WAKA_TRUSTED_PROXY_HOPS==='1');
  checks.workerPointer=a.WAKA_BACKGROUND_WORKER_FUNCTION===outputs.backgroundWorkerFunctionName;
  checks.outputStoresPreserved=outputs.attachmentsBucket===expected.attachments&&outputs.vaultBucket===expected.vault;
  const notifications=read(['s3api','get-bucket-notification-configuration','--bucket',expected.attachments]);
@@ -123,6 +125,7 @@ export function auditProductionRelease({outputs,expected,read}){
    checks.signupAdmissionIsolated=checks.signupAdmissionIsolated===true&&checks.cleanupNoSignupSecrets;
    checks.tiroSecretIsolated=checks.tiroSecretIsolated===true&&['TIRO_API_KEY','SST_RESOURCE_TiroApiKey'].every(key=>env[key]===undefined);
    checks.pushSecretIsolated=checks.pushSecretIsolated===true&&['APNS_KEY_P8','SST_RESOURCE_ApnsKeyP8','FCM_SERVICE_ACCOUNT_JSON','SST_RESOURCE_FcmServiceAccountJson'].every(key=>env[key]===undefined);
+   checks.edgeOriginLocked=checks.edgeOriginLocked===true&&['WAKA_EDGE_ORIGIN_LOCK','WAKA_TRUSTED_PROXY_HOPS'].every(key=>env[key]===undefined);
    checks.cleanupNoModelKeys=!env.OPENROUTER_API_KEY&&!env.GEMINI_API_KEY&&!env.OPENAI_API_KEY&&!env.ANTHROPIC_API_KEY&&!env.SST_RESOURCE_AnthropicApiKey&&!env.SST_RESOURCE_OpenAiApiKey;
    checks.cleanupIsolated=['cleanupFunctionBinding','cleanupStackIdentity','cleanupTimeout','cleanupDatabaseMatches','cleanupBucketMatches','cleanupRegionMatches','cleanupNoModelKeys','cleanupNoSignupSecrets'].every(key=>checks[key]===true);
   }

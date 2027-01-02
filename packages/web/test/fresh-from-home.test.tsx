@@ -18,6 +18,7 @@ import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { apiMockFrom, dataMockFrom, mountWorld, VIEWER_ID, type MountedWorld } from './helpers/render-home';
 import { newInspirationDraft, writeInspirationDraft } from '../src/lib/inspiration-draft-store';
+import { loadDictationClips, putDictationClip } from '../src/lib/dictation-clip-store';
 
 const facts = vi.hoisted(() => ({ inspirations: [] }));
 vi.mock('../src/lib/data', async original => ({ ...await original<typeof import('../src/lib/data')>(), ...dataMockFrom(facts) }));
@@ -41,7 +42,7 @@ afterEach(() => { world?.unmount(); world = undefined; vi.unstubAllGlobals(); })
 it('keeps a screenshot from home on a blank note, never in the draft set aside, however slow its check', async () => {
   await writeInspirationDraft(scope, { ...newInspirationDraft(), revision: 1, text: 'Yesterday\'s half thought.' }, 0);
   world = await mountWorld(facts);
-  const picker = () => world!.container.querySelector<HTMLInputElement>('.waka-home-bar input[type="file"]');
+  const picker = () => world!.container.querySelector<HTMLInputElement>('input[data-capture-door="photos"]');
   await vi.waitFor(async () => { await act(async () => {}); expect(picker()).toBeTruthy(); });
   /* let home take up the waiting draft first, as it does on arrival */
   for (let turn = 0; turn < 10; turn += 1) await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)); });
@@ -55,4 +56,26 @@ it('keeps a screenshot from home on a blank note, never in the draft set aside, 
   expect(field, 'the notepad did not open for the screenshot').toBeTruthy();
   expect(world.container.querySelector('.waka-note-hero, .jar-composer-tile, img'), 'the screenshot did not reach the note').toBeTruthy();
   expect(field!.value, 'the screenshot landed in the draft that was set aside').toBe('');
+});
+
+it.each(['legacy', 'bound'])('does not carry an unresolved %s recording onto a fresh screenshot note', async kind => {
+  const previous = { ...newInspirationDraft(), revision: 1, text: "Yesterday's half thought." };
+  await writeInspirationDraft(scope, previous, 0);
+  await putDictationClip(scope, { id: 'previous-clip', surface: kind === 'legacy' ? 'notepad' : `notepad:${previous.id}`, blob: new Blob(['earlier words'], { type: 'audio/webm' }) as unknown as globalThis.Blob, mimeType: 'audio/webm', createdAt: Date.now() });
+  world = await mountWorld(facts);
+  const picker = () => world!.container.querySelector<HTMLInputElement>('input[data-capture-door="photos"]');
+  await vi.waitFor(async () => { await act(async () => {}); expect(picker()).toBeTruthy(); });
+  for (let turn = 0; turn < 10; turn += 1) await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)); });
+  const shot = new File([new Uint8Array([137, 80, 78, 71])], 'shot.png', { type: 'image/png' });
+  await act(async () => {
+    Object.defineProperty(picker()!, 'files', { configurable: true, value: [shot] });
+    picker()!.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  for (let turn = 0; turn < 40; turn += 1) await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)); });
+  const field = world.container.querySelector<HTMLTextAreaElement>('textarea.jar-composer-text');
+  expect(field).toBeTruthy();
+  expect(world.container.querySelector('.waka-dictation-recovery'), 'the old clip was offered in the new note').toBeNull();
+  expect(field!.value).toBe('');
+  expect((await loadDictationClips(scope)).map(clip => clip.id)).toEqual(['previous-clip']);
+  expect(world.container.querySelector('.waka-note-hero, .jar-composer-tile, img')).toBeTruthy();
 });

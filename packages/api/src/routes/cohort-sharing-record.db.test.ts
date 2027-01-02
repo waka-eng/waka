@@ -229,6 +229,12 @@ it('"Not now" on the notice is counted for the cohort, says nothing back, and na
   const roster = await (await appFor(organizer).request(`/api/groups/${cohort.id}/roster`)).text();
   expect(roster).not.toContain(jimin.profileId);
   expect(roster).not.toMatch(/declin/i);
+
+  // Closing the join link stops further decline counting (security review, M5).
+  await t.sql`UPDATE groups SET join_closed_at = now() WHERE id = ${cohort.id}`;
+  expect((await decline(jimin, cohort.joinCode)).status).toBe(404);
+  const rowsAfterClose = await t.sql`SELECT count FROM group_tallies WHERE group_id = ${cohort.id} AND kind = 'declined'`;
+  expect(rowsAfterClose[0]!.count).toBe(2);
 });
 
 /** Five students under one talk; Jimin and Chloe keep the same rare link. */

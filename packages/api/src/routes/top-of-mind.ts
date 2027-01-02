@@ -33,6 +33,7 @@ import {
   type TopOfMindRevisionReason,
   type TopOfMindStatus,
 } from "../db/index.js";
+import { TOP_OF_MIND_REFRESH_QUOTA, reserveAccountAction, type AccountActionVerdict } from "../lib/account-action-limit.js";
 import { getDb } from "../lib/db.js";
 import { requireAuth, type AuthEnv } from "../lib/middleware.js";
 import { readLiveLead } from "../lib/live-lead.js";
@@ -621,6 +622,7 @@ export interface TopOfMindRouteDependencies {
   loadRefreshStatus?: typeof loadTopOfMindRefreshStatus;
   loadProfile?: typeof loadProfileTarget;
   askForRewrite?: typeof askForHiddenLineRewrite;
+  reserveRefresh?: (db: WakaDb, accountId: string) => Promise<AccountActionVerdict>;
   authMiddleware?: MiddlewareHandler<AuthEnv>;
 }
 
@@ -634,6 +636,7 @@ export function createTopOfMindRoutes(
   const updateEntry = deps.updateEntry ?? updateLiveEntry;
   const requestRefresh = deps.requestRefresh ?? enqueueTopOfMindRefresh;
   const loadProfile = deps.loadProfile ?? loadProfileTarget;
+  const reserveRefresh = deps.reserveRefresh ?? ((db, accountId) => reserveAccountAction(db, accountId, "top_of_mind_refresh", TOP_OF_MIND_REFRESH_QUOTA));
 
   routes.use("*", deps.authMiddleware ?? requireAuth);
 
@@ -767,14 +770,21 @@ export function createTopOfMindRoutes(
       );
     }
 
+    const db = getDatabase();
     const scope = await resolveProfileScope(
-      getDatabase(),
+      db,
       c.get("session"),
       parsedQuery.data.profile,
       "write",
       loadProfile,
     );
     if (!scope.ok) return c.json(scope.body, scope.status);
+
+    const quota = await reserveRefresh(db, c.get("session").account.id);
+    if (!quota.allowed) {
+      c.header("Retry-After", String(quota.retryAfter));
+      return c.json({ error: "Please wait before refreshing again.", retryAfter: quota.retryAfter }, 429);
+    }
 
     const { jobId, requestVersion } = await requestRefresh(scope.profileId, "manual");
     // 202: the artifact a caller reads back now is still the current version.

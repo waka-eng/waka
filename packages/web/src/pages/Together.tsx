@@ -114,10 +114,11 @@ export default function Together({
 
   const handleHandToHome = useCallback(
     (press: BarPress) => {
-      handToHome(press);
+      if (!scope) return;
+      handToHome(press, scope);
       navigate("/");
     },
-    [navigate],
+    [navigate, scope],
   );
 
   if (!scope) return <LoadingHome />;

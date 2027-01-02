@@ -148,8 +148,8 @@ it('with the account gone, no database keeps anything of it, its agents\' either
   expect([await left(scope), await left(agent), await left(another)]).toEqual([[0, 0, 0], [0, 0, 0], [1, 1, 1]]);
   expect(await shared((store) => store.count())).toBe(0);
 });
-it('signing out keeps a recording that waits for its writer', async () => {
+it('signing out clears unsent dictation audio and drafts while keeping submitted offline recordings', async () => {
   const leaving = { accountId: 'c', profileId: 'r' };
   await fill(leaving); await clearUnsentDrafts(leaving);
-  expect(await left(leaving)).toEqual([1, 1, 0]);
+  expect(await left(leaving)).toEqual([1, 0, 0]);
 });

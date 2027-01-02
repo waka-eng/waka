@@ -53,13 +53,14 @@ vi.mock("../lib/middleware.js", async (importOriginal) => {
 
 import { createPrincipleRoutes } from "./principles.js";
 
-function createApp() {
+function createApp(overrides: Partial<Parameters<typeof createPrincipleRoutes>[0]> = {}) {
   const app = new Hono();
   app.route(
     "/api/principles",
     createPrincipleRoutes({
       getDatabase: () => mockState.db,
       getModelProvider: async () => mockState.provider,
+      reserveDeclaration: async () => ({ allowed: true, retryAfter: 0 }),
       loadProfile: async (_db: unknown, profileId: string) => {
         if (profileId === HUMAN_PROFILE_ID || profileId === AGENT_PROFILE_ID) {
           return {
@@ -73,6 +74,7 @@ function createApp() {
         }
         return null;
       },
+      ...overrides,
     }),
   );
   return app;
@@ -297,6 +299,34 @@ describe("declaring", () => {
       Object.defineProperty(mockState, "provider", { configurable: true, writable: true, value: provider });
     }
   });
+
+  it("returns 429 with Retry-After when declaration rate limit is exceeded", async () => {
+    const app = createApp({
+      reserveDeclaration: async () => ({ allowed: false, retryAfter: 120 }),
+    });
+    const res = await app.request("/api/principles", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ statement: "Prefer small reversible bets." }),
+    });
+    expect(res.status).toBe(429);
+    expect(res.headers.get("Retry-After")).toBe("120");
+    expect(mockState.provider.routeDeclaration).not.toHaveBeenCalled();
+    expect(mockState.db.inserted).toHaveLength(0);
+  });
+
+  it("returns 409 once the profile has reached the 100-principle cap", async () => {
+    mockState.db = makeDb([
+      Array.from({ length: 100 }, (_, i) => ({ rank: i + 1 })),
+    ]);
+    const res = await createApp().request("/api/principles", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ statement: "One principle too many." }),
+    });
+    expect(res.status).toBe(409);
+    expect(mockState.db.inserted).toHaveLength(0);
+  });
 });
 
 describe("reorder stickiness", () => {
@@ -334,6 +364,17 @@ describe("reorder stickiness", () => {
       body: JSON.stringify({ order: [P1] }),
     });
     expect(res.status).toBe(400);
+  });
+
+  it("rejects reorder arrays exceeding 200 items before touching the database", async () => {
+    const oversized = Array.from({ length: 201 }, (_, i) => `11111111-aaaa-4aaa-8aaa-${String(i).padStart(12, "0")}`);
+    const res = await createApp().request("/api/principles/reorder", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ order: oversized }),
+    });
+    expect(res.status).toBe(400);
+    expect(mockState.db.transaction).not.toHaveBeenCalled();
   });
 });
 

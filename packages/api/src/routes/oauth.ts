@@ -37,7 +37,6 @@ import {
   looksLikeOAuthAccessToken,
   looksLikeOAuthRefreshToken,
   MAX_OAUTH_GRANTS_PER_PROFILE,
-  maybeCleanupOAuthArtifacts,
   mcpResourceUrl,
   mintOAuthCode,
   mintOAuthToken,
@@ -225,6 +224,7 @@ export function createOAuthRoutes(deps: OAuthRouteDependencies = {}): Hono<AuthE
 
       const validatedUris: string[] = [];
       let primaryHost = '';
+      let primaryProtocol = '';
       for (const candidate of parsed.data.redirect_uris) {
         const checked = validateRedirectUri(candidate);
         if (!checked) {
@@ -233,30 +233,44 @@ export function createOAuthRoutes(deps: OAuthRouteDependencies = {}): Hono<AuthE
             400,
           );
         }
-        if (!primaryHost) primaryHost = checked.host;
+        const protocol = new URL(checked.uri).protocol;
+        if (!primaryHost) {
+          primaryHost = checked.host;
+          primaryProtocol = protocol;
+        } else if (checked.host !== primaryHost || protocol !== primaryProtocol) {
+          // Security review (2027-01-02, C1): every registered callback URI
+          // must share one host and scheme so `clientHost` shown on the
+          // consent screen and in Settings can never be spoofed by index 0.
+          return c.json(
+            { error: 'invalid_redirect_uri', error_description: 'All redirect_uris must share the same host and scheme' },
+            400,
+          );
+        }
         if (!validatedUris.includes(checked.uri)) validatedUris.push(checked.uri);
       }
 
       const db = getDatabase();
       const source = resolveLoginSource(readRequestOrigin(c));
 
-      // Three layered durable rate limits stop DCR table-bloat abuse even across Lambda instances.
-      const globalLimit = await reserveOAuthBucket(db, 'dcr_global', 'all', OAUTH_DCR_GLOBAL_HOUR, 3600);
-      if (!globalLimit.allowed) {
-        c.header('Retry-After', String(globalLimit.retryAfter));
-        return c.json({ error: 'temporarily_unavailable', error_description: 'Too many client registrations. Try again later.' }, 429);
-      }
-      const hostLimit = await reserveOAuthBucket(db, 'dcr_host', primaryHost, OAUTH_DCR_PER_HOST_HOUR, 3600);
-      if (!hostLimit.allowed) {
-        c.header('Retry-After', String(hostLimit.retryAfter));
-        return c.json({ error: 'temporarily_unavailable', error_description: 'Too many registrations for this client host.' }, 429);
-      }
+      // Three layered durable rate limits ordered most-specific -> global so
+      // rejected per-source or per-host bursts never burn the global hourly
+      // registration budget for legitimate clients (security review, H4).
       if (source) {
         const sourceLimit = await reserveOAuthBucket(db, 'dcr_source', source, OAUTH_DCR_PER_SOURCE_HOUR, 3600);
         if (!sourceLimit.allowed) {
           c.header('Retry-After', String(sourceLimit.retryAfter));
           return c.json({ error: 'temporarily_unavailable', error_description: 'Too many client registrations from this address.' }, 429);
         }
+      }
+      const hostLimit = await reserveOAuthBucket(db, 'dcr_host', primaryHost, OAUTH_DCR_PER_HOST_HOUR, 3600);
+      if (!hostLimit.allowed) {
+        c.header('Retry-After', String(hostLimit.retryAfter));
+        return c.json({ error: 'temporarily_unavailable', error_description: 'Too many registrations for this client host.' }, 429);
+      }
+      const globalLimit = await reserveOAuthBucket(db, 'dcr_global', 'all', OAUTH_DCR_GLOBAL_HOUR, 3600);
+      if (!globalLimit.allowed) {
+        c.header('Retry-After', String(globalLimit.retryAfter));
+        return c.json({ error: 'temporarily_unavailable', error_description: 'Too many client registrations. Try again later.' }, 429);
       }
 
       const clientName = sanitizeClientName(parsed.data.client_name, primaryHost);
@@ -269,8 +283,6 @@ export function createOAuthRoutes(deps: OAuthRouteDependencies = {}): Hono<AuthE
           tokenEndpointAuthMethod: 'none',
         })
         .returning({ id: oauthClients.id, createdAt: oauthClients.createdAt });
-
-      maybeCleanupOAuthArtifacts(db);
 
       return c.json(
         {
@@ -377,6 +389,7 @@ export function createOAuthRoutes(deps: OAuthRouteDependencies = {}): Hono<AuthE
       .select({
         id: oauthAuthRequests.id,
         scope: oauthAuthRequests.scope,
+        redirectUri: oauthAuthRequests.redirectUri,
         expiresAt: oauthAuthRequests.expiresAt,
         clientName: oauthClients.clientName,
         clientHost: oauthClients.clientHost,
@@ -396,11 +409,16 @@ export function createOAuthRoutes(deps: OAuthRouteDependencies = {}): Hono<AuthE
       return c.json({ error: 'Authorization request expired or already used' }, 404);
     }
 
+    const verifiedRedirect = validateRedirectUri(row.redirectUri);
+    if (!verifiedRedirect) {
+      return c.json({ error: 'Authorization request has an invalid redirect URI' }, 400);
+    }
+
     return c.json({
       request: {
         id: row.id,
         clientName: row.clientName,
-        clientHost: row.clientHost,
+        clientHost: verifiedRedirect.host,
         requestedAccess: requestedAccessFromScope(row.scope),
         expiresAt: row.expiresAt.toISOString(),
       },
@@ -487,6 +505,11 @@ export function createOAuthRoutes(deps: OAuthRouteDependencies = {}): Hono<AuthE
           };
         }
 
+        const verifiedRedirect = validateRedirectUri(reqRow.redirectUri);
+        if (!verifiedRedirect) {
+          return { ok: false as const, status: 400 as const, error: 'Authorization request has an invalid redirect URI' };
+        }
+
         // Default to safest read_only unless the user explicitly opted into read_capture.
         const access = parsed.data.access ?? 'read_only';
         const [grant] = await tx
@@ -495,7 +518,7 @@ export function createOAuthRoutes(deps: OAuthRouteDependencies = {}): Hono<AuthE
             profileId: humanProfile.id,
             clientId: client.id,
             clientName: client.clientName,
-            clientHost: client.clientHost,
+            clientHost: verifiedRedirect.host,
             access,
             resource: reqRow.resource,
           })
@@ -553,21 +576,33 @@ export function createOAuthRoutes(deps: OAuthRouteDependencies = {}): Hono<AuthE
       const clientId = (body.client_id ?? '').trim();
       const db = getDatabase();
       const origin = publicOriginForRequest(c);
+      const source = resolveLoginSource(readRequestOrigin(c));
 
-      // Rate-limit token endpoint per client_id (or fallback bucket if malformed).
-      const rateKey = UUID_SCHEMA.safeParse(clientId).success ? clientId : 'anonymous';
-      const callLimit = await reserveOAuthBucket(db, 'token_client', rateKey, OAUTH_TOKEN_PER_CLIENT_MINUTE, 60);
-      if (!callLimit.allowed) {
-        c.header('Retry-After', String(callLimit.retryAfter));
-        return c.json({ error: 'temporarily_unavailable', error_description: 'Too many token requests' }, 429);
-      }
-      const failLimit = await checkOAuthFailureBucket(db, 'token_fail', rateKey, OAUTH_TOKEN_FAIL_PER_CLIENT_15MIN, 900);
-      if (!failLimit.allowed) {
-        c.header('Retry-After', String(failLimit.retryAfter));
-        return c.json({ error: 'temporarily_unavailable', error_description: 'Too many failed token attempts' }, 429);
-      }
+      const enforceTokenRateLimits = async (rateKey: string) => {
+        const callLimit = await reserveOAuthBucket(db, 'token_client', rateKey, OAUTH_TOKEN_PER_CLIENT_MINUTE, 60);
+        if (!callLimit.allowed) {
+          c.header('Retry-After', String(callLimit.retryAfter));
+          return c.json({ error: 'temporarily_unavailable', error_description: 'Too many token requests' }, 429);
+        }
+        const failLimit = await checkOAuthFailureBucket(db, 'token_fail', rateKey, OAUTH_TOKEN_FAIL_PER_CLIENT_15MIN, 900);
+        if (!failLimit.allowed) {
+          c.header('Retry-After', String(failLimit.retryAfter));
+          return c.json({ error: 'temporarily_unavailable', error_description: 'Too many failed token attempts' }, 429);
+        }
+        return null;
+      };
 
-      const fail = async (error: string, description: string, status: 400 | 401 = 400) => {
+      const verifyRegisteredClient = async (id: string): Promise<boolean> => {
+        if (!UUID_SCHEMA.safeParse(id).success) return false;
+        const [known] = await db
+          .select({ id: oauthClients.id })
+          .from(oauthClients)
+          .where(eq(oauthClients.id, id))
+          .limit(1);
+        return Boolean(known);
+      };
+
+      const fail = async (rateKey: string, error: string, description: string, status: 400 | 401 = 400) => {
         await recordOAuthBucketFailure(db, 'token_fail', rateKey, 900);
         return c.json({ error, error_description: description }, status);
       };
@@ -577,12 +612,23 @@ export function createOAuthRoutes(deps: OAuthRouteDependencies = {}): Hono<AuthE
         const codeVerifier = (body.code_verifier ?? '').trim();
         const redirectUri = (body.redirect_uri ?? '').trim();
         if (!code || !codeVerifier || !redirectUri || !UUID_SCHEMA.safeParse(clientId).success) {
-          return fail('invalid_request', 'code, code_verifier, redirect_uri, and client_id are required');
+          return c.json(
+            { error: 'invalid_request', error_description: 'code, code_verifier, redirect_uri, and client_id are required' },
+            400,
+          );
         }
+        // Security review (2027-01-02, H4): verify client_id exists before
+        // creating per-client rate-limit rows so forged UUIDs cannot bloat
+        // oauth_rate_limits or trigger a shared 'anonymous' lockout.
+        if (!(await verifyRegisteredClient(clientId))) {
+          return c.json({ error: 'invalid_client', error_description: 'Unknown client_id' }, 400);
+        }
+        const rateBlocked = await enforceTokenRateLimits(clientId);
+        if (rateBlocked) return rateBlocked;
 
         const requestedResource = normalizeMcpResource(body.resource, origin);
         if (!requestedResource) {
-          return fail('invalid_target', 'Unsupported resource indicator');
+          return fail(clientId, 'invalid_target', 'Unsupported resource indicator');
         }
 
         const codeHash = await hashSessionToken(code);
@@ -601,7 +647,7 @@ export function createOAuthRoutes(deps: OAuthRouteDependencies = {}): Hono<AuthE
           codeRow.resource !== requestedResource ||
           !verifyPkceS256(codeVerifier, codeRow.codeChallenge)
         ) {
-          return fail('invalid_grant', 'Invalid or expired authorization code');
+          return fail(clientId, 'invalid_grant', 'Invalid or expired authorization code');
         }
 
         const [grant] = await db
@@ -610,7 +656,7 @@ export function createOAuthRoutes(deps: OAuthRouteDependencies = {}): Hono<AuthE
           .where(eq(oauthGrants.id, codeRow.grantId))
           .limit(1);
         if (!grant || grant.revokedAt !== null) {
-          return fail('invalid_grant', 'Connection has been revoked');
+          return fail(clientId, 'invalid_grant', 'Connection has been revoked');
         }
 
         const accessMint = await mintOAuthToken('access');
@@ -645,15 +691,23 @@ export function createOAuthRoutes(deps: OAuthRouteDependencies = {}): Hono<AuthE
       if (grantType === 'refresh_token') {
         const refreshToken = (body.refresh_token ?? '').trim();
         if (!looksLikeOAuthRefreshToken(refreshToken)) {
-          return fail('invalid_grant', 'Invalid refresh token');
+          return c.json({ error: 'invalid_grant', error_description: 'Invalid refresh token' }, 400);
         }
 
-        const requestedResource = normalizeMcpResource(body.resource, origin);
-        if (!requestedResource) {
-          return fail('invalid_target', 'Unsupported resource indicator');
+        if (clientId && !(await verifyRegisteredClient(clientId))) {
+          return c.json({ error: 'invalid_client', error_description: 'Unknown client_id' }, 400);
         }
 
         const tokenHash = await hashSessionToken(refreshToken);
+        const rateKey = clientId || (source ? `src:${source}` : `tok:${tokenHash.slice(0, 16)}`);
+        const rateBlocked = await enforceTokenRateLimits(rateKey);
+        if (rateBlocked) return rateBlocked;
+
+        const requestedResource = normalizeMcpResource(body.resource, origin);
+        if (!requestedResource) {
+          return fail(rateKey, 'invalid_target', 'Unsupported resource indicator');
+        }
+
         const now = new Date();
 
         const exchange = await db.transaction(async (tx) => {
@@ -724,7 +778,7 @@ export function createOAuthRoutes(deps: OAuthRouteDependencies = {}): Hono<AuthE
           };
         });
 
-        if (!exchange.ok) return fail('invalid_grant', exchange.reason);
+        if (!exchange.ok) return fail(rateKey, 'invalid_grant', exchange.reason);
 
         return c.json({
           access_token: exchange.accessToken,
@@ -735,7 +789,7 @@ export function createOAuthRoutes(deps: OAuthRouteDependencies = {}): Hono<AuthE
         });
       }
 
-      return fail('unsupported_grant_type', 'Only authorization_code and refresh_token grant types are supported');
+      return c.json({ error: 'unsupported_grant_type', error_description: 'Only authorization_code and refresh_token grant types are supported' }, 400);
     },
   );
 

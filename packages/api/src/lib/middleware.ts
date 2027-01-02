@@ -23,7 +23,7 @@ import { buildSessionCookie, SESSION_COOKIE_NAME, type SessionPayload, verifySes
 import { type AuthenticatedSession, lookupSession, stayLonger } from "./session.js";
 import { firstVisitEnabled } from "./first-visit.js";
 import { getDb } from "./db.js";
-import { chargeCohortSpend, cohortSpendHold } from "./cohort-spend.js";
+import { chargeModelSpend, combinedSpendHold } from "./account-spend.js";
 import { meterModelSpend } from "./model-spend-meter.js";
 import { recordOperationalFault } from "./operational-fault.js";
 
@@ -63,7 +63,52 @@ async function resolveSessionFromToken(token: string): Promise<{ session: Authen
   const decoded = await verifySessionToken(token);
   if (!decoded?.sub) return null;
   const session = await lookupSession(token);
-  return session ? { session, signed: decoded } : null;
+  if (!session) return null;
+  if (decoded.cli === true) session.cliScoped = true;
+  return { session, signed: decoded };
+}
+
+/**
+ * WHAT A CLI LOOPBACK SESSION MAY REACH (security review, 2027-01-02, H7).
+ *
+ * A loopback CLI/MCP credential lives in a local config file on disk and is
+ * reachable by any local tool or prompt-injected agent. It may read/capture
+ * its bound profile's memory and verify/log out itself, but may NEVER erase
+ * the account, change credentials, mint new sessions/keys/OAuth grants,
+ * reach admin routes, export the whole account, or mutate cohort/people/push
+ * settings. Exported pure for direct unit testing.
+ */
+const CLI_BLOCKED_PREFIXES = [
+  "/api/admin",
+  "/api/export",
+  "/api/sessions",
+  "/api/keeper-keys",
+  "/api/agent-keys",
+  "/api/oauth",
+  "/api/devices",
+  "/api/people",
+  "/api/groups",
+  "/api/lists",
+  "/api/auth/cli/start",
+  "/api/auth/cli/consent",
+  "/api/auth/passkey",
+  "/api/auth/mobile",
+  "/api/auth/keep",
+  "/api/auth/google",
+  "/api/auth/apple",
+] as const;
+
+export function cliSessionMayPass(method: string, path: string): boolean {
+  if (CLI_BLOCKED_PREFIXES.some((prefix) => path === prefix || path.startsWith(`${prefix}/`))) {
+    return false;
+  }
+  if ((path === "/api/auth/me" || path.startsWith("/api/auth/me/")) && method !== "GET") {
+    return false;
+  }
+  if ((path === "/api/profiles" || path.startsWith("/api/profiles/")) && method !== "GET") {
+    return false;
+  }
+  return true;
 }
 
 /**
@@ -207,6 +252,12 @@ export const requireAuth: MiddlewareHandler<AuthEnv> = async (c, next) => {
       403,
     );
   }
+  if (session.cliScoped && !cliSessionMayPass(c.req.method, c.req.path)) {
+    return c.json(
+      { error: "Beyond this CLI connection's scope. Open WAKA in your browser to manage account, security, or admin settings." },
+      403,
+    );
+  }
   /* A first visit rides the browser's cookie only, and asks only for what
      its list names. */
   if (session.guest && (read.source !== "cookie" || !guestMayPass(c.req.method, c.req.path)
@@ -223,8 +274,8 @@ export const requireAuth: MiddlewareHandler<AuthEnv> = async (c, next) => {
      (`model-spend-meter.ts`). The ceiling is read only if the request calls
      a model, and with `WAKA_COHORTS` off none of this touches the database. */
   await meterModelSpend(() => next(),
-    async (micros) => { try { await chargeCohortSpend(getDb(), session.profile.id, micros, new Date()); } catch { recordOperationalFault('maintenance'); } },
-    async () => (await cohortSpendHold(getDb(), session.account.id, new Date())) !== null);
+    async (micros) => { try { await chargeModelSpend(getDb(), session.profile.id, micros, new Date()); } catch { recordOperationalFault('maintenance'); } },
+    async () => (await combinedSpendHold(getDb(), session.account.id, new Date())) !== null);
   /* THE LAST USE COUNTS (`stayLonger`), asked once the answer is made: signing
      out, a new password and deleting the account have ended the row by then,
      and what is not there is not given more days.

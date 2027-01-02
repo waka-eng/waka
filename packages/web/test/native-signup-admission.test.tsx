@@ -30,7 +30,7 @@ beforeEach(()=>{
 });
 afterEach(async()=>{await act(async()=>root.unmount());host.remove();localStorage.removeItem(LOCALE_STORAGE_KEY);vi.unstubAllEnvs();vi.unstubAllGlobals();});
 const render=async(node:React.ReactNode,path='/login')=>{await act(async()=>root.render(createElement(MemoryRouter,{initialEntries:[path]},node)));};
-const fill=async(values:Record<string,string>)=>{for(const [name,value] of Object.entries(values))await act(async()=>{const field=host.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(field,value);field.dispatchEvent(new Event('input',{bubbles:true}));});};
+const fill=async(values:Record<string,string>)=>{for(const [name,value] of Object.entries(values))await act(async()=>{const field=host.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(field,value);field.dispatchEvent(new Event('input',{bubbles:true}));});const legal=host.querySelector<HTMLInputElement>('input[name="legalAccepted"]');if(legal&&!legal.checked)await act(async()=>{legal.click();});};
 it.each(['en-US','ko-KR'] as const)('hands configured native password signup to the checked browser without a native POST %s',async locale=>{
  await render(createElement(SignupForm,{locale}));expect(host.textContent).toContain(t(locale,'signupNativeBrowserHint'));expect(host.querySelector('form')).toBeNull();
  await act(async()=>host.querySelector<HTMLButtonElement>('button')!.click());expect(f.openBrowser).toHaveBeenCalledExactlyOnceWith(`https://waka.im/login?signup=1&preferredLocale=${locale}`);

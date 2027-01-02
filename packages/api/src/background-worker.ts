@@ -31,6 +31,7 @@ import {sweepTalkTranscripts} from './lib/talk-transcript.js';
 import {sweepAttachmentObjects,drainAttachmentObjects} from './lib/attachment-sweep.js';
 import {pruneGuestKeepAttempts,sweepExpiredGuests} from './lib/first-visit.js';
 import {pruneUsedAppleNonces} from './lib/apple-sign-in.js';
+import {cleanupOAuthArtifacts} from './lib/oauth.js';
 import {eraseAccount} from './lib/account-erasure.js';
 import { getDb } from './lib/db.js';
 import { JOB_SILENT_MS } from './lib/postgres-answers.js';
@@ -122,6 +123,9 @@ async function runScheduledSweeps(now=new Date()){
   /* Sign in with Apple nonces marked used, past the expiry that ends them anyway. */
   try{const pruned=await pruneUsedAppleNonces(getDb(),now);if(pruned)console.info('[apple-nonce-sweep]',JSON.stringify({pruned}));}
   catch(error){recordOperationalFault('maintenance');console.warn('[apple-nonce-sweep] failed',safeErrorDiagnostic(error));}
+  /* Expired OAuth 2.1 auth requests, codes, tokens, unused DCR clients, and stale rate-limit windows. */
+  try{const cleaned=await cleanupOAuthArtifacts(getDb(),now);if(cleaned.authRequests||cleaned.codes||cleaned.tokens||cleaned.clients||cleaned.rateLimits)console.info('[oauth-artifact-sweep]',JSON.stringify(cleaned));}
+  catch(error){recordOperationalFault('maintenance');console.warn('[oauth-artifact-sweep] failed',safeErrorDiagnostic(error));}
   /* A first visit never kept is erased after its week, whether or not the
      flag is still on: a guest made while it was on must not outlive it. */
   try{const swept=await sweepExpiredGuests(getDb(),now,(accountId,eligible)=>eraseAccount(accountId,{eligible}));if(swept)console.info('[guest-sweep]',JSON.stringify({swept}));}

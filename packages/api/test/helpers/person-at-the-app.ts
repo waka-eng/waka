@@ -146,7 +146,7 @@ export async function openTheApp(): Promise<RunningApp> {
   };
   const arrives: RunningApp["arrives"] = async (name, options = {}) => {
     const browser = new Browser(), email = options.email ?? `${randomUUID()}@example.test`;
-    const me = await browser.at(() => signup({ email, password: PASSWORD, name, preferredLocale: options.locale ?? "en-US" }));
+    const me = await browser.at(() => signup({ email, password: PASSWORD, name, preferredLocale: options.locale ?? "en-US", agreedToTerms: true, attestedAdult: true }));
     return { email, name, profileId: me.profile.id, me, browser, at: browser.at.bind(browser) };
   };
   return { t, asked, settle, arrives,

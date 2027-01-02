@@ -115,7 +115,7 @@ it('executes actual API/worker environment expressions; the hosted API and worke
  const prepares=(stage:string,setting?:string)=>Function('isDevelopmentDomain','$app','process',`return (${initializer('preparedQueries')});`)(['development','dev'].includes(stage),{stage},{env:setting===undefined?{}:{WAKA_PRODUCTION_PREPARED_QUERIES:setting}});
  expect(prepares('someone')).toBe(false);
  for(const isDevelopmentDomain of [false,true])for(const name of ['api','backgroundWorker'])for(const challenge of [false,true])for(const setting of [undefined,'1','0']){
-  const env=Function('signupAdmissionMode','turnstileSecret','tiroApiKey','apnsKeyP8','fcmServiceAccountJson','process','isDevelopmentDomain','$app','runtimeEnvironment','jobWakeGroup','jobWakeRole','backgroundWorker','productionAlerts','preparedQueries',`return (${environment(name)});`)(challenge?'turnstile':'off',challenge?{value:'SYNTHETIC_CHALLENGE_SECRET'}:undefined,challenge?{value:'SYNTHETIC_TIRO_SECRET'}:undefined,challenge?{value:'SYNTHETIC_APNS_SECRET'}:undefined,challenge?{value:'SYNTHETIC_FCM_SECRET'}:undefined,{env:{WAKA_TURNSTILE_SITE_KEY:'synthetic-site-key'}},isDevelopmentDomain,{stage:isDevelopmentDomain?'development':'production'},{WAKA_STAGE:isDevelopmentDomain?'development':'production'},{name:'group'},{arn:'role'},{name:'worker'},isDevelopmentDomain?undefined:{jobAlert:{arn:'job-alert-arn'}},prepares(isDevelopmentDomain?'development':'production',setting));
+  const env=Function('signupAdmissionMode','turnstileSecret','tiroApiKey','apnsKeyP8','fcmServiceAccountJson','process','isDevelopmentDomain','publicDomain','$app','runtimeEnvironment','jobWakeGroup','jobWakeRole','backgroundWorker','productionAlerts','preparedQueries',`return (${environment(name)});`)(challenge?'turnstile':'off',challenge?{value:'SYNTHETIC_CHALLENGE_SECRET'}:undefined,challenge?{value:'SYNTHETIC_TIRO_SECRET'}:undefined,challenge?{value:'SYNTHETIC_APNS_SECRET'}:undefined,challenge?{value:'SYNTHETIC_FCM_SECRET'}:undefined,{env:{WAKA_TURNSTILE_SITE_KEY:'synthetic-site-key'}},isDevelopmentDomain,isDevelopmentDomain?'dev.waka.im':'waka.im',{stage:isDevelopmentDomain?'development':'production'},{WAKA_STAGE:isDevelopmentDomain?'development':'production'},{name:'group'},{arn:'role'},{name:'worker'},isDevelopmentDomain?undefined:{jobAlert:{arn:'job-alert-arn'}},prepares(isDevelopmentDomain?'development':'production',setting));
   expect(env.WAKA_JOB_ALERT_RELAY_ARN).toBe(!isDevelopmentDomain&&name==='backgroundWorker'?'job-alert-arn':undefined);
   expect(env.WAKA_DB_PREPARED_QUERIES).toBe(isDevelopmentDomain||setting!=='0'?'1':undefined);
   expect(env.WAKA_TURNSTILE_SECRET).toBe(challenge&&name==='api'?'SYNTHETIC_CHALLENGE_SECRET':undefined);
@@ -124,6 +124,8 @@ it('executes actual API/worker environment expressions; the hosted API and worke
   expect(env.FCM_SERVICE_ACCOUNT_JSON).toBe(challenge&&name==='api'?'SYNTHETIC_FCM_SECRET':undefined);
   expect(env.WAKA_SIGNUP_ADMISSION).toBe(name==='api'?(challenge?'turnstile':'off'):undefined);
   expect(env.WAKA_ENROLL_NEW_EMPTY_HUMAN_EMBEDDING_2).toBe(name==='api'?'1':undefined);
+  expect(env.WAKA_EDGE_ORIGIN_LOCK).toBe(name==='api'?'1':undefined);
+  expect(env.WAKA_TRUSTED_PROXY_HOPS).toBe(name==='api'?'1':undefined);
  }
  expect(initializer('runtimeEnvironment')).not.toContain('WAKA_DB_PREPARED_QUERIES');
  expect(initializer('principleRefresh')).not.toContain('WAKA_DB_PREPARED_QUERIES');

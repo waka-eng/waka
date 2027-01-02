@@ -75,7 +75,7 @@ class Browser {
 const gave = (answer: Response) => answer.headers.getSetCookie().filter((line) => line.startsWith('waka_session='));
 async function join(email = `${randomUUID()}@example.test`) {
   const browser = new Browser();
-  const made = await browser.ask('/api/auth/signup', { method: 'POST', body: JSON.stringify({ email, password: PASSWORD, name: '지민 Jimin' }) });
+  const made = await browser.ask('/api/auth/signup', { method: 'POST', body: JSON.stringify({ email, password: PASSWORD, name: '지민 Jimin', agreedToTerms: true, attestedAdult: true }) });
   expect(made.status).toBe(201);
   const { token, account, profile } = await made.json() as { token: string; account: { id: string }; profile: { id: string } };
   return { browser, email, token, accountId: account.id, profileId: profile.id };

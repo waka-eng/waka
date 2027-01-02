@@ -118,14 +118,14 @@ it('offers at most five reviews total, with agent picks before readings',async()
   expect(world.container.querySelector('.jar-pick-slip')).toBeNull();
   /* It ends, and promises nothing they could look for and not find (an audit
      of a student's first week, 2026-12-28; it had said it would think again). */
-  expect(world.container.querySelector('.jar-char-bubble')?.textContent).toBe('Good to know. I’ll remember.');
+  expect(world.container.querySelector('.jar-char-bubble')?.textContent).toBe('I’ll remember.');
 });
 
 /* A YES AND A NO EACH HEAR THEIR OWN (2026-12-29): one thanks for both read as if neither had been. */
 it('answers a no as a no',async()=>{
   await withBasket([],[CLAIM]);
   await act(async()=>button('Not really').click());await leaves();
-  expect(world.container.querySelector('.jar-char-bubble')?.textContent).toBe('Got it. Not you, then.');
+  expect(world.container.querySelector('.jar-char-bubble')?.textContent).toBe('Not you, then.');
 });
 
 /* THE END IS SAID ONCE AND IS TRUE (2026-12-28): a principle that waits, or what
@@ -143,7 +143,7 @@ it('asks nothing after it has said that was all, with a principle still waiting'
     /* A pattern waits with no dot while a principle asks (`one-ask`): its own link still opens the sitting. */
     await withBasket([], [CLAIM], true);
     await act(async () => button('Yes').click()); await leaves();
-    expect(world.container.querySelector('.jar-char-bubble')?.textContent).toBe('Good to know. I’ll remember.');
+    expect(world.container.querySelector('.jar-char-bubble')?.textContent).toBe('I’ll remember.');
     await act(async () => { document.body.dispatchEvent(new Event('pointerdown', { bubbles: true })); }); await world.step(6);
     await act(async () => { await new Promise(done => setTimeout(done, 9000)); }); await world.step(6);
     expect(world.container.querySelector('.jar-char-bubble')?.textContent ?? '').not.toContain('Good to know');

@@ -26,7 +26,7 @@ import { setOffToSignIn, signOutOwed } from "../../lib/sign-out-owed";
 import { AppleSignInButton, appleErrorMessageKey, appleLoginUrl, appleNeedsVerification } from "../AppleSignIn";
 import { DoorWaysBack, usePasskeysHere } from "../DoorWaysBack";
 import { GoogleSignInButton, googleLoginUrl, oauthErrorMessageKey } from "../GoogleSignIn";
-import { LegalLinks } from "../LegalLinks";
+import { LegalConsent } from "../LegalLinks";
 import { useNativeBack } from "../SurfaceHeader";
 import { LoginForm, SignupForm } from "../../pages/Login";
 import { ApiError, type ApiViewer } from "../../lib/api";
@@ -178,6 +178,10 @@ export function RememberScreen({ locale, onBack }: {
   const there = `/login?${new URLSearchParams({ signup: "1", lang: locale, ...(going === "/" ? {} : { returnTo: going }) })}`;
   const [open, setOpen] = useState(inApp && !leaves);
   const [taken, setTaken] = useState<{ email: string; password: string } | null>(null);
+  const [legalAccepted, setLegalAccepted] = useState(false);
+  const [legalError, setLegalError] = useState(false);
+  const legalRef = useRef<HTMLInputElement>(null);
+  const requireLegal = () => { setLegalError(true); legalRef.current?.focus(); };
   const [signingIn, setSigningIn] = useState(false);
   const [signInError, setSignInError] = useState<MessageKey | null>(null);
   /* what the last way came back with: a popup's answer, or (the app's own
@@ -268,18 +272,21 @@ export function RememberScreen({ locale, onBack }: {
                   directly; Google's answer comes by a deep link, so the next
                   account in this page is it). */}
               <AppleSignInButton locale={locale} className="onb-peb onb-peb--apple" needsVerification={appleNeedsVerification(code)}
-                onPress={isMobileBuild ? undefined : viaPopup((returnTo) => appleLoginUrl(returnTo, locale))}
+                legalAccepted={legalAccepted} onRequireLegal={requireLegal}
+                onPress={isMobileBuild ? undefined : viaPopup((returnTo) => appleLoginUrl(returnTo, locale, false, true))}
                 onSignedIn={signedIn} onFailed={endKeep} />
               {/* the app's sheet comes back to onboarding itself, so the page
                   (and an upload) is never navigated away */}
               {leaves && open ? null : inApp ? <OpenElsewhere locale={locale} stay={waits} main={leaves} said={leaves} path={there} /> : null}
               {inApp ? null : <GoogleSignInButton locale={locale} className="onb-peb onb-peb--lit" returnTo="/onboarding"
+                legalAccepted={legalAccepted} onRequireLegal={requireLegal}
                 needsVerification={code !== null && GOOGLE_VERIFY.has(code)}
-                onPress={viaPopup((returnTo) => googleLoginUrl(returnTo, false, locale))}
+                onPress={viaPopup((returnTo) => googleLoginUrl(returnTo, false, locale, true))}
                 onNativeStarted={() => { freshAttempt(); keepNative(); }}
                 onNativeEnded={() => { if (currentKeep()?.state === "native") endKeep(); }} />}
               <Unfolding open={open}>
                 <SignupForm locale={locale} submitLabel="onboardingRememberEmail" handoffNote="onboardingHandoffNote"
+                  legalAccepted={legalAccepted} onRequireLegal={requireLegal}
                   onSubmitting={() => { freshAttempt(); keepPending(); }} onFailed={endKeep} onSignedIn={signedIn}
                   onEmailTaken={(credentials) => setTaken(credentials)} />
               </Unfolding>
@@ -294,7 +301,15 @@ export function RememberScreen({ locale, onBack }: {
                 {open ? null : <button type="button" className="onb-quiet" aria-expanded={false} onClick={() => setOpen(true)}>{t(locale, "entryUseEmail")}</button>}
                 <button type="button" className="onb-quiet" onClick={open && !(inApp && !leaves) ? () => setOpen(false) : onBack}>{t(locale, "entryFewerOptions")}</button>
               </QuietLine>
-              <Fine><LegalLinks locale={locale} /></Fine>
+              <Fine>
+                <LegalConsent
+                  locale={locale}
+                  checked={legalAccepted}
+                  onChange={(checked) => { setLegalAccepted(checked); if (checked) setLegalError(false); }}
+                  error={legalError ? t(locale, "signupLegalRequired") : null}
+                  inputRef={legalRef}
+                />
+              </Fine>
             </>
           )}
         </div>

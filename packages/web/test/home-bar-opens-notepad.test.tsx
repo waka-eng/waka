@@ -217,7 +217,7 @@ describe('on home', () => {
     expect(notepad(), 'the notepad stayed up after the save').toBeNull();
     expect(address).not.toContain('compose=1');
     /* one of a person's first three: it is said to be in, in `SaidBack`'s words */
-    expect(bubble()).toContain('I’ll put it in here.');
+    expect(bubble()).toContain('Saved');
     expect(barField(), 'the save left a field in home\'s bar').toBeNull();
   });
 

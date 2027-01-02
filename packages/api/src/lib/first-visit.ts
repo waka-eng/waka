@@ -38,6 +38,7 @@ import { getCookie } from 'hono/cookie';
 import { accounts, guestKeepAttempts, guestStarts, profiles, sessions } from '../db/index.js';
 import { buildSessionCookie, getJwtSecret, SESSION_COOKIE_NAME, SESSION_TTL_SECONDS, signSessionToken, verifySessionToken } from './auth.js';
 import type { getDb } from './db.js';
+import type { LegalConsentRecord } from './legal-consent.js';
 import { readRequestOrigin, resolveLoginSource } from './login-throttle.js';
 import { enqueueProfileHunch } from './queue.js';
 import { createSessionRow, describeUserAgent, lookupSession, type AuthenticatedSession } from './session.js';
@@ -230,6 +231,7 @@ export async function keepGuestAccount(tx: Tx, input: {
   appleSub?: string;
   /** the address was just proven (Google, or a link opened by its reader) */
   verified?: boolean;
+  legalConsent?: LegalConsentRecord | null;
 }): Promise<KeepOutcome> {
   const now = new Date();
   const [account] = await tx.select({ id: accounts.id, email: accounts.email, guestExpiresAt: accounts.guestExpiresAt })
@@ -263,6 +265,12 @@ export async function keepGuestAccount(tx: Tx, input: {
     ...(input.googleSub ? { googleSub: input.googleSub } : {}),
     ...(input.appleSub ? { appleSub: input.appleSub } : {}),
     ...(input.verified && input.email ? { emailVerifiedAt: now } : {}),
+    ...(input.legalConsent ? {
+      termsVersion: input.legalConsent.termsVersion,
+      privacyVersion: input.legalConsent.privacyVersion,
+      legalAgreedAt: input.legalConsent.legalAgreedAt,
+      ageAttestedAt: input.legalConsent.ageAttestedAt,
+    } : {}),
     guestExpiresAt: null,
     /* THE FIRST VISIT WAS THE ONBOARDING (founder: "the onboarding
        experience needs to come first"): the person met the creature, saved,

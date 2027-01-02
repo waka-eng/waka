@@ -21,15 +21,13 @@
  * is not shown on Android, whose share sheet has WAKA by itself. The same row is
  * the way back to end it, from any computer too if the phone is gone.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 
-import { helpIn, orHeard, type Help } from "../lib/help-heard";
 import { KEEP_WORDS_LIMIT } from "../lib/keep-ready";
 import { readBrought } from "../lib/many-notes";
 import { SHARE_SHORTCUT_URL } from "../lib/share-shortcut";
 import type { NotesToBring } from "./BringNotes";
 import { t, type MessageKey, type SupportedLocale } from "../lib/locales";
-import { HelpHere } from "./HelpHere";
 import { RowState, SettingsGroup } from "./SettingsFrame";
 
 export interface BringIn {
@@ -39,8 +37,8 @@ export interface BringIn {
   trouble: MessageKey[];
   onPhotos: () => void;
   onFiles: () => void;
-  /** Saves what was pasted as one save; rejects when it did not. */
-  onWords: (words: string) => Promise<void>;
+  /** A single item belongs to the ordinary inspiration composer, never to a second save flow. */
+  onSingle: (words: string) => Promise<void>;
   /** What this person is called, to know their own chat by. */
   myName?: string;
   /** What was pasted is plainly several: they are shown before any is saved (`BringNotes`). */
@@ -52,19 +50,16 @@ export interface BringIn {
 }
 
 /** The words being pasted live with Settings, not the page, so stepping back and in again loses nothing. */
-export function useBringIn(bringIn: BringIn | undefined) {
+export function useBringIn(bringIn: BringIn | undefined, onSingleOpened: () => void = () => undefined) {
   const [words, setWords] = useState("");
   const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
   const [failed, setFailed] = useState(false);
-  /** Heard in what was brought in from here, on this visit (`HelpHere`). */
-  const [help, setHelp] = useState<Help | null>(null);
   const busy = useRef(false);
   /* Only what was brought in from here is said to be done here: a pick made
      from home's bubble last week is not this page's news. */
   const state = bringIn?.state ?? "idle";
   const [picked, setPicked] = useState(false);
-  useEffect(() => { if (state === "bringing") { setPicked(true); setSaved(false); } }, [state]);
+  useEffect(() => { if (state === "bringing") { setPicked(true); } }, [state]);
   /* SEVERAL NOTES IN ONE PASTE (2026-12-29) are offered as several, and a chat
      with somebody's words in it is not taken at all. */
   const found = useMemo(() => readBrought(words, bringIn?.myName), [words, bringIn?.myName]);
@@ -76,21 +71,66 @@ export function useBringIn(bringIn: BringIn | undefined) {
      The next file's is news again, in the same words or not. */
   const [heard, setHeard] = useState<MessageKey[]>();
   const trouble = bringIn && bringIn.trouble !== heard ? bringIn.trouble : [];
-  const save = async () => {
-    if (!bringIn || busy.current || long || refused || !words.trim()) return;
-    if (several) { bringIn.onSeveral({ ...several, ...(several.chat ? {} : { whole: words.trim() }) }); return; }
-    busy.current = true; setSaving(true); setFailed(false); setSaved(false);
-    try { await bringIn.onWords(words); setHelp(was => orHeard(was, helpIn(words))); setWords(""); setSaved(true); }
+  const review = (input: string) => {
+    const found = readBrought(input, bringIn?.myName);
+    if (!bringIn || found.kind !== "many" || !found.notes.length) return false;
+    bringIn.onSeveral({ ...found, ...(found.chat ? {} : { whole: input.trim() }) });
+    return true;
+  };
+  const open = async (input: string) => {
+    if (!bringIn || busy.current || !input.trim()) return;
+    if (review(input)) return;
+    const found = readBrought(input, bringIn.myName);
+    if (found.kind !== "one" || input.trim().length > KEEP_WORDS_LIMIT) return;
+    busy.current = true; setSaving(true); setFailed(false);
+    try { await bringIn.onSingle(input); setWords(""); onSingleOpened(); }
     catch { setFailed(true); }
     finally { busy.current = false; setSaving(false); }
   };
-  const phase = saving || state === "bringing" ? "bringing" as const : saved || (picked && state === "landed") ? "landed" as const : "idle" as const;
-  return { words, setWords: (next: string) => { setWords(next); setFailed(false); setHeard(bringIn?.trouble); }, save, saving, long, several: Boolean(several), refused, failed, trouble, phase, help };
+  const save = () => open(words);
+  const phase = saving || state === "bringing" ? "bringing" as const : (picked && state === "landed") ? "landed" as const : "idle" as const;
+  return { words, setWords: (next: string) => { setWords(next); setFailed(false); if (state !== "bringing") setPicked(false); setHeard(bringIn?.trouble); }, open, save, saving, long, several: Boolean(several), single: Boolean(words.trim()) && !several && !refused && !long, refused, failed, trouble, phase };
 }
 
 export function BringInGroups({ locale, bringIn, here }: { locale: SupportedLocale; bringIn: BringIn; here: ReturnType<typeof useBringIn> }): JSX.Element {
   const say = (key: MessageKey) => t(locale, key);
   const bringing = bringIn.state === "bringing";
+  const fieldId = useId();
+  const field = useRef<HTMLTextAreaElement>(null);
+  const reading = useRef(false);
+  const changed = useRef(0);
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  const [manual, setManual] = useState(false);
+  const [pasting, setPasting] = useState(false);
+  const [pasteRefused, setPasteRefused] = useState(false);
+  const type = (words: string) => { changed.current++; setPasteRefused(false); here.setWords(words); };
+  /* The person has already copied the words. One explicit press brings them
+     into the editable preview, rather than making them focus and long-press
+     the field first. No clipboard access before that press, no save until
+     they choose Save, and no replacement of words typed while permission waits. */
+  const paste = async () => {
+    if (reading.current || here.saving || bringing) return;
+    reading.current = true;
+    const revision = changed.current;
+    const before = here.words;
+    setPasting(true); setPasteRefused(false);
+    try {
+      const words = await navigator.clipboard.readText();
+      if (!alive.current || changed.current !== revision) return;
+      if (!words.trim()) throw new Error("Nothing copied");
+      const next = before ? before + (before.endsWith("\n") ? "" : "\n") + words : words;
+      type(next);
+      // The next screen already previews what they copied: the bulk review
+      // for many, or the ordinary notepad for one. Neither saves anything.
+      await here.open(next);
+    } catch {
+      if (alive.current && changed.current === revision) { setManual(true); setPasteRefused(true); field.current?.focus(); }
+    } finally {
+      reading.current = false;
+      if (alive.current) setPasting(false);
+    }
+  };
   return (
     <>
       {/* First: last, on the smallest phone it stood under the page's edge. */}
@@ -106,16 +146,22 @@ export function BringInGroups({ locale, bringIn, here }: { locale: SupportedLoca
           <span>{say("settingsBringFiles")}</span><RowState>{say("settingsBringFilesFrom")}</RowState>
         </button>
       </SettingsGroup>
-      <SettingsGroup label={say("settingsBringCopied")}>
-        <p className="waka-settings-note">{say("settingsBringHow")}</p>
-        <label className="waka-account-field waka-settings-field">
-          <span>{say("settingsBringPaste")}</span>
-          <textarea rows={3} dir="auto" value={here.words} readOnly={here.saving} onChange={event => here.setWords(event.currentTarget.value)} />
-        </label>
-        <button type="button" className="waka-settings-row" data-settings-commit disabled={here.saving || here.long || Boolean(here.refused) || !here.words.trim()} onClick={() => void here.save()}>
-          {say(here.several ? "bringApart" : "worldKeepSend")}
+      <SettingsGroup>
+        <button type="button" className="waka-settings-row" data-bring="paste" disabled={here.saving || bringing || pasting} onClick={() => void paste()}>
+          {say("settingsBringCopied")}
         </button>
-        {here.help ? <HelpHere help={here.help} locale={locale} /> : null}
+        {/* The normal case opens its review on the press. A field exists only
+            where the browser needs system paste, or when there are words to fix. */}
+        {manual || here.words ? <>
+          <label className="waka-account-field waka-settings-field" htmlFor={fieldId}>
+            <span>{say("settingsBringPaste")}</span>
+            <textarea id={fieldId} ref={field} autoFocus={pasteRefused} rows={3} dir="auto" value={here.words} readOnly={here.saving} onChange={event => type(event.currentTarget.value)} />
+            {pasteRefused ? <span role="status">{say("worldComposePasteRefused")}</span> : null}
+          </label>
+          <button type="button" className="waka-settings-row" data-settings-commit disabled={here.saving || pasting || here.long || Boolean(here.refused) || !here.words.trim()} onClick={() => void here.save()}>
+            {say(here.single ? "worldBarKeepThought" : "bringApart")}
+          </button>
+        </> : null}
       </SettingsGroup>
     </>
   );
@@ -129,6 +175,6 @@ export function BringInLine({ locale, here, onSee }: { locale: SupportedLocale; 
   return trouble ? <span role="alert">{trouble}</span> : (
     <span role="status">{here.phase === "bringing" ? say("worldImportBringing") : here.phase === "landed" ? <>
       {say("settingsBringSaved")} <button type="button" className="waka-over-clear" data-bring-see onClick={onSee}>{say("settingsBringSee")}</button>
-    </> : null}</span>
+    </> : here.single ? say("settingsBringHow") : null}</span>
   );
 }

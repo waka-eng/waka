@@ -14,7 +14,7 @@
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 
-import { chargeCohortSpend, cohortSpendHold } from '../lib/cohort-spend.js';
+import { chargeModelSpend, combinedSpendHold } from '../lib/account-spend.js';
 import { getDb } from '../lib/db.js';
 import { looksLikeKeeperKey, lookupKeeperKeySession } from '../lib/keeper-key-auth.js';
 import { acquireMcpInflightSlot, releaseMcpInflightSlot } from '../lib/mcp-rate-limit.js';
@@ -173,12 +173,12 @@ export function createMcpRoutes(deps: McpRouteDependencies = {}): Hono {
           },
           async (micros) => {
             try {
-              await chargeCohortSpend(db, session.profile.id, micros, new Date());
+              await chargeModelSpend(db, session.profile.id, micros, new Date());
             } catch {
               recordOperationalFault('maintenance');
             }
           },
-          async () => (await cohortSpendHold(db, session.account.id, new Date())) !== null,
+          async () => (await combinedSpendHold(db, session.account.id, new Date())) !== null,
         );
 
         const negotiated = outcomes.find((o) => o.negotiatedVersion)?.negotiatedVersion ?? c.req.header('MCP-Protocol-Version') ?? DEFAULT_MCP_VERSION;

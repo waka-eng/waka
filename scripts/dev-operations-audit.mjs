@@ -8,7 +8,7 @@ const stages=new Set(['queue_wait','material_read','context_read','embedding','m
 const numeric=value=>typeof value==='number'&&Number.isFinite(value)&&value>=0;
 const modelOperations=new Set(['conversation','signal_extraction','signal_match','signal_support','top_of_mind','principles','principle_relation','principle_grounding','declaration','reflection','review_question','review_derivation','embedding','other']);
 const fields=[...new Set([...Object.keys(hostedModelProfile('anthropic')),'PUBLIC_WEB_URL','PUBLIC_API_URL','NODE_ENV','WAKA_INSECURE_COOKIES','WAKA_STAGE',
-  'OPENROUTER_GENERATION_MODEL','WAKA_ENRICHMENT_ALLOWED_HOSTS','WAKA_TRUSTED_PROXY_HOPS',
+  'OPENROUTER_GENERATION_MODEL','WAKA_ENRICHMENT_ALLOWED_HOSTS','WAKA_EDGE_ORIGIN_LOCK','WAKA_TRUSTED_PROXY_HOPS',
   'WAKA_OPENROUTER_DATA_COLLECTION','WAKA_OPENROUTER_REQUIRE_ZDR'])];
 const query='{environment:{'+fields.map(key=>`${key}:Environment.Variables.${key}`).join(',')+'},database:Environment.Variables.DB_CONNECTION_URL,logGroup:LoggingConfig.LogGroup}';
 

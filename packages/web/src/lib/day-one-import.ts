@@ -3,8 +3,9 @@
  *
  * A new person's first reading should come on day one, not day ten. Most
  * people already have a pile of saved things in other apps, so the creature
- * asks once: Photos, Files, Not now. Whatever they pick comes in as SEPARATE
- * saves, one per photo or file, through the same three steps every upload
+ * asks once: Photos, Files, Not now. Multiple picked items come in as SEPARATE
+ * saves, one per photo or file. A single ordinary item opens the notepad in
+ * Home instead. The bulk queue uses the same three steps every upload
  * takes (presign, PUT straight to the bucket, then the save itself) and the
  * same `createInspiration` the notepad's Save ends in. Nothing here invents a
  * way to read them: once they are saves, the hunch and the reading come the
@@ -29,8 +30,6 @@ import { attachmentFileContentType, inspectAttachmentFile } from './api/file-acc
 import { cleanedForUpload } from './clean-upload';
 import { smallPicture } from './small-picture';
 import { aiChatText } from './ai-chat-share';
-import { inspirationLinks } from './inspiration-input';
-import { KEEP_FILE_LIMIT } from './keep-ready';
 import { inspectInspirationPhoto } from './inspiration-photo';
 import { MANY_NOTES_LIMIT, looksPrivate, morePeople, readBrought, type BroughtNote } from './many-notes';
 import { readProfileText, writeProfileText, type ProfileStorageScope } from './profile-storage';
@@ -63,9 +62,8 @@ const IMPORT_MAX_NOTES = 100;
 const IMPORT_CONCURRENCY = 3;
 
 /* ═══ THE ASK IS ONCE, PER PROFILE ════════════════════════════════════════
-   Any answer settles it: Photos and Files because the door was used, Not now
-   because it was declined. After that the bar's photo button is the same
-   door, and the bubble goes back to what it says. Remembered on the device
+   Any answer settles it: Photos and Files because the bulk door was used, Not now because it was declined. The
+   bubble goes back to what it says; Settings retains the bulk door. Remembered on the device
    per profile, like the weekly card's offer. */
 const ASKED = 'import:asked';
 export function importAnswered(scope: ProfileStorageScope | null): boolean {
@@ -130,6 +128,8 @@ async function readyForImport(file: File, door: ImportDoor): Promise<Ready | nul
    Two or more files of one note each are shown the same way: thirty notes are
    one act of bringing in, with one thought after it and not thirty. */
 export interface SiftedFiles { rest: File[]; notes: BroughtNote[]; sure: boolean; notAll?: true; whole?: string; others: boolean; nothing: boolean;
+  /** The original words of one ordinary selected text file (never an export of several). */
+  singleText?: string;
   /** A zip that could not be read (`lib/zip-words`). */ unread?: true;
   /** Something in a zip was not words, and stayed out. */ wordsOnly?: true }
 async function wordsIn(file: File): Promise<string> {
@@ -169,15 +169,17 @@ export async function siftNotes(files: File[], myName?: string | null): Promise<
       const own = type === 'text/csv' ? null : await noteWords(file, type).catch(() => null);
       if (own) {
         const words = aiChatText(own) ?? own;
-        if (!zipped) singles.push({ file, text: words });
+        if (!zipped) singles.push({ file, text: own });
         notes.push({ text: words, ...(looksPrivate(words) ? { aside: true as const } : {}) });
       } else if (!zipped) rest.push(file);
       else if (type === 'text/csv') wordsOnly = true; else if (text.trim()) notAll = true;
     }
   }
   const zips = { ...(unread ? { unread: true as const } : {}), ...(wordsOnly ? { wordsOnly: true as const } : {}) };
-  /* One note in one file is what it always was. */
-  if (notes.length === 1 && singles.length === 1) return { rest: files.filter(file => rest.includes(file) || file === singles[0]!.file), notes: [], sure: true, others, nothing, ...zips };
+  /* A plain, single selected text file opens the ordinary notepad. In a
+     multi-file import, the existing file queue keeps its old behaviour. */
+  if (notes.length === 1 && singles.length === 1) return { rest: files.filter(file => rest.includes(file) || file === singles[0]!.file), notes: [], sure: true, others, nothing, ...zips,
+    ...(files.length === 1 && !others && !nothing && !unread ? { singleText: singles[0]!.text } : {}) };
   /* Words were there, and none of them could be shown: a very long one, or a table. */
   if (!notes.length && !others && !nothing && opened.some(one => one.zipped)) zips.unread = true;
   return { rest: files.filter(file => rest.includes(file)), notes: notes.slice(-MANY_NOTES_LIMIT), sure, ...(notAll || notes.length > MANY_NOTES_LIMIT ? { notAll: true as const } : {}), ...(whole ? { whole } : {}), others, nothing, ...zips };
@@ -317,20 +319,6 @@ async function bringWords(item: Words, profileId: string, requestId: string, sig
     }
   }
   return null;
-}
-
-/**
- * WHAT WAS PASTED IN SETTINGS IS ONE SAVE (founder, 2026-12-28: "Some of
- * these are dead ends, such as like bring from a different app"). A link in
- * it is attached as the notepad attaches one, so a copied post is read and
- * not only its address; a copied AI chat keeps the AI's lines as quotes.
- * `requestId` is the caller's, one per text, so pressing Save again after a
- * lost answer is the same save. It rejects when it did not land.
- */
-export function bringInWords(words: string, options: { profile: string; requestId: string }): Promise<ApiInspiration> {
-  const text = aiChatText(words) ?? words.trim();
-  const attachments = inspirationLinks(text).flatMap(link => link.url ? [{ type: 'link' as const, url: link.url }] : []).slice(0, KEEP_FILE_LIMIT);
-  return createInspiration({ text, kind: attachments.length ? 'mixed' : 'note', source: 'app', arrivedVia: 'import', ...(attachments.length ? { attachments } : {}) }, options);
 }
 
 /** How a run ended. `capacity` is the hourly upload budget running out;

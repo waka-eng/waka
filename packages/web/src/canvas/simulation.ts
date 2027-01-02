@@ -4383,7 +4383,9 @@ export function startSimulation(o: SimulationOptions): (() => void) | undefined 
           const rr = auraR * (0.72 + i * 0.11);
           /* multiply on paper tints rather than emits, so it needs more of the
              halo to carry the same reading of "inspired" */
-          glowPen.globalAlpha = lerp(0.1, 0.55, lit) * (0.55 - i * 0.08) * strength;
+          /* The strongest week still reads brighter; the halo no longer
+             washes out the character or occupies the whole screen. */
+          glowPen.globalAlpha = lerp(0.07, 0.32, lit) * (0.55 - i * 0.08) * strength;
           glowPen.drawImage(
             wear.aura[i],
             x + Math.cos(ph) * off - rr,

@@ -134,6 +134,15 @@ describe("admin auth allowlist", () => {
     expect(isAdminUser({ email: "admin@example.com" })).toBe(false);
   });
 
+  it("refuses key-scoped, CLI-scoped, and guest sessions even for an allowlisted verified email", async () => {
+    process.env.WAKA_ADMIN_EMAILS = "admin@example.com";
+
+    for (const flag of [{ keyScoped: true }, { cliScoped: true }, { guest: true }] as const) {
+      const response = await appActingAs({ ...sessionFor("admin@example.com"), ...flag }).request("/admin");
+      expect(response.status).toBe(403);
+    }
+  });
+
   it("refuses a request with no session at all", async () => {
     process.env.WAKA_ADMIN_EMAILS = "admin@example.com";
 

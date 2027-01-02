@@ -41,6 +41,7 @@ import { APPLE_RELAY_REFUSAL, isAppleRelayEmail } from '../lib/apple-sign-in.js'
 import { wakeCommittedBackgroundJobs } from '../lib/queue.js';
 import { hashPassword, wantsSecureCookie } from '../lib/auth.js';
 import { getDb } from '../lib/db.js';
+import { resolveLegalConsent } from '../lib/legal-consent.js';
 import { profileHasStandingChat } from '../lib/conversation-stands.js';
 import { databaseSqlState } from '../lib/error-diagnostics.js';
 import {
@@ -220,10 +221,26 @@ firstVisitRoutes.patch('/guest/profile', browserOnly, small, requireAuth, guestO
  * recognises this browser for the new address (the login device credential).
  */
 firstVisitRoutes.post('/keep/password', browserOnly, small, requireAuth, guestOnly, async (c) => {
-  const body = await readBody(c, z.object({ email: emailSchema, password: newPasswordSchema }).strict());
+  const body = await readBody(c, z.object({
+    email: emailSchema,
+    password: newPasswordSchema,
+    agreedToTerms: z.boolean().optional(),
+    attestedAdult: z.boolean().optional(),
+    termsVersion: z.string().trim().max(32).optional(),
+    privacyVersion: z.string().trim().max(32).optional(),
+  }).strict());
   if (!body) return c.json({ error: 'Check the email and password (at least 8 characters)', code: 'invalid' }, 400);
   /* a relay address is Apple's to prove, never a password's (`auth-password.ts`) */
   if (isAppleRelayEmail(body.email)) return c.json(APPLE_RELAY_REFUSAL, 400);
+  const legal = resolveLegalConsent({
+    agreedToTerms: body.agreedToTerms,
+    attestedAdult: body.attestedAdult,
+    termsVersion: body.termsVersion,
+    privacyVersion: body.privacyVersion,
+  });
+  if (!legal.ok && legal.code === 'legal_version_outdated') {
+    return c.json({ error: 'Please review and agree to the latest Terms of Service and Privacy Policy', code: 'legal_version_outdated' }, 400);
+  }
   const session = c.get('session');
   const db = getDb();
   /* Every ask is reserved under this guest's own lock BEFORE the address is
@@ -235,7 +252,7 @@ firstVisitRoutes.post('/keep/password', browserOnly, small, requireAuth, guestOn
   const passwordHash = await hashPassword(body.password);
   try {
     const outcome = await db.transaction(async (tx) => {
-      const kept = await keepGuestAccount(tx, { accountId: session.account.id, sessionId: session.sessionId, email: body.email, passwordHash });
+      const kept = await keepGuestAccount(tx, { accountId: session.account.id, sessionId: session.sessionId, email: body.email, passwordHash, legalConsent: legal.ok ? legal.consent : null });
       if (kept.kept) await issueBrowserSession(c, { profileId: kept.profileId, email: kept.email }, tx);
       return kept;
     });

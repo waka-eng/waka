@@ -114,7 +114,7 @@ it('is not there until the Shortcut is, and then for everybody: nothing asks whe
 });
 it('Settings leads to it only while the Shortcut\'s link is in, and not on Android', async () => {
   const went = vi.fn(), idle = { words: '', setWords: () => undefined, save: async () => undefined, saving: false, long: false, several: false, refused: null, failed: false, trouble: [], phase: 'idle' as const };
-  const draw = async () => { await act(async () => root.render(<BringInGroups locale="ko-KR" here={idle} bringIn={{ state: 'idle', trouble: [], onPhotos: () => undefined, onFiles: () => undefined, onWords: async () => undefined, onSeveral: () => undefined, onSaves: () => undefined, onShareButton: went }} />)); return host.querySelector<HTMLElement>('[data-bring="share-button"]'); };
+  const draw = async () => { await act(async () => root.render(<BringInGroups locale="ko-KR" here={idle} bringIn={{ state: 'idle', trouble: [], onPhotos: () => undefined, onFiles: () => undefined, onSingle: async () => undefined, onSeveral: () => undefined, onSaves: () => undefined, onShareButton: went }} />)); return host.querySelector<HTMLElement>('[data-bring="share-button"]'); };
   const way = await draw();
   expect(way!.textContent).toBe('아이폰 공유 버튼으로 저장하기');
   await act(async () => way!.click()); expect(went).toHaveBeenCalledOnce();

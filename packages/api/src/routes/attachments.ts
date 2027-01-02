@@ -971,7 +971,7 @@ attachmentsRoutes.post("/presign", async (c) => {
   const expiresAt = new Date(signingDate.getTime() + PRESIGN_TTL_SECONDS * 1000).toISOString();
   try {
     const recorded = await recordAttachmentUpload(getDatabase(), { key, size, accountId: session.account.id,
-      profileId: targetProfileId, expiresAt: new Date(expiresAt) });
+      profileId: targetProfileId, expiresAt: new Date(expiresAt), guest: session.guest });
     if (!recorded) return c.json({ error: 'Upload destination was removed' }, 404);
   } catch (error) {
     if (!(error instanceof AttachmentUploadCapacityError)) throw error;

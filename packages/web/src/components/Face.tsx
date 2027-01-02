@@ -13,8 +13,8 @@ import type { Shape } from '../lib/line-answers';
 
 /** The body's own outline (`bodyPath` at the owner's shape), about its middle, one across. */
 const BODY = 'M-.43 .105C-.43-.464 .378-.494 .43 .06C.447 .269 .258 .404 .017 .404C-.275 .404-.447 .284-.43 .105Z';
-/* Every face brings the same light and the first on the page is used: were that one ever `display: none`, all the bodies went. */
-const LIT = 'url(#waka-face-light) #ece4d5', LIGHT = '#fbf4e6', INK = '#2b2822';
+/* A flat ivory mark at small sizes: no gradient or repeated SVG IDs. */
+const LIT = '#ece4d5', LIGHT = '#fbf4e6', INK = '#2b2822';
 type Eyes = 'open' | 'wide' | 'glad' | 'shut';
 /** Where it stands and how it is bent, its eyes with it. `e`: where they look. */
 const waka = (eyes: Eyes, [x, y, turn = 0, lean = 0, wide = 1, tall = 1]: number[], [ex, ey, gap = 5.6]: number[]) =>
@@ -31,11 +31,11 @@ const SHAPES: Record<Shape, JSX.Element> = {
   /* It holds it to itself. */
   moved: <>{waka('glad', [20, 22, 0, 0, 1.03, 0.98], [0, -4.4])}<path d="M20 34.4C15.4 31.3 13 28.9 13 25.8A3.7 3.7 0 0 1 20 24A3.7 3.7 0 0 1 27 25.8C27 28.9 24.6 31.3 20 34.4Z" fill={LIGHT} stroke={INK} strokeWidth=".8" strokeOpacity=".2"/>{hand(11.8, 29.8, true)}{hand(28.2, 29.8, true)}</>,
   /* Up in the air, with its eyes wide. */
-  oh: <>{hand(3.6, 24)}{hand(36.4, 24)}{waka('wide', [20, 20.8, 0, 0, 0.94, 1.04], [0, -3])}{light('M20 2.8V-.8M9.6 5.8L7.4 2.8M30.4 5.8L32.6 2.8')}</>,
+  oh: <>{hand(3.6, 24)}{hand(36.4, 24)}{waka('wide', [20, 20.8, 0, 0, 0.94, 1.04], [0, -3])}{light('M20 3V0')}</>,
   /* Leaning in, off already. */
-  try: <>{hand(8.6, 27)}{waka('open', [22.4, 21.6, 6, 13, 1.04, 1.03], [2.6, -2.8, 5.6])}{hand(38, 29.6, true)}{light('M2 11.6H8.4M-1.2 18.4H5M-2 33H3.4')}</>,
+  try: <>{hand(8.6, 27)}{waka('open', [22.4, 21.6, 6, 13, 1.04, 1.03], [2.6, -2.8, 5.6])}{hand(38, 29.6, true)}{light('M1 17H8')}</>,
   /* A hand to its chin, looking up at what it thinks. */
-  think: <>{hand(4, 31.2)}{waka('open', [19, 22, -8, 0, 1.06], [3, -5.4])}{hand(24.4, 30, true)}<circle cx="33.6" cy="7.6" r="2" fill={LIGHT}/><circle cx="37.4" cy="1.4" r="3" fill={LIGHT}/></>,
+  think: <>{hand(4, 31.2)}{waka('open', [19, 22, -8, 0, 1.06], [3, -5.4])}{hand(24.4, 30, true)}<circle cx="35" cy="5" r="2.8" fill={LIGHT}/></>,
   /* Down, and asleep under a moon. */
   later: <>{hand(3, 31.6)}{hand(37, 31.6)}{waka('shut', [20, 22, 0, 0, 1.12, 0.86], [0, 0])}<path d="M33.6-2.4A6.4 6.4 0 1 0 38 6.4A5.5 5.5 0 0 1 33.6-2.4Z" fill={LIGHT}/></>,
   /* It shakes its head, its eyes shut and a hand held out: no, and no harm done. */
@@ -46,4 +46,4 @@ const SHAPES: Record<Shape, JSX.Element> = {
 export const Face = ({ of, label }: { of: Shape; label?: string }) =>
   <svg className="waka-face" data-face={of} viewBox="0 0 40 40" focusable="false"
     role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
-    <linearGradient id="waka-face-light" x1=".12" y1="0" x2=".8" y2="1"><stop stopColor="#fffaf0"/><stop offset=".5" stopColor="#ece4d5"/><stop offset="1" stopColor="#b8b0a1"/></linearGradient>{SHAPES[of]}</svg>;
+    {SHAPES[of]}</svg>;

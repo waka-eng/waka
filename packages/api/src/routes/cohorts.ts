@@ -26,8 +26,9 @@ import { PRINCIPLE_SHARE_CONSENT_VERSION, readSharedPrinciples, sharePrinciple, 
 import { bodyLimit } from 'hono/body-limit';
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { z } from 'zod';
-import { and, eq, sql } from 'drizzle-orm';
-import { accounts, cohortGroupingKindValues, profiles } from '../db/index.js';
+import { eq } from 'drizzle-orm';
+import { accounts, cohortGroupingKindValues } from '../db/index.js';
+import { COHORT_DECLINE_QUOTA, COHORT_JOIN_QUOTA, reserveAccountAction } from '../lib/account-action-limit.js';
 import { readWhoElse } from '../lib/who-else.js';
 import { countDecline, noteWhoElseShown } from '../lib/cohort-sharing-record.js';
 import { readLedger } from '../lib/read-ledger.js';
@@ -202,7 +203,13 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
      count ("what has to be true", 2). The answer says nothing either way. */
   routes.post('/join/:code/decline', async (c) => {
     if (!available()) return c.json(NOT_AVAILABLE, 404);
-    return await countDecline(getDatabase(), c.req.param('code')) ? c.body(null, 204) : c.json(NOT_FOUND, 404);
+    const db = getDatabase();
+    const quota = await reserveAccountAction(db, c.get('session').account.id, 'cohort_decline', COHORT_DECLINE_QUOTA);
+    if (!quota.allowed) {
+      c.header('Retry-After', String(quota.retryAfter));
+      return c.json({ error: 'Too many requests. Please try again later.' }, 429);
+    }
+    return await countDecline(db, c.req.param('code')) ? c.body(null, 204) : c.json(NOT_FOUND, 404);
   });
 
   routes.get('/', async (c) => {
@@ -231,19 +238,28 @@ export function createCohortRoutes(deps: CohortRouteDependencies = {}): Hono<Aut
     if (!available()) return c.json(NOT_AVAILABLE, 404);
     const body = await readBody(c, joinSchema);
     if (!body) return c.json({ error: 'Invalid join' }, 400);
-    /* The language recorded is the one the notice was read in, sent by the
-       page that showed it; the profile's preference only when it says none. */
-    /* A cohort names its people to each other (who else, the field), so
-       nobody joins nameless: a profile with no name gives one here, and the
-       one it gives fills only an empty name, never replaces a chosen one. */
     const db = getDatabase();
-    const [current] = await db.select({ name: profiles.name }).from(profiles).where(eq(profiles.id, me(c)));
-    if (!current?.name.trim()) {
-      if (!body.name) return c.json({ error: 'A name classmates can call you is needed', code: 'name_required' }, 400);
-      await db.update(profiles).set({ name: body.name, updatedAt: new Date() }).where(and(eq(profiles.id, me(c)), sql`btrim(${profiles.name}) = ''`));
+    const quota = await reserveAccountAction(db, c.get('session').account.id, 'cohort_join', COHORT_JOIN_QUOTA);
+    if (!quota.allowed) {
+      c.header('Retry-After', String(quota.retryAfter));
+      return c.json({ error: 'Too many join attempts. Please try again later.' }, 429);
     }
-    const result = await joinCohort(db, { code: body.code, noticeVersion: body.noticeVersion, profileId: me(c), locale: body.locale ?? c.get('session').profile.preferredLocale });
-    if (!result.ok) return result.reason === 'not_found' ? c.json(NOT_FOUND, 404) : c.json({ error: 'The notice has changed; read it again' }, 409);
+    /* The language recorded is the one the notice was read in, sent by the
+       page that showed it; the profile's preference only when it says none.
+       A cohort names its people to each other (who else, the field), so
+       nobody joins nameless; `joinCohort` validates the code before filling
+       a blank profile name. */
+    const result = await joinCohort(db, {
+      code: body.code,
+      noticeVersion: body.noticeVersion,
+      profileId: me(c),
+      locale: body.locale ?? c.get('session').profile.preferredLocale,
+      name: body.name,
+    });
+    if (!result.ok) {
+      if (result.reason === 'name_required') return c.json({ error: 'A name classmates can call you is needed', code: 'name_required' }, 400);
+      return result.reason === 'not_found' ? c.json(NOT_FOUND, 404) : c.json({ error: 'The notice has changed; read it again' }, 409);
+    }
     return c.json({ cohort: { id: result.groupId, name: result.name }, alreadyMember: result.alreadyMember });
   });
 

@@ -33,7 +33,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "../src/lib/api";
-import { loadDictationClips } from "../src/lib/dictation-clip-store";
+import { loadDictationClips, putDictationClip, removeDictationClip } from "../src/lib/dictation-clip-store";
 import { dictationAvailable, liveRoad, useDictation, type DictationOptions } from "../src/lib/use-dictation";
 
 const mockTranscribe = vi.hoisted(() => vi.fn<(audio: Blob, contentType: string, signal?: AbortSignal) => Promise<string>>());
@@ -121,6 +121,7 @@ function dictate(before = "", options?: DictationOptions) {
     read: () => text,
     /** Read fresh each time: the hook's value is replaced on every render. */
     get now() { return latest; },
+    render: () => act(() => root.render(createElement(Probe))),
     unmount: () => act(() => root.unmount()),
   };
 }
@@ -660,15 +661,92 @@ describe("Gemini 3.5 Transcribe microphone capture", () => {
     await act(async () => { await new Promise((r) => setTimeout(r, 15)); });
     expect(second.now.hasSavedClip).toBe(true);
 
-    await act(async () => {
-      second.now.retrySavedClip();
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    expect(second.read()).toBe("새로고침 뒤에도 살아남은 메모");
+    await act(async () => { second.now.retrySavedClip(); });
+    await vi.waitFor(async () => { await act(async () => {}); expect(second.read()).toBe("새로고침 뒤에도 살아남은 메모"); });
     expect(second.now.hasSavedClip).toBe(false);
     await act(async () => { await new Promise((r) => setTimeout(r, 15)); });
     expect(await loadDictationClips(scope, "notepad")).toHaveLength(0);
+  });
+
+  it("binds voice to the specific notepad draft, including a same-tap fresh start and late old result", async () => {
+    installAudioHardware();
+    const scope = { accountId: "bound-actor", profileId: "bound-profile" };
+    let draftId = "old";
+    const opts: DictationOptions = { scope, surface: "notepad", notepadDraft: { get id() { return draftId; }, currentId: () => draftId } };
+    let resolveOld!: (value: string) => void;
+    mockTranscribe.mockImplementationOnce(() => new Promise<string>(resolve => { resolveOld = resolve; }));
+    const d = dictate("", opts);
+    await act(async () => { d.now.start(); await Promise.resolve(); });
+    await act(async () => { d.now.stop(); await new Promise(r => setTimeout(r, 20)); });
+    expect(d.now.transcribing).toBe(true);
+    expect(await loadDictationClips(scope, "notepad:old")).toHaveLength(1);
+    // Home changes its synchronous draft ref and starts the microphone in
+    // that same tap, before React's effect sees the new id.
+    draftId = "new";
+    await act(async () => { d.now.start(); await Promise.resolve(); });
+    d.render();
+    expect(d.now.listening).toBe(true);
+    expect(d.now.hasSavedClip).toBe(false);
+    await act(async () => { resolveOld("private old words"); await Promise.resolve(); });
+    expect(d.read()).toBe("");
+    mockTranscribe.mockResolvedValueOnce("new words");
+    await act(async () => { await d.now.finish(); });
+    expect(d.read()).toBe("new words");
+    expect(await loadDictationClips(scope, "notepad:old")).toHaveLength(1);
+    expect(await loadDictationClips(scope, "notepad:new")).toHaveLength(0);
+    expect(d.now.hasSavedClip).toBe(false);
+  });
+
+  it("offers legacy audio only in its standalone recovery draft and leaves other drafts and chat alone", async () => {
+    const scope = { accountId: "legacy-actor", profileId: "legacy-profile" };
+    for (const [id, surface] of [["old", "notepad"], ["one", "notepad:one"], ["chat", "chat:one"]]) {
+      await putDictationClip(scope, { id: id!, surface: surface!, blob: new Blob(["audio"], { type: "audio/webm" }), mimeType: "audio/webm", createdAt: Date.now() });
+    }
+    let draftId = "fresh";
+    const d = dictate("", { scope, surface: "notepad", notepadDraft: { get id() { return draftId; }, currentId: () => draftId } });
+    await act(async () => { await new Promise(r => setTimeout(r, 20)); });
+    expect(d.now.hasSavedClip).toBe(false);
+    d.now.discardSavedClip();
+    expect(await loadDictationClips(scope)).toHaveLength(3);
+    draftId = "recovered-recording:old";
+    d.render();
+    expect(d.now.hasSavedClip).toBe(true);
+    await act(async () => { d.now.discardSavedClip(); await new Promise(r => setTimeout(r, 20)); });
+    expect((await loadDictationClips(scope)).map(clip => clip.id).sort()).toEqual(["chat", "one"]);
+    draftId = "one";
+    d.render();
+    expect(d.now.hasSavedClip).toBe(true);
+  });
+
+  it("does not transcribe or attach a clip discarded in another tab after the recovery bar loaded", async () => {
+    const scope = { accountId: "stale-actor", profileId: "stale-profile" };
+    await putDictationClip(scope, { id:"stale", surface:"notepad:mine", blob:new Blob(["audio"], {type:"audio/webm"}), mimeType:"audio/webm", createdAt:Date.now() });
+    const onKeepAudio = vi.fn(async () => true);
+    const d = dictate("", {scope, surface:"notepad", notepadDraft:{id:"mine",currentId:()=>"mine"},onKeepAudio});
+    await act(async () => { await new Promise(r=>setTimeout(r,20)); });
+    expect(d.now.hasSavedClip).toBe(true);
+    await removeDictationClip(scope, "stale", "notepad:mine");
+    await act(async () => { expect(await d.now.keepAudio!()).toBe(false); });
+    expect(onKeepAudio).not.toHaveBeenCalled();
+    expect(d.now.hasSavedClip).toBe(false);
+    await act(async () => { d.now.retrySavedClip(); await new Promise(r=>setTimeout(r,20)); });
+    expect(mockTranscribe).not.toHaveBeenCalled();
+    expect(d.read()).toBe("");
+  });
+
+  it("changing drafts during the durable ownership lookup retains the old recording", async () => {
+    const scope = { accountId: "lookup-actor", profileId: "lookup-profile" };
+    await putDictationClip(scope, { id:"lookup", surface:"notepad:old", blob:new Blob(["audio"], {type:"audio/webm"}), mimeType:"audio/webm", createdAt:Date.now() });
+    let draftId="old";
+    const d = dictate("", {scope,surface:"notepad",notepadDraft:{get id(){return draftId;},currentId:()=>draftId}});
+    await act(async () => { await new Promise(r=>setTimeout(r,20)); });
+    expect(d.now.hasSavedClip).toBe(true);
+    act(() => { d.now.retrySavedClip(); draftId="new"; });
+    d.render();
+    await act(async () => { await new Promise(r=>setTimeout(r,20)); });
+    expect(mockTranscribe).not.toHaveBeenCalled();
+    expect(d.now.hasSavedClip).toBe(false);
+    expect((await loadDictationClips(scope)).map(c=>c.surface)).toEqual(["notepad:old"]);
   });
 
   it("hands refused recordings (daily limit / 503) to onKeepAudio on notes and retains them in IndexedDB on chat", async () => {
@@ -734,6 +812,7 @@ describe("Gemini 3.5 Transcribe microphone capture", () => {
       p1 = second.now.keepAudio!();
       p2 = second.now.keepAudio!();
     });
+    await vi.waitFor(() => expect(onKeepAudio).toHaveBeenCalledOnce());
     await act(async () => {
       resolveKeep();
       await Promise.all([p1, p2]);

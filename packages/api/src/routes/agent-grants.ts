@@ -2,7 +2,7 @@
  * own profile. Account owners can list/revoke old records, but creating a
  * cross-profile grant is retired and no record grants memory access. */
 
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, inArray } from "drizzle-orm";
 import { Hono, type MiddlewareHandler } from "hono";
 import { z } from "zod";
 
@@ -61,9 +61,10 @@ export function createAgentGrantRoutes(deps: AgentGrantRouteDependencies = {}): 
     const rows = await db
       .select()
       .from(agentReadGrants)
+      .where(inArray(agentReadGrants.granteeProfileId, [...agents]))
       .orderBy(asc(agentReadGrants.createdAt), asc(agentReadGrants.id));
     return c.json(
-      { grants: rows.filter((row) => agents.has(row.granteeProfileId)).map(toView) },
+      { grants: rows.map(toView) },
       200,
     );
   });

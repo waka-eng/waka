@@ -1492,7 +1492,7 @@
 }
 /* ═══ THE ROW (`ChatBar`): "Back", then the pill ═══════════════════════════
    On home's bar line (`--bar-*`, system.css): the row is home's width rule,
-   centred; the pill is home's 64px raised material and grows upward with
+   centred; the pill wears home's quiet material and grows upward with
    the words (six lines, then they scroll); its tools and the send arrow
    stay at its foot, at its end. The chats list puts New chat in the pill's
    place. Unscoped to either surface so the phone and keyboard rules hold
@@ -1501,6 +1501,11 @@
   box-sizing: border-box; display: grid; grid-template-columns: var(--back-col) minmax(0, 1fr) var(--back-col); column-gap: 0; align-items: end;
   width: var(--bar-width); flex: none; align-self: center; --back-col: var(--sp-44);
 }
+/* Writing gets a compact 52px resting row: a 44px target with four
+   pixels of breathing room above and below. Multiline text and error states
+   still grow naturally; the other navigation bars keep their own geometry. */
+.chat-bar:is(.waka-compose-row, .waka-note-row),
+.chat-page .chat-bar { --bar-height: calc(var(--sp-44) + 2 * var(--sp-4)); }
 .chat-bar > .chat-back-now {
   flex: none; height: var(--bar-height); margin: 0; padding: 0 var(--sp-10); border: 0; border-radius: var(--bar-radius); background: none;
   color: var(--ink-soft); font-family: var(--waka-face); font-size: var(--t-body); font-weight: 400; white-space: nowrap;
@@ -1512,6 +1517,7 @@
   width: auto; max-width: none; min-height: var(--bar-height); margin: 0; padding: var(--sp-10) var(--sp-8) var(--sp-10) var(--sp-20); text-align: start;
   border: 0; border-radius: calc(var(--bar-height) / 2); background: var(--mat-raised); box-shadow: var(--mat-raised-shadow);
 }
+.chat-bar > .waka-note-bar.chat-pill[data-note-bar][data-field] { padding-block: var(--sp-4); }
 .chat-bar > .waka-note-bar.chat-pill[data-note-bar]::before {
   content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
   background: var(--mat-catch-light); box-shadow: var(--mat-rim);
@@ -1538,10 +1544,10 @@
 /* MEASURED at 195 and 260 wide (390 zoomed to 200 and 150 percent; narrower
    than any phone): the two tools left the field 31px, a letter a line. It has
    the pill's whole width there, and they stand under it. */
-@media (max-width: 289px) { .chat-bar > .chat-pill[data-note-bar] > .waka-note-bar-field:has(textarea) { flex-basis: 100%; } .chat-bar > .chat-pill[data-note-bar]:has(textarea) { justify-content: flex-end; } }
+@media (max-width: 289px) { .chat-bar > .chat-pill[data-note-bar] > .waka-note-bar-field:has(textarea) { flex-basis: 100%; } .chat-bar > .chat-pill[data-note-bar]:has(textarea) { justify-content: flex-end; row-gap: var(--sp-4); } }
 /* FROM THE SECOND LINE ON (`lib/long-words`) the words have the pill's whole width, and what is pressed stands in a row
    under them, each where it stood: the pill grows upward. Six whole lines at the most, and an edge with more past it fades. */
-.chat-page .chat-bar.chat-bar.chat-bar > .waka-note-bar.chat-pill.chat-pill[data-note-bar][data-long] { justify-content: flex-end; padding-inline-start: var(--sp-20); }
+.chat-page .chat-bar.chat-bar.chat-bar > .waka-note-bar.chat-pill.chat-pill[data-note-bar][data-long] { justify-content: flex-end; padding-inline-start: var(--sp-20); row-gap: var(--sp-4); }
 /* MEASURED at 1728x993: its "<" is not in the pill there, and the words begin where the one line did. */
 @media (min-width: 900px) { .chat-page .chat-bar.chat-bar.chat-bar > .waka-note-bar.chat-pill.chat-pill[data-note-bar][data-long] { padding-inline-start: var(--sp-16); } }
 .chat-bar > .chat-pill[data-note-bar][data-long] > .waka-note-bar-field { flex-basis: 100%; padding-inline-end: var(--sp-12); }
@@ -1562,9 +1568,9 @@
 /* SEND, IN ITS WORD: a 44px press at the pill's end, an outline that lights (edge and glow)
    once there is something to send. Never filled. The microphone that stands there on a phone
    until then is as wide, and so is Stop, so ＋ and the words do not move at the first letter. */
-.chat-pill[data-note-bar] .waka-note-bar-row > .chat-dictate { width: var(--sp-64); }
+.chat-pill[data-note-bar] .waka-note-bar-row > .chat-dictate { width: calc(var(--sp-56) + var(--sp-4)); }
 .chat-pill[data-note-bar] .waka-note-bar-row > .chat-pebble {
-  flex: none; display: inline-grid; place-items: center; width: auto; min-width: var(--sp-64); height: var(--sp-44); min-height: var(--sp-44);
+  flex: none; display: inline-grid; place-items: center; width: auto; min-width: calc(var(--sp-56) + var(--sp-4)); height: var(--sp-44); min-height: var(--sp-44);
   margin: 0; padding: 0 var(--sp-12); border: 0; border-radius: 22px; background: none;
   /* MEASURED at 320 with the text at 200%: "들어가기" at 26px left 46px to write in, one letter a line. */
   color: var(--ink-soft); font-family: var(--waka-face); --bar-word: min(var(--t-ui), 18px); font-size: var(--bar-word); font-weight: 400; white-space: nowrap;
@@ -1763,7 +1769,7 @@
    every page where it is a round door. The pill's end is that circle's half, so the mark stands in its middle. */
 @media (max-width: 899px) {
   .chat-page .chat-bar > .chat-back-now.waka-back:is(.waka-back, #waka-back) { width: var(--bar-height); color: var(--ink); }
-  .chat-page .chat-bar > .waka-note-bar.chat-pill.chat-pill[data-note-bar] { padding-inline-start: calc(var(--bar-height) - var(--sp-4)); }
+  .chat-page .chat-bar > .waka-note-bar.chat-pill.chat-pill[data-note-bar] { padding-inline-start: calc(var(--bar-height) + var(--sp-4)); }
 }
 .chat-page .chat-bar > .waka-note-bar { grid-column: 1; grid-row: 1; }
 .chat-page .chat-bar > .waka-note-bar.chat-pill[data-note-bar] { padding-inline-start: var(--sp-48); }

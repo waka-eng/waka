@@ -13,6 +13,11 @@ import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import type { z } from 'zod';
 
+import {
+  PUSH_DEVICE_WRITE_QUOTA,
+  reserveAccountAction,
+  type AccountActionVerdict,
+} from '../lib/account-action-limit.js';
 import { getDb } from '../lib/db.js';
 import { humanSessionsOnly, requireAuth, type AuthEnv } from '../lib/middleware.js';
 import {
@@ -28,6 +33,7 @@ export interface PushDeviceRouteDependencies {
   authMiddleware?: MiddlewareHandler<AuthEnv>;
   cohortsOn?: () => boolean;
   peopleOn?: () => boolean;
+  reserveDeviceWrite?: (accountId: string) => Promise<AccountActionVerdict>;
 }
 
 async function readBody<T>(c: Context, schema: z.ZodType<T>): Promise<T | null> {
@@ -43,6 +49,9 @@ export function createPushDeviceRoutes(deps: PushDeviceRouteDependencies = {}): 
   const routes = new Hono<AuthEnv>();
   const getDatabase = deps.getDatabase ?? getDb;
   const auth = deps.authMiddleware ?? requireAuth;
+  const reserveDeviceWrite =
+    deps.reserveDeviceWrite ??
+    ((accountId: string) => reserveAccountAction(getDatabase(), accountId, 'push_device_write', PUSH_DEVICE_WRITE_QUOTA));
 
   routes.use('*', async (c, next) => {
     c.header('Cache-Control', 'private, no-store');
@@ -64,8 +73,13 @@ export function createPushDeviceRoutes(deps: PushDeviceRouteDependencies = {}): 
     const input = await readBody(c, registerPushDeviceSchema);
     if (!input) return c.json({ error: 'Invalid device registration' }, 400);
     const session = c.get('session');
+    const quota = await reserveDeviceWrite(session.account.id);
+    if (!quota.allowed) {
+      c.header('Retry-After', String(quota.retryAfter));
+      return c.json({ error: 'Too many device updates. Try again later.' }, 429);
+    }
     const locale = input.locale ?? (session.profile.preferredLocale === 'ko-KR' ? 'ko-KR' : 'en-US');
-    await registerPushDevice(getDatabase(), {
+    const registered = await registerPushDevice(getDatabase(), {
       profileId: session.profile.id,
       sessionId: session.sessionId,
       installationId: input.installation,
@@ -74,6 +88,9 @@ export function createPushDeviceRoutes(deps: PushDeviceRouteDependencies = {}): 
       nightFrom: input.night ?? null,
       locale,
     });
+    if (!registered) {
+      return c.json({ error: 'Installation is active on another account' }, 409);
+    }
     return c.json({ ok: true });
   });
 

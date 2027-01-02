@@ -66,10 +66,10 @@ async function save(words: string) {
 }
 const $ = (selector: string) => world!.container.querySelector<HTMLElement>(selector);
 const said = () => [...world!.container.querySelectorAll('.jar-char-bubble :is(.jar-char-bubble-of, .jar-char-bubble-reading)')].map(one => one.textContent?.trim());
-const HEARD = 'I heard that.\nI’ll put it in here.';
+const HEARD = 'Saved';
 const LONG = '비가 오는 저녁이면 할머니가 물려준 의자에 앉아서 라디오를 켜 놓고 아무 생각 없이 창밖을 오래 본다';
 
-it('lights a first line over WAKA once, says only that it heard, and a thought still takes the bubble', async () => {
+it('lights a first line over WAKA once, confirms it saved, and a thought still takes the bubble', async () => {
   let answer: SaveReaction = { phase: 'pending', candidates: [] };
   vi.mocked(fetchSaveReaction).mockImplementation(async () => answer);
   await start(); await save(LONG);
@@ -136,7 +136,7 @@ it('says of a link that it goes to read it only while it does, with nothing over
   OF.attachments = [{ id: '77777777-7777-4777-8777-777777777777', inspirationId: 'x', type: 'link', url: 'https://example.test/a', name: null, contentType: null, size: null, createdAt: new Date().toISOString(), enrichment: null }];
   await start(); await save('https://example.test/a');
   await settle(500, 6);
-  expect(said(), 'nothing is reading it').toEqual(['I’ll put the link in here.']); expect($('.waka-said-whole')).toBeNull();
+  expect(said(), 'nothing is reading it').toEqual(['Saved']); expect($('.waka-said-whole')).toBeNull();
 });
 
 it('says their line of the day before when nothing better is written, once, with the way to it', async () => {

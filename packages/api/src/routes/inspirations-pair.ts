@@ -16,7 +16,7 @@ import { z } from "zod";
 import type { getDb } from "../lib/db.js";
 import { humanSessionsOnly, type AuthEnv } from "../lib/middleware.js";
 import { together } from "../lib/together.js";
-import { cohortSpendHold } from "../lib/cohort-spend.js";
+import { combinedSpendHold } from "../lib/account-spend.js";
 import { homeIsStill, newestOfTheirs, savedSomethingHard } from "../lib/still-days.js";
 import { PAIR_PLAYED_MAX, readPairToFind } from "../lib/save-pair.js";
 import { resolveTargetProfile } from "./inspirations-tenancy.js";
@@ -52,7 +52,7 @@ export function registerPairRoutes(routes: Hono<AuthEnv>, getDatabase: typeof ge
     if (!target.ok) return c.json(target.body, target.status);
     if (target.profileId !== session.profile.id) return c.json({ still: false }, 200);
     const [still, later, { hardAt: calm, unread }, hold] = await together(() => homeIsStill(db, target.profileId), () => savedSomethingHard(db, target.profileId), () => newestOfTheirs(db, target.profileId),
-      () => cohortSpendHold(db, session.account.id, now()));
+      () => combinedSpendHold(db, session.account.id, now()));
     /* `resting`: nothing new is written for them just now. For this person alone, and never why. */
     return c.json({ still, ...(calm && !still ? { calm: true, ago: Math.max(0, Date.now() - calm.getTime()) } : {}), ...(later && !still ? { later: true, ...(later === "only" ? { hello: true } : {}) } : {}), ...(hold && !still ? { resting: true } : {}), ...(unread && !still ? { unread } : {}) }, 200);
   });

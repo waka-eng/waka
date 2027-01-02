@@ -3,8 +3,9 @@
  * world's layers (`helpers/render-home`'s fixtures), `lib/auth-context` the
  * session, and `lib/api/conversations` one committed conversation.
  * `helpers/render-home` and `helpers/canvas-stub` replace canvas, viewport and
- * clock; the real world, its pages and sheets render, and React Router history
- * runs. The rest reads `src` as text.
+ * clock; `navigator.clipboard` supplies the imported sample after Paste. The
+ * real world, its pages and sheets render, React Router history runs, and
+ * the rest reads `src` as text.
  *
  * THE NAVIGATION SYSTEM, LOCKED (2026-11-09). Founder: "still inconsistencies
  * like some parts just use < but some are < back and like certain headers and
@@ -255,11 +256,11 @@ describe('what will come in leaves by Back at its foot, and Escape agrees', () =
   async function openBring() {
     await openAt('/');
     await press('button[aria-label="Settings"]'); await press('[data-settings-target="bring"]');
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field(), PASTED);
-      field()!.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-    await press('.waka-account [data-settings-commit]');
+    // The clipboard is read only on the user's Paste press, which opens the same review.
+    const clipboard=Object.getOwnPropertyDescriptor(navigator,'clipboard');
+    Object.defineProperty(navigator,'clipboard',{configurable:true,value:{readText:async()=>PASTED}});
+    try { await press('[data-bring="paste"]'); }
+    finally { if(clipboard)Object.defineProperty(navigator,'clipboard',clipboard);else Reflect.deleteProperty(navigator,'clipboard'); }
     expect(page(), 'the page did not open').not.toBeNull();
   }
   it('Escape lands where the shared Back does, with the words still there', async () => {

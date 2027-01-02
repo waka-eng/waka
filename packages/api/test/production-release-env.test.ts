@@ -91,9 +91,11 @@ it('reconciles only source-established values and same-stage credentials, preser
 it('rejects invalid privacy/destination settings without manufacturing missing choices',async()=>{
   const {validateStageOptions}=await load('stage-env-policy.mjs');
   expect(()=>validateStageOptions({})).not.toThrow();
-  for(const x of [{WAKA_OPENROUTER_DATA_COLLECTION:'allow'},{WAKA_OPENROUTER_REQUIRE_ZDR:'yes'},{WAKA_OPERATIONS_ALERT_TOPIC_ARN:'https://example.test'},{WAKA_TRUSTED_PROXY_HOPS:'guess'},{WAKA_TRUSTED_PROXY_HOPS:'1'},{WAKA_TRUSTED_PROXY_HOPS:'0'},{WAKA_TIRO:'true'},{WAKA_TIRO:'on'},{WAKA_TIRO:'on',TIRO_API_KEY:'badformat'}])expect(()=>validateStageOptions(x)).toThrow();
-  /* empty is unset: the reconciled default; valid WAKA_TIRO=on requires id.secret shape */
+  for(const x of [{WAKA_OPENROUTER_DATA_COLLECTION:'allow'},{WAKA_OPENROUTER_REQUIRE_ZDR:'yes'},{WAKA_OPERATIONS_ALERT_TOPIC_ARN:'https://example.test'},{WAKA_TRUSTED_PROXY_HOPS:'guess'},{WAKA_TRUSTED_PROXY_HOPS:'0'},{WAKA_TRUSTED_PROXY_HOPS:'2'},{WAKA_WAF_ENABLED:'yes'},{WAKA_TIRO:'true'},{WAKA_TIRO:'on'},{WAKA_TIRO:'on',TIRO_API_KEY:'badformat'}])expect(()=>validateStageOptions(x)).toThrow();
+  /* empty is unset: the reconciled default; 1 and off are valid for locked CloudFront stages */
   expect(()=>validateStageOptions({WAKA_TRUSTED_PROXY_HOPS:'',WAKA_TIRO:''})).not.toThrow();
+  expect(()=>validateStageOptions({WAKA_TRUSTED_PROXY_HOPS:'1',WAKA_WAF_ENABLED:'1'})).not.toThrow();
+  expect(()=>validateStageOptions({WAKA_TRUSTED_PROXY_HOPS:'off',WAKA_WAF_ENABLED:'0'})).not.toThrow();
   expect(()=>validateStageOptions({WAKA_TIRO:'on',TIRO_API_KEY:'ws_1.secret_token_123456'})).not.toThrow();
   const {setTiroSecret,setApnsSecret,setFcmSecret}=await load('set-openai-secret.mjs');
   expect(await setTiroSecret({key:'',stage:'development'})).toMatchObject({secret:'TiroApiKey',skipped:true});

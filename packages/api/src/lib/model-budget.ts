@@ -171,3 +171,15 @@ export const COHORT_MODEL_CEILING_USD = { account: 1, cohort: 35 } as const;
 
 /** How long work held at a cohort ceiling waits before the ceiling is read again. */
 export const COHORT_SPEND_RECHECK_MS = 60 * 60 * 1_000;
+
+/**
+ * Universal monthly model spend ceiling in US dollars for every account
+ * (security review, 2027-01-02; founder decision: US$10/account/month, UTC).
+ * Cohort members remain bounded by the stricter of this ceiling and
+ * `COHORT_MODEL_CEILING_USD`. A save is never refused; queued model work waits
+ * and synchronous model requests fail closed once reached.
+ */
+export const ACCOUNT_MONTHLY_MODEL_CEILING_USD = 10;
+
+/** How long queued work held at the account monthly ceiling waits before rechecking. */
+export const ACCOUNT_SPEND_RECHECK_MS = 60 * 60 * 1_000;

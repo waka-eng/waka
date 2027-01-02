@@ -187,9 +187,11 @@ it('lets notes past the upload budget, since they upload nothing', async () => {
 
 /* ═══ OPENED HERE BEFORE ANYTHING IS SENT (2026-12-29) ═══ */
 const written = (name: string, text: string | Uint8Array, at = 0, type = 'text/plain') => new File([text as BlobPart], name, { type, lastModified: at });
-it('one note in one file goes on as it always did; two or more are shown together, oldest first', async () => {
+it('one selected text file gives its words to the composer; two or more are shown together, oldest first', async () => {
   const one = written('a.txt', '우산은 빌려줄 때 제일 우산 같다'), pdf = written('b.pdf', 'x', 0, 'application/pdf');
+  expect(await siftNotes([one])).toMatchObject({ rest: [one], notes: [], singleText: '우산은 빌려줄 때 제일 우산 같다' });
   expect(await siftNotes([one, pdf])).toMatchObject({ rest: [one, pdf], notes: [] });
+  expect((await siftNotes([one, pdf])).singleText).toBeUndefined();
   const later = written('c.md', '창가 자리는 비어 있다', 9, 'text/markdown'), sooner = written('d.txt', '국은 눈을 감고 간을 본다', 3);
   expect(await siftNotes([later, pdf, sooner])).toMatchObject({ rest: [pdf], sure: true, notes: [{ text: '국은 눈을 감고 간을 본다' }, { text: '창가 자리는 비어 있다' }] });
 });

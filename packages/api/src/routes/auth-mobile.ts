@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { setCookie } from 'hono/cookie';
 import { z } from 'zod';
 import { and, eq, gt } from 'drizzle-orm';
@@ -28,11 +29,16 @@ export async function mintMobileSession(tx: Tx, profileId: string, email: string
 }
 
 export const mobileAuthRoutes = new Hono();
-const mobileGoogleStartSchema = mobileBindingSchema.extend({ preferredLocale: supportedLocaleSchema.optional() });
+const mobileGoogleStartSchema = mobileBindingSchema.extend({
+  preferredLocale: supportedLocaleSchema.optional(),
+  legalAccepted: z.literal('1').optional(),
+  termsVersion: z.string().trim().max(32).optional(),
+  privacyVersion: z.string().trim().max(32).optional(),
+});
 mobileAuthRoutes.get('/google', async c => {
   const parsed = mobileGoogleStartSchema.safeParse(c.req.query());
   if (!parsed.success) return c.json({ error: 'Invalid sign-in request' }, 400);
-  const { preferredLocale, ...binding } = parsed.data;
+  const { preferredLocale, legalAccepted, termsVersion, privacyVersion, ...binding } = parsed.data;
   if (binding.appId !== expectedMobileAppId()) {
     return c.json({ error: 'Unexpected app identity' }, 400);
   }
@@ -43,6 +49,9 @@ mobileAuthRoutes.get('/google', async c => {
   // not to a custom Android scheme or the embedded app WebView.
   const params = new URLSearchParams({ mobile: '1' });
   if (preferredLocale) params.set('preferredLocale', preferredLocale);
+  if (legalAccepted) params.set('legalAccepted', legalAccepted);
+  if (termsVersion) params.set('termsVersion', termsVersion);
+  if (privacyVersion) params.set('privacyVersion', privacyVersion);
   return c.redirect(`/api/auth/google/login?${params}`, 302);
 });
 
@@ -50,7 +59,7 @@ const exchangeSchema = mobileBindingSchema.omit({ challenge: true }).extend({
   code: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
   verifier: z.string().regex(/^[A-Za-z0-9._~-]{43,128}$/),
 }).strict();
-mobileAuthRoutes.post('/exchange', async c => {
+mobileAuthRoutes.post('/exchange', bodyLimit({ maxSize: 16_384, onError: (c) => c.json({ error: 'Request is too large' }, 413) }), async c => {
   let body: unknown;
   try { body = await c.req.json(); } catch { return c.json({ error: 'Invalid sign-in request' }, 400); }
   const parsed = exchangeSchema.safeParse(body);

@@ -13,7 +13,7 @@ import { AskWords, ReadingBubbleText, BubbleFoot, BubbleOf, fromRow, wordsOpen, 
 import { PrincipleQuestion, type PrincipleOnward } from '../components/PrincipleQuestion';
 import { usePrincipleCohort } from '../lib/use-principle-cohort';
 import { pastedFiles } from '../lib/pasted';
-import { takeHandedToHome } from '../lib/bar-handoff';
+import { takeHandedToHome, type BarPress } from '../lib/bar-handoff';
 import { chooseCohortForSave, placeChosenSave, takeCohortChoice } from '../lib/cohort-placement';
 import { enqueueBrought, enqueueWeekSaves, forgetWaitingSaves, inspirationBody, mayStillArrive, outboxTryFailed, reopenRefused, watchOutbox, weekOutboxWaiting, type OutboxNews } from '../lib/week-outbox';
 import { useEditToLookAt, useSaveOutbox } from '../lib/use-save-outbox';
@@ -337,7 +337,8 @@ import {
   ApiError,
   type ApiInspiration,
 } from "../lib/api";
-import { FEW_SAVES, bringInImports, bringInWords, importAnswered, rememberImportAnswer, siftNotes, type ImportDoor } from "../lib/day-one-import";
+import { aiChatText } from "../lib/ai-chat-share";
+import { FEW_SAVES, bringInImports, importAnswered, rememberImportAnswer, siftNotes, type ImportDoor } from "../lib/day-one-import";
 import { pairLast, readBrought } from "../lib/many-notes";
 import { BringNotes, type NotesToBring } from "../components/BringNotes";
 import { ImportAsk, ImportPickers } from "../components/ImportAsk";
@@ -6166,14 +6167,14 @@ const RETRY_READ_LIMIT_MS = 20_000;
     if (after) { shareTaken.current = gone; void after.then(gone, reason => { if (draftProblem(reason) === 'worldDraftChangedElsewhere') gone(); }); }
     else shareIsDone(storageScope, share);
   }, [storageScope]);
-  const freshNoteFromHomeRef = useRef<() => void>(() => undefined);
+  const freshNoteFromHomeRef = useRef<(strict?: boolean) => boolean>(() => false);
   /** "Add a note": only now does the share reach the notepad and its draft. */
   const takeOfferedShare = useCallback(() => {
     const offer = offeredShare;
-    if (!offer || standingAsAgentRef.current || memoryScopeRef.current?.profileId !== storageScope?.profileId) return;
+    if (!offer || standingAsAgentRef.current || memoryScopeRef.current?.profileId !== storageScope?.profileId) return false;
     /* A picture is a new thing to keep, as one chosen from the bar is: it
        starts on a blank page, and a draft under way waits in its own row. */
-    if (offer.pictures.length) freshNoteFromHomeRef.current();
+    if (offer.pictures.length && !freshNoteFromHomeRef.current()) return false;
     const before = draftRef.current.trim();
     const next = before ? `${before}\n\n${offer.text}` : offer.text;
     draftRef.current = next; setDraft(next);
@@ -6184,6 +6185,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
     /* and in the notepad the creature's ask carries on — a note, or That's all */
     setShareArrived(true);
     startNewInspiration();
+    return true;
   }, [offeredShare, setDraft, startNewInspiration, storageScope?.profileId, composerDraft, doneWithShare]);
 
   const [shareArrived, setShareArrived] = useState(false);
@@ -6503,13 +6505,24 @@ const RETRY_READ_LIMIT_MS = 20_000;
     {
       scope: memoryScope,
       surface: 'notepad',
-      onKeepAudio: async (file) => {
-        if (!file.size || file.size > 25 * 1024 * 1024 || !file.type.startsWith('audio/')) return false;
-        const beforeCount = composerDraft.current.current.media.length;
-        const hadCandidate = Boolean(composerDraft.current.current.recordingCandidate);
-        await onRecorded.current(file);
-        const after = composerDraft.current.current;
-        return after.media.length > beforeCount || (!hadCandidate && Boolean(after.recordingCandidate));
+      notepadDraft: { id: composerDraft.draft.id, currentId: () => composerDraft.current.current.id },
+      onKeepAudio: async (file, clipId, draftId) => {
+        const current = composerDraft.current.current;
+        if (!draftId || current.id !== draftId || !file.size || file.size > 25 * 1024 * 1024 || !file.type.startsWith('audio/')) return false;
+        // A retry after a failed flush must not create another attachment.
+        if (!current.media.some(item => item.id === clipId) && current.recordingCandidate?.id !== clipId) {
+          const audio: InspirationDraftMedia = { id: clipId, type: 'audio', name: file.name, blob: file };
+          if (current.recordingCandidate) return false;
+          if (current.media.some(item => item.type === 'audio')) composerDraft.setRecordingCandidate(audio);
+          else composerDraft.setMedia([...current.media, audio]);
+        }
+        try {
+          const written = await composerDraft.flush();
+          return written.id === draftId && composerDraft.current.current.id === draftId;
+        } catch (reason) {
+          sayMouthProblem(draftProblem(reason));
+          return false;
+        }
       },
     },
   );
@@ -6574,23 +6587,34 @@ const RETRY_READ_LIMIT_MS = 20_000;
      set-aside draft back and the screenshot landed in it. Set by the press,
      cleared when the notepad next closes, and asked again after the read. */
   const freshUnderway = useRef(false);
-  const freshNoteFromHome = () => {
-    if (mouthOpen) return;
-    /* Set even when the page was already empty and nothing was set aside: a
-       resume that started before the press may still be reading, and it
-       must not land over this note either. */
-    freshUnderway.current = true;
-    if (composerDraft.startFresh()) draftRef.current = '';
+  const freshNoteFromHome = (strict = false) => {
+    if (mouthOpen && !strict) return true;
+    // A cohort handoff must always obtain a new, independent draft identity.
+    // Other fresh captures may use an empty text-only draft when IDB is down,
+    // but must never quietly add to an older draft or pending recording.
+    if (composerDraft.startFresh(true)) {
+      freshUnderway.current = true;
+      draftRef.current = '';
+      return true;
+    }
+    const live = composerDraft.current.current;
+    const unfinished = Boolean(live.text.trim() || live.linkText?.trim() || live.media.length || live.recordingCandidate)
+      || recording.phase !== 'idle' || dictation.active || dictation.hasSavedClipNow() || !dictation.recoveryReady;
+    if (!strict && !unfinished) { freshUnderway.current = true; return true; }
+    const message = say(unfinished ? 'worldDraftFinishPrevious' : 'worldDraftFilesUnavailable');
+    if (mouthOpen) setMouthNote(message); else setCharSay(message);
+    return false;
   };
   freshNoteFromHomeRef.current = freshNoteFromHome;
-  const screenshotIntoNewNote = (files: File[], fromMoment?: string) => {
+  const screenshotIntoNewNote = (files: File[], fromMoment?: string, alreadyFresh = false) => {
     /* MORE THAN ONE NOTE HOLDS ARE EACH THEIR OWN SAVE (rehearsal, 2026-12-28).
        Ten screenshots of a day opened one note holding ten, and a note takes
        six: Save stood dead, and why was only in a title no phone shows. They
        come in as the first ones do, and as the week page has always split
        them (`week-outbox`). */
-    if (files.length > KEEP_FILE_LIMIT && storageScope && !importAbort.current) { startImport(files, 'photos', sinceNow(), undefined, fromMoment); return; }
-    freshNoteFromHome(); startNewInspiration(); if (fromMoment) setNoteMomentId(fromMoment); void addInspirationFiles(files);
+    if (files.length > KEEP_FILE_LIMIT && storageScope && !importAbort.current) { startImport(files, 'photos', sinceNow(), undefined, fromMoment); return true; }
+    if (!alreadyFresh && !freshNoteFromHome()) return false;
+    startNewInspiration(); if (fromMoment) setNoteMomentId(fromMoment); void addInspirationFiles(files); return true;
   };
   /** What was dragged or pasted in: a picture goes through the picture
       button's door, anything else through the note's file button's door, so
@@ -6606,8 +6630,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
   /* ═══ BRING THEM IN ON DAY ONE (founder, 2026-11-27, flow A) ═══════════
      A new person (fewer than `FEW_SAVES`) is asked once, in the bubble, for
      what they already saved elsewhere: Photos, Files, Not now. Any answer is
-     remembered per profile; after it the bar's photo button is the door.
-     Each picked item becomes its own save (`bringInImports`), and as each
+     remembered per profile; Settings retains the bulk door after it.
+     Each item of a multiple pick becomes its own save (`bringInImports`), and as each
      lands a light rises from the bar into the creature and the save is born
      on the field, which is what grows its glow (`born` flares it, and the
      aura's reach is `savingLight` over your saves). Then the usual reading:
@@ -6638,6 +6662,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
      while it is open (a hunch lands, the connection drops); an input that
      unmounted with it would drop the pick on the floor. Here, a pick always
      lands. */
+  const inspirationPhotosRef = useRef<HTMLInputElement>(null);
   const importPhotosRef = useRef<HTMLInputElement>(null);
   const importFilesRef = useRef<HTMLInputElement>(null);
   useEffect(() => () => { importAbort.current?.abort(); importTimers.current.forEach(id => window.clearTimeout(id)); }, []);
@@ -6665,7 +6690,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
        first save only after answering it: two things to read before one
        save. With nothing saved the creature says ONE sentence, which names
        what a first-year already has (a screenshot, something someone said),
-       and the bar's photo button is lit as this ask's Photos door. Bringing
+       and the ordinary photo button is lit as the same capture door. Bringing
        in is asked once there is a save of theirs. REPLACES "a new person is
        asked on landing" (2026-11-27, flow A) for a home with nothing saved. */
     !lead && !hunch && savedCount > 0 && hunchAsked &&
@@ -6815,7 +6840,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const openRefused = async (requestId: string) => {
     if (!storageScope) return;
     try {
-      freshNoteFromHome();
+      if (!freshNoteFromHome()) return;
       const words = await reopenRefused(storageScope, requestId);
       if (!await composerDraft.resumeLatest() && words && !composerDraft.current.current.text.trim()) setDraft(words);
       draftRef.current = composerDraft.current.current.text;
@@ -6904,10 +6929,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
     });
   };
   /* THE SAME DOORS, FROM SETTINGS, WHERE THEY ARE FINISHED (`SettingsBringIn`):
-     the pickers above, and words or a link pasted there as one save. One
-     request id per text, so Save pressed again after a lost answer is the
-     same save. */
-  const pastedSave = useRef<{ words: string; id: string } | null>(null);
+     the bulk pickers above. One pasted item opens the ordinary notepad;
+     many go to the selection review. */
   /* ═══ MANY NOTES AT ONCE (2026-12-29, `BringNotes`) ═══ Three doors, one
      page: a paste in Settings, a file, and a paste in the ordinary note. What
      is chosen joins the line on this device in one write and home says the
@@ -6926,12 +6949,57 @@ const RETRY_READ_LIMIT_MS = 20_000;
     else if (note) await leaveForTheLine({ id: note.id, revision: note.revision }, note.text, []);
     else setMenuRound(was => ({ n: was.n + 1 }));
   };
+  /* One inspiration has one composing and committing path, regardless of
+     which picker it arrived from. Do not set an unfinished draft aside if
+     it could not be stored, and never quietly add to that draft instead. */
+  type OneImported = { words: string } | { file: File; door: ImportDoor };
+  const openImportedOne = (one: OneImported) => {
+    if (!composerDraft.ready || preparingInspirationRef.current || mouthOpen || viewNavigationRef.current.view?.compose ||
+        ('file' in one && !composerDraft.available)) throw new Error("A draft is in use or unavailable");
+    if (!freshNoteFromHome()) throw new Error("The previous draft could not be set aside");
+    const current = composerDraft.current.current;
+    if (current.text.trim() || current.linkText?.trim() || current.media.length || current.recordingCandidate || draftRef.current.trim()) {
+      freshUnderway.current = false;
+      throw new Error("The previous draft could not be set aside");
+    }
+    if ('words' in one) {
+      const chat = aiChatText(one.words);
+      startNewInspiration(chat ?? one.words);
+      if (chat) setChatPasted(true);
+    } else {
+      startNewInspiration();
+      void addInspirationFiles([one.file], one.door === 'photos' ? 'photo' : 'file');
+    }
+  };
+  // Text-file classification is asynchronous: check the current draft and
+  // navigation, not the state at the moment the system picker was opened.
+  const openImportedOneRef = useRef(openImportedOne);
+  openImportedOneRef.current = openImportedOne;
+  const openOneFromPicker = (one: OneImported) => {
+    try {
+      openImportedOneRef.current(one);
+      setImportNotice(null);
+      setMenuRound(was => ({ n: was.n + 1 }));
+    } catch {
+      setImportNotice(['settingsBringOpenFileFailed']);
+    }
+  };
   const pickImports = (files: File[], door: ImportDoor, letGo?: { x: number; y: number }) => {
     const since = sinceNow();
-    if (door === 'photos') { startImport(files, door, since, letGo); return; }
+    if (door === 'photos') {
+      if (files.length === 1) openOneFromPicker({ file: files[0]!, door });
+      else startImport(files, door, since, letGo);
+      return;
+    }
     setImportNotice(null); // what the last file could not do is not said over this one
-    void siftNotes(files, myName).then(({ rest, notes, others, nothing, unread, ...how }) => {
+    void siftNotes(files, myName).then(({ rest, notes, others, nothing, unread, singleText, ...how }) => {
       if (!readingMountedRef.current) return;
+      // A file is inspected for chat exports and multiple notes before it
+      // can be a singleton. ZIPs and uncertain ownership retain review.
+      if (files.length === 1 && rest.length === 1 && !notes.length && !others && !nothing && !unread) {
+        openOneFromPicker(singleText === undefined ? { file: rest[0]!, door } : { words: singleText });
+        return;
+      }
       if (rest.length) startImport(rest, door, since, letGo);
       if (notes.length) setToBring({ notes, ...how });
       if (others || nothing || unread) {
@@ -6940,7 +7008,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         setImportNotice(said);
         importTimers.current.push(window.setTimeout(() => setImportNotice(now => now === said ? null : now), IMPORT_NOTICE_MS));
       }
-    });
+    }).catch(() => { if (readingMountedRef.current) setImportNotice(['settingsBringOpenFileFailed']); });
   };
   /* The bar's photo button is not on the bring page; its two doors are. */
   const importTrouble = useMemo(() => (importNotice ?? []).filter(key => key !== 'worldImportTryPhotoButton' && key !== IMPORT_ALL_IN), [importNotice]);
@@ -6957,12 +7025,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
       myName, onSeveral: setToBring, onShareButton: () => navigate('/share-setup'),
       onPhotos: () => importPhotosRef.current?.click(),
       onFiles: () => importFilesRef.current?.click(),
-      onWords: async (words: string) => {
-        if (pastedSave.current?.words !== words) pastedSave.current = { words, id: crypto.randomUUID() };
-        landImported(await bringInWords(words, { profile: storageScope.profileId, requestId: pastedSave.current.id }));
-        pastedSave.current = null;
-        if (!lead) pollHunch(newestHunch.current);
-      },
+      // Bulk import is for many existing items. One item goes through the same
+      // composer as every other inspiration, with its draft and safety checks.
+      onSingle: async (words: string) => openImportedOne({ words }),
       onSaves: () => openOverHome('saves'),
     } : undefined,
   };
@@ -6981,14 +7046,15 @@ const RETRY_READ_LIMIT_MS = 20_000;
     if (dictation.engineRefused && supportedRecordingType()) startNotepadRecording();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dictation.engineRefused]);
-  const sayIntoNewNote = () => {
+  const sayIntoNewNote = (alreadyFresh = false) => {
     setMouthNote('');
-    freshNoteFromHome();
-    if (!atNow || inField || inSky || !composerDraft.available) { startNewInspiration(); return; }
+    if (!alreadyFresh && !freshNoteFromHome()) return false;
+    if (!atNow || inField || inSky || !composerDraft.available) { startNewInspiration(); return true; }
     simApiRef.current?.toTop();
     if (mouthOpen) mouthFieldRef.current?.focus(); else openMouth();
     if (dictationAvailable()) dictation.start();
     else if (supportedRecordingType()) startNotepadRecording();
+    return true;
   };
 
   /* THE BAR WAS PRESSED ON THE COHORT'S WEEK (2026-12-28, `lib/bar-handoff`):
@@ -6999,6 +7065,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
      wind back (`sayIntoNewNote`). */
   const openedOverRef = useRef<string | null>(null);
   const handedRef = useRef({ screenshotIntoNewNote, sayIntoNewNote, startNewInspiration });
+  const pendingHandoff = useRef<{ owner: string; press: BarPress } | null>(null);
+  const handoffOwner = storageScope ? JSON.stringify([storageScope.accountId, storageScope.profileId]) : '';
+
   useEffect(() => {
     if (!savedAsItEnded.current || phase !== 'ready' || !composerDraft.ready) return;
     savedAsItEnded.current = false;
@@ -7007,11 +7076,21 @@ const RETRY_READ_LIMIT_MS = 20_000;
   handedRef.current = { screenshotIntoNewNote, sayIntoNewNote, startNewInspiration };
   useEffect(() => {
     if (phase !== 'ready' || !composerDraft.ready) return;
-    const press = takeHandedToHome();
+    if (!handoffOwner) return;
+    if (pendingHandoff.current?.owner !== handoffOwner) pendingHandoff.current = null;
+    const arriving = takeHandedToHome(storageScope ?? undefined);
+    // Never retry a held handoff while the original draft is being edited.
+    const press = arriving ?? (!mouthOpen ? pendingHandoff.current?.press : undefined);
     if (!press) return;
+    const separate = Boolean(press.groupId || ('momentId' in press && press.momentId) || press.kind !== 'write');
+    if (separate && !freshNoteFromHomeRef.current(true)) {
+      pendingHandoff.current = { owner: handoffOwner, press };
+      return;
+    }
+    pendingHandoff.current = null;
     if (appliedViewKey.current !== latestViewKey.current) openedOverRef.current = latestViewKey.current;
     if (press.groupId) setNoteCohortId(press.groupId);
-    if (press.kind === 'photos') handedRef.current.screenshotIntoNewNote(press.files, press.momentId);
+    if (press.kind === 'photos') handedRef.current.screenshotIntoNewNote(press.files, press.momentId, separate);
     else if (press.kind === 'say') {
       /* On iOS/Android Capacitor builds and Safari/WebKit, calling getUserMedia
          from a post-navigation useEffect runs outside the tap gesture and gets
@@ -7023,10 +7102,9 @@ const RETRY_READ_LIMIT_MS = 20_000;
           /Safari/i.test(navigator.userAgent) &&
           !/Chrome|Chromium|CriOS|FxiOS|Edg|Android/i.test(navigator.userAgent));
       if (needsDirectGesture) {
-        freshNoteFromHomeRef.current();
         handedRef.current.startNewInspiration();
       } else {
-        handedRef.current.sayIntoNewNote();
+        handedRef.current.sayIntoNewNote(separate);
       }
       if (press.momentId) setNoteMomentId(press.momentId);
     }
@@ -7037,7 +7115,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       if (typed && before.trim()) { draftRef.current = `${before}\n${typed}`; setDraft(draftRef.current); }
       handedRef.current.startNewInspiration(typed);
     }
-  }, [phase, composerDraft.ready]);
+  }, [phase, composerDraft.ready, composerDraft.available, composerDraft.writingDraft, composerDraft.error, composerDraft.draft.id, mouthOpen, handoffOwner]);
 
   /* ═══ THE SAVE RULE, SAID ONCE, AND NOW ACTUALLY ONCE ═════════════════
      `lib/keep-ready.ts` was written so this condition exists in one place,
@@ -7075,7 +7153,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
      is asked at both sites or neither, and the compiler says which. */
   const keepReadiness: KeepReadiness = {
     hasWords: composerHasWords,
-    ready: composerDraft.ready,
+    ready: composerDraft.ready && (dictation.recoveryReady || !composerDraft.available),
+    recoveryUnavailable: composerDraft.available && dictation.recoveryFailed,
     saving: Boolean(inspirationSave.pending) || inspirationSave.busy || preparingInspiration,
     uploading: checkingFiles || Boolean(uploadingMediaId),
     /* DICTATING COUNTS AS RECORDING for the purpose of keeping: a sentence
@@ -7083,6 +7162,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
        half-recorded. */
     recording: recording.phase !== 'idle' || dictation.listening || dictation.transcribing,
     undecidedRecording: Boolean(composerDraft.draft.recordingCandidate),
+    waitingDictation: dictation.hasSavedClip,
     invalidFiles: inputMedia.filter(item => item.validationError).length,
     files: inputMedia.length,
     letters: draft.trim().length,
@@ -7118,7 +7198,8 @@ const RETRY_READ_LIMIT_MS = 20_000;
        any other dictation error (mic denied, daily limit, no speech, failure)
        speaks here in the reader's language. */
     || (dictation.keptAsAudio ? say('worldComposerDictateKeptAudio') : !dictation.engineRefused && dictationErrorKey(dictation.error) ? say(dictationErrorKey(dictation.error)!) : '')
-    || (!composerDraft.ready ? say('worldComposerOpening') : '')
+    || (whyNotKeeping === 'worldComposerRecoveryUnavailable' ? say(whyNotKeeping) : '')
+    || (!composerDraft.ready || (composerDraft.available && !dictation.recoveryReady && !dictation.recoveryFailed) ? say('worldComposerOpening') : '')
     || (uploadingMediaId ? say('worldComposerUploading') : '')
     || (recording.phase === 'idle' && recording.notice ? say(recording.notice) : '')
     /* A DEAD SAVE SAYS WHY: too many files is no one file's fault, so no tile
@@ -7240,6 +7321,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
       saving: rendered.saving || preparingInspirationRef.current,
       uploading: rendered.uploading || Boolean(checkingFilesCount.current),
       undecidedRecording: Boolean(composerDraft.current.current.recordingCandidate),
+      waitingDictation: dictation.hasSavedClipNow(),
       invalidFiles: initialMedia.filter(item => item.validationError).length,
       files: media.length,
       letters: text.length,
@@ -7315,25 +7397,29 @@ const RETRY_READ_LIMIT_MS = 20_000;
       if (composerEpoch.current === epoch) sayMouthProblem(draftProblem(reason, 'worldComposerSaveFailed'));
     }
     finally { window.clearTimeout(patience); if (composerEpoch.current === epoch) { preparingInspirationRef.current = false; setPreparingInspiration(false); setUploadingMediaId(null); } }
-  }, [inspirationSave.pending, inspirationSave.busy, inspirationSave.start, composerDraft, recording.phase, say, shareArrived, chatPasted, noteMomentId]);
+  }, [inspirationSave.pending, inspirationSave.busy, inspirationSave.start, composerDraft, recording.phase, say, shareArrived, chatPasted, noteMomentId, dictation.hasSavedClipNow]);
 
   /* ═══ A VOICE NOTE IS SAVED BY THE PRESS THAT ENDS IT (2026-12-30) ═══ Done
      closed the listening and Save stood under it, one press more for the same
      thing. The last words are waited for, then it is the note's own save, once
      home has heard that the microphone is off (`keepReadiness.recording`). */
-  const [spokenDone, setSpokenDone] = useState(false);
-  const saveSpoken = () => { void dictation.finish().then((ok) => { if (ok) setSpokenDone(true); }); };
+  const [spokenDone, setSpokenDone] = useState<string | null>(null);
+  const saveSpoken = () => {
+    const draftId = composerDraft.current.current.id;
+    void dictation.finish().then(ok => { if (ok && composerDraft.current.current.id === draftId) setSpokenDone(draftId); });
+  };
   useEffect(() => {
     if (!spokenDone || dictation.active || recording.phase !== 'idle') return;
-    setSpokenDone(false);
-    if (mouthOpen) void keepIt();
+    setSpokenDone(null);
+    if (mouthOpen && composerDraft.current.current.id === spokenDone) void keepIt();
   }, [spokenDone, dictation.active, recording.phase, mouthOpen, keepIt]);
   /* AND SO IS A RECORDING, where the phone cannot write words down: Save, in
      its own seat, ends it and saves it. Done still only ends it, for a line to
      be written with it. One that came to nothing says why, and saves nothing. */
   const saveRecorded = () => {
     const clips = () => composerDraft.current.current.media.filter(item => item.type === 'audio' && !item.validationError).length, had = clips();
-    void recording.stop().then(() => { if (clips() > had) setSpokenDone(true); });
+    const draftId = composerDraft.current.current.id;
+    void recording.stop().then(() => { if (composerDraft.current.current.id === draftId && clips() > had) setSpokenDone(draftId); });
   };
 
   /* ═══ A SHARE KEPT IN ONE PRESS (journeys audit, item 5, 2026-12-06) ═══
@@ -7347,7 +7433,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
   const saveOfferedShare = useCallback(() => {
     if (!offeredShare) return;
     if (!offeredShare.pictures.length && (draftRef.current.trim() || composerDraft.current.current.media.length)) return;
-    takeOfferedShare();
+    if (!takeOfferedShare()) return;
     /* Kept by itself only when the page holds the share and nothing else: a
        draft that could not be set aside is theirs to read first. */
     if (draftRef.current === offeredShare.text && composerDraft.current.current.media.length === offeredShare.pictures.length) keepShareOnOpen.current = offeredShare.text;
@@ -10689,7 +10775,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
         pickImports(files, files.every(file => file.type.startsWith('image/')) ? 'photos' : 'files', letGo);
         return;
       }
-      freshNoteFromHome(); startNewInspiration(); addArrivedFiles(files);
+      if (freshNoteFromHome()) { startNewInspiration(); addArrivedFiles(files); }
     },
     words: words => {
       const before = draftRef.current.trim();
@@ -10707,7 +10793,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
      before is set aside and comes back when this one is done. */
   useJustStart({
     here: takesDrop && homeChromeShown && !backgroundHidden && !settingsUp && composerDraft.ready, busy: preparingInspiration,
-    begin: () => { setCharSay(''); freshNoteFromHome(); startNewInspiration(); return draftRef.current; },
+    begin: () => { setCharSay(''); if (!freshNoteFromHome()) return null; startNewInspiration(); return draftRef.current; },
     onWords: words => { draftRef.current = words; setDraft(words); },
     onFind: () => openSeekRef.current(), label: say('worldBarKeepThought'),
   });
@@ -12894,11 +12980,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
                           <SecretAsk locale={locale} going={secret.going} onSee={secret.see} shape={kind => simApiRef.current?.shape(kind)}
                             alone={cohort.asked && cohort.seats.length === 0} onWrite={() => { secret.end(); startNewInspiration(); }} onLater={secret.end} />
                         ) : asksForFirst && !offline && storageScope ? (
-                          <FirstAsk locale={locale} photos={importPhotosRef} onWrite={startNewInspiration} />
+                          <FirstAsk locale={locale} photos={inspirationPhotosRef} photoDisabled={!composerDraft.available} onWrite={startNewInspiration} />
                         ) : restsQuiet ? <>
                           <span className="jar-char-bubble-reading"><BreathWords text={say('worldNothingToSayToday')} /></span>
                           <BubbleActs>
-                            <button type="button" className="jar-char-bubble-act" onClick={() => importPhotosRef.current?.click()}>{say('worldFirstLastScreenshot')}</button>
+                            <button type="button" className="jar-char-bubble-act" disabled={!composerDraft.available} onClick={() => inspirationPhotosRef.current?.click()}>{say('worldFirstLastScreenshot')}</button>
                           </BubbleActs>
                         </> : <>
                           <span className="jar-char-bubble-reading"><BreathWords text={restingWord} /></span>
@@ -13046,7 +13132,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
                 </BubbleActs>
                 <input ref={sharePickRef} type="file" accept={PHOTO_ACCEPT} multiple hidden onChange={event => {
                   const files = [...(event.currentTarget.files ?? [])];
-                  if (files.length) { doneWithShare(offeredShare.share); screenshotIntoNewNote(files); }
+                  if (files.length && screenshotIntoNewNote(files)) doneWithShare(offeredShare.share);
                 }} />
                 </>}
               </span>
@@ -13383,7 +13469,7 @@ const RETRY_READ_LIMIT_MS = 20_000;
             preparingInspirationRef.current = true; setPreparingInspiration(true);
             try {
               if (!await composerDraft.discard() || composerEpoch.current !== epoch) return false;
-              dictation.discardSavedClip();
+              dictation.discardDraftClips();
               draftRef.current = ''; setMouthNote(''); setMouthOpen(false); viewNavigationRef.current.closeToHome();
               return true;
             } finally {
@@ -14623,15 +14709,16 @@ const RETRY_READ_LIMIT_MS = 20_000;
                the bar; a picture and the microphone land in the notepad too,
                on a fresh page, as they always have. */
             onPhotos: screenshotIntoNewNote,
-            onSay: sayIntoNewNote,
+            photoPicker: inspirationPhotosRef,
+            onSay: () => sayIntoNewNote(),
             /* The notepad's own mic is dim while its draft store cannot take
                words (`composerDraft.available`); Say it, which starts that mic,
                is dim for the same reason (code review, 2026-11-08). */
             canSay: composerDraft.available && (dictationAvailable() || Boolean(supportedRecordingType())),
             photoDisabled: !composerDraft.available,
-            /* While the creature asks for photos, the bar's photo button is
-               lit: it is the same door once the ask is answered. */
-            photoLit: askToImport || asksForFirst,
+            /* The first-save suggestion and dock now open the same picker.
+               A bulk import is different: do not light the ordinary photo button. */
+            photoLit: asksForFirst,
           }}
           /* NO ROUND CHAT WITH NOTHING SAVED (founder, 2026-12-26: "Every
              single text and design component must earn its place"): there is
@@ -14676,6 +14763,11 @@ const RETRY_READ_LIMIT_MS = 20_000;
       ) : null}
       {/* THE DAY ONE ASK'S TWO PICKERS, mounted with the page rather than
           the bubble (see `importPhotosRef`). */}
+      {/* The normal photo picker belongs to home, not to a temporary bubble
+          or bar. Every single-photo suggestion uses the normal draft path. */}
+      <input ref={inspirationPhotosRef} type="file" hidden multiple accept={PHOTO_ACCEPT} data-capture-door="photos"
+        onChange={event => { const picked = [...event.target.files ?? []]; event.target.value = '';
+          if (picked.length) screenshotIntoNewNote(picked); }} />
       {storageScope ? <ImportPickers photos={importPhotosRef} files={importFilesRef} onPick={pickImports} /> : null}
       {toBring ? <BringNotes found={toBring} locale={locale} onSave={bringNotes} onBack={() => setToBring(null)} /> : null}
       {/* Every line the bubble says, said aloud as it changes; it stands for good. */}

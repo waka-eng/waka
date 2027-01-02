@@ -198,7 +198,7 @@ it('tapping the live Now card opens CohortTalk with MomentNote and photo+mic-onl
   await settle(6);
 
   expect(host.textContent).toBe('home');
-  const handed = takeHandedToHome();
+  const handed = takeHandedToHome(scope());
   expect(handed?.kind).toBe('photos');
   expect(handed?.groupId).toBe('cohort-1');
   expect(handed, 'the talk it was pressed on was lost').toMatchObject({ momentId: 'm-1' });
