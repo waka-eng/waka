@@ -55,3 +55,12 @@ it('gives over what was typed however long home took, and forgets a press with n
   expect(takeHandedToHome()).toBeNull();
   now.mockRestore();
 });
+
+it('does not pass a group capture to a different account or profile', () => {
+  const owner = { accountId: 'same', profileId: 'old' };
+  handToHome({ kind: 'say', groupId: 'private-group' }, owner);
+  expect(takeHandedToHome({ ...owner, profileId: 'new' })).toBeNull();
+  expect(takeHandedToHome(owner)).toBeNull();
+  handToHome({ kind: 'say', groupId: 'private-group' }, owner);
+  expect(takeHandedToHome(owner)).toEqual({ kind: 'say', groupId: 'private-group' });
+});

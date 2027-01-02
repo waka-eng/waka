@@ -395,12 +395,12 @@ it('saves nothing when nothing was recorded, and says so', async () => {
   expect(savesStarted()).toBe(0); expect(bar(), 'it did not say why').toContain('Nothing was recorded. Try again.');
 });
 
-async function openGeminiMic() {
+async function openGeminiMic(words = '') {
   liveRoad.on = true;
   delete (window as unknown as { SpeechRecognition?: unknown }).SpeechRecognition;
   vi.stubGlobal('MediaRecorder', Recorder);
   Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: async () => ({ getTracks: () => [Object.assign(new EventTarget(), { stop: () => undefined })] }) } });
-  await openNotepad();
+  await openNotepad(words);
   await act(async () => world.container.querySelector<HTMLButtonElement>('.waka-note-bar [data-listen-mic]')!.click()); await settle();
   expect(listening(), 'it did not open ListeningView for Gemini mic capture').toBeTruthy();
 }
@@ -448,6 +448,45 @@ it('preserves a failed dictation across Escape and lets the user keep or retry i
   await act(async () => keepBtn.click()); await settle();
   expect(world.container.querySelector('.waka-dictation-recovery')).toBeNull();
   expect(world.container.querySelectorAll('.jar-tile')).toHaveLength(1);
+});
+
+/* A retained clip is part of the words they mean to keep, not a separate
+   new note. A failed transcription therefore cannot quietly save only the
+   previously typed half, even through the keyboard. */
+it('does not commit the typed half of a note while its recorded half needs a decision', async () => {
+  vi.mocked(transcribeSpokenAudio).mockRejectedValueOnce(new ApiError({ status: 0, message: 'offline' }));
+  await openGeminiMic('a thought with a spoken ending');
+  await act(async () => done().click()); await settle(); await backToNote();
+  expect(world.container.querySelector('.waka-dictation-recovery')).toBeTruthy();
+  expect(keep()?.disabled, 'Save offered only the typed half').toBe(true);
+  await cmdEnter();
+  expect(savesStarted(), 'keyboard saved only the typed half').toBe(0);
+  expect(field().value).toBe('a thought with a spoken ending');
+  const recovery = world.container.querySelector('.waka-dictation-recovery')!;
+  const attach = [...recovery.querySelectorAll<HTMLButtonElement>('button')].find(btn => btn.textContent === 'Keep recording')!;
+  await act(async () => attach.click()); await settle();
+  expect(world.container.querySelector('.waka-dictation-recovery')).toBeNull();
+  expect(keep()?.disabled).toBe(false);
+  expect(world.container.querySelectorAll('.jar-tile')).toHaveLength(1);
+});
+
+it('a retained recording still prevents a partial save after remount; explicit discard releases the original words', async () => {
+  vi.mocked(transcribeSpokenAudio).mockRejectedValueOnce(new ApiError({ status: 0, message: 'offline' }));
+  await openGeminiMic('the typed beginning');
+  await act(async () => done().click()); await settle(); await backToNote();
+  expect(world.container.querySelector('.waka-dictation-recovery')).toBeTruthy();
+  world.unmount();
+  await openNotepad();
+  expect(field().value).toBe('the typed beginning');
+  expect(world.container.querySelector('.waka-dictation-recovery')).toBeTruthy();
+  expect(keep()?.disabled).toBe(true);
+  const recovery = world.container.querySelector('.waka-dictation-recovery')!;
+  const discard = [...recovery.querySelectorAll<HTMLButtonElement>('button')].find(btn => btn.textContent === 'Discard')!;
+  await act(async () => discard.click()); await settle();
+  expect(world.container.querySelector('.waka-dictation-recovery')).toBeNull();
+  expect(field().value).toBe('the typed beginning');
+  expect(keep()?.disabled).toBe(false);
+  expect(savesStarted()).toBe(0);
 });
 
 it('does not splice a finished session\'s last words into the next one', async () => {
