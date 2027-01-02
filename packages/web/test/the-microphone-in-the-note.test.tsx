@@ -55,7 +55,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { installCanvasStub, setViewport } from './helpers/canvas-stub';
 import { mountWorld, dataMockFrom, apiMockFrom, openWritingPage, VIEWER_ID, type MountedWorld } from './helpers/render-home';
-import { fetchInspirationSaveRequest, transcribeSpokenAudio } from '../src/lib/api';
+import { ApiError, fetchInspirationSaveRequest, transcribeSpokenAudio } from '../src/lib/api';
 import { liveRoad } from '../src/lib/use-dictation';
 
 const FACTS = vi.hoisted(() => ({
@@ -114,6 +114,7 @@ let world: MountedWorld;
 beforeAll(() => { installCanvasStub(); setViewport(1280, 900); (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; });
 beforeEach(() => {
   localStorage.clear(); sessionStorage.clear();
+  liveRoad.on = false;
   FakeEngine.all = [];
   (globalThis as { indexedDB?: IDBFactory }).indexedDB = new IDBFactory();
   (window as unknown as { SpeechRecognition?: unknown }).SpeechRecognition = FakeEngine;
@@ -122,7 +123,7 @@ beforeEach(() => {
   vi.mocked(transcribeSpokenAudio).mockReset().mockResolvedValue('오늘 스누티 세션에서 들은 product intuition 얘기가 너무 좋았어.');
 });
 afterEach(() => {
-  liveRoad.on = false;
+  liveRoad.on = true;
   world?.unmount(); vi.useRealTimers(); vi.unstubAllGlobals();
   Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: undefined });
   delete (window as unknown as { SpeechRecognition?: unknown }).SpeechRecognition;
@@ -420,6 +421,33 @@ it('saves nothing when Gemini hears no speech, and says so', async () => {
   await act(async () => done().click()); await settle();
   expect(savesStarted()).toBe(0);
   expect(bar(), 'it did not say why').toContain('No clear speech was heard. Try again.');
+});
+it('keeps the recording on the notepad when Gemini refuses with daily limit', async () => {
+  vi.mocked(transcribeSpokenAudio).mockRejectedValueOnce(new ApiError({ status: 429, code: 'audio_daily_limit', message: 'limit' }));
+  await openGeminiMic();
+  await act(async () => done().click()); await settle();
+  expect(listening(), 'ListeningView stayed stuck after refusal').toBeNull();
+  expect(world.container.querySelectorAll('.jar-tile'), 'recording was not attached to the note').toHaveLength(1);
+  expect(bar()).toContain('Couldn’t write that out. Your recording is attached.');
+});
+it('preserves a failed dictation across Escape and lets the user keep or retry it from the notepad', async () => {
+  vi.mocked(transcribeSpokenAudio).mockRejectedValueOnce(new ApiError({ status: 0, message: 'offline' }));
+  await openGeminiMic();
+  await act(async () => done().click()); await settle();
+  expect(listening(), 'ListeningView closed instead of offering retry').toBeTruthy();
+  expect(world.container.querySelector('.waka-listening-foot')?.textContent).toContain('Keep recording');
+
+  // Escape exits ListeningView without deleting the recording — the inline recovery bar takes over.
+  await backToNote();
+  expect(listening()).toBeNull();
+  const recovery = world.container.querySelector('.waka-dictation-recovery');
+  expect(recovery?.textContent).toContain('Your recording wasn’t written out yet.');
+
+  // Clicking Keep recording attaches it to the note and clears the recovery bar.
+  const keepBtn = [...recovery!.querySelectorAll<HTMLButtonElement>('button')].find(btn => btn.textContent === 'Keep recording')!;
+  await act(async () => keepBtn.click()); await settle();
+  expect(world.container.querySelector('.waka-dictation-recovery')).toBeNull();
+  expect(world.container.querySelectorAll('.jar-tile')).toHaveLength(1);
 });
 
 it('does not splice a finished session\'s last words into the next one', async () => {

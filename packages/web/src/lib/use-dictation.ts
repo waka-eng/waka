@@ -46,8 +46,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ApiError, transcribeSpokenAudio } from "./api";
+import { loadDictationClips, putDictationClip, removeDictationClip } from "./dictation-clip-store";
 import type { MessageKey } from "./i18n";
 import { isMobileBuild } from "./platform";
+import type { ProfileStorageScope } from "./profile-storage";
 import { MAX_RECORDING_SECONDS, supportedRecordingType } from "./use-audio-recording";
 
 /* The two spellings. Safari has only the prefixed one; the unprefixed name
@@ -77,23 +79,33 @@ function engine(): RecognitionClass | null {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 }
 
-/* OFF FOR NOW (2026-12-31): a request that fails, is refused or is left behind
-   on this road takes the sound with it, and what a person said is gone. Until
-   it is kept, the microphone is what it was: the browser's own engine, and the
-   recorder where there is none. The server's route stays. */
-export const liveRoad = { on: false };
+/* ON (2027-01-02): every captured audio clip is persisted to IndexedDB
+   (`waka-dictation-clips`) before calling `/api/audio/transcribe`, and deleted
+   only on confirmed transcription, confirmed handoff onto the note (`onKeepAudio`),
+   or explicit Discard. Failed, refused, escaped, and reloaded recordings all
+   stay recoverable so what a person said is never lost. */
+export const liveRoad = { on: true };
 
-/** Whether what is said can be written out by the server. */
+/** Whether what is said can be written out by the server. Recording itself
+    works offline too: audio is saved to IndexedDB before any network request,
+    so offline dictation keeps the clip for retry or attaching to the note. */
 function canRecordSpeech(): boolean {
   if (!liveRoad.on) return false;
   if (serverUnavailable) return false;
-  if (typeof navigator !== "undefined" && navigator.onLine === false) return false;
   return (
     typeof window !== "undefined" &&
     typeof navigator !== "undefined" &&
     Boolean(navigator.mediaDevices?.getUserMedia) &&
     supportedRecordingType() !== null
   );
+}
+
+/** Wrap a recorded audio Blob as a named audio File matching `useAudioRecording`. */
+function audioFileFromBlob(blob: Blob, mimeType: string): File {
+  const raw = (blob.type || mimeType || "audio/webm").trim();
+  const type = raw.startsWith("audio/") ? raw : "audio/webm";
+  const ext = type.includes("mp4") || type.includes("m4a") ? "m4a" : type.includes("ogg") ? "ogg" : "webm";
+  return new File([blob], `Recording.${ext}`, { type });
 }
 
 /* A REFUSED SPEECH ENGINE IS NOT AN ENGINE (founder, 2026-12-18, on an iPhone:
@@ -142,6 +154,17 @@ export interface DictationMeter {
   activity: number;
 }
 
+export interface DictationOptions {
+  /** Profile scope for durable IndexedDB clip persistence (`waka-dictation-clips`). */
+  scope?: ProfileStorageScope | null;
+  /** Surface identifier within the profile (e.g., `'notepad'`, `'note:<id>'`, `'chat:<id>'`). */
+  surface?: string;
+  /** Hand off the raw audio File to the current note when transcription is
+      refused or when the user chooses "Keep recording". Return `false` if the
+      surface could not accept it so the clip remains in durable storage. */
+  onKeepAudio?: (file: File) => Promise<boolean | void> | boolean | void;
+}
+
 export interface Dictation {
   listening: boolean;
   /** Paused by the person: the microphone is off, the listening view stays. */
@@ -155,6 +178,10 @@ export interface Dictation {
   seconds: number | null;
   /** True once audio recording is underway (or retained for retry), so Save/Done can end & transcribe. */
   hasAudio: boolean;
+  /** True when at least one un-transcribed spoken clip is waiting in durable storage for this surface. */
+  hasSavedClip: boolean;
+  /** True after a refused transcription automatically attached the raw audio to the note via `onKeepAudio`. */
+  keptAsAudio: boolean;
   /** Gently increments as voice activity is detected so WAKA can lean in while listening. */
   activity: number;
   /** Subscribe to live seconds and voice-activity updates without re-rendering the hook's host. */
@@ -165,6 +192,12 @@ export interface Dictation {
   canRetry: boolean;
   /** Re-submits retained recorded audio after a transient transcription failure. */
   retry: () => void;
+  /** Re-submits a saved waiting clip even after ListeningView closed or the page reloaded. */
+  retrySavedClip: () => void;
+  /** Attaches the retained spoken audio directly to the note (present only when `onKeepAudio` is wired). */
+  keepAudio?: () => Promise<boolean>;
+  /** Permanently deletes the current saved waiting clip (explicit user Discard). */
+  discardSavedClip: () => void;
   /** True only when the legacy browser SpeechRecognition engine refused (e.g. Siri off). */
   engineRefused: boolean;
   start: () => void;
@@ -172,13 +205,13 @@ export interface Dictation {
   /** Stops, transcribes any recorded audio (or waits for the last final), writes
       into the note, and resolves to true iff the note ended with words and no error. */
   finish: () => Promise<boolean>;
-  /** Ends the session and drops whatever it still records or transcribes. */
+  /** Ends the active UI/session without deleting persisted audio clips. */
   abort: () => void;
   /** Turns the microphone off, transcribes what was said so far, and keeps the view for `resume`. */
   pause: () => void;
   resume: () => void;
-  /** Ends the session and puts the note back as it was before the
-      microphone opened, through every pause since. */
+  /** Ends the session, deletes any clip from this session, and puts the note back
+      as it was before the microphone opened, through every pause since. */
   discard: () => void;
 }
 
@@ -286,21 +319,39 @@ function startVoiceMeter(
   }
 }
 
+interface RetainedClip {
+  id: string;
+  surface: string;
+  blob: Blob;
+  mimeType: string;
+  createdAt: number;
+  scope: ProfileStorageScope | null;
+}
+
 interface ActiveRecording {
   recorder: MediaRecorder;
   mimeType: string;
   mine: number;
+  clipId: string;
+  scope: ProfileStorageScope | null;
+  surface: string;
+  abandoned: boolean;
+  discarded: boolean;
+  persisted: boolean;
   stopAndRead: () => Promise<Blob | null>;
 }
 
 /**
  * @param anchor reads the words in the note NOW, what `onText` was last given included
  * @param onText receives the whole note's new text on every result
+ * @param locale BCP-47 locale for fallback SpeechRecognition
+ * @param options optional durable IndexedDB persistence scope, surface id, and raw-audio handoff
  */
 export function useDictation(
   anchor: () => string,
   onText: (text: string) => void,
   locale: string,
+  options?: DictationOptions,
 ): Dictation {
   const [listening, setListening] = useState(false);
   const [held, setHeld] = useState(false);
@@ -308,8 +359,23 @@ export function useDictation(
   const [seconds, setSeconds] = useState<number | null>(null);
   const [hasAudio, setHasAudio] = useState(false);
   const [canRetry, setCanRetry] = useState(false);
+  const [hasSavedClip, setHasSavedClip] = useState(false);
+  const [keptAsAudio, setKeptAsAudio] = useState(false);
   const [error, setError] = useState<DictationErrorCode>("");
   const [engineRefused, setEngineRefused] = useState(false);
+
+  const scopeAccountId = options?.scope?.accountId ?? "";
+  const scopeProfileId = options?.scope?.profileId ?? "";
+  const surfaceName = options?.surface ?? "";
+  const scopeRef = useRef<ProfileStorageScope | null>(
+    scopeAccountId && scopeProfileId ? { accountId: scopeAccountId, profileId: scopeProfileId } : null,
+  );
+  scopeRef.current = scopeAccountId && scopeProfileId ? { accountId: scopeAccountId, profileId: scopeProfileId } : null;
+  const surfaceRef = useRef(surfaceName);
+  surfaceRef.current = surfaceName;
+  const hasKeepAudio = Boolean(options?.onKeepAudio);
+  const onKeepAudioRef = useRef(options?.onKeepAudio);
+  onKeepAudioRef.current = options?.onKeepAudio;
 
   const meterSnapshotRef = useRef<DictationMeter>({ seconds: null, activity: 0 });
   const meterListenersRef = useRef<Set<() => void>>(new Set());
@@ -328,6 +394,7 @@ export function useDictation(
   const heldRef = useRef(false);
   const transcribingRef = useRef(false);
   const startingAudioRef = useRef(false);
+  const keepingAudioRef = useRef(false);
   const modeRef = useRef<"none" | "audio" | "speech">("none");
 
   /** The note's words before this listening began, kept through pauses:
@@ -335,6 +402,7 @@ export function useDictation(
   const before = useRef("");
   const session = useRef<Recognition | null>(null);
   const recordingRef = useRef<ActiveRecording | null>(null);
+  const stoppingRecordingRef = useRef<ActiveRecording | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const clearTrackRef = useRef<(() => void) | null>(null);
   const clockRef = useRef<number>(0);
@@ -343,7 +411,8 @@ export function useDictation(
   const transcribeAbortRef = useRef<AbortController | null>(null);
   const inFlightSettleRef = useRef<Promise<"ok" | "empty" | "error" | "stale"> | null>(null);
   const promoteToFinishRef = useRef(false);
-  const pendingRetryBlobRef = useRef<{ blob: Blob; mimeType: string } | null>(null);
+  const activeRetryClipRef = useRef<RetainedClip | null>(null);
+  const savedClipsRef = useRef<RetainedClip[]>([]);
 
   /** The words that were in the note when the microphone opened (updated after each Pause segment). */
   const base = useRef("");
@@ -356,6 +425,65 @@ export function useDictation(
   const read = useRef(anchor);
   read.current = anchor;
   const mounted = useRef(true);
+
+  const syncSavedClips = useCallback((next: RetainedClip[]) => {
+    savedClipsRef.current = next;
+    if (mounted.current) setHasSavedClip(next.length > 0);
+  }, []);
+
+  const persistClip = useCallback(
+    async (
+      blob: Blob,
+      mimeType: string,
+      clipId: string,
+      clipScope: ProfileStorageScope | null,
+      clipSurface: string,
+    ): Promise<RetainedClip> => {
+      const existing = savedClipsRef.current.find((item) => item.id === clipId);
+      const clip: RetainedClip = existing ?? {
+        id: clipId,
+        surface: clipSurface || "default",
+        blob,
+        mimeType: blob.type || mimeType || "audio/webm",
+        createdAt: Date.now(),
+        scope: clipScope,
+      };
+      if (
+        !existing &&
+        mounted.current &&
+        clip.surface === (surfaceRef.current || "default") &&
+        (clip.scope?.accountId ?? "") === (scopeRef.current?.accountId ?? "") &&
+        (clip.scope?.profileId ?? "") === (scopeRef.current?.profileId ?? "")
+      ) {
+        syncSavedClips([...savedClipsRef.current, clip]);
+      }
+      if (clipScope && clipSurface) {
+        await putDictationClip(clipScope, {
+          id: clip.id,
+          surface: clip.surface,
+          blob: clip.blob,
+          mimeType: clip.mimeType,
+          createdAt: clip.createdAt,
+        }).catch(() => false);
+      }
+      return clip;
+    },
+    [syncSavedClips],
+  );
+
+  const forgetRetainedClip = useCallback(
+    (clip: RetainedClip | null) => {
+      if (!clip) return;
+      if (activeRetryClipRef.current?.id === clip.id) {
+        activeRetryClipRef.current = null;
+      }
+      syncSavedClips(savedClipsRef.current.filter((item) => item.id !== clip.id));
+      if (clip.scope) {
+        void removeDictationClip(clip.scope, clip.id).catch(() => undefined);
+      }
+    },
+    [syncSavedClips],
+  );
 
   const releaseAudioHardware = useCallback(() => {
     window.clearInterval(clockRef.current);
@@ -385,31 +513,47 @@ export function useDictation(
     setCanRetry(false);
   }, [notifyMeter]);
 
-  const transcribeRecordedBlob = useCallback(
+  /* Warn before closing the tab while a microphone is live or a transcript is in flight. */
+  const busyAudio = listening || transcribing;
+  useEffect(() => {
+    if (!busyAudio) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [busyAudio]);
+
+  const transcribeRecordedClip = useCallback(
     async (
-      blob: Blob,
-      mimeType: string,
+      clip: RetainedClip,
       mine: number,
       shouldStayPaused: () => boolean,
     ): Promise<"ok" | "empty" | "error" | "stale"> => {
       if (run.current !== mine) return "stale";
       transcribingRef.current = true;
+      activeRetryClipRef.current = clip;
       if (mounted.current) {
         setTranscribing(true);
         setListening(false);
         setCanRetry(false);
+        setKeptAsAudio(false);
         setError("");
       }
       const controller = new AbortController();
       transcribeAbortRef.current = controller;
       try {
+        if (typeof navigator !== "undefined" && navigator.onLine === false) {
+          throw new ApiError({ status: 0, message: "Offline" });
+        }
         const transcript = await transcribeSpokenAudio(
-          blob,
-          blob.type || mimeType,
+          clip.blob,
+          clip.blob.type || clip.mimeType,
           controller.signal,
         );
         if (run.current !== mine) return "stale";
-        pendingRetryBlobRef.current = null;
+        forgetRetainedClip(clip);
         const clean = transcript.trim();
         if (clean) {
           const next = joinSpoken(base.current, clean);
@@ -438,18 +582,32 @@ export function useDictation(
         if (run.current !== mine || (reason instanceof DOMException && reason.name === "AbortError")) {
           return "stale";
         }
-        if (mounted.current) {
-          if (reason instanceof ApiError && reason.code === "transcription_unconfigured") {
-            serverUnavailable = true;
+        if (reason instanceof ApiError && reason.code === "transcription_unconfigured") {
+          serverUnavailable = true;
+        }
+        const isEmptyAudio = reason instanceof ApiError && reason.code === "audio_empty";
+        const isLimit = reason instanceof ApiError && reason.code === "audio_daily_limit";
+        const retryable = isRetryableTranscriptionFailure(reason);
+
+        if (isEmptyAudio) {
+          forgetRetainedClip(clip);
+          if (mounted.current) {
+            setError("dictation-empty");
+            setEngineRefused(false);
+            resetUi();
+            modeRef.current = "none";
           }
-          const isLimit = reason instanceof ApiError && reason.code === "audio_daily_limit";
-          const retryable = isRetryableTranscriptionFailure(reason);
-          setError(isLimit ? "dictation-limit" : "dictation-failed");
-          setEngineRefused(false);
-          if (retryable) {
-            // Keep the captured Blob and hold ListeningView open so shaky Wi-Fi
-            // never destroys a spoken reflection; 1-tap Try again or Save retries it.
-            pendingRetryBlobRef.current = { blob, mimeType };
+          return "error";
+        }
+
+        if (retryable) {
+          // Keep the durable clip and hold ListeningView open so shaky Wi-Fi
+          // never destroys a spoken reflection; 1-tap Try again, Keep recording,
+          // Escape, or Save all preserve the sound.
+          activeRetryClipRef.current = clip;
+          if (mounted.current) {
+            setError(isLimit ? "dictation-limit" : "dictation-failed");
+            setEngineRefused(false);
             transcribingRef.current = false;
             setTranscribing(false);
             setListening(false);
@@ -457,11 +615,35 @@ export function useDictation(
             setHeld(true);
             setHasAudio(true);
             setCanRetry(true);
-          } else {
-            pendingRetryBlobRef.current = null;
-            resetUi();
-            modeRef.current = "none";
           }
+          return "error";
+        }
+
+        // Refused by server (daily limit, unconfigured, too long/large, blocked, unreadable):
+        // hand the raw audio straight to the note when possible; otherwise keep it
+        // in IndexedDB + savedClipsRef so nothing spoken is ever lost.
+        let handedOff = false;
+        if (onKeepAudioRef.current) {
+          try {
+            const kept = await onKeepAudioRef.current(audioFileFromBlob(clip.blob, clip.mimeType));
+            handedOff = kept !== false;
+          } catch {
+            handedOff = false;
+          }
+        }
+        if (handedOff) {
+          forgetRetainedClip(clip);
+        }
+        if (run.current !== mine) return "stale";
+        if (!handedOff) {
+          activeRetryClipRef.current = null;
+        }
+        if (mounted.current) {
+          setKeptAsAudio(handedOff);
+          setError(isLimit ? "dictation-limit" : "dictation-failed");
+          setEngineRefused(false);
+          resetUi();
+          modeRef.current = "none";
         }
         return "error";
       } finally {
@@ -470,7 +652,7 @@ export function useDictation(
         }
       }
     },
-    [notifyMeter, resetUi],
+    [forgetRetainedClip, notifyMeter, resetUi],
   );
 
   const settleAudioRecording = useCallback(
@@ -487,16 +669,15 @@ export function useDictation(
       startingAudioRef.current = false;
 
       if (!active) {
-        const retryable = pendingRetryBlobRef.current;
+        const retryable = activeRetryClipRef.current;
         if (retryable) {
           const mine = run.current;
           promoteToFinishRef.current = !stayPaused;
           let settlePromise!: Promise<"ok" | "empty" | "error" | "stale">;
           settlePromise = (async () => {
             try {
-              const outcome = await transcribeRecordedBlob(
-                retryable.blob,
-                retryable.mimeType,
+              const outcome = await transcribeRecordedClip(
+                retryable,
                 mine,
                 () => stayPaused && !promoteToFinishRef.current,
               );
@@ -534,6 +715,7 @@ export function useDictation(
       }
 
       const mine = active.mine;
+      stoppingRecordingRef.current = active;
       promoteToFinishRef.current = !stayPaused;
       if (mounted.current) {
         setListening(false);
@@ -547,10 +729,14 @@ export function useDictation(
       settlePromise = (async (): Promise<"ok" | "empty" | "error" | "stale"> => {
         try {
           const blob = await active.stopAndRead();
-          if (run.current !== mine) return "stale";
+          if (stoppingRecordingRef.current === active) {
+            stoppingRecordingRef.current = null;
+          }
+          if (active.discarded) return "stale";
 
           const keepPaused = () => stayPaused && !promoteToFinishRef.current;
           if (!blob || blob.size === 0) {
+            if (run.current !== mine) return "stale";
             if (keepPaused()) {
               if (mounted.current) {
                 setHasAudio(false);
@@ -569,7 +755,29 @@ export function useDictation(
             return "empty";
           }
 
-          const outcome = await transcribeRecordedBlob(blob, active.mimeType, mine, keepPaused);
+          // Persist to IndexedDB BEFORE checking `run.current !== mine` or making
+          // any HTTP request, so even a race with unmount/surface-switch keeps the clip.
+          let clip: RetainedClip;
+          if (!active.persisted) {
+            active.persisted = true;
+            clip = await persistClip(blob, active.mimeType, active.clipId, active.scope, active.surface);
+          } else {
+            clip = savedClipsRef.current.find((item) => item.id === active.clipId) ?? {
+              id: active.clipId,
+              surface: active.surface || "default",
+              blob,
+              mimeType: blob.type || active.mimeType || "audio/webm",
+              createdAt: Date.now(),
+              scope: active.scope,
+            };
+          }
+          if (active.discarded) {
+            forgetRetainedClip(clip);
+            return "stale";
+          }
+          if (run.current !== mine) return "stale";
+
+          const outcome = await transcribeRecordedClip(clip, mine, keepPaused);
           if (
             !keepPaused() &&
             outcome === "empty" &&
@@ -581,6 +789,9 @@ export function useDictation(
           }
           return outcome;
         } finally {
+          if (stoppingRecordingRef.current === active) {
+            stoppingRecordingRef.current = null;
+          }
           if (inFlightSettleRef.current === settlePromise) {
             inFlightSettleRef.current = null;
             promoteToFinishRef.current = false;
@@ -590,62 +801,107 @@ export function useDictation(
       inFlightSettleRef.current = settlePromise;
       return settlePromise;
     },
-    [releaseAudioHardware, resetUi, transcribeRecordedBlob],
+    [forgetRetainedClip, persistClip, releaseAudioHardware, resetUi, transcribeRecordedClip],
   );
 
-  /* THE MICROPHONE AND ANY IN-FLIGHT REQUEST ARE ALWAYS RELEASED ON UNMOUNT. */
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
+  const teardown = useCallback(
+    (opts: { persistActiveRecording: boolean; clearPersistedClip: boolean }) => {
       run.current += 1;
       startingAudioRef.current = false;
       promoteToFinishRef.current = false;
-      pendingRetryBlobRef.current = null;
+      const retryClip = activeRetryClipRef.current;
+      activeRetryClipRef.current = null;
+      if (opts.clearPersistedClip && retryClip) {
+        forgetRetainedClip(retryClip);
+      }
       transcribeAbortRef.current?.abort();
       transcribeAbortRef.current = null;
       inFlightSettleRef.current = null;
+
+      const stopping = stoppingRecordingRef.current;
+      if (stopping) {
+        if (opts.clearPersistedClip) stopping.discarded = true;
+        else if (opts.persistActiveRecording) stopping.abandoned = true;
+      }
+
       const active = recordingRef.current;
       recordingRef.current = null;
-      if (active && active.recorder.state !== "inactive") {
-        try { active.recorder.stop(); } catch { /* ignore */ }
+      if (active) {
+        if (opts.clearPersistedClip) active.discarded = true;
+        else if (opts.persistActiveRecording) active.abandoned = true;
+        if (active.recorder.state !== "inactive") {
+          try { active.recorder.stop(); } catch { /* ignore */ }
+        }
       }
       releaseAudioHardware();
       session.current?.abort();
       session.current = null;
+      modeRef.current = "none";
+      resetUi();
+    },
+    [forgetRetainedClip, releaseAudioHardware, resetUi],
+  );
+
+  /* THE MICROPHONE AND ANY IN-FLIGHT REQUEST ARE ALWAYS RELEASED ON UNMOUNT,
+     while any captured audio stays durably persisted in `waka-dictation-clips`. */
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      teardown({ persistActiveRecording: true, clearPersistedClip: false });
     };
-  }, [releaseAudioHardware]);
+  }, [teardown]);
+
+  /* Load any un-transcribed clips waiting in IndexedDB for this (profile, surface).
+     Switching surfaces preserves any in-flight recording under the previous surface. */
+  useEffect(() => {
+    savedClipsRef.current = [];
+    setHasSavedClip(false);
+    setKeptAsAudio(false);
+    if (!scopeAccountId || !scopeProfileId || !surfaceName) return;
+    let live = true;
+    const scope: ProfileStorageScope = { accountId: scopeAccountId, profileId: scopeProfileId };
+    void loadDictationClips(scope, surfaceName)
+      .then((loaded) => {
+        if (!live || !mounted.current) return;
+        const existingIds = new Set(savedClipsRef.current.map((item) => item.id));
+        const merged = [
+          ...loaded
+            .filter((item) => !existingIds.has(item.id))
+            .map((item) => ({ ...item, scope })),
+          ...savedClipsRef.current,
+        ];
+        syncSavedClips(merged);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+      teardown({ persistActiveRecording: true, clearPersistedClip: false });
+    };
+  }, [scopeAccountId, scopeProfileId, surfaceName, syncSavedClips, teardown]);
 
   const abort = useCallback(() => {
-    run.current += 1;
-    startingAudioRef.current = false;
-    promoteToFinishRef.current = false;
-    pendingRetryBlobRef.current = null;
-    transcribeAbortRef.current?.abort();
-    transcribeAbortRef.current = null;
-    inFlightSettleRef.current = null;
-    const active = recordingRef.current;
-    recordingRef.current = null;
-    if (active && active.recorder.state !== "inactive") {
-      try { active.recorder.stop(); } catch { /* ignore */ }
-    }
-    releaseAudioHardware();
-    session.current?.abort();
-    session.current = null;
-    modeRef.current = "none";
-    resetUi();
-  }, [releaseAudioHardware, resetUi]);
+    teardown({ persistActiveRecording: true, clearPersistedClip: false });
+  }, [teardown]);
 
   const stop = useCallback(() => {
-    if (modeRef.current === "audio" || recordingRef.current || startingAudioRef.current || transcribingRef.current || inFlightSettleRef.current) {
-      /* If the user presses Escape while transcribing is already in flight, or
-         after a retryable error is displayed, exit cleanly rather than trapping them. */
-      if ((transcribingRef.current || pendingRetryBlobRef.current) && !recordingRef.current) {
-        abort();
+    if (
+      modeRef.current === "audio" ||
+      recordingRef.current ||
+      startingAudioRef.current ||
+      transcribingRef.current ||
+      inFlightSettleRef.current ||
+      activeRetryClipRef.current
+    ) {
+      /* Pressing Escape or Done while transcribing is in flight, or while a
+         retryable error is up, closes ListeningView cleanly WITHOUT deleting
+         the clip — it stays right on the surface for Try again or Keep recording. */
+      if ((transcribingRef.current || activeRetryClipRef.current) && !recordingRef.current) {
+        teardown({ persistActiveRecording: true, clearPersistedClip: false });
         return;
       }
       if (startingAudioRef.current && !recordingRef.current) {
-        abort();
+        teardown({ persistActiveRecording: false, clearPersistedClip: false });
         return;
       }
       void settleAudioRecording(false, true);
@@ -657,7 +913,7 @@ export function useDictation(
     heldRef.current = false;
     setHeld(false);
     modeRef.current = "none";
-  }, [abort, settleAudioRecording]);
+  }, [settleAudioRecording, teardown]);
 
   /* SAVED AS IT IS SAID (2026-12-30): the note is saved by the press that ends
      the listening. In Gemini mode, awaits stopping the recorder and receiving
@@ -669,10 +925,10 @@ export function useDictation(
       startingAudioRef.current ||
       transcribingRef.current ||
       inFlightSettleRef.current ||
-      pendingRetryBlobRef.current
+      activeRetryClipRef.current
     ) {
       if (startingAudioRef.current && !recordingRef.current) {
-        abort();
+        teardown({ persistActiveRecording: false, clearPersistedClip: false });
         return false;
       }
       const outcome = await settleAudioRecording(false, true);
@@ -690,7 +946,7 @@ export function useDictation(
     }
     run.current += 1;
     return read.current().trim().length > 0;
-  }, [abort, settleAudioRecording, stop]);
+  }, [settleAudioRecording, stop, teardown]);
 
   const startAudioRecording = useCallback(() => {
     const mimeType = supportedRecordingType();
@@ -699,12 +955,15 @@ export function useDictation(
 
     const mine = ++run.current;
     const current = () => run.current === mine && mounted.current;
-    pendingRetryBlobRef.current = null;
+    const capturedScope = scopeRef.current;
+    const capturedSurface = surfaceRef.current || "default";
+    activeRetryClipRef.current = null;
     base.current = read.current();
     if (!heldRef.current) before.current = base.current;
     modeRef.current = "audio";
     startingAudioRef.current = true;
     setError("");
+    setKeptAsAudio(false);
     setCanRetry(false);
     setEngineRefused(false);
     heldRef.current = false;
@@ -755,6 +1014,33 @@ export function useDictation(
           clearTrackRef.current = () =>
             stream.getTracks().forEach((track) => track.removeEventListener?.("ended", onTrackEnded));
 
+          const activeRecording: ActiveRecording = {
+            recorder,
+            mimeType,
+            mine,
+            clipId: crypto.randomUUID(),
+            scope: capturedScope,
+            surface: capturedSurface,
+            abandoned: false,
+            discarded: false,
+            persisted: false,
+            stopAndRead: () => {
+              if (recorder.state === "recording") {
+                try { recorder.stop(); } catch { resolveStop(null); }
+              } else {
+                releaseAudioHardware();
+                if (recorder.state === "inactive") {
+                  resolveStop(
+                    !failed && chunks.length
+                      ? new Blob(chunks, { type: recorder.mimeType || mimeType })
+                      : null,
+                  );
+                }
+              }
+              return stopped;
+            },
+          };
+
           recorder.ondataavailable = (event) => {
             if (!event.data.size || failed) return;
             if (bytes + event.data.size > MAX_LIVE_AUDIO_BYTES) {
@@ -792,28 +1078,18 @@ export function useDictation(
               return;
             }
             const blob = new Blob(chunks, { type: recorder.mimeType || mimeType });
-            resolveStop(blob.size > 0 ? blob : null);
-          };
-
-          const activeRecording: ActiveRecording = {
-            recorder,
-            mimeType,
-            mine,
-            stopAndRead: () => {
-              if (recorder.state === "recording") {
-                try { recorder.stop(); } catch { resolveStop(null); }
-              } else {
-                releaseAudioHardware();
-                if (recorder.state === "inactive") {
-                  resolveStop(
-                    !failed && chunks.length
-                      ? new Blob(chunks, { type: recorder.mimeType || mimeType })
-                      : null,
-                  );
-                }
-              }
-              return stopped;
-            },
+            const usable = blob.size > 0 ? blob : null;
+            if (usable && activeRecording.abandoned && !activeRecording.discarded && !activeRecording.persisted) {
+              activeRecording.persisted = true;
+              void persistClip(
+                usable,
+                activeRecording.mimeType,
+                activeRecording.clipId,
+                activeRecording.scope,
+                activeRecording.surface,
+              ).catch(() => undefined);
+            }
+            resolveStop(usable);
           };
 
           recordingRef.current = activeRecording;
@@ -875,7 +1151,7 @@ export function useDictation(
         modeRef.current = "none";
       },
     );
-  }, [notifyMeter, releaseAudioHardware, resetUi, settleAudioRecording]);
+  }, [notifyMeter, persistClip, releaseAudioHardware, resetUi, settleAudioRecording]);
 
   const startSpeechFallback = useCallback(() => {
     const Engine = engine();
@@ -996,20 +1272,83 @@ export function useDictation(
   }, [pause]);
 
   const retry = useCallback(() => {
-    if (transcribingRef.current || inFlightSettleRef.current || !pendingRetryBlobRef.current) return;
+    if (transcribingRef.current || inFlightSettleRef.current || !activeRetryClipRef.current) return;
     void settleAudioRecording(true, false);
   }, [settleAudioRecording]);
+
+  const retrySavedClip = useCallback(() => {
+    if (transcribingRef.current || inFlightSettleRef.current || recordingRef.current || startingAudioRef.current) return;
+    const clip = activeRetryClipRef.current ?? savedClipsRef.current[0] ?? null;
+    if (!clip) return;
+    const mine = ++run.current;
+    base.current = read.current();
+    before.current = base.current;
+    modeRef.current = "audio";
+    activeRetryClipRef.current = clip;
+    setHasAudio(true);
+    setKeptAsAudio(false);
+    setError("");
+    let settlePromise!: Promise<"ok" | "empty" | "error" | "stale">;
+    settlePromise = (async () => {
+      try {
+        const outcome = await transcribeRecordedClip(clip, mine, () => false);
+        if (outcome === "empty" && mounted.current && read.current().trim() === before.current.trim()) {
+          setError("dictation-empty");
+        }
+        return outcome;
+      } finally {
+        if (inFlightSettleRef.current === settlePromise) {
+          inFlightSettleRef.current = null;
+          promoteToFinishRef.current = false;
+        }
+      }
+    })();
+    inFlightSettleRef.current = settlePromise;
+  }, [transcribeRecordedClip]);
+
+  const keepAudioAction = useCallback(async (): Promise<boolean> => {
+    const handoff = onKeepAudioRef.current;
+    if (!handoff || keepingAudioRef.current || transcribingRef.current || inFlightSettleRef.current) return false;
+    const clip = activeRetryClipRef.current ?? savedClipsRef.current[0] ?? null;
+    if (!clip) return false;
+    keepingAudioRef.current = true;
+    try {
+      const result = await handoff(audioFileFromBlob(clip.blob, clip.mimeType));
+      if (result === false) return false;
+    } catch {
+      return false;
+    } finally {
+      keepingAudioRef.current = false;
+    }
+    forgetRetainedClip(clip);
+    if (mounted.current) {
+      setError("");
+      setKeptAsAudio(false);
+      resetUi();
+      modeRef.current = "none";
+    }
+    return true;
+  }, [forgetRetainedClip, resetUi]);
+
+  const discardSavedClip = useCallback(() => {
+    const clip = activeRetryClipRef.current ?? savedClipsRef.current[0] ?? null;
+    if (clip) forgetRetainedClip(clip);
+    if (mounted.current) {
+      setError("");
+      setKeptAsAudio(false);
+    }
+  }, [forgetRetainedClip]);
 
   const resume = useCallback(() => {
     if (transcribingRef.current || inFlightSettleRef.current) return;
     if (!canRecordSpeech() && !engine()) {
-      // Never silently dismiss ListeningView when resuming offline without a fallback engine.
+      // Never silently dismiss ListeningView when resuming without an engine.
       setError("dictation-failed");
       heldRef.current = true;
       setHeld(true);
       return;
     }
-    pendingRetryBlobRef.current = null;
+    activeRetryClipRef.current = null;
     setCanRetry(false);
     start();
     heldRef.current = false;
@@ -1018,9 +1357,13 @@ export function useDictation(
 
   const discard = useCallback(() => {
     const was = before.current;
-    abort();
+    teardown({ persistActiveRecording: false, clearPersistedClip: true });
+    if (mounted.current) {
+      setError("");
+      setKeptAsAudio(false);
+    }
     write.current(was);
-  }, [abort]);
+  }, [teardown]);
 
   return {
     listening,
@@ -1029,12 +1372,17 @@ export function useDictation(
     active: listening || held || transcribing,
     seconds,
     hasAudio,
+    hasSavedClip,
+    keptAsAudio,
     activity: meterSnapshotRef.current.activity,
     subscribeMeter,
     getMeterSnapshot,
     error,
     canRetry,
     retry,
+    retrySavedClip,
+    ...(hasKeepAudio ? { keepAudio: keepAudioAction } : {}),
+    discardSavedClip,
     engineRefused,
     start,
     stop,
