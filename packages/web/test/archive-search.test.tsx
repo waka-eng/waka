@@ -116,6 +116,7 @@ it('refreshes a search after an edit and keeps a deleted result out of it', asyn
   expect(leads()).toEqual([]);
   vi.mocked(fetchInspirationPage).mockResolvedValue({ inspirations: [summary('older')], total: 1 });
   await search('changed'); await click('Capture older'); await openNoteActions(); await click('Delete');
+  await act(async () => document.querySelector<HTMLButtonElement>(".waka-dock-tool--erase")!.click());
   expect(leads()).toEqual([]);
   /* No Undo (founder, 2026-11-26): it went to Trash, and stays out. */
   await settle(); expect(leads()).toEqual([]);

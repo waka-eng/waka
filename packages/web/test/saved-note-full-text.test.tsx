@@ -288,6 +288,7 @@ it("on an agent's archive, writes and deletes name the same profile the read did
   await openNoteActions();
     const del = () => document.querySelector<HTMLButtonElement>("[aria-label='Delete']")!;
     await act(async () => del().click());
+  await act(async () => document.querySelector<HTMLButtonElement>(".waka-dock-tool--erase")!.click());
     await act(async () => { vi.advanceTimersByTime(10_000); });
     expect(state.profiles.filter((item) => item.act === "delete")).toEqual([{ act: "delete", profile: "agent-7" }]);
   } finally {
@@ -295,40 +296,21 @@ it("on an agent's archive, writes and deletes name the same profile the read did
   }
 });
 
-/* THE ⋯ MENU (narrow phones fold Share and Delete into it). Rendered at
-   every width — the stylesheet chooses which shape shows — so its keyboard
-   and pointer rules are testable here; they are `lib/use-dock-menu.ts`'s,
-   shared with the ＋. */
-it("folds Share and Delete into a More menu with the bar's menu keys", async () => {
+it("offers direct Edit and Share, and Delete requires confirmation", async () => {
   await openSave(longRow, LONG);
   await answer(true);
-  await type(`${LONG} so there is something to share`);
-  const more = document.querySelector<HTMLButtonElement>('.jar-note-actions-trigger')!;
-  expect(more.getAttribute("aria-haspopup")).toBe("menu");
-  await act(async () => more.click());
-  const rows = () => [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
-  expect(rows().map((row) => row.textContent)).toEqual(["Share this inspiration", "Delete"]);
-  expect(document.activeElement, "focus moves into the menu").toBe(rows()[0]);
-  const key = async (name: string) => act(async () => {
-    (document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true }));
-  });
-  await key("ArrowDown"); expect(document.activeElement).toBe(rows()[1]);
-  await key("ArrowDown"); expect(document.activeElement, "the arrows wrap").toBe(rows()[0]);
-  await key("End"); expect(document.activeElement).toBe(rows()[1]);
-  await key("Home"); expect(document.activeElement).toBe(rows()[0]);
-  await key("ArrowUp"); expect(document.activeElement).toBe(rows()[1]);
-  await key("Escape");
-  expect(rows(), "Escape closes it").toEqual([]);
-  expect(document.activeElement, "and gives focus back to the button").toBe(more);
-
-  await act(async () => more.click());
-  await act(async () => { document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); });
-  expect(rows(), "a press outside closes it").toEqual([]);
-
-  await act(async () => more.click());
-  await act(async () => rows()[1]!.click());
-  expect(host.querySelector(".waka-note-page"), "its Delete row deletes the note").toBeNull();
-  expect(document.activeElement, "focus fell to the page body").not.toBe(document.body);
+  const buttons = () => [...document.querySelectorAll<HTMLButtonElement>('.waka-note-bar--saved button')];
+  expect(buttons().map(b => b.textContent)).toEqual(expect.arrayContaining(["Edit", "Share", "Delete"]));
+  expect(document.querySelector('.jar-note-actions-trigger')).toBeNull();
+  await act(async () => buttons().find(b => b.textContent === 'Delete')!.click());
+  expect(host.querySelector('.waka-note-page')).not.toBeNull();
+  expect(state.profiles.filter(item => item.act === 'delete')).toHaveLength(0);
+  expect(document.activeElement).toBe(document.querySelector('.waka-dock-tool--erase'));
+  await act(async () => buttons().find(b => b.textContent === 'Cancel')!.click());
+  expect(host.querySelector('.waka-note-page')).not.toBeNull();
+  await act(async () => buttons().find(b => b.textContent === 'Delete')!.click());
+  await act(async () => document.querySelector<HTMLButtonElement>('.waka-dock-tool--erase')!.click());
+  expect(host.querySelector('.waka-note-page')).toBeNull();
 });
 
 it("keeps one note's upload failure on that note: not on the next, still on its own", async () => {
@@ -364,6 +346,7 @@ it("sends a delete exactly once while the world behind re-renders", async () => 
     await answer(true);
   await openNoteActions();
     await act(async () => document.querySelector<HTMLButtonElement>("[aria-label='Delete']")!.click());
+  await act(async () => document.querySelector<HTMLButtonElement>(".waka-dock-tool--erase")!.click());
     for (let turn = 0; turn < 3; turn += 1) await renderArchive();
     await act(async () => { vi.advanceTimersByTime(10_000); });
     for (let turn = 0; turn < 3; turn += 1) await renderArchive();

@@ -251,8 +251,8 @@ it("leaves no press in the top row of either note page", async () => {
      match" the save page). The ⋯ that held Delete left the header's right
      slot for the bar, beside Back and Save, and the header went with it. */
   expect(host.querySelector(".waka-surface-head, .jar-note-verb, #waka-note-actions"), "a saved note grew a top row again").toBeNull();
-  expect(host.querySelector(".waka-note-bar--saved .jar-note-actions-trigger"), "the ⋯ left the saved note's bar").not.toBeNull();
-  expect(host.textContent).not.toContain("Delete");
+  expect(host.querySelector(".waka-note-bar--saved .jar-note-actions-trigger"), "the generic More menu returned").toBeNull();
+  expect(host.querySelector(".waka-note-bar--saved [aria-label=Delete]")).not.toBeNull();
 });
 
 /**

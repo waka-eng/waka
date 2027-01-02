@@ -33,7 +33,7 @@
  * there is nowhere to put the control.
  */
 import { BackChevron } from "./BackChevron";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { PHOTO_ACCEPT } from "../lib/inspiration-photo";
 import { FILE_ACCEPT } from "../lib/api/file-accept";
@@ -43,8 +43,6 @@ import { NoteBar } from "./NoteBar";
 import { LiveWord } from "./LiveWord";
 import { clockWords } from "../lib/words";
 import { supportedRecordingType, type useAudioRecording } from "../lib/use-audio-recording";
-import { useDockMenu } from "../lib/use-dock-menu";
-import { useMediaQuery } from "../lib/use-media-query";
 
 export function NoteTools(props: {
   attaching: boolean;
@@ -71,6 +69,8 @@ export function NoteTools(props: {
   onRetry?: () => void;
   /** The ⋯ keeps the verbs about the note (share, download, delete) away from Save. */
   moreLabel?: string;
+  shareWord?: string;
+  relatedSlot?: (element: HTMLSpanElement | null) => void;
   /** The way out, in the bar as on the save page (founder, 2026-11-30). */
   backLabel?: string;
   onBack?: () => void;
@@ -86,7 +86,6 @@ export function NoteTools(props: {
   addLabel: string;
   photoLabel: string;
   fileLabel: string;
-  /** What stands on the bar for it (`NoteBarAttach`). */
   fileWord: string;
   /** Named for the act, not the page: it is the notepad's word, on purpose. */
   keepLabel: string;
@@ -139,6 +138,7 @@ export function NoteTools(props: {
       untouched (founder, 2026-11-27: "Open original image ↗" left the page,
       and the original stays one press away here). */
   downloadLabel?: string;
+  downloadWord?: string;
   onDownload?: () => void;
   /** A chosen photo, OR a finished recording — `SavesOverlay` hands the same
       callback to the recorder, so one destination takes both kinds. That is
@@ -158,32 +158,26 @@ export function NoteTools(props: {
      would otherwise fall to the page; "Delete it anyway" is what a keyboard
      user is being asked about. */
   const confirm = useRef<HTMLButtonElement>(null);
+  const eraseButton = useRef<HTMLButtonElement>(null);
+  const restoreEraseFocus = useRef(false);
   const photoInput = useRef<HTMLInputElement>(null), fileInput = useRef<HTMLInputElement>(null);
-  const armed = Boolean(props.erasePending && props.eraseQuestion);
-  useEffect(() => { if (armed) confirm.current?.focus(); }, [armed]);
+  const [askErase, setAskErase] = useState(false);
+  const armed = Boolean((props.erasePending || askErase) && props.eraseQuestion);
+  useEffect(() => { if (armed) confirm.current?.focus(); else if (restoreEraseFocus.current) { restoreEraseFocus.current = false; eraseButton.current?.focus(); } }, [armed]);
 
   /* THE WAY OUT OF A NOTE IS ALWAYS IN THE BAR. Delete needs only the
      note's id, so it is offered in every state below — loading and failed
      included (review, 2026-10-17: hiding it there left a note that would not
      open with no way to remove it). */
-  const looking = props.looking && !props.reading && !props.readFailed && !props.failed && !props.status && !props.attaching && !props.saving && !props.canKeep && props.recording.phase === "idle" ? props.looking : null;
-  /* MEASURED at 360 and 320: three tools, More and Save are longer than the bar, so the file is the first thing behind More. */
-  const narrow = useMediaQuery("(max-width: 389px)");
-  const menu = <MoreMenu label={props.moreLabel ?? "More"} disabled={props.saving} round={Boolean(looking)}
-    rows={[
-      ...(narrow && !looking && !props.reading && !props.readFailed ? [{ label: props.fileLabel, act: () => fileInput.current?.click(), disabled: props.attaching || props.recording.phase !== "idle" }] : []),
-      ...(looking ? [
-        { label: looking.label, act: looking.write },
-        { label: props.photoLabel, act: () => photoInput.current?.click() },
-        ...(props.dictate ? [{ label: props.recordLabel, act: props.dictate.start, disabled: props.recordDisabled || props.dictate.listening }]
-          : supportedRecordingType() ? [{ label: props.recordLabel, act: () => void props.recording.start(), disabled: props.recordDisabled }] : []),
-        { label: props.fileLabel, act: () => fileInput.current?.click() },
-      ] : []),
-      ...(props.onNotQuite && props.notQuiteLabel ? [{ label: props.notQuiteLabel, act: props.onNotQuite }] : []),
-      ...(props.onShare && props.shareLabel ? [{ label: props.shareLabel, act: props.onShare }] : []),
-      ...(props.onDownload && props.downloadLabel ? [{ label: props.downloadLabel, act: props.onDownload }] : []),
-      { label: props.eraseLabel, act: props.onErase, disabled: props.eraseDisabled },
-    ]} />;
+  const looking = props.looking && !props.reading && !props.readFailed && !props.status && !props.attaching && !props.saving && !props.canKeep && props.recording.phase === "idle" ? props.looking : null;
+  const erase = <button ref={eraseButton} type="button" className="waka-dock-tool waka-dock-word waka-note-danger" aria-label={props.eraseLabel}
+    disabled={props.saving || props.eraseDisabled} onClick={() => props.eraseQuestion ? setAskErase(true) : props.onErase()}>{props.eraseLabel}</button>;
+  const share = props.onShare && props.shareLabel ? <button type="button" className="waka-dock-tool waka-dock-word"
+    aria-label={props.shareLabel} title={props.shareLabel} onClick={props.onShare}>{props.shareWord ?? props.shareLabel}</button> : null;
+  const secondary = <>
+    {props.onNotQuite && props.notQuiteLabel ? <button type="button" className="waka-dock-tool waka-dock-word" onClick={props.onNotQuite}>{props.notQuiteLabel}</button> : null}
+    {props.onDownload && props.downloadLabel ? <button type="button" className="waka-dock-tool waka-dock-word" aria-label={props.downloadLabel} title={props.downloadLabel} onClick={props.onDownload}>{props.downloadWord ?? props.downloadLabel}</button> : null}
+  </>;
   /* BACK THEN SAVE after the tools' rule, the save page's order; the ⋯ is
      the last of the tools. */
   const back = props.onBack && props.backLabel ? (
@@ -222,17 +216,18 @@ export function NoteTools(props: {
       </span>
     </>
   ) : null;
-  if (props.erasePending && props.eraseQuestion) {
+  if (armed && props.eraseQuestion) {
     return row(
       <NoteBar className="waka-note-bar--saved"
         tools={<>
           {stopClock}
           <button ref={confirm} type="button" className="waka-dock-tool waka-dock-tool--erase"
+            aria-label={props.eraseConfirmLabel ?? props.eraseLabel}
             disabled={props.saving || props.eraseDisabled}
-            onClick={props.onErase}>{props.eraseConfirmLabel ?? props.eraseLabel}</button>
+            onClick={() => { setAskErase(false); props.onErase(); }}>{props.eraseConfirmLabel ?? props.eraseLabel}</button>
         </>}
-        state={<span className="waka-dock-state" role="status">{props.eraseQuestion}</span>}
-        action={<button type="button" className="waka-dock-item waka-dock-retry waka-note-bar-action" onClick={props.onCancelErase}>
+        state={<span className="waka-dock-state" data-said="" role="status">{props.eraseQuestion}</span>}
+        action={<button type="button" className="waka-dock-item waka-dock-retry waka-note-bar-action" onClick={() => { restoreEraseFocus.current = true; setAskErase(false); props.onCancelErase?.(); }}>
           {props.cancelEraseLabel}
         </button>} />, false
     );
@@ -275,7 +270,7 @@ export function NoteTools(props: {
             {props.retryLabel}
           </button>
         ) : null}
-        {menu}
+        {erase}
         </>} />
     );
   }
@@ -286,7 +281,14 @@ export function NoteTools(props: {
       <input ref={fileInput} type="file" hidden accept={FILE_ACCEPT}
         onChange={(event) => { const picked = event.target.files?.[0]; event.target.value = ""; if (picked) props.onFile(picked, "file"); }} />
   </>;
-  if (looking) return row(<NoteBar className="waka-note-bar--saved waka-note-bar--looking" tools={<>{menu}{pickers}</>} />);
+  if (looking) return row(<NoteBar className="waka-note-bar--saved waka-note-bar--looking" tools={<>
+    <button type="button" className="waka-dock-tool waka-dock-word" onClick={looking.write}>{looking.label}</button>
+    {share}
+    <span ref={props.relatedSlot} className="waka-note-related-slot" />
+    {secondary}
+    {erase}
+    {pickers}
+  </>} state={props.failed ? <span className="waka-dock-state" data-said="" role="alert">{props.failed}</span> : null} />);
   return row(
     <NoteBar className="waka-note-bar--saved"
       tools={<>
@@ -323,11 +325,10 @@ export function NoteTools(props: {
           stopClock
         )
       ) : null}
-      {narrow ? null : <button type="button" className="waka-dock-tool waka-dock-word" aria-label={props.fileLabel} title={props.fileLabel}
-        disabled={busy || props.recording.phase !== "idle"} onClick={() => fileInput.current?.click()}>{props.fileWord}</button>}
-      {/* THE ⋯ IS THE LAST TOOL, where the save page keeps its own ⋯ on a
-          phone, so the bar reads the same: tools, a rule, Back, Save. */}
-      {menu}
+      <button type="button" className="waka-dock-tool waka-dock-word" aria-label={props.fileLabel} title={props.fileLabel}
+        disabled={busy || props.recording.phase !== "idle"} onClick={() => fileInput.current?.click()}>{props.fileWord}</button>
+      {props.failed && !props.canKeep && !busy ? secondary : null}
+      {erase}
       {pickers}
       </>}
       /* ═══ AND THE SAVE, IN THE SAME SEAT IT HAS ON THE NOTEPAD ═════════
@@ -423,44 +424,5 @@ export function NoteTools(props: {
         <span className="waka-dock-state" role="status"><WorkingLights words={props.status} /></span>
       ) : null}</>}
     />
-  );
-}
-
-/**
- * THE OVERFLOW, for the verbs about a note on a phone too narrow to show
- * them at full size. The same pattern and the same classes as `AddMenu`'s
- * ＋ (a button, a lifted column of 44px rows, Escape and an outside press
- * close it), because it is the same kind of object in the same bar.
- */
-function MoreMenu(props: {
-  label: string;
-  disabled?: boolean;
-  /** It stands alone, as a line's page's does (`LineMore`), and not in a row of tools. */
-  round?: boolean;
-  rows: Array<{ label: string; act: () => void; disabled?: boolean }>;
-}): JSX.Element {
-  const menu = useDockMenu(props.disabled);
-  return (
-    <span ref={menu.wrap} className="jar-note-actions">
-      <button {...menu.buttonProps} type="button" className={`jar-note-actions-trigger ${props.round ? "waka-home-bar-round waka-says-word" : "waka-dock-word"}`} disabled={props.disabled}>
-        <span>{props.label}</span>
-      </button>
-      {menu.open ? (
-        /* ANCHORED TO THE BUTTON'S RIGHT EDGE, not centred on it like the ＋'s:
-           the ⋯ sits near the end of the row, and centring ran the menu off
-           the right of the screen (`.waka-more-menu`). */
-        <div {...menu.menuProps} className="waka-add-menu jar-draft-menu" aria-label={props.label}>
-          {props.rows.map((row) => (
-            <button key={row.label} type="button" role="menuitem" className="waka-add-row" aria-label={row.label} disabled={row.disabled}
-              /* FOCUS GOES BACK TO ⋯ FIRST, then the row acts: Share opens
-                 its sheet from there, and Delete takes the note (and the ⋯)
-                 away, after which the archive puts focus on its Undo line. */
-              onClick={() => { menu.close(true); row.act(); }}>
-              <span>{row.label}</span>
-            </button>
-          ))}
-        </div>
-      ) : null}
-    </span>
   );
 }

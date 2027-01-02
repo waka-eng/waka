@@ -36,10 +36,13 @@ const UNKNOWN_SIZE = { width: 1, height: 2 };
 
 /** The narrowest a phone's own screen is, its bars trimmed or not. */
 export const TALLEST = 0.42;
-export function NotePicture({ id, label, says, locale, size }: { id: string; label: string; locale: SupportedLocale;
-  /** The words in it, for somebody who cannot see them. */ says?: string | null;
-  /** Its stored size, so its place is held before it lands and nothing under it jumps. */
-  size?: { width: number; height: number } }): JSX.Element {
+type NotePictureProps = { id: string; label: string; locale: SupportedLocale; says?: string | null; size?: { width: number; height: number }; };
+export function NotePicture(props: NotePictureProps): JSX.Element {
+  // A different attachment never renders the previous attachment's URL, even for a frame.
+  return <NotePictureFrame key={props.id} {...props} />;
+}
+function NotePictureFrame({ id, label, says, locale, size }: NotePictureProps): JSX.Element {
+  const [held] = useState(() => size && Number.isFinite(size.width) && Number.isFinite(size.height) && size.width > 0 && size.height > 0 ? size : UNKNOWN_SIZE);
   const say = (key: Parameters<typeof t>[1]) => t(locale, key);
   const [url, setUrl] = useState(''), [failed, setFailed] = useState<false | 'opening' | 'showing'>(false), [retry, setRetry] = useState(0);
   /* READ WITH CORS FIRST, so the trim may look at the pixels; a store that
@@ -54,24 +57,19 @@ export function NotePicture({ id, label, says, locale, size }: { id: string; lab
       .catch((error: unknown) => { if (!controller.signal.aborted) setFailed(isOnlyOriginal(error) ? 'showing' : 'opening'); });
     return () => controller.abort();
   }, [id, retry]);
-  /* It cannot be shown here and is safe all the same: said, with the original in reach. */
-  if (failed === 'showing') return <div className="waka-note-picture"><OnlyOriginal id={id} label={label} locale={locale} /></div>;
-  if (failed) return <div className="waka-note-picture">
-    <p role="alert" className="waka-note-picture-failed">{say('worldAttachmentOpenFailed')} <button type="button" onClick={() => setRetry(value => value + 1)}>{say('worldRoomHistoryRetry')}</button></p>
-  </div>;
   const trim = shape?.trim ?? NO_TRIM;
-  const held = shape ?? size ?? UNKNOWN_SIZE;
-  /* ONE TALLER THAN ANY PHONE SHOWS ITS TOP (2026-12-29): a whole page saved as
-     one long screenshot was drawn as a 40px sliver nobody could read. */
-  const all = held.height * (1 - trim.top - trim.bottom), shown = Math.min(all, held.width / TALLEST);
-  const frame: CSSProperties = {
-    aspectRatio: `${held.width} / ${shown}`,
-  };
-  return <figure className={`waka-note-picture${shape ? '' : ' waka-note-picture--loading'}`} data-trimmed={trim.top || trim.bottom ? '' : undefined} data-goes-on={shown < all ? '' : undefined} style={{ ['--pic-ratio' as string]: String(held.width / shown) }}>
-    <button ref={opener} type="button" className="waka-note-picture-open" style={frame} aria-label={say('worldPictureWhole')}
-      disabled={!shape} onClick={() => setWhole(true)}>
+  // Reserve geometry from metadata, not decoded pixels or AI reading.
+  const shown = Math.min(held.height, held.width / TALLEST);
+  const frame: CSSProperties = { aspectRatio: `${held.width} / ${shown}` };
+  const long = shape ? shape.width / shape.height < TALLEST : held.width / held.height < TALLEST;
+  return <figure className={`waka-note-picture${shape ? '' : ' waka-note-picture--loading'}`} data-trimmed={trim.top || trim.bottom ? '' : undefined} data-goes-on={shown < held.height ? '' : undefined} style={{ ['--pic-ratio' as string]: String(held.width / shown) }}>
+    {failed ? <div className="waka-note-picture-open waka-note-picture-state" style={frame}>
+      {failed === 'showing' ? <OnlyOriginal id={id} label={label} locale={locale} /> :
+        <p role="alert" className="waka-note-picture-failed">{say('worldAttachmentOpenFailed')} <button type="button" onClick={() => { setUrl(''); setFailed(false); setShape(null); setRetry(value => value + 1); }}>{say('worldRoomHistoryRetry')}</button></p>}
+    </div> : <button ref={opener} type="button" className="waka-note-picture-open" style={frame} aria-label={say('worldPictureWhole')}
+      aria-busy={!shape} disabled={!shape} onClick={() => setWhole(true)}>
       {url ? <img key={cors ? 'cors' : 'plain'} src={url} alt={label} crossOrigin={cors ? 'anonymous' : undefined} decoding="async"
-        style={shape ? { marginTop: `${-(trim.top * shape.height / shape.width) * 100}%` } : undefined}
+        style={shape && (trim.top || trim.bottom) ? { clipPath: `inset(${trim.top * 100}% 0 ${trim.bottom * 100}% 0)` } : undefined}
         onLoad={event => {
           const image = event.currentTarget;
           /* with CORS: the store answers it; without, after a CORS read
@@ -80,11 +78,12 @@ export function NotePicture({ id, label, says, locale, size }: { id: string; lab
           setShape({ width: image.naturalWidth || 1, height: image.naturalHeight || 1, trim: cors ? readTrim(image) : NO_TRIM });
         }}
         onError={() => { if (cors) setCors(false); else setFailed('opening'); }} /> : null}
-    </button>
+    </button>}
+    {!failed && !shape ? <span className="waka-note-picture-placeholder" role="status">{say('worldAttachmentPreviewLoading')}</span> : null}
     {/* It opens large, and says so (founder, 2026-12-28: a gesture nobody is told of is not there). */}
     {shape ? <span className="waka-note-picture-grows" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M9.5 2.5h4v4M13.2 2.8 9.4 6.6M6.5 13.5h-4v-4M2.8 13.2l3.8-3.8" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" /></svg></span> : null}
     {says?.trim() ? <figcaption className="sr-only">{says}</figcaption> : null}
-    {whole && url ? <PictureWhole id={id} url={url} cors={cors} label={label} locale={locale} long={held.width / held.height < TALLEST}
+    {whole && url ? <PictureWhole id={id} url={url} cors={cors} label={label} locale={locale} long={long}
       onClose={() => { setWhole(false); opener.current?.focus({ preventScroll: true }); }} /> : null}
   </figure>;
 }

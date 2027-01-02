@@ -491,6 +491,7 @@ it("says a clip's note was deleted here, and keeps the clip for its restore", as
   expect(tryAgainOn(q(".waka-clip-failed")), "the failed clip offered no Try again").toBe(true);
   await openNoteActions();
   await act(async () => q<HTMLButtonElement>('[aria-label="Delete"]')!.click());
+  await act(async () => document.querySelector<HTMLButtonElement>(".waka-dock-tool--erase")!.click());
   await settle(4);
   expect(S.deleted).toEqual(["own-1"]);
   const line = q(".waka-clip-failed");
@@ -517,6 +518,7 @@ it("does not send a clip to a note whose delete is pending", async () => {
   S.holdDelete = true; // the request is out and not answered
   await openNoteActions();
   await act(async () => q<HTMLButtonElement>('[aria-label="Delete"]')!.click());
+  await act(async () => document.querySelector<HTMLButtonElement>(".waka-dock-tool--erase")!.click());
   await settle(2);
   const line = () => q(".waka-clip-failed");
   expect(line()?.textContent, "the line did not say the note was deleted").toContain("The inspiration was deleted. Restore it to attach the recording.");
@@ -545,6 +547,7 @@ it("does not throw away another note's finishing clip when a note is deleted", a
   await settle();
   await openNoteActions();
   await act(async () => q<HTMLButtonElement>('[aria-label="Delete"]')!.click());
+  await act(async () => document.querySelector<HTMLButtonElement>(".waka-dock-tool--erase")!.click());
   await settle(2);
   await deliverStops();
   expect(S.finalized, "deleting note B threw away note A's clip").toEqual(["own-1"]);

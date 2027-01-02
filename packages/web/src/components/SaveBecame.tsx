@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { CREATURE_MARK } from '../character/sizes';
@@ -142,7 +143,7 @@ const stoodOpen = new Map<string, number>();
  * HELP NEVER WAITS. New words saved on this page that say plainly they may not want to live, or that somebody is
  * hurting them, get what home gives them, "Saved" and one row to somebody who answers (`onSomebody`).
  */
-export function SaveBecame({ id, profileId, locale, onOpen, stands = true, theirs = '', onAsk, onSaid, onRead, saved = false, waits, onSomebody }: { /** Words changed here that have not been sent: they go by themselves. */ waits?: string; /** Their words on this page. */ theirs?: string; /** Its words were changed and saved here, on this visit. */ saved?: boolean; /** To the page of who answers (`SomebodyThere`). */ onSomebody?: (now: boolean) => void; /** What this page has to say, once it is known: a picture over it takes the room that is left. */ onRead?: (has: Has) => void; /** The sentence of WAKA's on the page now, which "Not quite" answers; null with none, or once they have. */ onSaid?: (line: string | null) => void; id: string; profileId: string | null; locale: SupportedLocale; onOpen?: (id: string) => void; /** False while the page's own words are not there yet. */ stands?: boolean;
+export function SaveBecame({ id, profileId, locale, onOpen, stands = true, theirs = '', onAsk, onSaid, onRead, saved = false, waits, onSomebody, relatedTarget }: { relatedTarget?: HTMLElement | null; /** Words changed here that have not been sent: they go by themselves. */ waits?: string; /** Their words on this page. */ theirs?: string; /** Its words were changed and saved here, on this visit. */ saved?: boolean; /** To the page of who answers (`SomebodyThere`). */ onSomebody?: (now: boolean) => void; /** What this page has to say, once it is known: a picture over it takes the room that is left. */ onRead?: (has: Has) => void; /** The sentence of WAKA's on the page now, which "Not quite" answers; null with none, or once they have. */ onSaid?: (line: string | null) => void; id: string; profileId: string | null; locale: SupportedLocale; onOpen?: (id: string) => void; /** False while the page's own words are not there yet. */ stands?: boolean;
   /** The talk WAKA's sentence begins. */ onAsk?: (sentence: string, /** What they might ask next, kept for the talk. */ asks: readonly string[]) => void }) {
   const [back] = useState(() => wentToSomebody.has(id)), justSaved = saved || back;
   const read = useBecame(id, profileId, justSaved, onRead);
@@ -245,7 +246,9 @@ export function SaveBecame({ id, profileId, locale, onOpen, stands = true, their
         </div>
         <div className="waka-became-waka"><Companion size={CREATURE_MARK} /></div>
         {talk ? <BubbleFoot row={talk} /> : null}
-      </div> : close.length ? <button type="button" className="waka-line-ask waka-became-near" aria-expanded={open} onClick={turn}>{similar}</button> : null}
+      </div> : close.length ? (relatedTarget === undefined
+        ? <button type="button" className="waka-line-ask waka-became-near" aria-expanded={open} onClick={turn}>{similar}</button>
+        : relatedTarget ? createPortal(<button type="button" className="waka-dock-tool waka-dock-word" aria-expanded={open} onClick={turn}>{say('worldNoteRelated')}</button>, relatedTarget) : null) : null}
       {open && close.length ? (
         <div ref={near} className="waka-became-part" role="group" aria-label={similar}>
           {said ? <h2 className="waka-became-what">{similar}</h2> : null}

@@ -351,6 +351,7 @@ it("cancels a running recording when the note is deleted", async () => {
   expect(stopRecording(), "the recorder is running").not.toBeNull();
   await openNoteActions();
   await act(async () => document.querySelector<HTMLButtonElement>("[aria-label='Delete']")!.click());
+  await act(async () => document.querySelector<HTMLButtonElement>(".waka-dock-tool--erase")!.click());
   for (let turn = 0; turn < 6; turn += 1) await act(async () => { await Promise.resolve(); });
   expect(stopTrack, "the microphone was released").toHaveBeenCalled();
 });

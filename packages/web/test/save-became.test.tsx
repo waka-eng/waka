@@ -69,7 +69,7 @@ const linked = (why: string) => ({ phase: "ready", outcome: "link_with_why", lin
 const turns = async (n = 12) => { for (let i = 0; i < n; i += 1) await act(async () => { await Promise.resolve(); }); };
 const became = () => host.querySelector(".waka-became");
 
-const similar = () => [...host.querySelectorAll<HTMLButtonElement>(".waka-became button")].find(button => button.title === "Similar" || button.textContent === "Similar");
+const similar = () => [...host.querySelectorAll<HTMLButtonElement>(".waka-became button, .waka-note-related-slot button")].find(button => button.title === "Similar" || button.textContent === "Similar" || button.textContent === "Related");
 const unfold = async () => { await act(async () => similar()!.click()); };
 
 async function open(lead: string, address: Partial<Parameters<typeof Archive>[0]> = {}): Promise<void> {
@@ -133,6 +133,8 @@ it("shows an earlier save with no line among the close ones, under the word that
   reads.reaction.mockResolvedValue({ phase: "none", outcome: "link_only", link: { save: BAKERY, why: null } });
   await open("A cabin");
   expect(became()?.querySelector("[data-line]"), "a line with no line to say").toBeNull();
+  expect(became()?.querySelector(".waka-became-near")).toBeNull();
+  expect(host.querySelector(".waka-note-related-slot button")?.textContent).toBe("Related");
   expect(became()?.querySelector(".waka-line-light, [data-linked-save]"), "an older one with nothing to say why it is there").toBeNull();
   await unfold();
   expect(became()?.querySelector("[data-linked-save]")?.getAttribute("data-linked-save")).toBe("bakery");
@@ -167,8 +169,7 @@ it("shows their words where the line was, the line crossed out over them, and as
   expect(became()?.querySelector("del")?.textContent).toBe("Both are built by hand.");
   expect(became()?.querySelector("[data-line]")?.textContent).toBe("They remember who comes.");
   expect(became()?.querySelector('[data-invites="chat"]'), "their own words are not asked about again").toBeNull();
-  await act(async () => host.querySelector<HTMLButtonElement>(".jar-note-actions-trigger")!.click());
-  expect([...host.querySelectorAll('[role="menuitem"]')].map(row => row.textContent)).not.toContain("Not quite");
+  expect([...host.querySelectorAll('.waka-note-bar--saved button')].map(row => row.textContent)).not.toContain("Not quite");
 });
 
 /* 2026-12-30: "one press in, one back, place kept". */

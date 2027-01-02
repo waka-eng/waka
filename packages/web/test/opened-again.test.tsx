@@ -61,15 +61,15 @@ async function open(id: string, more: Partial<Parameters<typeof Archive>[0]> = {
 }
 const foot = () => [...host.querySelectorAll<HTMLButtonElement>(".waka-note-row button")].map(button => button.getAttribute("aria-label") ?? button.textContent);
 const words = () => host.querySelector<HTMLTextAreaElement>(".waka-note-page");
-const menu = async () => { await act(async () => host.querySelector<HTMLButtonElement>(".jar-note-actions-trigger")!.click()); return [...host.querySelectorAll<HTMLElement>('[role="menuitem"]')]; };
+const actions = () => [...host.querySelectorAll<HTMLElement>('.waka-note-bar--saved button')];
 const type = async (text: string) => act(async () => { const page = words()!; Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(page, text); page.dispatchEvent(new Event("input", { bubbles: true })); });
 
-it("holds only the way back and the ⋯ while it is looked at, and what adds is in the ⋯ in words", async () => {
+it("holds direct Edit, Share and Delete while looking, attachments while writing", async () => {
   await open("words");
-  expect(foot()).toHaveLength(2);
-  const rows = (await menu()).map(row => row.textContent);
-  expect(rows.slice(0, 2)).toEqual(["Edit", "Add photo"]);
-  expect(rows).toContain("Add file");
+  expect(foot()).toEqual(expect.arrayContaining(["Edit", "Share this inspiration", "Delete"]));
+  expect(host.querySelector(".jar-note-actions-trigger")).toBeNull();
+  await act(async () => actions().find(b => b.textContent === "Edit")!.click());
+  expect(foot()).toContain("Add file");
 });
 
 it("brings the tools with the first press into the words, and sends them away when it is saved", async () => {
@@ -80,13 +80,13 @@ it("brings the tools with the first press into the words, and sends them away wh
   await act(async () => [...host.querySelectorAll<HTMLButtonElement>(".waka-note-row button")].find(button => button.textContent === "Save")!.click());
   await turns();
   expect(reads.update).toHaveBeenCalledOnce();
-  expect(foot(), "the tools stayed after it was saved").toHaveLength(2);
+  expect(foot(), "the attachment tools stayed after it was saved").not.toContain("Add file");
 });
 
 it("draws no empty field under a link with no words, and the ⋯ puts the caret in one", async () => {
   await open("link");
   expect(words(), "a field nobody is writing in").toBeNull();
-  const add = (await menu())[0]!;
+  const add = actions()[0]!;
   expect(add.textContent).toBe("Add a word");
   await act(async () => add.click());
   expect(document.activeElement).toBe(words());
@@ -115,66 +115,42 @@ it("has the answer to a sentence that asks in sight, as home has it", async () =
 
 /* jsdom has no layout, so what a browser does is played: with the list out while it is measured, a page that
    short is pulled to its top. */
-it("keeps the place on the page while the picture's height is measured", async () => {
-  const measured = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-    if (this.closest("[data-measuring]")) this.closest(".waka-over--note")!.scrollTop = 0;
-    return new DOMRect(0, 0, 200, 300);
-  });
+it("does not measure or reset scroll as the picture's frame settles", async () => {
   await open("seen");
-  const page = host.querySelector<HTMLElement>(".waka-over--note")!;
-  page.scrollTop = 335; measured.mockClear();
+  const note = host.querySelector<HTMLElement>(".waka-over--note")!;
+  note.scrollTop = 335;
+  const before = note.querySelector<HTMLElement>(".waka-note-picture-open")!.style.aspectRatio;
   const wide = window.innerWidth;
   await act(async () => { window.innerWidth = wide + 100; window.dispatchEvent(new Event("resize")); });
   window.innerWidth = wide;
-  expect(page.querySelector<HTMLElement>("[data-note]")!.style.getPropertyValue("--held"), "nothing was measured").toBe("300px");
-  expect(measured).toHaveBeenCalled();
-  expect(page.scrollTop, "the page went to its top").toBe(335);
-  measured.mockRestore();
+  expect(note.querySelector<HTMLElement>(".waka-note-picture-open")!.style.aspectRatio).toBe(before);
+  expect(note.scrollTop).toBe(335);
+  expect(note.querySelector("[data-measuring]")).toBeNull();
 });
-
 const page = () => host.querySelector<HTMLElement>("[data-note]");
 const save = async () => { await act(async () => [...host.querySelectorAll<HTMLButtonElement>(".waka-note-row button")].find(button => button.textContent === "Save")!.click()); await turns(); };
 
-/* Hidden until `data-has` says how much room it has (`opened.css`). Review, 2026-12-30: it never came. */
 it("shows a picture whose words could not be read, with nothing written under it that they did not write", async () => {
   reads.whole.mockRejectedValue(new Error("500"));
   await open("seen");
-  expect(page()?.hasAttribute("data-has"), "the picture went with the words").toBe(true);
+  expect(page()?.querySelector(".waka-note-picture-open")).not.toBeNull();
   expect(words()?.value).toBe("A blue gate");
   await act(async () => root.unmount()); root = createRoot(host);
   await open("bare");
-  expect(page()?.hasAttribute("data-has")).toBe(true);
+  expect(page()?.querySelector(".waka-note-picture-open")).not.toBeNull();
   expect(words(), "a word nobody wrote").toBeNull();
 });
 
-it("makes a picture as small as it goes when there is no room left for it", async () => {
-  /* jsdom lays nothing out: every height is 0, which is a phone with no room. */
-  await open("seen");
-  expect(page()?.style.getPropertyValue("--held"), "as large as with nothing under it").toBe("0px");
-});
-
-/* Seen in a browser at 390x664, 320x568, 844x390 and 1000x575; held here by the rule that did it. */
-it("never shows half of what is pressed under WAKA: it waits, whole, in the foot, and only while the page is read", () => {
-  const sheet = readFileSync("src/styles/opened.css", "utf8");
-  expect(sheet).toMatch(/:has\(> \.waka-note-row > \.waka-note-bar--looking\) \.waka-became-says:not\(\.waka-became-helps\) > \.jar-char-bubble-acts \{ position: sticky; z-index: 4;/);
-  /* At 320x568 with the text at 200% what held it began under the window, and it stood half out of it (2026-12-30). */
-  expect(sheet, "what holds it is no taller than WAKA's words").toMatch(/\.waka-became-says:not\(\.waka-became-helps\) \{ display: contents; \}/);
-});
-
-it("shows a picture a moment after the press, however slow its words are, and never takes it away again", async () => {
+it("does not wait for unrelated AI or full note words before showing the image frame", async () => {
   let arrive!: () => void;
   reads.whole.mockReturnValue(new Promise<void>(resolve => { arrive = resolve; }));
   await act(async () => root.render(<Archive locale="en-US" title="Saved" onBack={vi.fn()} />)); await turns();
-  vi.useFakeTimers();
-  try {
-    await act(async () => [...host.querySelectorAll<HTMLButtonElement>(".waka-list-row")].find(row => row.textContent?.includes("blue gate"))!.click());
-    await act(async () => { vi.advanceTimersByTime(600); });
-    expect(page()?.hasAttribute("data-has"), "shown before its room was known").toBe(false);
-    await act(async () => { vi.advanceTimersByTime(200); });
-    expect(page()?.getAttribute("data-has"), "it waits for the words").toBe("late");
-  } finally { vi.useRealTimers(); }
+  await act(async () => [...host.querySelectorAll<HTMLButtonElement>(".waka-list-row")].find(row => row.textContent?.includes("blue gate"))!.click());
+  const frame = page()?.querySelector<HTMLElement>(".waka-note-picture-open");
+  expect(frame).not.toBeNull();
+  const aspect = frame!.style.aspectRatio;
   await act(async () => arrive()); await turns();
-  expect(page()?.getAttribute("data-has"), "its height changed under them").toBe("late");
+  expect(page()?.querySelector<HTMLElement>(".waka-note-picture-open")!.style.aspectRatio).toBe(aspect);
 });
 
 it("takes away what WAKA said of the old words when new ones are saved, and asks again", async () => {
@@ -188,7 +164,8 @@ it("takes away what WAKA said of the old words when new ones are saved, and asks
   await act(async () => words()!.focus()); await type("I cannot do this any more"); await save();
   expect(reads.reaction.mock.calls.length, "never asked again").toBe(asked + 1);
   expect(host.querySelector(".waka-became, [data-line], .waka-line-light, [data-linked-save]"), "said over other words").toBeNull();
-  expect(foot(), "more than any inspiration WAKA leaves alone has").toHaveLength(2);
+  expect(foot()).toEqual(expect.arrayContaining(["Edit", "Share this inspiration", "Delete"]));
+  expect(foot()).not.toContain("Not quite");
 });
 
 /* HELP NEVER WAITS (2026-12-30): on home after a save, and here after one. */
@@ -291,22 +268,22 @@ it("shows it when the answer is slow, and when the first two asks do not arrive;
   } finally { vi.useRealTimers(); }
 });
 
-/* jsdom draws no lines: seen at 390, 320 and 667 wide. */
-it("evens the lines of a few words while they are read, not while they are written, and never a long text", async () => {
+it("keeps the line flow of the written note in read and edit", async () => {
   await open("words");
-  expect(page()!.dataset.brief).toBe("even");
+  expect(page()?.hasAttribute("data-brief")).toBe(false);
   await act(async () => words()!.focus());
-  expect(page()!.dataset.brief, "a press moved the lines").toBe("even");
-  await type("A chair left by the window, and a lamp");
-  expect(page()!.dataset.brief, "each letter moves every line").toBe("");
-  await type("A chair left by the window. ".repeat(8)); await save();
-  expect(page()!.dataset.brief).toBeUndefined();
-  expect(readFileSync("src/styles/opened.css", "utf8")).toMatch(/\[data-brief="even"\] \.waka-note-page \{ text-wrap: balance; \}/);
+  await type("A chair left by the window.\nAnd a lamp.");
+  expect(words()!.value).toContain("\n");
+  await save();
+  expect(page()?.hasAttribute("data-brief")).toBe(false);
+  const sheet = readFileSync("src/styles/opened.css", "utf8");
+  expect(sheet).toMatch(/\.waka-note-page\.waka-note-page \{[^}]*text-align: start/);
+  expect(sheet).not.toMatch(/\[data-brief/);
 });
 
 it("puts the caret after their words, not before them", async () => {
   await open("words");
-  const edit = (await menu())[0]!;
+  const edit = actions().find(b => b.textContent === "Edit")!;
   expect(edit.textContent).toBe("Edit");
   await act(async () => edit.click());
   expect(document.activeElement).toBe(words());

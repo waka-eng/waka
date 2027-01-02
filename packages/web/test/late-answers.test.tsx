@@ -120,5 +120,5 @@ it("opened again before the answer: it shows what was saved, and can be written 
 });
 it("not reached while it is being sent: Delete waits for the answer, so an edit never outlives what was deleted", async () => {
   await pick("First one"); await type("First one, edited"); await save();
-  expect(host.querySelector<HTMLButtonElement>(".jar-note-actions-trigger")?.disabled).toBe(true);
+  expect(host.querySelector<HTMLButtonElement>('.waka-note-bar--saved [aria-label="Delete"]')?.disabled).toBe(true);
 });

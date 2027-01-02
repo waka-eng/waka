@@ -84,8 +84,7 @@ it('shows the thought and the way to the close ones together, and asks for no dr
 
 it('lets them call the thought wrong from the \u22ef, naming the very sentence that stands there', async () => {
   await act(async () => arrive()); await settle();
-  await act(async () => host.querySelector<HTMLButtonElement>('.jar-note-actions-trigger')!.click());
-  const wrong = [...host.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(row => row.textContent === en.worldReadingNotQuite);
+  const wrong = [...host.querySelectorAll<HTMLButtonElement>('.waka-note-bar--saved button')].find(row => row.textContent === en.worldReadingNotQuite);
   expect(wrong, 'an inspiration\'s own thought could not be called wrong').toBeTruthy();
   await act(async () => wrong!.click());
   expect(reads.notQuite).toHaveBeenCalledWith({ id: 'oven', line: THOUGHT });
