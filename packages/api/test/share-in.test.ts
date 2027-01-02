@@ -48,6 +48,6 @@ it("never holds the worker or the manifests, and still holds scripts, fonts and 
 });
 
 it("is what the hosting uses", () => {
-  expect(config).toContain("edge: { viewerRequest: { injection: SHARE_IN_INJECTION } }");
+  expect(config).toContain("viewerRequest: { injection: SHARE_IN_INJECTION }");
   expect(config).toContain("assets: { fileOptions: [...WEB_FILE_OPTIONS] }");
 });

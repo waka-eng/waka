@@ -367,8 +367,20 @@ export default $config({
 
     const router = publicDomain && responseHeaders
       ? new sst.aws.Router("Router", {
-          // A picture shared while the phone has no share worker (infra/share-in.mjs).
-          edge: { viewerRequest: { injection: SHARE_IN_INJECTION } },
+          // A picture shared while the phone has no share worker (infra/share-in.mjs),
+          // plus restoring `WWW-Authenticate` after Lambda Function URL remaps it to
+          // `x-amzn-remapped-www-authenticate` (RFC 9728 MCP OAuth discovery on 401).
+          edge: {
+            viewerRequest: { injection: SHARE_IN_INJECTION },
+            viewerResponse: {
+              injection:
+                'var remapped = event.response.headers["x-amzn-remapped-www-authenticate"]; ' +
+                'if (remapped && !event.response.headers["www-authenticate"]) { ' +
+                'event.response.headers["www-authenticate"] = remapped; ' +
+                'delete event.response.headers["x-amzn-remapped-www-authenticate"]; ' +
+                '}',
+            },
+          },
           transform: {
             cdn: (args) => {
               args.defaultCacheBehavior = $util.all([args.defaultCacheBehavior, responseHeaders.id])
