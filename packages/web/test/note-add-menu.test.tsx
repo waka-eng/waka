@@ -1,17 +1,11 @@
 // @vitest-environment jsdom
 /**
- * ═══ A NOTE'S ＋: ADD PHOTO, ADD FILE (2026-10-16) ═══════════════════════
- *
- * Founder: "the bar's PHOTO icon becomes ＋. Pressing ＋ opens a small pop-up
- * menu with two rows: 'Add photo' and 'Add file'. Add photo = the existing
- * photo picker … Add file = a file picker … whose files are attached to the
- * note as type 'file'." So the note's bar is All inspirations │ dictate · ＋ ·
- * save │ Close (`home-navigation.test.tsx` holds the shape), and what is held
- * here is the menu — it opens upward as a menu, keyboard-first, and closes on
- * Escape without closing the note under it — and the file row's whole path:
- * a PDF chosen there lands on the note's shelf as a file tile, and the save
- * sends it as `{ type: 'file', contentType: 'application/pdf' }` under kind
- * 'note' (there is no 'file' kind).
+ * PHOTO AND FILE, ONE PRESS EACH (founder, Jan 3).
+ * The new note bar presents direct photo and file choosers, with voice
+ * and Save, and no duplicate More/Paste action. A selected PDF lands on
+ * the note as a file tile, and Save sends it as type 'file' under the note
+ * kind (there is no 'file' kind). A saved note supports the same attachment
+ * path; a disallowed file is marked before any upload.
  *
  * WHAT THIS MOCKS, AND WHY (gate G6): `helpers/note-actions` presses into the words, as a person does; `lib/data` supplies the three layers
  * (`helpers/render-home`'s fixtures) and `lib/auth-context` the signed-in
@@ -24,7 +18,7 @@
  * `fake-indexeddb`: the draft store is the real one and it needs a database,
  * or the notepad disables its tools and every case passes for the wrong
  * reason. Canvas, viewport, clock and randomness are `helpers/canvas-stub`'s.
- * The real notepad, the real `AddMenu`, the real `inspectAttachmentFile` and
+ * The real notepad, attachment pickers, `inspectAttachmentFile` and
  * the real save rule run. For the saved note, `finalizeAttachment` records the
  * attach-to-this-note write and then never settles.
  */
@@ -97,15 +91,15 @@ it('puts Add photo and Add file directly on the note bar, with no ＋ menu', asy
   await openNotepad();
   const bar = world.container.querySelector<HTMLElement>('.waka-note-bar-row')!;
   expect(bar, 'the notepad has no note bar').toBeTruthy();
-  /* The one menu the bar holds is a phone's More (2026-11-30, the J boards):
-     Link, File and Quote, which a phone's row has no room for. Photo and
-     File still open their choosers in one press. */
+  /* Founder, Jan 3: remove More and Paste; both choosers are direct,
+     with native paste and the field's text-driven affordances intact. */
   const menus = [...bar.querySelectorAll('button[aria-haspopup="menu"]')];
-  expect(menus.map(node => node.textContent), 'the ＋ menu is back on the note bar').toEqual(['More']);
+  expect(menus.map(node => node.textContent), 'an extra menu is back on the note bar').toEqual([]);
   const photo = bar.querySelector<HTMLButtonElement>('button[aria-label="Add photo"]');
   const file = bar.querySelector<HTMLButtonElement>('button[aria-label="Add file"]');
   expect(photo?.querySelector('[data-home-action-icon="photo"]'), 'no photo press on the bar').toBeTruthy();
-  expect(file?.textContent, 'no file press on the bar').toBe('File');
+  expect(file?.textContent, 'no direct labeled file press on the bar').toBe('File');
+  expect(file?.title).toBe('Add file');
   const clicked: string[] = [];
   for (const input of world.container.querySelectorAll<HTMLInputElement>('.jar-inspiration-composer input[type="file"]'))
     input.addEventListener('click', event => { event.preventDefault(); clicked.push(input.accept); });

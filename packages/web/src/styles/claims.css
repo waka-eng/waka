@@ -9073,16 +9073,6 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   color: var(--compose-later); font-family: var(--waka-face); font-size: var(--t-body);
 }
 .jar-seek.jar-inspiration-composer .waka-compose-phone { display: none; }
-.jar-seek.jar-inspiration-composer .waka-compose-more { position: relative; }
-.jar-seek.jar-inspiration-composer .waka-compose-more-menu {
-  position: absolute; bottom: calc(100% + var(--sp-12)); left: 50%; transform: translateX(-50%); z-index: 6;
-  display: flex; flex-direction: column; min-width: 11rem; padding: var(--sp-8); border-radius: 18px; background: var(--waka-raised);
-  box-sizing: border-box; max-height: calc(var(--dialog-visible-height, 100dvh) - var(--bar-height) - var(--sp-24)); overflow-y: auto; overscroll-behavior: contain;
-}
-.jar-seek.jar-inspiration-composer .waka-compose-more-menu button:not(.waka-surface-back) {
-  display: flex; align-items: center; gap: var(--sp-12); min-height: var(--sp-44); padding: 0 var(--sp-12);
-  border: 0; border-radius: 12px; background: none; color: var(--ink); font-size: var(--t-body); text-align: start;
-}
 /* THE PICTURE'S ×: a small soft round mark, shown on hover or focus on a
    desk and always there, quietly, on a phone. Its press stays 44px. */
 .jar-seek.jar-inspiration-composer .waka-compose-page .jar-tile .jar-tile-x {
@@ -9199,10 +9189,9 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
    390x844 with the keyboard emulated): the desk's floating pill (four
    tools, Later and Save) is 420px wide and does not sit on a phone's
    keyboard row; under 900px the bar spans the screen on the keyboard, with
-   Camera and More in place of Link and File (Paste inside More), so four
-   tools, Later and Save fit at 390. 900 is the founder's stated break. */
+   photo, voice and file using direct controls; the camera fits on wider
+   phones. 900 is the founder's stated break. */
 @media (max-width: 899px) {
-  .jar-seek.jar-inspiration-composer .waka-compose-desk { display: none; }
   /* The quick paper on a phone (founder, 2026-12-06: "this is not centered
      unlike the desktop version"): centred between the top and the bar by the
      same two growing spaces as a desk, the lower one a little larger so it
@@ -9216,7 +9205,6 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   .jar-seek.jar-inspiration-composer .jar-composer-body:not([data-open]) .waka-compose-paper { order: 1; }
   /* Every press the same 44px box, its glyph centred, so the row is even. */
   .jar-seek.jar-inspiration-composer .waka-dock-tool.waka-compose-phone { display: inline-grid; place-items: center; }
-  .jar-seek.jar-inspiration-composer .waka-compose-more.waka-compose-phone { display: inline-flex; }
   .jar-seek.jar-inspiration-composer .waka-compose-paper {
     /* its words in the bar's column, 6px in from the bar's edges: 22px from the
        screen's at 390, and where the opened page has them at 844 (2026-12-28) */
@@ -9231,8 +9219,6 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   .jar-seek.jar-inspiration-composer .waka-note-bar .waka-note-bar-state { flex: 1 1 auto; }
 
   .jar-seek.jar-inspiration-composer .waka-note-bar .waka-note-bar-tools { gap: 0; }
-  /* five tools and Save: at 375 "Save" stood 2px over its place, and moved back when Paste went (2026-12-30) */
-  .jar-seek.jar-inspiration-composer .waka-note-bar .waka-note-bar-row:has(.waka-compose-paste) { column-gap: 0; }
   .jar-seek.jar-inspiration-composer .waka-note-bar .waka-compose-save.waka-dock-tool { padding: 0 var(--sp-16); }
   .jar-seek.jar-inspiration-composer .waka-compose-page .jar-tile .jar-tile-x { opacity: 0.8; }
   .jar-seek.jar-inspiration-composer .waka-compose-pictures[data-count="3"] .jar-tile,
@@ -9247,11 +9233,9 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   .jar-seek.jar-inspiration-composer .jar-composer-body { --pic-high: min(68dvh, 100dvh - 12.75rem); }
   .jar-seek.jar-inspiration-composer .waka-compose-pictures.waka-compose-pictures--lead[data-count="2"] .jar-tile { height: min(32vh, 16rem); }
 }
-/* MEASURED (2026-12-30, at 360, Korean): beside a round "<" the row is 244 wide and wants 256, so "저장" stood past its
-   end. The one tool a phone gives of its own (a long press pastes in the field, and More has it) goes. At 375 all of them fit. */
-@media (max-width: 374px) { .jar-seek.jar-inspiration-composer .waka-note-bar .waka-dock-tool.waka-compose-paste { display: none; } }
-/* MEASURED (2026-12-30) at 390 and 412, Korean: "더 보기" and "붙여 넣기" beside the camera want 312 of 274 and 296. A phone's own
-   chooser under Photos offers its camera too, so the camera is the one behind More; at 430 they want 330 of 314, at 440 all of them stand. */
+/* MEASURED (2026-12-30) at 390 and 412, Korean: the full row did not
+   fit beside the back control. The photo chooser offers its own camera;
+   a separate camera stays on wider phones. */
 @media (max-width: 439px) { .jar-seek.jar-inspiration-composer .waka-dock-tool.waka-compose-camera { display: none; } }
 /* MEASURED (2026-12-31) at 390, Korean, the paper empty: with 16px at each side of Save the row is 280 of 274. */
 @media (max-width: 399px) { .jar-seek.jar-inspiration-composer .waka-note-bar .waka-compose-save.waka-compose-save.waka-dock-tool { padding: 0 var(--sp-10); } }
@@ -9273,23 +9257,20 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
   /* MEASURED (2026-12-30) at 320, beside Paste on an empty paper: "Save" was 9px too wide and "저장" 2. Its sides are
      narrow always, so nothing moves when Paste goes; the recording clock had 30 of its 31 for the same reason. */
   .jar-seek.jar-inspiration-composer .waka-note-bar .waka-compose-save.waka-dock-tool { padding: 0 var(--sp-10); }
-  /* MEASURED (2026-12-29) at 320x318, the keyboard up: More's five rows are 236 and there are 246 over the bar. */
-  .jar-seek.jar-inspiration-composer .waka-compose-more-menu { padding: var(--sp-4); }
 }
 /* A PHONE ON ITS SIDE, THE KEYBOARD UP: MEASURED (Playwright, 2026-12-29, 844x390 with 190 left) 118 stand over the bar.
    More was 192 tall, so Paste and Link were off the top of the glass, and "/" had room for two of its five. Side by
    side both menus fit whole. */
 @media (max-width: 899px) and (max-height: 430px) {
-  .jar-seek.jar-inspiration-composer .waka-compose-more-menu { display: grid; grid-template-columns: repeat(2, max-content); min-width: 0; padding: var(--sp-4); }
   .jar-inspiration-composer .waka-compose-slash { display: grid; grid-template-columns: repeat(3, max-content); width: auto; padding: var(--sp-4); }
 }
 /* HOW LONG IT HAS BEEN RECORDING WAS CUT TO "0" (found in a real WebKit,
    2026-12-29). Where a phone has no dictation, or refuses it (Siri off), the
    recorder is the microphone, and Done, Cancel and Save left "0:12" 12px.
-   MEASURED at 390: the clock needs 31px. More cannot be pressed while it
+   MEASURED at 390: the clock needs 31px. The file tool cannot be pressed while it
    records, so it gives the clock its 44px; Done stays under the thumb. */
 @media (max-width: 440px) {
-  .jar-seek.jar-inspiration-composer .waka-note-bar:has(.waka-dock-cancel) .waka-compose-more.waka-compose-more { display: none; }
+  .jar-seek.jar-inspiration-composer .waka-note-bar:has(.waka-dock-cancel) .waka-compose-file.waka-compose-file { display: none; }
 }
 
 @media (hover: none) {
@@ -10164,11 +10145,6 @@ body .jar-seek.jar-inspiration-composer[data-motion="modal"]:not([data-leaving])
 /* MEASURED at 195: three tools of 44 are 1px more than the row; 40 here is 80 on the glass. */
 @media (max-width: 219px) {
   :is(.waka-compose-row, .waka-note-row) > .waka-note-bar.waka-note-bar .waka-note-bar-row :is(.waka-dock-tool:not(.waka-dock-save), .jar-note-actions-trigger):is(button) { width: var(--sp-40); min-width: var(--sp-40); }
-}
-/* What More holds, where it cannot stand over its button whole: a sheet from the foot, as every other ⋯ is. */
-.jar-seek.jar-inspiration-composer .waka-compose-more-menu[data-sheet] {
-  position: fixed; display: flex; inset: auto var(--sp-8) calc(100dvh - var(--dialog-visible-top, 0px) - var(--dialog-visible-height, 100dvh) + var(--sp-8) + env(safe-area-inset-bottom)); z-index: 200; transform: none;
-  max-height: calc(var(--dialog-visible-height, 100dvh) - var(--sp-16)); max-width: 420px; margin-inline: auto; box-shadow: 0 0 0 100vmax color-mix(in srgb, var(--bg) 55%, transparent);
 }
 /* Larger text, and WAKA has made room (`useSpaceForWords`): no bubble stands over the corners. */
 /* And where it can stand no lower the letters give, down to the size everybody has (`fitWords`), so what is asked, and the
